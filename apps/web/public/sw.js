@@ -3,7 +3,8 @@
 // the build's files are. A push shows one fixed text and nothing from the push itself (its payload is always the
 // same, {"v":1}); what is new is read from the API once Keepsake is open.
 /* global self, caches, clients, fetch, Response */
-const SHELL = 'keepsake-shell-v1';
+// v2 (PR #17): v1 kept `/` whatever answered it; activating v2 drops v1's cache with whatever it holds.
+const SHELL = 'keepsake-shell-v2';
 // The shell's static files, all on the manifest's guest_paths, so they are reachable for anyone this worker runs for.
 // Never `/`: under HomersLab it sits behind the edge's sign-in, which must never be kept as the shell (PR #17 review,
 // L4). The page itself is kept from a navigation that brings Keepsake's own page (`isShell`).
@@ -42,7 +43,11 @@ self.addEventListener('install', (event) => {
     await Promise.all(PRECACHE.map((p) => keep(cache, p)));
     // A page kept by an earlier version: its build files again (the page itself only ever comes from a navigation).
     const page = await cache.match('/');
-    if (page) await keepShell(cache, await page.text());
+    if (page) {
+      const html = await page.text();
+      // a kept page that is not Keepsake's own (no shell mark) goes
+      if (html.includes(SHELL_MARK)) await keepShell(cache, html); else await cache.delete('/');
+    }
     await self.skipWaiting();
   })());
 });

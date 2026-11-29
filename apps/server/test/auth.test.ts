@@ -233,6 +233,24 @@ describe('the first admin', () => {
     }
   });
 
+  it('deleting the link file alone voids its link within a minute, no restart (PR #17 re-review, L-b)', () => {
+    vi.useFakeTimers();
+    try {
+      ensureSetupLink(db, cfg);
+      const first = setupToken();
+      const written: string[] = [];
+      const stop = watchSetupLink(db, cfg, { written: (f) => written.push(f), failed: (e) => { throw e; } });
+      rmSync(join(cfg.keysDir, SETUP_FILE));
+      vi.advanceTimersByTime(60_000);
+      stop();
+      expect(written).toHaveLength(1);
+      expect(findInvite(db, first)).toBeNull();
+      expect(findInvite(db, setupToken())?.kind).toBe('setup');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the watch does nothing once the household has its admin (the file is removed as at a start)', async () => {
     vi.useFakeTimers();
     try {

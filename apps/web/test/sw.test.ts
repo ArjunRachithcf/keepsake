@@ -32,7 +32,8 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     keys: async () => [...store.keys()].map((p) => ({ url: ORIGIN + p })),
     delete: async (r: unknown) => store.delete(key(r)),
   };
-  const caches = { open: async () => cache, keys: async () => ['keepsake-shell-v1'], delete: async () => true, match: cache.match };
+  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2']);
+  const caches = { open: async () => cache, keys: async () => [...names], delete: async (n: string) => names.delete(n), match: cache.match };
   const self = {
     location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
     skipWaiting: async () => undefined, clients: { claim: async () => undefined }, registration: {},
@@ -56,8 +57,9 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     return out;
   };
   return {
-    store, fetched,
+    store, fetched, names,
     install: () => run('install', {}),
+    activate: () => run('activate', {}),
     navigate: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } }),
   };
 }
@@ -109,6 +111,21 @@ describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4
       await w.navigate('/');
       expect(w.store.has('/')).toBe(false);
     }
+  });
+
+  it('activating drops every older cache (v1 kept / whatever answered it), and a kept / without the shell mark goes', async () => {
+    expect(SRC).toContain("const SHELL = 'keepsake-shell-v2';");
+    const w = worker(edgeForAGuest);
+    w.store.set('/', res(SIGN_IN));
+    await w.install();
+    expect(w.store.has('/')).toBe(false);
+    await w.activate();
+    expect([...w.names]).toEqual(['keepsake-shell-v2']);
+    // Keepsake's own kept page stays
+    const k = worker(() => res(INDEX));
+    k.store.set('/', res(INDEX));
+    await k.install();
+    expect(k.store.get('/')?.body).toBe(INDEX);
   });
 
   it('a household member\'s navigation keeps the page as before', async () => {

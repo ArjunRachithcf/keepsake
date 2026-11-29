@@ -59,7 +59,7 @@ export function openRecovery(db: Db, now = new Date()): boolean {
  * (`keptSetupLink`: a regular file of Keepsake's user, 0600 or narrower, one link, small, holding the open setup
  * invite's link at this origin). Otherwise (none yet, expired, used, the file gone, changed, widened or linked
  * elsewhere) a fresh link replaces it, 0600 under a new inode, and the old one stops working. To void a link that may
- * have leaked: delete the file and restart.
+ * have leaked: delete the file; watchSetupLink writes a new one within a minute (no restart needed).
  */
 export function ensureSetupLink(db: Db, cfg: Pick<Config, 'mode' | 'origin' | 'dataDir' | 'keysDir'>, now = new Date()): string | null {
   return setupLink(db, cfg, now)?.file ?? null;

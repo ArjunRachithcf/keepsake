@@ -31,7 +31,7 @@ try {
 const keyWarning = keyFileWarning(cfg);
 if (keyWarning) app.log.warn(keyWarning);
 const setupFile = ensureSetupLink(db, cfg);
-const setupWarning = (file: string) => app.log.warn(`Keepsake needs its first admin: open the link in ${file} (once, for 24 hours from when it was written; a restart keeps it, and one that expires is replaced within a minute)`);
+const setupWarning = (file: string) => app.log.warn(`Keepsake needs its first admin: open the link in ${file} (once, 24 hours)`);
 if (setupFile) setupWarning(setupFile);
 // One that expires while Keepsake runs is replaced in the file (PR #17 review, L2); only where it is goes to the log.
 const stopSetupWatch = watchSetupLink(db, cfg, { written: setupWarning, failed: (e) => app.log.error(e, 'the setup link could not be checked') });
