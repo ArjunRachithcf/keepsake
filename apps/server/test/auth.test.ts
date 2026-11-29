@@ -17,6 +17,21 @@ import * as t from '../src/db/schema';
 import { ORIGIN, fakeWebAuthn, household, sessionCookie } from './helpers';
 
 const H = { origin: ORIGIN };
+/** Another account's uid, and whether this run can really give a file to it (root with CAP_CHOWN, say in CI). */
+const OTHER_UID = 65534;
+const CAN_CHOWN = (() => {
+  const dir = mkdtempSync(join(tmpdir(), 'keepsake-chown-'));
+  try {
+    const f = join(dir, 'probe');
+    writeFileSync(f, '');
+    chownSync(f, OTHER_UID, OTHER_UID);
+    return statSync(f).uid === OTHER_UID && process.getuid?.() !== OTHER_UID;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
 let cfg: Config;
 let db: Db;
 let app: BuiltApp['app'];
@@ -154,56 +169,64 @@ describe('the first admin', () => {
     expect(findInvite(db, setupToken())?.kind).toBe('setup');
   });
 
-  describe('a kept link file must be exactly as Keepsake wrote it (PR #17 review, M1); otherwise a fresh 0600 file, new inode, old link void', () => {
+  describe('a kept link file must be exactly as Keepsake wrote it (PR #17 review, M1); otherwise a fresh 0600 file, old link void', () => {
     const file = () => join(cfg.keysDir, SETUP_FILE);
-    const replaced = (first: string, inode: number) => {
+    // What matters, not inode numbers (a filesystem may hand the same number to the new file at once): a new token in
+    // the file, the old one refused (401), the file 0600 with one link.
+    const replaced = async (first: string) => {
       ensureSetupLink(db, cfg);
       const st = lstatSync(file());
       expect(st.isFile()).toBe(true);
       expect(st.mode & 0o777).toBe(0o600);
       expect(st.nlink).toBe(1);
-      expect(st.ino).not.toBe(inode);
+      expect(st.uid).toBe(process.getuid?.());
       expect(setupToken()).not.toBe(first);
       expect(findInvite(db, first)).toBeNull();
+      const old = await post('/api/auth/enrol/options', { token: first });
+      expect([old.statusCode, old.json()]).toEqual([401, { error: 'this link is unknown, used or expired' }]);
+      expect((await post('/api/auth/enrol/options', { token: setupToken() })).statusCode).toBe(400);
     };
-    const start = () => { ensureSetupLink(db, cfg); return { first: setupToken(), inode: statSync(file()).ino }; };
+    const start = () => { ensureSetupLink(db, cfg); return setupToken(); };
 
-    it('kept as written: same content, same inode, 0600', () => {
-      const { first, inode } = start();
+    it('kept as written: the same link, 0600, one link', () => {
+      const first = start();
       ensureSetupLink(db, cfg);
-      expect([setupToken(), statSync(file()).ino, statSync(file()).mode & 0o777]).toEqual([first, inode, 0o600]);
+      const st = statSync(file());
+      expect([setupToken(), st.mode & 0o777, st.nlink]).toEqual([first, 0o600, 1]);
+      expect(findInvite(db, first)?.kind).toBe('setup');
     });
-    it('widened to 644 (or any group or other bit): replaced', () => {
+    it('widened to 644 (or any group or other bit): replaced', async () => {
       for (const mode of [0o644, 0o640, 0o604, 0o601]) {
-        const { first, inode } = start();
+        const first = start();
         chmodSync(file(), mode);
-        replaced(first, inode);
+        await replaced(first);
       }
     });
-    it('a hard link to it elsewhere: replaced, and the copy holds a void link', () => {
-      const { first, inode } = start();
+    it('a hard link to it elsewhere: replaced, and the copy holds a void link', async () => {
+      const first = start();
       const copy = join(cfg.keysDir, 'copy.txt');
       linkSync(file(), copy);
-      replaced(first, inode);
+      await replaced(first);
       expect(readFileSync(copy, 'utf8')).toContain(first);
     });
-    it('a FIFO at the path: no hang at start, replaced', () => {
-      const { first, inode } = start();
+    it('a FIFO at the path: no hang at start, replaced', async () => {
+      const first = start();
       rmSync(file());
       execFileSync('mkfifo', ['-m', '600', file()]);
-      replaced(first, inode);
+      await replaced(first);
     });
-    it('a big file starting with the live link: replaced', () => {
-      const { first, inode } = start();
+    it('a big file starting with the live link: replaced', async () => {
+      const first = start();
       const live = readFileSync(file(), 'utf8');
       rmSync(file());
       writeFileSync(file(), live + 'x'.repeat(4096), { mode: 0o600 });
-      replaced(first, inode);
+      await replaced(first);
     });
-    it.skipIf(process.getuid?.() !== 0)('owned by another user: replaced', () => {
-      const { first, inode } = start();
-      chownSync(file(), 65534, 65534);
-      replaced(first, inode);
+    it.skipIf(!CAN_CHOWN)('owned by another user: replaced', async () => {
+      const first = start();
+      chownSync(file(), OTHER_UID, OTHER_UID);
+      expect(statSync(file()).uid).toBe(OTHER_UID);
+      await replaced(first);
     });
   });
 
