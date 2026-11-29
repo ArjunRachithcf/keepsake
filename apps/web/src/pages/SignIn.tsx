@@ -47,11 +47,11 @@ export function signInWords(e: unknown): string {
   return message(e);
 }
 
-/** Why a one-time link did not work: a setup link is replaced at a start once it expired, or spent by its use. */
+/** Why a one-time link did not work: a setup link is replaced once it expired (within a minute, while Keepsake runs), or spent by its use. */
 export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
   if (e instanceof ApiError && e.status === 401 && e.message === LINK_GONE) {
     return kind === 'setup'
-      ? 'This setup link has been replaced or used. Use the newest one in keys/setup-link.txt.'
+      ? 'This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.'
       : 'This sign-in link has been used or has expired. Ask whoever made it for a new one.';
   }
   return message(e);
@@ -118,7 +118,7 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
         <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. Your passkey signs you in; there is no password.</p>
         {session.setupNeeded && (
           <Notice title="Keepsake needs its first admin.">
-            Open the setup link in the file <code>keys/setup-link.txt</code>, beside Keepsake’s data folder. It works once, for 24 hours; a restart keeps it until then, and writes a new one after.
+            Open the setup link in the file <code>keys/setup-link.txt</code>, beside Keepsake’s data folder. It works once, for 24 hours; a restart keeps it until then, and a new one is written there once it expires.
           </Notice>
         )}
         <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void go()} aria-busy={busy} disabled={busy}>

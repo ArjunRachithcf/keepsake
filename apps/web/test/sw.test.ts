@@ -1,0 +1,119 @@
+// The service worker's shell cache (PR #17 review, L4): sw.js is on the manifest's guest_paths, and under HomersLab `/`
+// sits behind the edge's sign-in. The worker never precaches `/`, never follows or keeps a redirect, and keeps a
+// navigation's page only when it is Keepsake's own (its shell mark), never the edge's sign-in page. Run in a stand-in
+// worker scope: fake caches and fetch, the real source.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const SRC = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const ORIGIN = 'https://gifts.example.org:9443';
+const SIGN_IN = '<!doctype html><html><head><title>Sign in</title></head><body>Sign in to HomersLab</body></html>';
+
+interface FakeRes { ok: boolean; status: number; redirected: boolean; type: string; headers: Headers; body: string; clone(): FakeRes; text(): Promise<string> }
+const res = (body: string, o: { status?: number; redirected?: boolean; type?: string; ctype?: string } = {}): FakeRes => {
+  const r: FakeRes = {
+    ok: (o.status ?? 200) < 300, status: o.status ?? 200, redirected: o.redirected ?? false, type: o.type ?? 'basic',
+    headers: new Headers({ 'content-type': o.ctype ?? 'text/html; charset=utf-8' }), body,
+    clone: () => res(body, o), text: async () => body,
+  };
+  return r;
+};
+
+/** The worker in a stand-in scope; `answer` plays the network (an edge in front of Keepsake). */
+function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
+  const handlers = new Map<string, (e: unknown) => void>();
+  const store = new Map<string, FakeRes>();
+  const fetched: { path: string; init?: RequestInit }[] = [];
+  const key = (r: unknown) => new URL(typeof r === 'string' ? r : (r as { url: string }).url, ORIGIN).pathname;
+  const cache = {
+    put: async (r: unknown, v: FakeRes) => { store.set(key(r), v); },
+    match: async (r: unknown) => store.get(key(r)),
+    keys: async () => [...store.keys()].map((p) => ({ url: ORIGIN + p })),
+    delete: async (r: unknown) => store.delete(key(r)),
+  };
+  const caches = { open: async () => cache, keys: async () => ['keepsake-shell-v1'], delete: async () => true, match: cache.match };
+  const self = {
+    location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
+    skipWaiting: async () => undefined, clients: { claim: async () => undefined }, registration: {},
+  };
+  const fetch = async (r: unknown, init?: RequestInit) => {
+    const path = key(r);
+    fetched.push({ path, init });
+    const a = answer(path, init);
+    // a redirect asked to be refused is a network error, as in a browser
+    if (a.redirected && init?.redirect === 'error') throw new TypeError('redirect');
+    return a;
+  };
+  new Function('self', 'caches', 'clients', 'fetch', 'Response', SRC)(self, caches, {}, fetch, { error: () => res('', { status: 0, type: 'error' }) });
+  const run = async (type: string, e: Record<string, unknown>) => {
+    const waits: Promise<unknown>[] = [];
+    let answered: Promise<unknown> | undefined;
+    handlers.get(type)!({ ...e, waitUntil: (p: Promise<unknown>) => waits.push(p), respondWith: (p: Promise<unknown>) => { answered = p; } });
+    const out = await answered;
+    await Promise.all(waits);
+    await Promise.all(waits); // the navigation's own waitUntil, added while answering
+    return out;
+  };
+  return {
+    store, fetched,
+    install: () => run('install', {}),
+    navigate: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } }),
+  };
+}
+
+/** What a guest gets under HomersLab: guest paths from Keepsake, everything else bounced to the edge's sign-in. */
+const edgeForAGuest = (path: string) => {
+  const guestPath = path === '/guest' || path.startsWith('/assets/') || /^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/.test(path);
+  if (!guestPath) return res(SIGN_IN, { redirected: true });
+  return path === '/guest' ? res(INDEX) : res('file', { ctype: 'image/png' });
+};
+
+describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4)', () => {
+  it('Keepsake\'s page carries the shell mark the worker looks for', () => {
+    expect(INDEX).toContain('<meta name="keepsake-shell" content="1">');
+  });
+
+  it('installing never asks for /, and every precached file is fetched refusing redirects', async () => {
+    const w = worker(edgeForAGuest);
+    await w.install();
+    expect(w.fetched.map((f) => f.path)).not.toContain('/');
+    for (const f of w.fetched) expect(f.init?.redirect, f.path).toBe('error');
+    expect(w.store.has('/')).toBe(false);
+    expect([...w.store.keys()].sort()).toEqual(['/apple-touch-icon.png', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/site.webmanifest']);
+  });
+
+  it('a file the edge redirects to its sign-in is not kept', async () => {
+    const w = worker((p) => (p === '/favicon.svg' ? res(SIGN_IN, { redirected: true }) : res('file', { ctype: 'image/png' })));
+    await w.install();
+    expect(w.store.has('/favicon.svg')).toBe(false);
+  });
+
+  it('a guest\'s navigation to /guest keeps Keepsake\'s page; a navigation the edge answers with its sign-in keeps nothing', async () => {
+    const w = worker(edgeForAGuest);
+    await w.navigate('/');
+    expect(w.store.has('/')).toBe(false);
+    await w.navigate('/guest');
+    expect(w.store.get('/')?.body).toBe(INDEX);
+  });
+
+  it('the edge\'s sign-in page served on Keepsake\'s own origin without a redirect is not kept either (no shell mark)', async () => {
+    const w = worker(() => res(SIGN_IN));
+    await w.navigate('/');
+    expect(w.store.has('/')).toBe(false);
+  });
+
+  it('an error page, another type of answer or a redirected Keepsake page is not kept', async () => {
+    for (const r of [res(INDEX, { status: 500 }), res(INDEX, { type: 'opaqueredirect' }), res(INDEX, { redirected: true }), res(INDEX, { ctype: 'text/plain' })]) {
+      const w = worker(() => r);
+      await w.navigate('/');
+      expect(w.store.has('/')).toBe(false);
+    }
+  });
+
+  it('a household member\'s navigation keeps the page as before', async () => {
+    const w = worker(() => res(INDEX));
+    await w.navigate('/family');
+    expect(w.store.get('/')?.body).toBe(INDEX);
+  });
+});

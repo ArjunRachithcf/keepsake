@@ -1,5 +1,5 @@
 import { buildApp } from './app';
-import { ensureSetupLink } from './auth/invites';
+import { ensureSetupLink, watchSetupLink } from './auth/invites';
 import { pruneSessions } from './auth/sessions';
 import { loadConfig } from './config';
 import { openDb } from './db/open';
@@ -31,7 +31,11 @@ try {
 const keyWarning = keyFileWarning(cfg);
 if (keyWarning) app.log.warn(keyWarning);
 const setupFile = ensureSetupLink(db, cfg);
-if (setupFile) app.log.warn(`Keepsake needs its first admin: open the link in ${setupFile} (once, for 24 hours from when it was written; a restart keeps it)`);
+const setupWarning = (file: string) => app.log.warn(`Keepsake needs its first admin: open the link in ${file} (once, for 24 hours from when it was written; a restart keeps it, and one that expires is replaced within a minute)`);
+if (setupFile) setupWarning(setupFile);
+// One that expires while Keepsake runs is replaced in the file (PR #17 review, L2); only where it is goes to the log.
+const stopSetupWatch = watchSetupLink(db, cfg, { written: setupWarning, failed: (e) => app.log.error(e, 'the setup link could not be checked') });
+app.addHook('onClose', async () => stopSetupWatch());
 await app.listen({ host: cfg.host, port: cfg.port });
 // The morning batch (ADR 0008, 0010): 08:00 household time, and now if today's has not run.
 scheduleMorning(db, cfg, (now) => morning(now), (e) => app.log.error(e, 'the morning batch failed; trying again in 15 minutes'));

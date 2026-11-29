@@ -1,12 +1,13 @@
 // Standalone sign-in, step by step (Philobiblos ADR 0010), with a stand-in authenticator (helpers.fakeWebAuthn). The
 // first admin comes from the setup link in the data folder, never from the first visitor.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, chownSync, existsSync, linkSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { buildApp, type BuiltApp } from '../src/app';
-import { createInvite, createRecoveryLink, ensureSetupLink, findInvite, SETUP_FILE } from '../src/auth/invites';
+import { createInvite, createRecoveryLink, ensureSetupLink, findInvite, SETUP_FILE, watchSetupLink } from '../src/auth/invites';
 import { FRESH_MINUTES, IDLE_DAYS, createSession, liveSession } from '../src/auth/sessions';
 import { hashToken } from '../src/auth/tokens';
 import { Challenges } from '../src/auth/webauthn';
@@ -122,19 +123,131 @@ describe('the first admin', () => {
     expect(existsSync(join(cfg.keysDir, SETUP_FILE))).toBe(false);
   });
 
-  it('a link planted at the path is not followed (nor kept): a fresh link replaces it', () => {
+  it('a link planted at the path is not followed (nor kept): a fresh link replaces it, even one to the live link', () => {
     ensureSetupLink(db, cfg);
     const first = setupToken();
-    const target = join(cfg.keysDir, 'elsewhere.txt');
-    writeFileSync(target, 'keep me');
     const file = join(cfg.keysDir, SETUP_FILE);
-    // someone replaces the file with a link to another file: the next write removes the link, not the target
+    // someone moves the file away and puts a symlink to it in its place: it holds the live link, 0600, one link
+    const target = join(cfg.keysDir, 'elsewhere.txt');
+    const live = readFileSync(file, 'utf8');
+    writeFileSync(target, live, { mode: 0o600 });
     rmSync(file);
     symlinkSync(target, file);
     ensureSetupLink(db, cfg);
-    expect(readFileSync(target, 'utf8')).toBe('keep me');
+    // the next write removes the symlink, not its target, and the planted link is void
+    expect(lstatSync(file).isSymbolicLink()).toBe(false);
+    expect(readFileSync(target, 'utf8')).toBe(live);
     expect(findInvite(db, first)).toBeNull();
     expect(findInvite(db, setupToken())).not.toBeNull();
+  });
+
+  it('a file holding another kind of open link (an admin\'s invite) at /setup is not kept as the setup link', () => {
+    ensureSetupLink(db, cfg);
+    const setup = setupToken();
+    db.insert(t.person).values({ id: 'p_sam', name: 'Sam', role: 'adult', createdAt: new Date().toISOString() }).run();
+    const invite = createInvite(db, cfg, { kind: 'admin', personId: 'p_sam' });
+    const file = join(cfg.keysDir, SETUP_FILE);
+    rmSync(file);
+    writeFileSync(file, `${ORIGIN}/setup#${invite.token}\n`, { mode: 0o600 });
+    ensureSetupLink(db, cfg);
+    expect([setupToken() === invite.token, setupToken() === setup]).toEqual([false, false]);
+    expect(findInvite(db, setupToken())?.kind).toBe('setup');
+  });
+
+  describe('a kept link file must be exactly as Keepsake wrote it (PR #17 review, M1); otherwise a fresh 0600 file, new inode, old link void', () => {
+    const file = () => join(cfg.keysDir, SETUP_FILE);
+    const replaced = (first: string, inode: number) => {
+      ensureSetupLink(db, cfg);
+      const st = lstatSync(file());
+      expect(st.isFile()).toBe(true);
+      expect(st.mode & 0o777).toBe(0o600);
+      expect(st.nlink).toBe(1);
+      expect(st.ino).not.toBe(inode);
+      expect(setupToken()).not.toBe(first);
+      expect(findInvite(db, first)).toBeNull();
+    };
+    const start = () => { ensureSetupLink(db, cfg); return { first: setupToken(), inode: statSync(file()).ino }; };
+
+    it('kept as written: same content, same inode, 0600', () => {
+      const { first, inode } = start();
+      ensureSetupLink(db, cfg);
+      expect([setupToken(), statSync(file()).ino, statSync(file()).mode & 0o777]).toEqual([first, inode, 0o600]);
+    });
+    it('widened to 644 (or any group or other bit): replaced', () => {
+      for (const mode of [0o644, 0o640, 0o604, 0o601]) {
+        const { first, inode } = start();
+        chmodSync(file(), mode);
+        replaced(first, inode);
+      }
+    });
+    it('a hard link to it elsewhere: replaced, and the copy holds a void link', () => {
+      const { first, inode } = start();
+      const copy = join(cfg.keysDir, 'copy.txt');
+      linkSync(file(), copy);
+      replaced(first, inode);
+      expect(readFileSync(copy, 'utf8')).toContain(first);
+    });
+    it('a FIFO at the path: no hang at start, replaced', () => {
+      const { first, inode } = start();
+      rmSync(file());
+      execFileSync('mkfifo', ['-m', '600', file()]);
+      replaced(first, inode);
+    });
+    it('a big file starting with the live link: replaced', () => {
+      const { first, inode } = start();
+      const live = readFileSync(file(), 'utf8');
+      rmSync(file());
+      writeFileSync(file(), live + 'x'.repeat(4096), { mode: 0o600 });
+      replaced(first, inode);
+    });
+    it.skipIf(process.getuid?.() !== 0)('owned by another user: replaced', () => {
+      const { first, inode } = start();
+      chownSync(file(), 65534, 65534);
+      replaced(first, inode);
+    });
+  });
+
+  it('while Keepsake runs, a link that expires is replaced in the file (PR #17 review, L2)', () => {
+    vi.useFakeTimers();
+    try {
+      let now = new Date();
+      ensureSetupLink(db, cfg, now);
+      const first = setupToken();
+      const written: string[] = [];
+      const stop = watchSetupLink(db, cfg, { written: (f) => written.push(f), failed: (e) => { throw e; }, everyMs: 1000, now: () => now });
+      now = new Date(now.getTime() + 23 * 3_600_000);
+      vi.advanceTimersByTime(1000);
+      expect([written.length, setupToken()]).toEqual([0, first]);
+      now = new Date(now.getTime() + 2 * 3_600_000);
+      vi.advanceTimersByTime(1000);
+      expect(written).toEqual([join(cfg.keysDir, SETUP_FILE)]);
+      expect(setupToken()).not.toBe(first);
+      expect(findInvite(db, setupToken(), now)?.kind).toBe('setup');
+      // the new one is kept at the next checks
+      const second = setupToken();
+      vi.advanceTimersByTime(3000);
+      expect([written.length, setupToken()]).toEqual([1, second]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the watch does nothing once the household has its admin (the file is removed as at a start)', async () => {
+    vi.useFakeTimers();
+    try {
+      ensureSetupLink(db, cfg);
+      const written: string[] = [];
+      const stop = watchSetupLink(db, cfg, { written: (f) => written.push(f), failed: (e) => { throw e; }, everyMs: 1000 });
+      vi.useRealTimers();
+      expect((await enrol(setupToken(), 'Alex')).statusCode).toBe(200);
+      vi.useFakeTimers();
+      stop();
+      expect(written).toEqual([]);
+      expect(existsSync(join(cfg.keysDir, SETUP_FILE))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('needs a name; a wrong or reused challenge fails', async () => {

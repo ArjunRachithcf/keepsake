@@ -131,7 +131,7 @@ describe('sign-in and one-time links say what went wrong (Arjun\'s click-through
   });
   it('a replaced or used setup link points to the newest one in keys/setup-link.txt', () => {
     const gone = new ApiError(401, 'this link is unknown, used or expired');
-    expect(linkWords('setup', gone)).toBe('This setup link has been replaced or used. Use the newest one in keys/setup-link.txt.');
+    expect(linkWords('setup', gone)).toBe('This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.');
     expect(linkWords('enrol', gone)).toBe('This sign-in link has been used or has expired. Ask whoever made it for a new one.');
     expect(linkWords('setup', new ApiError(400, 'name: required'))).toBe('Name: required');
   });

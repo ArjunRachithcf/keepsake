@@ -4,7 +4,24 @@
 // same, {"v":1}); what is new is read from the API once Keepsake is open.
 /* global self, caches, clients, fetch, Response */
 const SHELL = 'keepsake-shell-v1';
-const PRECACHE = ['/', '/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+// The shell's static files, all on the manifest's guest_paths, so they are reachable for anyone this worker runs for.
+// Never `/`: under HomersLab it sits behind the edge's sign-in, which must never be kept as the shell (PR #17 review,
+// L4). The page itself is kept from a navigation that brings Keepsake's own page (`isShell`).
+const PRECACHE = ['/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+/** In Keepsake's index.html only: a page without it (an edge's sign-in page, an error page) is never kept. */
+const SHELL_MARK = '<meta name="keepsake-shell" content="1">';
+
+/** Keeps one same-origin file, only as Keepsake served it: no redirect (to a sign-in) is ever followed or kept. */
+async function keep(cache, path) {
+  try {
+    const res = await fetch(path, { redirect: 'error', credentials: 'same-origin' });
+    if (res.ok && !res.redirected && res.type === 'basic') await cache.put(path, res);
+  } catch { /* not reachable now: fetched from the network when asked for */ }
+}
+
+/** Whether a navigation's answer is Keepsake's own page: same origin, not redirected, HTML, with the shell's mark. */
+const isShell = (res, html) => res.ok && !res.redirected && res.type === 'basic'
+  && (res.headers.get('content-type') ?? '').startsWith('text/html') && html.includes(SHELL_MARK);
 
 /** The build's files a page names (/assets/…, hashed, never changing). */
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((m) => m[1]);
@@ -12,7 +29,7 @@ const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"
 /** The page and the files it names, kept for offline; build files the page no longer names are dropped. */
 async function keepShell(cache, html) {
   const wanted = new Set(assetsOf(html));
-  await Promise.all([...wanted].map(async (a) => { if (!(await cache.match(a))) await cache.add(a).catch(() => undefined); }));
+  await Promise.all([...wanted].map(async (a) => { if (!(await cache.match(a))) await keep(cache, a); }));
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/assets/') && !wanted.has(path)) await cache.delete(req);
@@ -22,7 +39,8 @@ async function keepShell(cache, html) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
-    await cache.addAll(PRECACHE);
+    await Promise.all(PRECACHE.map((p) => keep(cache, p)));
+    // A page kept by an earlier version: its build files again (the page itself only ever comes from a navigation).
     const page = await cache.match('/');
     if (page) await keepShell(cache, await page.text());
     await self.skipWaiting();
@@ -47,10 +65,15 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(SHELL);
       try {
         const res = await fetch(req);
-        if (res.ok && res.headers.get('content-type')?.startsWith('text/html')) {
-          // Kept as it came, its security headers (the CSP) with it.
+        if (res.ok && !res.redirected && res.type === 'basic') {
+          // Kept as it came, its security headers (the CSP) with it, and only if it is Keepsake's own page.
           const [kept, read] = [res.clone(), res.clone()];
-          event.waitUntil((async () => { await cache.put('/', kept); await keepShell(cache, await read.text()); })());
+          event.waitUntil((async () => {
+            const html = await read.text();
+            if (!isShell(kept, html)) return;
+            await cache.put('/', kept);
+            await keepShell(cache, html);
+          })());
         }
         return res;
       } catch {
