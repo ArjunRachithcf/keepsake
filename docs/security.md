@@ -192,6 +192,15 @@ backstop, and rogue routes run behind the seam there.
   every guest operation from the edge's address without an identity is a 401 or 409.
 - Under HomersLab there is no setup link and no Keepsake sign-in (the enrol and sign-in steps, and invites, are 404):
   the first admin is whoever the edge first names with `X-HomersLab-Role: admin` (`test/identity.test.ts`).
+- Signing out and inviting are the edge's too: `KEEPSAKE_SIGN_OUT_URL` and `KEEPSAKE_INVITE_URL` (optional, homerslab
+  only; standalone refuses to start with either) name its addresses, and the app shows "Sign out" (everyone, in the
+  account sheet and on Family) and "Invite someone" (admins, on the Household page; `inviteUrl` reaches admins only)
+  as plain links to them. Each must be a path on this origin (`/…`, never `//…`) or an absolute `https://` address
+  without credentials; no control character, space or backslash anywhere (`/\host` is another site to a browser),
+  no other scheme (`javascript:`, `data:`, `http:`): refused at start (`apps/server/src/config.ts`,
+  `test/edge-links.test.ts`). Before leaving for the sign-out, the app ends this device's push subscription
+  (`POST /api/push/unsubscribe`), so a signed-out phone gets nothing more for that person; the service worker keeps
+  nothing of the household to clear.
 - The logger redacts `authorization`, `cookie`, `x-homerslab-person`, `x-homerslab-name` and `x-homerslab-role`.
 - Kids sign in (their own passkey standalone, their role under HomersLab). Who manages a kid is Keepsake's own in both
   modes until HomersLab's household API gives it. Under HomersLab a person exists in Keepsake only after their first

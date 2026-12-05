@@ -61,6 +61,13 @@ export interface Config {
    * separated), https only. Empty (the default): the feature is off and no shop page is ever fetched.
    */
   shopHosts: readonly string[];
+  /**
+   * homerslab only: where "Sign out" goes (KEEPSAKE_SIGN_OUT_URL), and where an admin invites someone
+   * (KEEPSAKE_INVITE_URL). The edge signs people in, so these are its addresses: a path on this origin ("/…", not
+   * "//…") or an absolute https:// address (`edgeUrl`). null: not shown.
+   */
+  signOutUrl: string | null;
+  inviteUrl: string | null;
 }
 
 export type SealingKeySource = { value: string } | { file: string; create: boolean };
@@ -105,6 +112,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (env.KEEPSAKE_VAPID_SUBJECT !== undefined && !/^(?:mailto:[^\s@/]+@[^\s@/]+\.[^\s@/]+|https:\/\/[^\s/]+(?:\/\S*)?)$/.test(vapidSubject)) {
     throw new Error(`KEEPSAKE_VAPID_SUBJECT must be mailto:… or https://…, not ${vapidSubject}`);
   }
+  const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
+  const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
   return {
     mode,
     dataDir,
@@ -126,7 +135,38 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     vapidSubject,
     egress,
     shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS)),
+    signOutUrl,
+    inviteUrl,
   };
+}
+
+/**
+ * One of the edge's addresses (homerslab only; standalone signs people in itself, so one set there is refused): a path
+ * on this origin, "/" then no second "/" or "\" (a browser reads "//host" and "/\host" as another site), or an
+ * absolute https:// address without credentials. Never a control character, a space or a backslash anywhere, never
+ * another scheme (javascript:, data:, http:). Unset or empty: null.
+ */
+function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL'): string | null {
+  const v = env[key];
+  if (v === undefined || v === '') return null;
+  if (mode !== 'homerslab') throw new Error(`${key} is for homerslab mode only (standalone signs people in itself)`);
+  const refuse = () => new Error(`${key} must be a path on this origin (/…) or an https:// address, not ${JSON.stringify(v)}`);
+  // eslint-disable-next-line no-control-regex
+  if (v.length > 2000 || /[\u0000-\u0020\u007f-\u00a0\u2028\u2029\\]/.test(v)) throw refuse();
+  if (v.startsWith('/')) {
+    if (v.startsWith('//')) throw refuse();
+    const base = 'https://keepsake.invalid';
+    let u: URL;
+    try { u = new URL(v, base); } catch { throw refuse(); }
+    if (u.origin !== base) throw refuse();
+    return v;
+  }
+  // "https://", then a host written out (no credentials: no "@" before the path), as a browser and a person read it alike.
+  if (!/^https:\/\/[^/?#@]+(?:[/?#]|$)/.test(v)) throw refuse();
+  let u: URL;
+  try { u = new URL(v); } catch { throw refuse(); }
+  if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) throw refuse();
+  return u.href;
 }
 
 /** A host name as a shop's address names it: lower case letters, digits, dots and hyphens, two labels at least; no IP, no port. */

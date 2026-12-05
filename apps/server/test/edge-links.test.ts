@@ -1,0 +1,108 @@
+// The edge's addresses under HomersLab (KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL): homerslab only, a path on this
+// origin or an https address and nothing else, refused at start; signing out reaches everyone, inviting admins only;
+// and a device leaving for the edge's sign-out can end its push subscription as the person it was for.
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp, type BuiltApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import * as t from '../src/db/schema';
+import type { Db } from '../src/db/open';
+import { ORIGIN, TEST_P256DH, hl, homerslab, household, sessionCookie, standalone } from './helpers';
+
+const HL = { KEEPSAKE_MODE: 'homerslab', KEEPSAKE_ORIGIN: ORIGIN, KEEPSAKE_EDGE_IDENTITY: 'homerslab-v1', KEEPSAKE_TRUSTED_PROXY: '10.0.0.1' };
+const KEYS = ['KEEPSAKE_SIGN_OUT_URL', 'KEEPSAKE_INVITE_URL'] as const;
+
+describe('config: the edge\'s addresses', () => {
+  it('unset or empty: none', () => {
+    expect(loadConfig(HL)).toMatchObject({ signOutUrl: null, inviteUrl: null });
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '', KEEPSAKE_INVITE_URL: '' })).toMatchObject({ signOutUrl: null, inviteUrl: null });
+  });
+
+  it('a path on this origin, or an https address', () => {
+    const c = loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '/outpost.goauthentik.io/sign_out', KEEPSAKE_INVITE_URL: 'https://home.example/people/invite?app=keepsake#new' });
+    expect(c.signOutUrl).toBe('/outpost.goauthentik.io/sign_out');
+    expect(c.inviteUrl).toBe('https://home.example/people/invite?app=keepsake#new');
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: 'https://auth.example:9443/if/flow/default-invalidation-flow/' }).signOutUrl)
+      .toBe('https://auth.example:9443/if/flow/default-invalidation-flow/');
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '/' }).signOutUrl).toBe('/');
+  });
+
+  it.each(KEYS)('%s: anything else is refused at start', (key) => {
+    const bad = [
+      'javascript:alert(1)', 'JavaScript:alert(1)', ' javascript:alert(1)', 'data:text/html,hi', 'vbscript:x',
+      'http://auth.example/sign_out', 'HTTP://auth.example/', 'ftp://auth.example/',
+      '//evil.example/sign_out', '/\\evil.example', '\\\\evil.example', '/ok\\..\\x', '///evil.example',
+      'https://user:pw@auth.example/', 'https://', 'https:///x', 'https://auth.example/a b', 'https:auth.example',
+      'sign_out', 'outpost.goauthentik.io/sign_out', ' /sign_out', '/sign_out ', '/sign\tout', '/sign\nout', '/sign\rout',
+      '/a\u0000b', '/a\u007fb', '/a\u0085b', '/a b', '/a b', `/${'a'.repeat(2000)}`,
+    ];
+    for (const v of bad) expect(() => loadConfig({ ...HL, [key]: v }), JSON.stringify(v)).toThrow(new RegExp(`${key} must be a path on this origin`));
+  });
+
+  it.each(KEYS)('%s: homerslab only; standalone refuses to start with it', (key) => {
+    expect(() => standalone({ [key]: '/sign_out' })).toThrow(new RegExp(`${key} is for homerslab mode only`));
+    expect(() => standalone({ [key]: 'https://auth.example/' })).toThrow(/homerslab mode only/);
+    expect(() => standalone({ [key]: '' })).not.toThrow();
+  });
+
+  it('the manifest documents both, as optional config HomersLab gives (never set by Keepsake itself)', () => {
+    const m = parse(readFileSync(new URL('../../../contracts/homerslab-app.yaml', import.meta.url), 'utf8'));
+    for (const k of KEYS) {
+      expect(m.config.find((c: { key: string }) => c.key === k), k).toMatchObject({ optional: true });
+      expect(Object.keys(m.env), k).not.toContain(k);
+    }
+  });
+});
+
+describe('GET /household: who sees which address', () => {
+  const PROXY = '127.0.0.1';
+  let built: BuiltApp;
+  let db: Db;
+  beforeAll(async () => {
+    db = household();
+    built = await buildApp(homerslab(PROXY, { KEEPSAKE_EGRESS: 'on', KEEPSAKE_SIGN_OUT_URL: '/outpost.goauthentik.io/sign_out', KEEPSAKE_INVITE_URL: 'https://home.example/invite' }), db, { pushTransport: async () => 201 });
+    await built.app.ready();
+  });
+  afterAll(() => built.app.close());
+  const get = (h: Record<string, string>) => built.app.inject({ url: '/api/household', headers: h, remoteAddress: PROXY });
+
+  it('an admin: both', async () => {
+    const r = await get(hl('hl-alex', 'Alex', 'admin'));
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ mode: 'homerslab', signOutUrl: '/outpost.goauthentik.io/sign_out', inviteUrl: 'https://home.example/invite' });
+  });
+
+  it('a grown-up or a kid: signing out only, never the invitation', async () => {
+    for (const h of [hl('hl-sam', 'Sam', 'adult'), hl('hl-mia', 'Mia', 'kid')]) {
+      const r = await get(h);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toMatchObject({ signOutUrl: '/outpost.goauthentik.io/sign_out', inviteUrl: null });
+      expect(r.body).not.toContain('home.example');
+    }
+  });
+
+  it('unset under HomersLab, and always standalone: none', async () => {
+    for (const cfg of [homerslab(PROXY), standalone()]) {
+      const db2 = household();
+      const b = await buildApp(cfg, db2);
+      await b.app.ready();
+      const headers = cfg.mode === 'homerslab' ? hl('hl-alex', 'Alex', 'admin') : { cookie: sessionCookie(db2, 'p_alex') };
+      const r = await b.app.inject({ url: '/api/household', headers, remoteAddress: PROXY });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toMatchObject({ signOutUrl: null, inviteUrl: null });
+      await b.app.close();
+    }
+  });
+
+  it('before leaving for the edge\'s sign-out, the device ends its push subscription as that person', async () => {
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: { p256dh: TEST_P256DH, auth: Buffer.alloc(16, 3).toString('base64url') } };
+    const send = (method: 'PUT' | 'POST', url: string, body: unknown) => built.app.inject({
+      method, url, payload: body as object, remoteAddress: PROXY, headers: { ...hl('hl-sam', 'Sam', 'adult'), origin: ORIGIN },
+    });
+    expect((await send('PUT', '/api/push/subscription', sub)).statusCode).toBeLessThan(300);
+    expect(db.select().from(t.pushSubscription).all()).toHaveLength(1);
+    expect((await send('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint })).statusCode).toBeLessThan(300);
+    expect(db.select().from(t.pushSubscription).all()).toHaveLength(0);
+  });
+});

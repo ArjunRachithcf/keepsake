@@ -1,10 +1,11 @@
 // Family (spec §4): the grown-ups and the kids (with how many wishes wait for you), notifications on this device, and
-// standalone your passkeys and signing out. Admins reach the Household from here (and from the sidebar).
+// signing out (standalone your passkeys too; under HomersLab the edge's sign-out, when it gives its address). Admins
+// reach the Household from here (and from the sidebar).
 import { useEffect, useState } from 'react';
 import { api, type Home, type Person } from '../api';
 import { roleLabel, useHousehold } from '../household';
 import { Icon } from '../icons';
-import { AccountButton, You } from '../account';
+import { AccountButton, EdgeSignOut, You } from '../account';
 import { PushSwitch } from '../notify';
 import { Avatar, Group, Link, PageHead, TopLine } from '../ui';
 
@@ -50,7 +51,7 @@ export function Family({ onSignOut }: { onSignOut?: () => void }) {
         </div>
         <div>
           <PushSwitch />
-          {onSignOut && <You onSignOut={onSignOut} />}
+          {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}
         </div>
       </div>
     </>

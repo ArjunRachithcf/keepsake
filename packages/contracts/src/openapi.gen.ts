@@ -1287,6 +1287,10 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge's sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out) */
+            signOutUrl: string | null;
+            /** @description homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge's invitation); a path on this origin (/…) or an https:// address. null otherwise */
+            inviteUrl: string | null;
             /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
             timeZone: string;
             /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: it lists shops, and egress is on) */
