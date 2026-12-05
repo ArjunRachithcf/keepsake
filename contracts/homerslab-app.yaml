@@ -56,6 +56,8 @@ config:
   - { key: KEEPSAKE_SHOP_HOSTS, optional: true, description: 'Shops whose pages "Add from a link" may read (exact host names, comma separated; none by default: the feature is off). Each is egress (ADR 0011)' }
   - { key: KEEPSAKE_VAPID_SUBJECT, optional: true, description: 'Who runs this Keepsake, for the push services (mailto: or https:; default mailto:keepsake@example.org, which names no household)' }
   - { key: KEEPSAKE_EGRESS, optional: true, description: 'off: nothing leaves Keepsake (no push, no shop page); default on' }
+  - { key: KEEPSAKE_SIGN_OUT_URL, optional: true, description: "The edge's sign-out, which the account's Sign out opens (a path on this origin such as /outpost.goauthentik.io/sign_out, or an https:// address; anything else refused at start). Unset: no Sign out in Keepsake" }
+  - { key: KEEPSAKE_INVITE_URL, optional: true, description: "Where an admin invites someone into the household (the edge's invitation; a path on this origin or an https:// address). Unset: no Invite someone on the Household page" }
 network:
   # Philobiblos' convention (PR #12 review, N2). Enforced by Keepsake's one egress client as well (ADR 0011): https on
   # 443, public addresses only, nothing else reachable. The shops the household lists in KEEPSAKE_SHOP_HOSTS (comma

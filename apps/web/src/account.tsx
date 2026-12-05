@@ -1,12 +1,13 @@
 // The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, the glass level
-// on this device, notifications on this device, and standalone your passkeys, another device and signing out. The
-// passkeys and signing out show on Family too (the design's board 5a).
+// on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
+// HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
+// design's board 5a).
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api, message, type OneTimeLink, type Passkeys } from './api';
 import { day, weekdayDate } from './format';
 import { roleLabel, useHousehold } from './household';
 import { GLASS_LEVELS, savedGlass, setGlass, type GlassLevel } from './motion';
-import { PushSwitch } from './notify';
+import { PushSwitch, unsubscribeThisDevice } from './notify';
 import { Avatar, Group, MadeLink, Notice, Sheet, useConfirm } from './ui';
 
 /** Opens the account sheet. */
@@ -14,13 +15,39 @@ export const AccountContext = createContext<() => void>(() => undefined);
 export const useAccount = () => useContext(AccountContext);
 
 export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut?: () => void }) {
-  const { me } = useHousehold();
+  const { me, household } = useHousehold();
   return (
     <Sheet title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
       <GlassLevel />
       <PushSwitch />
-      {onSignOut && <You onSignOut={onSignOut} />}
+      {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}
     </Sheet>
+  );
+}
+
+/**
+ * Leaving for the edge's sign-out (KEEPSAKE_SIGN_OUT_URL): this device's push subscription ends first, so a signed-out
+ * phone gets nothing more for this person. Nothing else of theirs is kept here (the service worker keeps no API
+ * answer). Then a full navigation, never a fetch: the edge ends its own session and shows its own page.
+ */
+export async function leaveForSignOut(url: string, unsubscribe: () => Promise<void> = unsubscribeThisDevice, go: (u: string) => void = (u) => window.location.assign(u)): Promise<void> {
+  await Promise.race([unsubscribe().catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
+  go(url);
+}
+
+/** HomersLab: Sign out, a plain link to the edge's sign-out (it works without the app's script too). */
+export function EdgeSignOut({ url }: { url: string }) {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <section className="ks-buttons" aria-label="Signing out">
+      <a className="btn btn-block" href={url} aria-disabled={leaving || undefined} onClick={(e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (leaving) return;
+        setLeaving(true);
+        void leaveForSignOut(url);
+      }}>{leaving ? 'Signing out…' : 'Sign out'}</a>
+    </section>
   );
 }
 

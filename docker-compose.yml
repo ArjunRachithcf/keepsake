@@ -21,6 +21,8 @@ services:
       # Empty: off. KEEPSAKE_EGRESS=off: nothing leaves Keepsake (no push either).
       KEEPSAKE_SHOP_HOSTS: ${KEEPSAKE_SHOP_HOSTS:-}
       KEEPSAKE_EGRESS: ${KEEPSAKE_EGRESS:-on}
+      # Not here: KEEPSAKE_SIGN_OUT_URL and KEEPSAKE_INVITE_URL are the HomersLab edge's addresses (homerslab mode only;
+      # standalone refuses to start with either set, since it signs people in and out itself).
     volumes: [ "./data:/data:Z", "./keys:/keys:Z" ]
     ports: [ "127.0.0.1:${KEEPSAKE_PORT:-8080}:8080" ]
     read_only: true

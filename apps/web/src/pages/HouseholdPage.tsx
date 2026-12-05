@@ -1,12 +1,14 @@
 // The household, for admins (spec §4, board 5b): the currency, the people (roles, kids' parents, one-time sign-in
-// links shown right under whom they are for, signing out and resetting passkeys), every guest link, and the sheet's
-// one-time import. Removing someone is on their own page (Family › their name › Remove).
+// links shown right under whom they are for, signing out and resetting passkeys; under HomersLab inviting someone at
+// the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
+// their own page (Family › their name › Remove).
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { dateTime, weekdayDate } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
+import { Icon } from '../icons';
 import { Avatar, Check, MadeLink, Notice, PageHead, TopLine, useConfirm } from '../ui';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
@@ -108,6 +110,7 @@ export function HouseholdPage() {
               </li>
             </ul>
           )}
+          {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} />}
           <ul className="group glass lead-md">
             {household.people.map((p) => [
               <li className={`row row-wrap${p.role === 'kid' ? ' is-top' : ''}`} key={p.id} data-row={p.id}>
@@ -161,5 +164,20 @@ export function HouseholdPage() {
         </Sec>
       </div>
     </>
+  );
+}
+
+/** HomersLab: people join at the edge (KEEPSAKE_INVITE_URL), another site, so it opens in a new tab. */
+export function InviteRow({ url }: { url: string }) {
+  return (
+    <ul className="group glass">
+      <li>
+        <a className="row row-link row-action" href={url} target="_blank" rel="noopener noreferrer">
+          <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="plus" className="icon icon-md" /></span>
+          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">In HomersLab, in a new tab. They appear here once they open Keepsake.</span></span>
+          <Icon name="external" className="icon row-chev" />
+        </a>
+      </li>
+    </ul>
   );
 }
