@@ -49,7 +49,6 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-nav-lens { position: absolute; left: 0; right: 0; top: 0; z-index: 0; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); transform: translateY(var(--y, 0px)); opacity: 0; pointer-events: none; transition: transform var(--dur-snappy) var(--spring-snappy), height var(--dur-snappy) var(--spring-snappy), opacity var(--dur-fast); }
 .ks-nav-lens.is-on { opacity: 1; }
 .ks-nav-lens.is-still { transition: none; }
-.ks-side .nav-item .poster-small { width: 18px; height: 18px; border-radius: 5px; }
 .ks-side .me-row { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast), transform var(--dur-spring) var(--spring); }
 .ks-side .me-row:hover { background: var(--hover); }
 .ks-side .me-row:active { transform: scale(var(--press-scale)); transition-duration: var(--dur-fast), var(--dur-press); }
@@ -122,71 +121,15 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .ks-chips::-webkit-scrollbar { display: none; }
 .ks-chips .chip { height: 34px; flex: none; }
-.ks-chips .poster-small { width: 14px; height: 14px; border-radius: 4px; }
 @media (max-width: 640px) { .ks-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); } }
-
-/* ======================================================================== posters and the draw (Keepsake's own) */
-.poster {
-  --base: #0F3B34; --dot: #C2503E; --dot2: #D9A33B;
-  position: relative; overflow: hidden; padding: 20px; border-radius: var(--radius-card); color: #FFFFFF; background:
-    radial-gradient(circle at 84% 24%, var(--dot) 0 34px, transparent 35px),
-    radial-gradient(circle at 92% 82%, var(--dot2) 0 22px, transparent 23px),
-    var(--base);
-  box-shadow: var(--mat-depth);
-}
-.poster-pine { --base: #0F3B34; --dot: #C2503E; --dot2: #D9A33B; }
-.poster-berry { --base: #8E2445; --dot: #F7B8CB; --dot2: #F2C14E; }
-.poster-night { --base: #1C2A4A; --dot: #F1E3B5; --dot2: #8B9BC4; }
-.poster-gold { --base: #6B4E0F; --dot: #E2C275; --dot2: #C9A24A; }
-.poster > * { position: relative; max-width: 68%; }
-.poster-small { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 10px; box-shadow: none; background:
-  radial-gradient(circle at 74% 28%, var(--dot) 0 6px, transparent 7px), radial-gradient(circle at 36% 70%, var(--dot2) 0 4px, transparent 5px), var(--base); }
-.poster-eyebrow { font-size: var(--fs-foot); font-weight: var(--weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; }
-.poster-title { margin-top: 30px; font-size: var(--fs-large-title); line-height: 1.1; font-weight: var(--weight-bold); letter-spacing: var(--tracking-large); }
-.poster-title:focus { outline: none; }
-.poster-sub { margin-top: 4px; font-size: var(--fs-sub); }
-.poster .btn { margin-top: 14px; background: #FFFFFF; color: var(--base); }
-.poster .btn-row .btn { margin-top: 0; }
-.poster .btn.is-soft { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; }
-.poster-hero { min-height: 168px; }
-@media (min-width: 641px) { .poster-hero { min-height: 200px; padding: 28px; } .poster-hero .poster-title { font-size: 44px; } .poster-hero .poster-sub { font-size: var(--fs-body); } }
-.next-card { display: block; color: inherit; text-decoration: none; border-radius: var(--radius-card); transition: transform var(--dur-spring) var(--spring); }
-.next-card:active { transform: scale(0.98); transition-duration: var(--dur-press); }
-.next-card .poster { min-height: 150px; }
-.next-title { margin-top: 34px; font-size: var(--fs-title); line-height: 1.2; font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
-
-.draw-card { position: relative; overflow: hidden; display: grid; gap: 4px; justify-items: start; min-height: 168px; padding: 20px; border-radius: var(--radius-card); background: #1C2A4A; color: #FFFFFF; box-shadow: var(--mat-depth); transition: background-color var(--dur-smooth) var(--spring-smooth); }
-.draw-card::after { content: ""; position: absolute; right: -36px; top: -36px; width: 140px; height: 140px; border-radius: 50%; background: #8B9BC4; opacity: 0.35; pointer-events: none; transition: background-color var(--dur-smooth); }
-.draw-card > * { position: relative; z-index: 1; }
-.draw-card.is-open { background: #0F3B34; }
-.draw-card.is-open::after { background: #D9A33B; }
-.draw-title { margin-top: 8px; font-size: var(--fs-large-title); line-height: 1.1; font-weight: var(--weight-bold); letter-spacing: var(--tracking-large); }
-.draw-card .btn { margin-top: 12px; background: #FFFFFF; color: #1C2A4A; }
-.draw-card .btn-text { margin-top: 10px; padding: 0; border: 0; background: none; color: #FFFFFF; font: inherit; font-size: var(--fs-sub); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .draw-progress { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; margin-top: 8px; }
 .draw-progress > span { display: block; height: 100%; width: var(--value, 0%); background: var(--accent); border-radius: 3px; transition: width var(--dur-smooth) var(--spring-smooth); }
 /* the reveal: the card gives a little and springs back, its light swells, the name comes into focus. Short: under a
    second, and nothing under reduced motion (the kit's rule sets every duration to 0) */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes ks-draw-give { 0% { transform: scale(1); } 22% { transform: scale(0.965); } 100% { transform: scale(1); } }
-  @keyframes ks-draw-light { from { transform: scale(0.35); opacity: 0.1; } 55% { opacity: 0.55; } to { transform: scale(1); opacity: 0.35; } }
   @keyframes ks-draw-name { from { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(10px); letter-spacing: 0.04em; } }
   @keyframes ks-draw-line { from { opacity: 0; transform: translateY(6px); } }
-  .draw-card.is-revealing { animation: ks-draw-give var(--dur-bouncy) var(--spring-bouncy) both; }
-  .draw-card.is-revealing::after { animation: ks-draw-light var(--dur-reveal) var(--ease-out) both; }
-  .draw-card.is-revealing .draw-title { animation: ks-draw-name 620ms var(--ease-out) 90ms both; }
-  .draw-card.is-revealing .poster-eyebrow, .draw-card.is-revealing .poster-sub, .draw-card.is-revealing .btn-text { animation: ks-draw-line var(--dur-base) var(--ease-out) 260ms both; }
 }
-:root[data-motion="reduce"] .draw-card.is-revealing, :root[data-motion="reduce"] .draw-card.is-revealing * { animation: none !important; }
-
-/* the poster picker of a celebration's form */
-.ks-posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
-.ks-posters legend { margin-bottom: 8px; padding: 0; }
-.ks-poster-option { display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: var(--radius-inner); cursor: pointer; font-size: var(--fs-sub); }
-.ks-poster-option input { position: absolute; opacity: 0; pointer-events: none; }
-.ks-poster-option .poster-small { width: 44px; height: 44px; border-radius: 12px; transition: transform var(--dur-spring) var(--spring), box-shadow var(--dur-fast); }
-.ks-poster-option:has(input:checked) .poster-small { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); transform: scale(1.04); }
-.ks-poster-option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* a list of ticks (parents, for whom, who draws): each a real, labelled checkbox */
 .ks-checks { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
@@ -244,8 +187,6 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
   .ks-auth-card.is-hero .ks-card-head { flex-direction: column; }
   .ks-auth-card.is-hero .group { text-align: left; width: 100%; }
 }
-.ks-guest { max-width: 1100px; margin: 0 auto; display: grid; gap: var(--space-6); }
-.ks-guest .ks-auth-bar .pill { height: 32px; padding: 0 14px; }
 
 /* ======================================================================== sheets: the app's own, never the browser's boxes */
 /* The native modal dialog holds the scrim and the kit's sheet: the page behind is inert, Escape asks to close. The
@@ -581,7 +522,6 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 [class*="tone-"] .badge { background: rgba(255, 255, 255, 0.18); color: inherit; }
 [class*="tone-"] :is(button, a, input, textarea):focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
 .ks-page .ks-chips .chip { height: 44px; padding: 0 16px; font-size: 16px; }
-.ks-page .ks-chips .poster-small { display: none; }
 
 /* a wish: its name and price; one thing to do on the right, the rest in words below */
 .ks-page .row.ks-wish { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; align-content: center; min-height: 72px; padding: 10px 0; }
@@ -632,3 +572,84 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { background: var(--k-lens); }
 }
 @media (max-width: 640px) { .ks-page .row.row-wrap .row-trail { box-sizing: border-box; width: auto; flex: 1 1 60%; max-width: 100%; justify-content: flex-start; } }
+
+/* ======================================================================== the new look: the year, the draw, a guest's page */
+.ks-year-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ks-year-cols, .ks-year li { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; }
+.ks-year-cols { padding-bottom: 8px; font-size: 16px; font-weight: 600; color: var(--k-mute); }
+.ks-year ol { margin: 0; padding: 0; list-style: none; }
+.ks-year li { min-height: 44px; padding: 4px 0; align-items: start; }
+.ks-year li:not(.is-empty) { padding: 6px 0; }
+.ks-year h2 { padding-top: 10px; font-size: 16px; line-height: 20px; font-weight: 500; color: var(--k-mute); }
+.ks-year h2 small { display: block; font-size: 14px; }
+.ks-year h2.is-now { font-weight: 700; color: var(--k-link); }
+.ks-year li > div { display: grid; gap: 8px; min-width: 0; }
+.ks-date { display: grid; gap: 1px; min-height: 66px; padding: 11px 14px; border-radius: 20px; text-decoration: none; font-size: 16px; line-height: 20px; }
+.ks-date b { font-size: 19px; line-height: 23px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; hyphens: auto; }
+.ks-date:focus-visible { outline: 3px solid var(--k-teal) !important; outline-offset: 2px; }
+@media (min-width: 641px) { .ks-year-cols, .ks-year li { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; } .ks-date { padding: 16px 20px; } }
+
+.ks-regular { font-weight: 400; }
+.ks-hero-edit { min-height: 44px; margin: 6px 0 -12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.ks-draw { position: relative; overflow: hidden; padding: 24px var(--k-side) 28px; }
+.ks-draw .ks-inner { position: relative; z-index: 1; display: grid; gap: 6px; }
+.ks-draw-title { font-size: 44px; line-height: 1.06; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; }
+.ks-draw-sub { max-width: 320px; font-size: 18px; line-height: 25px; }
+.ks-draw-lead { font-size: 22px; line-height: 28px; font-weight: 600; }
+.ks-draw .ks-cta { width: 100%; max-width: 420px; margin-top: 14px; text-decoration: none; }
+.ks-draw .ks-cta .icon { width: 20px; height: 20px; stroke-width: 2.2; }
+.ks-draw.tone-teal .ks-cta, .ks-draw .ks-cta { color: #1D1D1F; }
+/* the name sits in the circle */
+.ks-draw.is-open { min-height: 520px; display: grid; align-items: end; }
+.ks-draw.is-open::before, .ks-draw.is-open::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
+.ks-draw.is-open::before { width: 560px; height: 560px; left: 50%; top: -20px; margin-left: -325px; background: var(--k-teal); }
+.ks-draw.is-open::after { width: 88px; height: 88px; right: 16px; top: 16px; background: var(--k-lilac); }
+.ks-draw-name .ks-large { font-variant-numeric: normal; line-height: 1.08; }
+.ks-draw-do { display: grid; gap: 8px; max-width: 420px; margin-top: 30px; }
+.ks-draw-do > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-draw-do button { flex: 1 1 140px; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 26px; background: #2E5B56; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+@media (min-width: 641px) { .ks-draw.is-open::before { left: 0; margin-left: -140px; width: 720px; height: 720px; top: -90px; } .ks-draw.is-open::after { right: auto; left: 600px; } .ks-draw { padding-top: 36px; padding-bottom: 40px; } }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ks-draw-grow { from { transform: scale(0.2); } }
+  .ks-draw.is-revealing::before { animation: ks-draw-grow 700ms var(--ease-out) both; }
+  .ks-draw.is-revealing::after { animation: ks-draw-grow 500ms var(--ease-out) 250ms both; }
+  .ks-draw.is-revealing .ks-draw-name { animation: ks-draw-name 620ms var(--ease-out) 90ms both; }
+  .ks-draw.is-revealing :is(.ks-draw-lead, .ks-draw-sub, .ks-draw-do) { animation: ks-draw-line var(--dur-base) var(--ease-out) 260ms both; }
+}
+:root[data-motion="reduce"] .ks-draw.is-revealing, :root[data-motion="reduce"] .ks-draw.is-revealing::before, :root[data-motion="reduce"] .ks-draw.is-revealing::after, :root[data-motion="reduce"] .ks-draw.is-revealing * { animation: none !important; }
+
+.ks-page.is-guest { --k-nav: 0px; }
+.ks-page.is-guest > .ks-mark { position: absolute; left: 16px; top: calc(19px + env(safe-area-inset-top)); }
+.ks-page.is-guest > .ks-hero { padding-top: calc(34px + env(safe-area-inset-top)); }
+.ks-page.is-guest .ks-hero .ks-large { margin-top: 12px; }
+.ks-page .ks-two.is-guest > * { display: grid; }
+.ks-tell { padding: 16px var(--k-side) 18px; }
+.ks-tell b { font-size: 19px; line-height: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.ks-tell p { margin-top: 4px; max-width: 720px; font-size: 16px; line-height: 22px; }
+.ks-name-first { display: grid; gap: 12px; margin-top: 18px; padding: 20px; border-radius: 24px; background: var(--k-soft); color: var(--k-on-soft); --text-2: var(--k-on-soft); --k-mute: var(--k-on-soft); }
+.ks-name-first h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; }
+.ks-page .input, .ks-page .select { min-height: 44px; font-size: 17px; }
+@media (max-width: 640px) { .ks-page.is-guest .ks-body { padding-top: 0; } }
+@media (max-width: 640px) { .ks-draw.is-open { padding-top: 112px; } }
+.ks-page.is-guest .group-head { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; color: var(--k-ink, var(--text)); }
+
+/* sign-in and setup: flat, like every other page */
+.ks-auth .ks-auth-card { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 0; }
+.ks-auth .ks-auth-card .btn-primary { min-height: 56px; font-size: 18px; }
+@media (max-width: 640px) { .ks-auth .ks-auth-card { padding-inline: 0; } }
+
+/* text at twice the size on a phone (WCAG 1.4.4): the bar keeps every tab, the year is one column */
+@media (max-width: 280px) {
+  .ks-tabbar { right: 8px; left: 8px; width: auto; }
+  .ks-tabbar a { flex: 1 1 0; min-width: 0; padding-inline: 2px; font-size: 13px; }
+  .ks-plus { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .ks-year-head .ks-step-title { font-size: 30px; line-height: 1.1; }
+  .ks-year-cols { display: none; }
+  .ks-year li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ks-year li.is-empty { display: none; }
+  .ks-hero.has-orbs::after, .ks-draw.is-open::after { opacity: 0; }
+  .ks-auth-bar { flex-wrap: wrap; }
+  .ks-auth-bar .pill { max-width: 100%; height: auto; min-height: 32px; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; }
+  .ks-auth-inner, .ks-auth-split, .ks-auth-card, .ks-auth-card > * { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
+  .ks-auth-card :is(h1, h2, p, .btn) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}

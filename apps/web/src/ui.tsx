@@ -1,10 +1,9 @@
 // Shared pieces on HomersLab's design system (UI round 4): page heads, inset grouped lists on glass, chips, notices,
-// the app's sheets (never the browser's boxes), posters, fields, switches, the logo and the made-here link. Every
+// the app's sheets (never the browser's boxes), fields, switches, the logo and the made-here link. Every
 // control is a real button, link or form field; every sheet keeps the focus inside, closes on Escape and gives the
 // focus back to what opened it.
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { Poster as PosterName } from './api';
 import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
@@ -106,14 +105,13 @@ export function Link({ to, className, children, ...rest }: { to: string; classNa
 }
 
 export function Chips<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: { id: T; label: string; poster?: PosterName }[]; onChange: (v: T) => void;
+  label: string; value: T; options: { id: T; label: string}[]; onChange: (v: T) => void;
 }) {
   return (
     <div className="ks-chips" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.id} type="button" className="chip" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           <Icon name="check" className="icon chip-check" />
-          {o.poster && o.id !== value && <span className={`poster-small poster-${o.poster}`} aria-hidden="true" />}
           {o.label}
         </button>
       ))}
@@ -296,12 +294,6 @@ export function ConfirmHost({ children }: { children: ReactNode }) {
 
 // ======================================================================== the rest
 
-export const POSTER_LABEL: Record<PosterName, string> = { pine: 'Pine', berry: 'Berry', night: 'Night', gold: 'Gold' };
-
-/** A celebration's poster: its colour with two lights (decorative; the name is always text beside or on it). */
-export function Poster({ poster, children, small, className = '' }: { poster: PosterName; children?: ReactNode; small?: boolean; className?: string }) {
-  return <div className={`poster${small ? ' poster-small' : ''} poster-${poster} ${className}`.trim()} aria-hidden={children ? undefined : true}>{children}</div>;
-}
 
 export function Field({ label, hint, children, id }: { label: string; hint?: ReactNode; children: ReactNode; id: string }) {
   return (

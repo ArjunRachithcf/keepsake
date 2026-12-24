@@ -5,9 +5,11 @@
 //
 // The server sends a giver's person only to that giver, once they opened theirs. Hiding it again is this page's: the
 // name is then not in the page at all, and after a reload the card starts hidden.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
-import { dateTime, day, fractionDigits, money, numericDate, parseMoney, toMoneyText } from './format';
+import { Large } from './blocks';
+import { dateTime, day, fractionDigits, numericDate, parseMoney, shortMoney, toMoneyText } from './format';
+import { Icon } from './icons';
 import { useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
@@ -66,48 +68,38 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const cur = household.currency;
   const mine = d.mine;
   const receiver = mine.receiver;
-  const budget = d.budgetMinor !== null && cur ? `Budget about ${money(d.budgetMinor, cur)}.` : '';
+  const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
   const open = async () => {
     if (!guard.start()) return; setError(null);
     try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); setShown(true); setRevealing(true); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const isOpen = shown && Boolean(receiver);
+  const say = (title: string, sub: string, action?: ReactNode) => <><p className="ks-block-title">Your draw</p><p className="ks-draw-title">{title}</p><p className="ks-draw-sub">{sub}</p>{action}</>;
   return (
-    <div className="ks-stack">
-      {d.redrawnAt && !mine.opened && <Notice title="The names were drawn again">Your person may have changed: open yours again.</Notice>}
-      <div className={`draw-card${isOpen ? ' is-open' : ''}${revealing ? ' is-revealing' : ''}`}>
-        {!d.drawn && <><p className="poster-eyebrow">Your draw</p><p className="draw-title">Not drawn yet</p><p className="poster-sub">{celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.'}</p></>}
-        {d.drawn && !mine.opened && !mine.canOpen && (
-          <><p className="poster-eyebrow">Your draw is sealed</p><p className="draw-title">Opens together</p>
-            <p className="poster-sub">{d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.'}</p></>
-        )}
-        {d.drawn && !mine.opened && mine.canOpen && (
-          <><p className="poster-eyebrow">Your draw is ready</p><p className="draw-title">Who will it be?</p>
-            <p className="poster-sub">Only you will know.{budget ? ` ${budget}` : ''}</p>
-            <button type="button" className="btn btn-lg" disabled={busy} onClick={() => void open()}>Open your draw</button></>
-        )}
-        {mine.opened && receiver && !shown && (
-          <><p className="poster-eyebrow">Your draw</p><p className="draw-title">Sealed again</p>
-            <p className="poster-sub">Only you know who it is.</p>
-            <button type="button" className="btn btn-lg" onClick={() => { setShown(true); setRevealing(true); }}>Show your draw</button></>
-        )}
-        {mine.opened && receiver && shown && (
-          <><p className="poster-eyebrow">You give to</p><p className="draw-title" aria-live="polite">{receiver.name}</p>
-            <p className="poster-sub">{budget ? `${budget} ` : ''}Only you know.</p>
-            <button type="button" className="btn-text" onClick={() => setShown(false)}>Hide again</button></>
-        )}
-        {mine.opened && !receiver && mine.unreadable && <><p className="poster-eyebrow">Your draw</p><p className="draw-title">It does not open</p><p className="poster-sub">Its key is not on the server any more. {celebration.host ? `${celebration.host.name} can draw the names again.` : 'The host can draw the names again.'}</p></>}
-        {mine.opened && !receiver && !mine.unreadable && <><p className="poster-eyebrow">Your draw</p><p className="draw-title">They have left</p><p className="poster-sub">The person you drew is no longer in the household.</p></>}
+    <section className={`ks-draw ${isOpen ? 'tone-deep is-open' : 'tone-teal has-orbs'}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+      <div className="ks-inner">
+        {d.redrawnAt && !mine.opened && <p className="ks-draw-sub"><b>The names were drawn again.</b> Your person may have changed.</p>}
+        {!d.drawn && say('Not drawn yet', celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.')}
+        {d.drawn && !mine.opened && !mine.canOpen && say('Opens together', d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.')}
+        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <button type="button" className="ks-cta" disabled={busy} onClick={() => void open()}><span>Open your draw</span></button>)}
+        {mine.opened && receiver && !shown && say('Sealed again', 'Only you know who it is.', <button type="button" className="ks-cta" onClick={() => { setShown(true); setRevealing(true); }}><span>Show your draw</span></button>)}
+        {isOpen && receiver && <>
+          <p className="ks-draw-lead">For {celebration.name} you give to</p>
+          <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{receiver.name}</Large></div>
+          <p className="ks-draw-sub">{budget}Only you can see this name.{mine.receiverGuest ? ` ${receiver.name} joined by link and keeps no list here.` : ''}</p>
+          <div className="ks-draw-do">
+            {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>See {receiver.name}’s wishes</span><Icon name="chevronRight" /></Link>}
+            <div>
+              {!mine.receiverGuest && <button type="button" onClick={() => setAsk(true)}>Ask {receiver.name} something</button>}
+              <button type="button" onClick={() => setShown(false)}>Hide the name</button>
+            </div>
+          </div>
+        </>}
+        {mine.opened && !receiver && mine.unreadable && say('It does not open', `Its key is not on the server any more. ${celebration.host ? `${celebration.host.name} can draw the names again.` : 'The host can draw the names again.'}`)}
+        {mine.opened && !receiver && !mine.unreadable && say('They have left', 'The person you drew is no longer in the household.')}
       </div>
-      {isOpen && receiver && !mine.receiverGuest && (
-        <div className="btn-row">
-          <Link to={`/family/${receiver.id}`} className="btn">{receiver.name}’s wishes</Link>
-          <button type="button" className="btn" onClick={() => setAsk(true)}>Ask {receiver.name}</button>
-        </div>
-      )}
-      {isOpen && receiver && mine.receiverGuest && <p className="hint">{receiver.name} joined by link: they keep no list in Keepsake.</p>}
       {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
-    </div>
+    </section>
   );
 }
 

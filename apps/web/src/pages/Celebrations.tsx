@@ -1,16 +1,16 @@
-// Celebrations (spec §4): coming up (date, "2 to approve", the draw) and past ones; a celebration's page with its
-// poster, your draw (sealed, then a short reveal), the draw's state and the host's part, and everyone's list for it;
-// a new celebration (the host: poster, date, place, for whom, and the draw's options). On a desktop the lists are the
-// left column and the draw beside them.
+// The year (spec §4): every celebration on its month; a celebration's page with your draw (sealed, then a short reveal),
+// the draw's state and the host's part, and everyone's list for it; a new celebration (the host: date, place, for whom,
+// and the draw's options). On a desktop the lists are the left column and the draw's state beside them.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { POSTERS } from '@keepsake/contracts';
 import { api, message, type Celebration, type CelebrationInput, type CelebrationPage, type Celebrations as List } from '../api';
-import { celebrationLine, inDays, weekdayDate } from '../format';
+import { usePlus } from '../adding';
+import { Large, isOwnDay, tones, type Tone } from '../blocks';
+import { celebrationLine, inDays, longDay, longWeekday, monthName, today } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
-import { AddRow, Avatar, Check, Field, Group, IconButton, Link, Loading, Notice, PageHead, POSTER_LABEL, Poster, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
+import { AddRow, Check, Field, Group, Link, Loading, Notice, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawFields, DrawRest, defaultDrawOptions, drawInput, useDraw, useManagesDraw, type DrawOptions } from '../draw';
 
@@ -18,26 +18,34 @@ import { DrawCard, DrawFields, DrawRest, defaultDrawOptions, drawInput, useDraw,
 const drawLine = (c: Celebration) => {
   const d = c.draw;
   if (!d || !c.upcoming) return '';
-  if (d.mine === 'ready') return ' · your draw is ready to open';
-  if (d.drawn) return ` · ${d.opened} of ${d.total} opened their draw`;
-  return ' · names to draw';
+  if (d.mine === 'ready') return 'Your draw is ready to open';
+  if (d.drawn) return `${d.opened} of ${d.total} opened their draw`;
+  return 'Names to draw';
 };
 
-function CelebrationRow({ c }: { c: Celebration }) {
+/** The months to show, "2026-12" first: a year from this one, longer when something is planned later. */
+export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today()): string[] {
+  const last = upcoming.map((c) => c.nextDate.slice(0, 7)).sort().at(-1) ?? '';
+  const out: string[] = [];
+  let y = Number(now.slice(0, 4)), m = Number(now.slice(5, 7));
+  for (let n = 0; n < 12 || (out.at(-1)! < last && n < 36); n++) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+/** A celebration on the year: its colour says whose day it is (violet someone's own, soft yours). */
+function OnTheYear({ c, tone }: { c: Celebration; tone: Tone }) {
+  const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : ''].filter(Boolean);
   return (
-    <li data-row={c.id}>
-      <Link to={`/celebrations/${c.id}`} className="row row-link">
-        <span className="row-lead"><Poster poster={c.poster} small /></span>
-        <span className="row-main">
-          <span className="row-title">{c.name}</span>
-          <span className="row-sub wrap">{celebrationLine(c)}{c.upcoming ? ` · ${inDays(c.daysUntil)}` : ''}{c.toApprove ? ` · ${c.toApprove} to approve` : ''}{drawLine(c)}</span>
-        </span>
-        <Icon name="chevronRight" className="icon row-chev" />
-      </Link>
-    </li>
+    <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
+      <b>{c.name}</b><span>{longDay(c.nextDate)}</span>{more.map((x) => <span key={x}>{x}</span>)}
+    </Link>
   );
 }
 
+/** The family's year: months from this one down, what everyone shares on the left, someone's own days on the right. */
 export function Celebrations() {
   const { me } = useHousehold();
   const [list, setList] = useRows<List>();
@@ -47,20 +55,41 @@ export function Celebrations() {
   const load = useCallback(() => api<List>('/celebrations').then(setList, (e) => setError(message(e))), [setList]);
   useEffect(() => { void load(); }, [load]);
   const canAdd = me.role !== 'kid';
+  const h1 = useRef<HTMLHeadingElement>(null);
+  usePageTitle('The family’s year', h1);
+  const tone = tones(list?.upcoming ?? []);
+  const of = (c: Celebration): Tone => (isOwnDay(c) && c.people[0] === me.id ? 'soft' : tone.get(c.id) ?? 'deep');
   return (
     <>
-      <TopLine end={<>{canAdd && <IconButton icon="plus" label="New celebration" onClick={() => setAdding(true)} />}</>} />
-      <PageHead title="Celebrations" wideSub sub="Birthdays, Christmas and the rest: their dates, their lists and their draws."
-        actions={canAdd ? <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />New celebration</button> : undefined} />
+      <header className="ks-year-head">
+        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>The family’s year</h1>
+        {canAdd && <button type="button" className="btn" onClick={() => setAdding(true)}>New celebration</button>}
+      </header>
       {error && <Notice kind="error">{error}</Notice>}
       {!list && !error && <Loading />}
       {list && <>
-        <Group title="Coming up" lead="md">
-          {list.upcoming.length === 0 && <li className="row"><span className="row-sub">Nothing planned yet.</span></li>}
-          {list.upcoming.map((c) => <CelebrationRow key={c.id} c={c} />)}
-          {canAdd && <AddRow label="New celebration" onClick={() => setAdding(true)} />}
-        </Group>
-        {list.past.length > 0 && <Group title="Past" lead="md">{list.past.map((c) => <CelebrationRow key={c.id} c={c} />)}</Group>}
+        <div className="ks-year">
+          <div className="ks-year-cols" aria-hidden="true"><span /><span>Together</span><span>Own days</span></div>
+          <ol>
+            {monthsOf(list.upcoming).map((m, i) => {
+              const here = list.upcoming.filter((c) => c.nextDate.startsWith(m));
+              const [shared, own] = [here.filter((c) => !isOwnDay(c)), here.filter(isOwnDay)];
+              return (
+                <li key={m} className={here.length ? '' : 'is-empty'} aria-hidden={here.length ? undefined : true}>
+                  <h2 aria-label={monthName(m)} className={i === 0 ? 'is-now' : ''}>{monthName(m).slice(0, 3)}{(i > 0 && m.endsWith('-01')) && <small>{m.slice(0, 4)}</small>}</h2>
+                  <div>{shared.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
+                  <div>{own.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+        {list.upcoming.length === 0 && <p className="ks-step-sub">Nothing planned yet.</p>}
+        {list.past.length > 0 && <Group title="Past">{list.past.map((c) => (
+          <li key={c.id} data-row={c.id}><Link to={`/celebrations/${c.id}`} className="row row-link">
+            <span className="row-main"><span className="row-title">{c.name}</span><span className="row-sub wrap">{celebrationLine(c)}</span></span><Icon name="chevronRight" className="icon row-chev" />
+          </Link></li>
+        ))}</Group>}
       </>}
       <Sheet title="New celebration" open={adding} onClose={() => setAdding(false)}>
         <CelebrationForm onDone={(c) => { setAdding(false); if (c) go(`/celebrations/${c.id}`); else void load(); }} />
@@ -88,9 +117,9 @@ export function CelebrationView({ id }: { id: string }) {
     } catch (e) { setError(message(e)); }
   }, [id, setPage]);
   useEffect(() => { void load(); }, [load]);
-  const back = { to: '/celebrations', label: 'Celebrations' };
-  if (error && !page) return <><TopLine back={back} /><Notice kind="error">{error}</Notice></>;
-  if (!page) return <><TopLine back={back} /><Loading /></>;
+  const back = { to: '/celebrations', label: 'The year' };
+  if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><Notice kind="error">{error}</Notice></div></>;
+  if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   return <CelebrationBody page={page} all={all} error={error} setError={setError} load={load} sheet={sheet} setSheet={setSheet} h1={h1}
     remove={async () => {
       const c = page.celebration;
@@ -108,30 +137,30 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const c = page.celebration;
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
-  const eyebrow = [c.recurrence === 'yearly' ? 'Every year' : 'Once', c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(' · ');
-  const when = [weekdayDate(c.nextDate), c.upcoming ? inDays(c.daysUntil) : null, c.place].filter(Boolean).join(' · ');
-  const back = { to: '/celebrations', label: 'Celebrations' };
+  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
+  const more = [c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
+  const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
+  usePlus(inIt ? `Add a wish for ${c.name}` : null, () => setSheet('wish'));
+  const back = { to: '/celebrations', label: 'The year' };
   const manages = useManagesDraw(c);
   // the rail only when there is a draw to show (or to set up, for its host)
   const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && c.upcoming)));
   return (
     <>
-      <TopLine back={back} end={c.canEdit ? <IconButton icon="more" label={`Change or remove ${c.name}`} onClick={() => setSheet('edit')} /> : undefined} />
-      <Poster poster={c.poster} className="poster-hero">
-        <p className="poster-eyebrow">{eyebrow}</p>
-        <h1 className="poster-title" ref={h1} tabIndex={-1}>{c.name}</h1>
-        <p className="poster-sub">{when}</p>
-        {(c.canEdit || inIt) && (
-          <div className="btn-row ks-wide" style={{ marginTop: 14 }}>
-            {c.canEdit && <button type="button" className="btn btn-sm is-soft" onClick={() => setSheet('edit')}>Change</button>}
-            {inIt && <button type="button" className="btn btn-sm" onClick={() => setSheet('wish')}><Icon name="plus" />Add a wish for {c.name}</button>}
-          </div>
-        )}
-      </Poster>
+      <TopLine back={back} />
+      <header className={`ks-hero tone-${tone} has-orbs`}>
+        <div className="ks-inner">
+          <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{c.name}</Large></h1>
+          <p className="ks-block-title">{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
+          {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>Change<span className="sr-only"> or remove {c.name}</span></button>}
+        </div>
+      </header>
+      {hasDraw && <DrawCard {...draw} celebration={c} onChanged={() => void load()} />}
+      <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
-          <Group title={`${c.name} lists`} lead="md" footer="Each list has their wishes for it and their any-time ones.">
+          <Group title="Everyone’s lists" footer="Each list has their wishes for it and their any-time ones.">
             {page.lists.length === 0 && <li className="row"><span className="row-sub">Nobody’s list yet.</span></li>}
             {page.lists.map((l) => {
               const mine = l.person.id === meId;
@@ -139,7 +168,6 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
               const any = l.wishes.length - forIt;
               const counts = l.wishes.length === 0 ? 'No wishes for it yet' : [forIt ? `${forIt} for ${c.name}` : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
               const body = <>
-                <span className="row-lead"><Avatar id={l.person.id} name={l.person.name} /></span>
                 <span className="row-main">
                   <span className="row-title">{mine ? 'Your list' : l.person.name}</span>
                   <span className="row-sub ks-narrow">{counts}</span>
@@ -158,11 +186,11 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
           </Group>
         </div>
         {hasDraw && (
-          <div className="is-first-on-phone">
-            <DrawCard {...draw} celebration={c} onChanged={() => void load()} />
+          <div>
             <DrawRest {...draw} celebration={c} onChanged={() => void load()} />
           </div>
         )}
+      </div>
       </div>
       <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
@@ -184,7 +212,6 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
   const [name, setName] = useState(celebration?.name ?? '');
   const [date, setDate] = useState(celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
-  const [poster, setPoster] = useState<Celebration['poster']>(celebration?.poster ?? 'pine');
   const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
@@ -199,7 +226,7 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (date ? defaultDrawOptions([], kids, date).revealOn : '') };
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster, recurrence: yearly ? 'yearly' : 'none', people };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people };
     const drawBody = drawing ? drawInput(drawOpts, household.currency) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (!guard.start()) return; setError(null);
@@ -224,15 +251,6 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
   }
   return (
     <form onSubmit={save} noValidate>
-      <fieldset className="ks-posters">
-        <legend className="field-label">Poster</legend>
-        {POSTERS.map((p) => (
-          <label key={p} className="ks-poster-option">
-            <input type="radio" name={`${id}-poster`} value={p} checked={poster === p} onChange={() => setPoster(p)} />
-            <Poster poster={p} small /><span>{POSTER_LABEL[p]}</span>
-          </label>
-        ))}
-      </fieldset>
       <Field label="Name" id={`${id}-n`}>
         <input className="input" id={`${id}-n`} value={name} maxLength={60} required onChange={(e) => {
           setName(e.target.value);

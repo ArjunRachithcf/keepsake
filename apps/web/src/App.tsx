@@ -71,7 +71,7 @@ function Keepsake() {
           <a className="skip" href="#main">Skip to the page</a>
           <AddingProvider>
             <Bar route={route} onAccount={() => setAccount(true)} />
-            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || route.tab === 'celebrations' ? ' is-plain' : ''}`} key={path}>
+            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path}>
               {route.tab === 'wishes' && <MyWishes list={route.list} />}
               {route.tab === 'family' && (route.person ? <Person key={route.person} id={route.person} /> : <Family />)}
               {route.tab === 'household' && (admin ? <HouseholdPage /> : <Family />)}

@@ -53,7 +53,7 @@ export function Person({ id }: { id: string }) {
   const p = page.person;
   const self = p.id === me.id;
   const current = page.celebrations.find((c) => c.id === chip);
-  const chips = [{ id: 'all', label: 'All' }, ...page.celebrations.map((c) => ({ id: c.id, label: c.name, poster: c.poster })), { id: 'any', label: 'Any time' }];
+  const chips = [{ id: 'all', label: 'All' }, ...page.celebrations.map((c) => ({ id: c.id, label: c.name })), { id: 'any', label: 'Any time' }];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
   const canAsk = Boolean(page.questions) && !page.keeps;

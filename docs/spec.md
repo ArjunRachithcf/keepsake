@@ -59,10 +59,11 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
 - **Family**: grown-ups, kids (with wishes to approve), guests' links. A person's page as a giver sees it: your draw for
   them, their sizes and likes, celebration chips, claim / chip in / mark bought, their answers, ideas for them,
   "Ask" and "Remind me".
-- **Celebrations**: coming up (dates, "2 to approve", "2 cousins by link"); a celebration's page: poster, the sealed
-  draw ("Open your draw", hide again), questions, everyone's state ("4 of 6 opened their draw"); new celebration (the
-  host): poster, date, place, draw names, budget, draw together, who shouldn't draw whom, reveal date, kids draw too,
-  people, invite a cousin by link.
+- **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day
+  (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Open your
+  draw", hide again), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,
+  place, draw names, budget, draw together, who shouldn't draw whom, reveal date, kids draw too, people, invite a
+  cousin by link. A celebration keeps its poster in the API; the screens no longer show one.
 - **Guest page** (browser): a share link or a draw link, with the guest's name before any claim.
 
 Look: iOS 26 on phones: ground `#F2F2F7`, inset grouped lists, large titles 34 px, rows 17 px, secondary 15/13 px,
