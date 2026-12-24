@@ -7,6 +7,9 @@ import forge from 'node-forge';
 export interface Pem { key: string; cert: string }
 export interface TestTls { ca: string; good: Pem; wrongName: Pem; untrusted: Pem }
 
+/** The real time: TLS checks a certificate's dates by the system's clock, not the tests' (test/clock.mjs). */
+const realNow = () => performance.timeOrigin + performance.now();
+
 const keys = () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   return { key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), pub: publicKey.export({ type: 'spki', format: 'pem' }).toString() };
@@ -16,8 +19,8 @@ function cert(o: { cn: string; names?: string[]; isCa?: boolean; pub: string; si
   const c = forge.pki.createCertificate();
   c.publicKey = forge.pki.publicKeyFromPem(o.pub);
   c.serialNumber = o.serial;
-  c.validity.notBefore = new Date(Date.now() - 86_400_000);
-  c.validity.notAfter = new Date(Date.now() + 86_400_000);
+  c.validity.notBefore = new Date(realNow() - 86_400_000);
+  c.validity.notAfter = new Date(realNow() + 86_400_000);
   const subject = [{ name: 'commonName', value: o.cn }];
   c.setSubject(subject);
   c.setIssuer(o.issuer ? o.issuer.subject.attributes : subject);
