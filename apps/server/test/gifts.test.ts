@@ -648,7 +648,10 @@ describe('no live updates', () => {
     await fresh();
     const { readdirSync, readFileSync } = await import('node:fs');
     const dir = new URL('../src/', import.meta.url);
-    const src = (d: URL): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? src(new URL(`${e.name}/`, d)) : [readFileSync(new URL(e.name, d), 'utf8')]));
-    expect(src(dir).some((s) => /event-stream|websocket|\bupgrade\b/i.test(s))).toBe(false);
+    const src = (d: URL): [string, string][] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? src(new URL(`${e.name}/`, d)) : [[e.name, readFileSync(new URL(e.name, d), 'utf8')] as [string, string]]));
+    const files = src(dir);
+    expect(files.filter(([, s]) => /websocket|\bupgrade\b/i.test(s)).map(([f]) => f)).toEqual([]);
+    // the egress client alone may take one as an answer (Galaxus's search, ADR 0011): it serves nothing
+    expect(files.filter(([, s]) => /event-stream/i.test(s)).map(([f]) => f)).toEqual(['egress.ts']);
   });
 });
