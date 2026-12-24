@@ -75,6 +75,7 @@ describe('the sheet import', () => {
 
   it('the dry run: the plan, and nothing written', async () => {
     const { db, post } = await start();
+    await post('/api/home', undefined, 'p_alex', 'GET'); // the day's first request lets last year's gifts reach their people
     const before = everything(db);
     const r = await post('/api/import/dry-run', { csv: SAMPLE });
     expect(r.statusCode, r.body).toBe(200);
@@ -102,6 +103,7 @@ describe('the sheet import', () => {
 
   it('applying waits for every name; then makes it all, in one go, and keeps nothing else of the file', async () => {
     const { db, post } = await start();
+    await post('/api/home', undefined, 'p_alex', 'GET'); // the day's first request lets last year's gifts reach their people
     const before = everything(db);
     const refused = await post('/api/import', { csv: SAMPLE });
     expect([refused.statusCode, refused.json().error]).toEqual([409, 'map or skip every name in the file first']);

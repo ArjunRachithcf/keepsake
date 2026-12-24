@@ -1,7 +1,7 @@
 // Guest links (ADR 0009) on the household's side: a share link to someone else's wishes (another grown-up; a kid's:
 // a parent; never the person, since it shows what is taken), a personal draw link for a cousin (the celebration's
-// host), and the links you made with New address (the same link, a new token: the way back for a guest locked out
-// of the one device it opens on) and Revoke. A new link's address is shown to its maker once, right where it was made
+// host), and the links you made with New address (the same link, a new token: the way back for a guest who used up
+// the two devices it opens on) and Revoke. A new link's address is shown to its maker once, right where it was made
 // (under the field that made it, or under its row for a new address): only its hash is kept.
 // Under HomersLab, guests cannot reach Keepsake yet (Homeward #317): no link is made there.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ function MadeWords({ made }: { made: GuestLinkMade }) {
   const l = made.link;
   return (
     <MadeLink title={`The link for ${l.label}`} url={made.url}>
-      <p>Send it yourself. It opens on one device, and it is shown only now: Keepsake keeps no copy (New address makes another).</p>
+      <p>Send it yourself. It opens on two devices, and it is shown only now: Keepsake keeps no copy (New address makes another).</p>
       {l.person
         ? <p><strong>Don’t open it yourself, and never send it to {l.person.name}: it shows what has been taken, and once opened it opens nowhere else.</strong></p>
         : <p><strong>Don’t open it yourself, and never send it to anyone in the draw: it shows whom {l.label} drew and what is taken. Once opened it opens nowhere else.</strong></p>}
@@ -53,6 +53,7 @@ export function LinksList({ title, filter, make, footer, plain }: {
   const what = (l: GuestLink) => [
     l.kind === 'share' ? `${l.person?.name ?? 'Someone'}’s wishes` : `${l.celebration?.name ?? 'A celebration'}’s draw`,
     l.openedAt ? `opened ${day(l.openedAt)}${l.guestName && l.guestName !== l.label ? ` as ${l.guestName}` : ''}` : 'not opened yet',
+    l.secondOpenedAt ? `on a second device ${day(l.secondOpenedAt)}` : null,
     l.reissuedAt ? `new address ${day(l.reissuedAt)}${l.reissueCount > 1 ? ` (${l.reissueCount} so far)` : ''}` : null,
     l.revokedAt ? `revoked ${day(l.revokedAt)}` : l.lastDay ? `until ${numericDate(l.lastDay)}` : `made ${day(l.createdAt)}`,
   ].filter(Boolean).join(' · ');

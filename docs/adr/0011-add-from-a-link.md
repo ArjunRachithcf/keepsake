@@ -14,15 +14,17 @@ to either is checked against the other.
 - **One HTTP client** (`apps/server/src/net/egress.ts`) for the whole server; the architecture test allows `http`,
   `https`, `dns` and the like in that file only, no `fetch`, no HTTP library, and only the push queue (ADR 0010) and
   this feature use it.
-- **Only the shops the household lists**: `KEEPSAKE_SHOP_HOSTS`, exact host names, from the environment only (a
-  security setting never lives in the database, spec §10). Empty by default: then the feature is off, the screens do
-  not offer it, and no page is ever fetched. `KEEPSAKE_EGRESS=off` turns all egress off (no push either).
+- **Which shops** (changed 2026-12-24, below): `KEEPSAKE_SHOP_HOSTS`, from the environment only (a security setting
+  never lives in the database, spec §10). Standalone: any public shop unless it says otherwise; exact host names, only
+  those; `off`, none (the screens do not offer it, and no page is ever fetched). HomersLab: the listed ones, none by
+  default, since its manifest names every host Keepsake may reach. `KEEPSAKE_EGRESS=off` turns all egress off (no push either).
 - **https on 443 only**, no credentials, never an IP address; the name resolved by the client and the connection made
   to the address that was checked (no second lookup for DNS rebinding); every address the name resolves to must be
   public (IANA's special-purpose ranges refused, IPv6 global unicast only, v4-mapped addresses as their v4).
 - **Redirects**: at most 3, each to a listed shop (so `shop.ch` → `www.shop.ch` works when both are listed), https,
   checked and resolved again.
-- **Limits**: no compression, `text/html` only, 1 MB counted as it arrives, 10 s for the whole exchange (the lookups and
+- **Limits**: no compression, `text/html` only, 2 MB counted as it arrives (a longer page is cut there, not refused: what a page says of its
+  product is near its start, and big shops' pages are long), 10 s for the whole exchange (the lookups and
   redirects included), an honest User-Agent (`Keepsake/<version>`), no cookies, no Referer.
 - **Read as text**, by plain scanning (no regular expression runs over the page, at most 2000 tags of a kind, a tag of
   at most 3000 characters, a JSON-LD block of at most 100 KB): no DOM, no script, no style, nothing the page names is fetched (no pictures, so no image decoder and
@@ -32,7 +34,7 @@ to either is checked against the other.
   shown as the page states it).
 - **Nothing is stored**: `POST /api/link-preview` answers a proposal the person reads and changes; they save it as any
   typed wish (`POST /api/wishes`), with the link they pasted. A wish's link is still never fetched by itself.
-- **Every failure** is one of two fixed refusals ("Keepsake reads pages only from the shops on its list", "the page
+- **Every failure** is one of two fixed refusals (the address is not one Keepsake reads, "the page
   could not be read"): never the page's own words.
 - **Who**: someone of the household (never a guest); 30 pages an hour and one at a time per person, 4 at once in all.
 
@@ -42,7 +44,7 @@ to either is checked against the other.
   to the Internet Archive). A shop's `shop.ch` → `www.shop.ch` needs both listed; nothing outside the list is reached.
 - **No http and no private hosts**: Philobiblos' `scheme: 'http'` and `privateOk` (its Ollama on the home network) are
   left out; every Keepsake host is public and https on 443.
-- **Two kinds of answer**: `html` (a shop page, 1 MB) and `push` (a push service: only the status is read, the body is
+- **Two kinds of answer**: `html` (a shop page, 2 MB) and `push` (a push service: only the status is read, the body is
   never read, and a 2xx with a large body is still a 2xx); no `json` or `image` (no pictures are fetched).
 - **Header order**: the caller's headers first, then the client's own (User-Agent, Accept, no compression, length), so a
   caller cannot replace them, as in Philobiblos.
@@ -55,3 +57,22 @@ to either is checked against the other.
 **Consequences**: the server now has one way out, for two purposes. The HomersLab manifest names its egress as Philobiblos does: the
 household's shops as `'${KEEPSAKE_SHOP_HOSTS}'` in `egress`, the push services in `push_egress`. Accepted: the shop learns the household's address and that someone looked at the
 item; a listed shop's page can still say anything about itself, which the person sees before saving.
+
+**Any public shop** (decided by the user, 2026-12-24): a list of shops nobody had filled in meant that a pasted link
+filled in nothing. Standalone now reads any public shop by default. What held for a listed shop holds for every host,
+at the first request and at each redirect: https on 443, a name and never an address, every resolved address public,
+the connection made to the address checked. Without a list to stand behind, three more guards:
+
+- **No home names**: a name without a dot, and `localhost`, `local`, `lan`, `internal`, `home.arpa` and their like are
+  refused before any lookup.
+- **Not Keepsake's own neighbourhood**: its own host, that host's parent domain and everything under it (the
+  household's other services) are refused; under a shared suffix (`co.uk`) only its own name and what is under it.
+- **IPv4 only**: a home's IPv6 addresses are global ones, so "public" says nothing about whose they are.
+
+Accepted: a member can make the server fetch any public https page, as text, 30 an hour, and learn at most a product's
+name and price from it; the household's own public IPv4 address, reached by a name that is none of the above, is not
+told apart from a shop (the answer still gives away no more than that).
+
+**More pages understood** (same day): schema.org types written as addresses, `ProductGroup` with the variant the link
+names (`?variant=`, `sku`, `pid`), prices in a `priceSpecification` or nested offers. A page that keeps robots out
+("Just a moment…") is not taken for a product's name.

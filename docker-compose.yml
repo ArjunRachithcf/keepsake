@@ -17,8 +17,8 @@ services:
       KEEPSAKE_KEYS_DIR: /keys
       # The key is a file in keys/ (made at the first start), never a value here: a value would show in `docker inspect`.
       KEEPSAKE_TZ: ${KEEPSAKE_TZ:-UTC}
-      # "Add from a link" (ADR 0011): the shops whose pages Keepsake may read, e.g. www.galaxus.ch,www.digitec.ch.
-      # Empty: off. KEEPSAKE_EGRESS=off: nothing leaves Keepsake (no push either).
+      # "Add from a link" (ADR 0011): the shops whose pages Keepsake may read. Empty: any public shop. Some only,
+      # e.g. www.galaxus.ch,www.digitec.ch; off: none. KEEPSAKE_EGRESS=off: nothing leaves Keepsake (no push either).
       KEEPSAKE_SHOP_HOSTS: ${KEEPSAKE_SHOP_HOSTS:-}
       KEEPSAKE_EGRESS: ${KEEPSAKE_EGRESS:-on}
       # Not here: KEEPSAKE_SIGN_OUT_URL and KEEPSAKE_INVITE_URL are the HomersLab edge's addresses (homerslab mode only;

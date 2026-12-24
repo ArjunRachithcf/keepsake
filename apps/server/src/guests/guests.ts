@@ -10,12 +10,12 @@
 // - The token (256 bits) travels in the link's #fragment, so no request line or log has it; the browser POSTs it once
 //   for a session (__Host-keepsake_guest, HttpOnly, Secure, SameSite=Strict). Both are kept as SHA-256 only. Every failure
 //   gets the one answer, and the exchange is rate limited like a sign-in.
-// - A link opens on one device (review N2): the first exchange spends the token and records the device (review M-a:
-//   the cookie __Host-keepsake_guest is the device, and holds the sessions of every link it opened; a request names its link
+// - A link opens on two devices (review N2; two since 2026-12-24, a phone and a computer): each exchange records its
+//   device, the second spends the token (review M-a: the cookie __Host-keepsake_guest is the device, and holds the sessions of every link it opened; a request names its link
 //   in the X-Keepsake-Link header). A session lasts as long as the link (up to GUEST_DAYS, a browser's limit) unless
-//   unused for GUEST_IDLE_DAYS; that device may exchange the token again, any other is told it was opened on another
-//   device. Its maker sees it opened, and the opening is audited: someone who opens a link not meant for them locks its
-//   guest out, and the guest notices. A link's managers give it a new address (review M-b): a new token on the same
+//   unused for GUEST_IDLE_DAYS; those devices may exchange the token again, a third is told it was opened on two
+//   already. Its maker sees each opening, the guest's page says since when a second device has it, and both are audited:
+//   someone who opens a link not meant for them shows to its guest. A link's managers give it a new address (review M-b): a new token on the same
 //   row, so a draw guest keeps their place, pair and claims.
 // - A guest may set their name, claim (then bought, given, back), open their draw and ask a question: nothing else, and
 //   only on the one person or draw their link reaches. Revoking a link ends its sessions at once.
@@ -208,9 +208,9 @@ export function reissueLink(db: Db, me: Person, id: string): { id: string; token
   const token = newToken();
   db.transaction((tx) => {
     // When the address that ends was last used (opened, or a page read with it), for the guest's new page to show.
-    const used = [l.openedAt, ...tx.select({ at: t.guestSession.lastSeenAt }).from(t.guestSession).where(eq(t.guestSession.linkId, l.id)).all().map((x) => x.at)]
+    const used = [l.openedAt, l.secondAt, ...tx.select({ at: t.guestSession.lastSeenAt }).from(t.guestSession).where(eq(t.guestSession.linkId, l.id)).all().map((x) => x.at)]
       .filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
-    tx.update(t.guestLink).set({ tokenHash: hashToken(token), openedAt: null, openedBy: null, reissuedAt: ts(), reissueCount: l.reissueCount + 1, earlierLastUsedAt: used }).where(eq(t.guestLink.id, l.id)).run();
+    tx.update(t.guestLink).set({ tokenHash: hashToken(token), openedAt: null, openedBy: null, secondAt: null, secondBy: null, reissuedAt: ts(), reissueCount: l.reissueCount + 1, earlierLastUsedAt: used }).where(eq(t.guestLink.id, l.id)).run();
     tx.delete(t.guestSession).where(eq(t.guestSession.linkId, l.id)).run();
     audit(tx as unknown as Db, me.id, 'link_reissued', l.id);
   });
@@ -220,7 +220,7 @@ export function reissueLink(db: Db, me: Person, id: string): { id: string; token
 // --- The guest's side -----------------------------------------------------------------------------------------------
 
 const UNKNOWN = () => new Refused(401, 'this link is unknown, used or expired');
-const OPENED = () => new Refused(409, 'this link was opened on another device: ask whoever sent it for a new address');
+const OPENED = () => new Refused(409, 'this link was opened on two devices: ask whoever sent it for a new address');
 
 /**
  * Whether a household member may hold a guest session of this link (defence in depth: they never receive the token
@@ -257,46 +257,47 @@ const newSession = (db: Db, linkId: string, device: string, now: Date) => {
 };
 
 /**
- * A link's first exchange, from `l` as read before (review N2): spends it in one statement (`opened_at` set only while
- * unset, so a stale read can never open it twice), records the device, ends any session it had and audits it.
+ * A link's exchange on a new device (review N2): the first, else the second, each taken in one statement (set only
+ * while unset, so a stale read can never open it a third time). Records the device and audits it; the first ends any
+ * session the link still had.
  */
 export function openLink(db: Db, l: GuestLink, device: string, now: Date, actorId: string, earlier: string | null = null): Date {
   return db.transaction((tx) => {
-    const spent = tx.update(t.guestLink).set({ openedAt: now.toISOString(), openedBy: device }).where(and(eq(t.guestLink.id, l.id), isNull(t.guestLink.openedAt))).run();
-    if (spent.changes !== 1) throw OPENED();
+    const first = tx.update(t.guestLink).set({ openedAt: now.toISOString(), openedBy: device }).where(and(eq(t.guestLink.id, l.id), isNull(t.guestLink.openedAt))).run().changes === 1;
+    if (!first && tx.update(t.guestLink).set({ secondAt: now.toISOString(), secondBy: device }).where(and(eq(t.guestLink.id, l.id), isNull(t.guestLink.secondAt))).run().changes !== 1) throw OPENED();
     // The device gets a fresh value (review R-2): what it held before (`earlier`, maybe planted) moves over with its
     // sessions and the links it opened, and opens nothing any more.
     if (earlier) {
       tx.update(t.guestSession).set({ deviceHash: device }).where(eq(t.guestSession.deviceHash, earlier)).run();
       tx.update(t.guestLink).set({ openedBy: device }).where(eq(t.guestLink.openedBy, earlier)).run();
+      tx.update(t.guestLink).set({ secondBy: device }).where(eq(t.guestLink.secondBy, earlier)).run();
     }
-    tx.delete(t.guestSession).where(eq(t.guestSession.linkId, l.id)).run();
+    if (first) tx.delete(t.guestSession).where(eq(t.guestSession.linkId, l.id)).run();
     audit(tx as unknown as Db, actorId, 'link_opened', l.id);
     return newSession(tx as unknown as Db, l.id, device, now);
   });
 }
 
 /**
- * A link's token for a session, on one device (review N2, M-a). One answer for every failure, also to a household
- * member it is not for (`by`, the browser's own household session, if any). After those: a link opened already opens
- * again only on the device that opened it (`deviceCookie`, the browser's __Host-keepsake_guest), else it answers so; a link
- * not opened yet is spent (openLink), and the device gets a fresh value. Returns the device cookie and the link.
+ * A link's token for a session, on up to two devices (review N2, M-a). One answer for every failure, also to a household
+ * member it is not for (`by`, the browser's own household session, if any). After those: a device that opened it
+ * (`deviceCookie`, the browser's __Host-keepsake_guest) opens it again; another one is its first or second (openLink),
+ * and gets a fresh value; a third is told so. Returns the device cookie and the link.
  */
 export function startGuestSession(db: Db, token: unknown, today: string, now = new Date(), by?: Pick<Person, 'id' | 'role'> | null, deviceCookie?: string): { device: string; expiresAt: Date; link: GuestLink } {
   if (!looksLikeToken(token)) throw UNKNOWN();
   const l = db.select().from(t.guestLink).where(eq(t.guestLink.tokenHash, hashToken(token))).get();
   if (!l || !linkWorks(db, l, today) || (by && !mayOpenAsGuest(db, by, l))) throw UNKNOWN();
   const held = deviceOf(deviceCookie);
-  if (l.openedAt) {
-    if (!held || l.openedBy !== held) throw OPENED();
+  if (held && (l.openedBy === held || l.secondBy === held)) {
     const s = sessionFor(db, held, l.id, now);
     return { device: deviceCookie!, expiresAt: s ? new Date(s.expiresAt) : newSession(db, l.id, held, now), link: l };
   }
-  // A first exchange: always a value of the server's own (review R-2: a planted one is never kept).
+  // A new device: always a value of the server's own (review R-2: a planted one is never kept).
   const cookie = newToken();
   const device = hashToken(cookie);
   const expiresAt = openLink(db, l, device, now, by?.id ?? l.id, held);
-  return { device: cookie, expiresAt, link: { ...l, openedAt: now.toISOString(), openedBy: device } };
+  return { device: cookie, expiresAt, link: getLink(db, l.id)! };
 }
 
 /** The guest behind a request: the device's open session of the named link, a link that still works. */
@@ -313,13 +314,14 @@ export function endGuestSession(db: Db, deviceCookie: string | undefined, linkId
   if (device) db.delete(t.guestSession).where(and(eq(t.guestSession.deviceHash, device), eq(t.guestSession.linkId, linkId))).run();
 }
 
-/** "Forget this link on this device": its session ends and no device holds the link any more (a new address opens it). */
+/** "Forget this link on this device": its session ends and this device holds the link no more (its other one still does). */
 export function forgetLink(db: Db, deviceCookie: string | undefined, linkId: string): void {
   const device = deviceOf(deviceCookie);
   if (!device) return;
   db.transaction((tx) => {
     tx.delete(t.guestSession).where(and(eq(t.guestSession.deviceHash, device), eq(t.guestSession.linkId, linkId))).run();
     tx.update(t.guestLink).set({ openedBy: null }).where(and(eq(t.guestLink.id, linkId), eq(t.guestLink.openedBy, device))).run();
+    tx.update(t.guestLink).set({ secondBy: null }).where(and(eq(t.guestLink.id, linkId), eq(t.guestLink.secondBy, device))).run();
   });
 }
 

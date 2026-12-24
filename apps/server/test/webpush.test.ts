@@ -158,8 +158,14 @@ describe('the VAPID key is kept as the sealing key is', () => {
     expect(() => loadConfig({ ...base, KEEPSAKE_EGRESS: 'no' })).toThrow(/on or off/);
     expect(() => loadConfig({ ...base, KEEPSAKE_VAPID_SUBJECT: 'someone' })).toThrow(/mailto/);
     expect(loadConfig({ ...base, KEEPSAKE_SHOP_HOSTS: ' Shop.Example , www.shop.example,shop.example' }).shopHosts).toEqual(['shop.example', 'www.shop.example']);
-    expect(loadConfig(base).shopHosts).toEqual([]);
-    for (const bad of ['https://shop.example', 'shop.example:443', 'shop.example/x', '10.0.0.1', 'localhost', '*.shop.example', '[::1]']) {
+    // Any shop unless told otherwise; compose passes an empty one when it is unset.
+    for (const v of [undefined, '', ' ', '*']) expect(loadConfig({ ...base, KEEPSAKE_SHOP_HOSTS: v }).shopHosts, String(v)).toEqual(['*']);
+    expect(loadConfig({ ...base, KEEPSAKE_SHOP_HOSTS: 'off' }).shopHosts).toEqual([]);
+    // HomersLab lists every host Keepsake may reach: off until it does, never any.
+    const homerslab = { ...base, KEEPSAKE_MODE: 'homerslab', KEEPSAKE_ORIGIN: 'https://keepsake.family.example', KEEPSAKE_EDGE_IDENTITY: 'homerslab-v1', KEEPSAKE_TRUSTED_PROXY: '10.0.0.2' };
+    for (const v of [undefined, '', 'off']) expect(loadConfig({ ...homerslab, KEEPSAKE_SHOP_HOSTS: v }).shopHosts, String(v)).toEqual([]);
+    expect(() => loadConfig({ ...homerslab, KEEPSAKE_SHOP_HOSTS: '*' })).toThrow(/standalone/);
+    for (const bad of ['https://shop.example', 'shop.example:443', 'shop.example/x', '10.0.0.1', 'localhost', '*.shop.example', '*,shop.example', '[::1]']) {
       expect(() => loadConfig({ ...base, KEEPSAKE_SHOP_HOSTS: bad }), bad).toThrow(/host names only/);
     }
   });

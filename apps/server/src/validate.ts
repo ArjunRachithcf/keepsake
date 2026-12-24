@@ -1,5 +1,6 @@
 // Request bodies checked against what contracts/openapi.yaml declares (the contract tests send the spec's samples).
 // Each reader returns the value or throws Refused(400) with a message naming the field.
+import { CLAIM_STATES } from '@keepsake/contracts';
 import { Refused, type Field, type Template } from './errors';
 
 export type Body = Record<string, unknown>;
@@ -149,6 +150,15 @@ export function nullableDay(b: Body, field: string): string | null | undefined {
   return isDay(v) ? v : bad(field, 'a day (YYYY-MM-DD), or null');
 }
 
+/** A change to a claim: bought, given or back; the day it is given (null: not said); one of them at least. */
+export function claimPatch(body: unknown): ClaimPatch {
+  const b = object(body, ['state', 'giveOn']);
+  const p = { state: oneOf(b, 'state', CLAIM_STATES), giveOn: nullableDay(b, 'giveOn') };
+  if (p.state === undefined && p.giveOn === undefined) throw new Refused(400, 'state or giveOn: one of them');
+  return p;
+}
+export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: string | null }
+
 /** Pairs of two ids ([[a, b], …]). */
 export function idPairs(b: Body, field: string, max: number): [string, string][] | undefined {
   const v = b[field];
@@ -219,6 +229,6 @@ export function endpoint(body: unknown): string {
 export function shopLink(body: unknown): string {
   const v = link(object(body, ['url']), 'url');
   if (!v) throw Refused.field('url', 'required');
-  if (!v.startsWith('https:')) throw new Refused(409, 'Keepsake reads pages only from the shops on its list: type the wish instead');
+  if (!v.startsWith('https:')) throw new Refused(409, 'Keepsake reads only https pages of public shops: type the wish instead');
   return v;
 }

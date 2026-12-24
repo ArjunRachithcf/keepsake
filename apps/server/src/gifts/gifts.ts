@@ -9,10 +9,13 @@
 //   stored when it was given, the wish's current occasion and the day it was given. So it only ever moves later: a
 //   postponed celebration or a moved wish postpones it, nothing brings it forward. Once its person has it,
 //   `revealed_on` latches it: it stays theirs.
+// - A giver may say when they give it (`give_on`, decided 2026-12-24). Then that day decides alone: from the day after,
+//   the gift is given and its person has it, before the celebration or not. Up to and on that day the giver changes it,
+//   clears it or takes the claim back; after it nothing does. Only that giver ever sees the day (`settleDue`).
 // - The view layer reads gifts only for a viewer who `seesGifts`. Everyone else's lists follow `revealed()`, what the
 //   household has received: built once a day and after each change by whoever makes it (`refreshRevealed`), so a
 //   person's own reading requests do the same work whatever is hidden from them.
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
@@ -65,12 +68,13 @@ export function occasionOf(w: WishFor, on: string, cal: Calendar): { celebration
   return next ? { celebrationId: next.x.id, date: next.d } : { celebrationId: null, date: null };
 }
 
-type Given = { state: string; givenOn: string | null; occasionOn: string | null; revealedOn: string | null };
+type Given = { state: string; givenOn: string | null; occasionOn: string | null; revealedOn: string | null; giveOn?: string | null };
 /**
  * The last day a given gift stays hidden from its person: the latest of the occasion stored when it was given, the
- * wish's current occasion and the day it was given. It never moves earlier.
+ * wish's current occasion and the day it was given. It never moves earlier. A day the giver chose is that day.
  */
-export function revealDay(w: WishFor, g: Pick<Given, 'givenOn' | 'occasionOn'> & { givenOn: string }, cal: Calendar): string {
+export function revealDay(w: WishFor, g: Pick<Given, 'givenOn' | 'occasionOn' | 'giveOn'> & { givenOn: string }, cal: Calendar): string {
+  if (g.giveOn) return g.giveOn;
   return [g.givenOn, g.occasionOn, occasionOf(w, g.givenOn, cal).date].filter((d): d is string => d !== null).sort().at(-1)!;
 }
 
@@ -109,7 +113,26 @@ export interface Over {
 }
 export interface Revealed { day: string; over: Over[]; received: Set<string> }
 
+/**
+ * Claims whose chosen day has passed are given, on that day (once: they are no longer due after it). Run before
+ * anything of the day is read or changed (`revealed`, which every request goes through first: app.ts), so whoever comes
+ * first, the giver included, finds it given.
+ */
+function settleDue(db: Db, today: string): void {
+  const due = db.select().from(t.claim).where(and(isNotNull(t.claim.giveOn), lt(t.claim.giveOn, today), ne(t.claim.state, 'given'))).all();
+  if (!due.length) return;
+  const cal = calendarOf(db);
+  db.transaction((tx) => {
+    for (const c of due) {
+      const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
+      // updated_at too: a gift given since the names were drawn holds a re-draw back (draws.ts giftBought).
+      tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: occasionOf(w, c.giveOn!, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+    }
+  });
+}
+
 function computeRevealed(db: Db, today: string): Revealed {
+  settleDue(db, today);
   const ids = new Set([
     ...db.select({ id: t.claim.wishId }).from(t.claim).where(isNotNull(t.claim.givenOn)).all().map((r) => r.id),
     ...db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(isNotNull(t.groupGift.givenOn)).all().map((r) => r.id),
@@ -258,8 +281,25 @@ export function setClaimStateFor(db: Db, w: Wish, who: Giver, state: ClaimState,
   const c = claimOf(db, who, w.id);
   if (!c) throw new Refused(404, 'you have not claimed it');
   if (c.state === state) return w;
-  if (overNow(db, w, c, today)) throw new Refused(409, 'it was given, and its celebration is over');
+  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'it was given, and its celebration is over');
   db.update(t.claim).set({ state, ...givenFields(db, w, state === 'given', today), named: 0, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+  return w;
+}
+
+const RECEIVED = 'they have it since the day you chose: it stays given';
+/** How far ahead a giver may say they give it. */
+export const GIVE_AHEAD_DAYS = 366;
+/** When its giver gives it (null: not said). Changed or cleared up to and on that day; from the next it is given. */
+export function setGiveOn(db: Db, me: Person, wishId: string, giveOn: string | null, today: string): Wish {
+  return setGiveOnFor(db, giving(db, me, wishId), { personId: me.id }, giveOn, today);
+}
+export function setGiveOnFor(db: Db, w: Wish, who: Giver, giveOn: string | null, today: string): Wish {
+  const c = claimOf(db, who, w.id);
+  if (!c) throw new Refused(404, 'you have not claimed it');
+  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'it was given, and its celebration is over');
+  if (giveOn !== null && (giveOn < today || giveOn > minusDays(today, -GIVE_AHEAD_DAYS))) throw new Refused(409, 'the day you give it is from today to a year ahead');
+  if (c.giveOn === giveOn) return w;
+  db.update(t.claim).set({ giveOn, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
   return w;
 }
 
@@ -269,7 +309,7 @@ export function unclaimWish(db: Db, me: Person, wishId: string): void {
 export function unclaimFor(db: Db, w: Wish, who: Giver): void {
   const c = claimOf(db, who, w.id);
   if (!c) throw new Refused(404, 'you have not claimed it');
-  if (c.state === 'given') throw new Refused(409, 'it is given: mark it not given first');
+  if (c.state === 'given') throw new Refused(409, c.giveOn && c.revealedOn ? RECEIVED : 'it is given: mark it not given first');
   db.delete(t.claim).where(eq(t.claim.id, c.id)).run();
 }
 

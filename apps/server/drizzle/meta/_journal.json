@@ -43,6 +43,13 @@
       "when": 1795690850112,
       "tag": "0005_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798142630662,
+      "tag": "0006_give_on_second_device",
+      "breakpoints": true
     }
   ]
 }

@@ -575,7 +575,7 @@ paths:
     patch:
       tags: [gifts]
       operationId: editClaim
-      summary: Your claim bought, given, or back (a given gift whose celebration is over stays given)
+      summary: 'Your claim bought, given, or back, and the day you give it (a gift its person has stays given)'
       requestBody:
         required: true
         content:
@@ -1118,7 +1118,7 @@ paths:
     post:
       tags: [guest]
       operationId: startGuest
-      summary: 'A guest''s link token (from the link''s #fragment) for a session cookie (__Host-keepsake_guest) on one device: the first exchange spends the token, and the session lasts as long as the link (at most 400 days); the browser holding it may exchange again, any other gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in'
+      summary: 'A guest''s link token (from the link''s #fragment) for a session cookie (__Host-keepsake_guest) on up to two devices: the second exchange spends the token, and a session lasts as long as the link (at most 400 days); a browser that opened it may exchange again, a third gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in'
       security: []
       requestBody:
         required: true
@@ -1201,7 +1201,7 @@ paths:
     patch:
       tags: [guest]
       operationId: guestEditClaim
-      summary: 'Bought, given, or back to claimed, as the guest'
+      summary: 'Bought, given, or back to claimed, and the day they give it, as the guest'
       security: [ { guestSession: [] } ]
       parameters: [ { $ref: '#/components/parameters/guestLink' } ]
       requestBody:
@@ -1373,7 +1373,7 @@ paths:
     post:
       tags: [add-from-a-link]
       operationId: previewLink
-      summary: 'Reads a shop''s page (only the shops on the server''s list) for a wish''s name and price; nothing is stored'
+      summary: 'Reads a shop''s page (any public shop, or only those on the server''s list) for a wish''s name and price; nothing is stored'
       requestBody:
         required: true
         content:
@@ -1628,7 +1628,7 @@ components:
           description: 'homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge''s invitation); a path on this origin (/…) or an https:// address. null otherwise'
           type: [string, 'null']
         timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device''s' }
-        addFromLink: { type: boolean, description: 'Whether this server reads shop pages for "Add from a link" (ADR 0011: it lists shops, and egress is on)' }
+        addFromLink: { type: boolean, description: 'Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on)' }
         mode: { $ref: '#/components/schemas/Mode' }
         me: { $ref: '#/components/schemas/Person' }
         people: { type: array, items: { $ref: '#/components/schemas/Person' } }
@@ -1793,13 +1793,14 @@ components:
     MyGift:
       type: object
       additionalProperties: false
-      required: [state, named, over, celebrationId, forDate]
+      required: [state, named, over, celebrationId, forDate, giveOn]
       properties:
         state: { enum: [claimed, bought, given, open] }
         named: { type: boolean, description: 'Your name is on it for the person (after the celebration)' }
         over: { type: boolean, description: 'Given, and its celebration is over: you may put your name on it' }
         celebrationId: { description: 'The occasion it counts for, as the wish is now (computed when read)', anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
-        forDate: { description: 'That occasion''s day (once given, never earlier than the day kept then); its person learns of a given gift the day after the later of this and the day it was given', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
+        forDate: { description: 'That occasion''s day (once given, never earlier than the day kept then); its person learns of a given gift the day after the later of this and the day it was given, or after `giveOn` when you said one', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
+        giveOn: { description: 'The day you said you give it (null: not said, or a group gift): its person has it from the day after', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
 
     CelebrationRef:
       type: object
@@ -1971,9 +1972,10 @@ components:
     ClaimPatch:
       type: object
       additionalProperties: false
-      required: [state]
+      minProperties: 1
       properties:
         state: { $ref: '#/components/schemas/ClaimState' }
+        giveOn: { description: 'The day you give it (from today to a year ahead; null: not said). Yours alone to see. From the day after, the gift is given and its person has it, before the celebration or not; up to and on that day you may change or clear it', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
 
     NamedInput:
       type: object
@@ -2123,7 +2125,7 @@ components:
     GuestLink:
       type: object
       additionalProperties: false
-      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, revokedAt, reissuedAt, reissueCount]
+      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, secondOpenedAt, revokedAt, reissuedAt, reissueCount]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { enum: [share, draw] }
@@ -2133,7 +2135,8 @@ components:
         celebration: { description: 'A draw link: whose draw', anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
         lastDay: { description: 'A draw link: the last day it works (the draw''s day, household time)', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
         createdAt: { $ref: '#/components/schemas/DateTime' }
-        openedAt: { description: 'When it was opened, on its one device (null: not yet)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        openedAt: { description: 'When it was first opened (null: not yet)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        secondOpenedAt: { description: 'When it was opened on a second device, the last it opens on (null: not yet)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         revokedAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         reissuedAt: { description: 'When it last got a new address (null: never)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         reissueCount: { type: integer, minimum: 0, description: 'How many new addresses it got' }
@@ -2184,7 +2187,7 @@ components:
     GuestPage:
       type: object
       additionalProperties: false
-      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, reissued, timeZone]
+      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, secondDeviceOn, reissued, timeZone]
       properties:
         timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device''s' }
         link: { $ref: '#/components/schemas/Id', description: 'The link''s id: the guest page names it in X-Keepsake-Link' }
@@ -2224,6 +2227,7 @@ components:
         wishes: { type: array, description: 'As a giver sees them, without anyone''s name on a gift (the guest''s own marked mine)', items: { $ref: '#/components/schemas/Wish' } }
         questions: { type: array, items: { $ref: '#/components/schemas/AskedQuestion' } }
         lastDay: { description: 'A draw link: the last day it works', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
+        secondDeviceOn: { description: 'The day a second device opened this link (null: only this one did)', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
         reissued:
           description: 'The link got a new address (on, household day) and when its earlier address was last used (null: never opened); null when it never got one'
           anyOf:

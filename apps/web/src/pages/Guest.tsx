@@ -1,8 +1,8 @@
 // The guest page (spec §4, ADR 0009): what a share link or a personal draw link reaches, in a browser, without an
 // account. The token is in the link's #fragment: nothing is sent until the guest taps Open (review L-1: a mail scanner
 // that renders the page spends nothing); then it is taken out of the address bar and sent once in a POST, so no request
-// line, log or history entry has it. A link opens on one device only (review N2, M-a): the first exchange spends it
-// and records this browser, which can open its links again; the page's address then names the link (?link=), and every
+// line, log or history entry has it. A link opens on two devices (ADR 0009): the first two exchanges each
+// record their browser, which can open its links again; the page's address then names the link (?link=), and every
 // guest request carries it. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { api, ApiError, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
@@ -16,7 +16,7 @@ import { Field, Loading, Logo, Notice, PageHead, tabTitle, useConfirm } from '..
 const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
 /** The link this address names once opened. */
 const linkInAddress = () => new URLSearchParams(location.search).get('link');
-/** The one exchange of this page load: a link opens on one device, so it is never sent twice at once. */
+/** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
 let exchanged: Promise<GuestPage> | undefined;
 const exchange = (token: string) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: { token } }));
 
@@ -28,7 +28,7 @@ function Frame({ children }: { children: ReactNode }) {
         <div className="ks-auth-bar">
           <span className="ks-narrow"><Logo size="sm" /></span>
           <span className="ks-wide"><Logo size="side" /></span>
-          <span className="pill"><Icon name="link" />Shared by link<span className="ks-wide">&nbsp;· opens on this device only</span></span>
+          <span className="pill"><Icon name="link" />Shared by link<span className="ks-wide">&nbsp;· opens on two devices at most</span></span>
         </div>
         {children}
       </div>
@@ -77,9 +77,9 @@ export function Guest() {
   if (ended) {
     return (
       <Frame>
-        <PageHead title={ended === 'elsewhere' ? 'Opened on another device' : 'This link does not open'} />
+        <PageHead title={ended === 'elsewhere' ? 'Opened on two devices already' : 'This link does not open'} />
         {ended === 'elsewhere'
-          ? <Notice title="A link opens on one device only">It was opened on another one before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
+          ? <Notice title="A link opens on two devices">It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
           : <Notice title="It opens nothing (any more)">It may have been revoked, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
       </Frame>
     );
@@ -90,7 +90,7 @@ export function Guest() {
       <Frame>
         <PageHead title="Someone shared a wish list with you" eyebrow="By link" />
         <section className="glass-thick ks-auth-card" style={{ maxWidth: 520 }} aria-label="Open the link">
-          <Notice title="This link opens on one device">Open it on the phone or computer you’ll use for it: after that it opens only there.</Notice>
+          <Notice title="This link opens on two devices">Open it on the phone or computer you’ll use for it. It opens on one more, then nowhere else.</Notice>
           <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void open()}>Open</button>
         </section>
       </Frame>
@@ -101,7 +101,7 @@ export function Guest() {
   const who = page.person?.name;
   const title = page.kind === 'share' ? `${who ?? 'Someone'}’s wishes` : page.celebration?.name ?? 'Your draw';
   const forget = async () => {
-    if (!(await ask({ title: 'Forget this link on this device?', body: 'It opens on one device only: after this it opens nowhere, until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: 'Forget this link on this device?', body: 'This device still counts as one of the two it opens on. If you have used both, it opens nowhere new until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
     await api('/guest/sign-out', { method: 'POST' }).catch(() => undefined);
     setEnded('ended');
   };
@@ -110,6 +110,9 @@ export function Guest() {
     <Frame>
       <PageHead title={title} eyebrow={page.name ? `Hello, ${page.name}` : 'By link'}
         sub={`${who ? `Say you’ll get one and the others giving see it is taken, so nobody buys it twice. ${who} never sees who is getting what.` : ''}${page.lastDay ? ` This link works until ${numericDate(page.lastDay)}.` : ''}`} />
+      {page.secondDeviceOn && (
+        <Notice title={`This link is open on two devices since ${day(page.secondDeviceOn)}`}>If one of them isn’t yours, tell whoever sent it: they can give the link a new address, and you keep everything you did with it.</Notice>
+      )}
       {page.reissued && (
         <Notice title={`This link got a new address on ${day(page.reissued.on)}`}>
           {page.reissued.count > 1 ? `It has had ${page.reissued.count} new addresses. ` : ''}

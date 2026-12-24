@@ -129,7 +129,7 @@ someone opened theirs only before the day and not once a gift is bought since th
 2026-11-25 (M4, decided by default, open to change; ADR 0005, 0008, 0009): a question reaches its person at 08:00 the day
 after it was asked; kids do not ask, and a kid's questions go to the kid's parents, who answer them; 3 open questions per
 asker and person; a declined question is shown to its asker only; ideas are for grown-ups other than the person, never
-kids; one share link per guest (labelled), a guest session from the link (see below: on one device); guests see gifts without anyone's
+kids; one share link per guest (labelled), a guest session from the link (see below: on up to two devices); guests see gifts without anyone's
 name, the household sees a guest's claims with the guest's name (unless a draw keeps them unnamed); a guest invited
 after the draw is a re-draw; the import maps unmatched occasions to any time and skips Bought rows.
 Decided on PR #11: a kid does not see questions a parent answered for them (answers are for the givers); guests see
@@ -158,6 +158,11 @@ reveal dates and "say thank you"; a thank-you is written once per gift by its pe
 goes to every household giver, named or not, its writer never told who; guests get no notices; "Add from a link" reads
 only the shops listed in `KEEPSAKE_SHOP_HOSTS` (none by default), as text, through one egress client, storing nothing;
 the PWA's service worker keeps the offline shell and never touches `/api`.
+
+2026-12-24 (decided by the user; ADR 0003, 0009, 0011): a giver may say the day they give a gift and change it up to
+and on that day; from the next day its person has it, for good. "Add from a link" reads any public shop unless
+`KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under HomersLab: the listed ones). A link opens on two devices; the
+guest's page and its maker see the second one. The web app does not offer the day yet: its screens are being redesigned.
 
 Decided by default (open to change): a giver chooses, per gift, whether the person learns their name after the
 celebration (for thank-yous); exclusions are seen by the host only; the reveal date is the host's choice, "never" by

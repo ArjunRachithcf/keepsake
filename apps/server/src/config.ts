@@ -57,8 +57,9 @@ export interface Config {
   /** false: nothing leaves Keepsake (KEEPSAKE_EGRESS=off): no push, no page read from a shop link (ADR 0011). */
   egress: boolean;
   /**
-   * The shops whose pages "Add from a link" may read (ADR 0011): exact host names from KEEPSAKE_SHOP_HOSTS (comma
-   * separated), https only. Empty (the default): the feature is off and no shop page is ever fetched.
+   * The shops whose pages "Add from a link" may read (ADR 0011), https only: `[ANY_SHOP]` (KEEPSAKE_SHOP_HOSTS=*, and
+   * standalone's default), any public shop; exact host names (comma separated), only those; empty (`off`, and
+   * homerslab's default, whose edge lists each host), the feature is off and no shop page is ever fetched.
    */
   shopHosts: readonly string[];
   /**
@@ -69,6 +70,9 @@ export interface Config {
   signOutUrl: string | null;
   inviteUrl: string | null;
 }
+
+/** KEEPSAKE_SHOP_HOSTS=*: any public shop (standalone only). */
+export const ANY_SHOP = '*';
 
 export type SealingKeySource = { value: string } | { file: string; create: boolean };
 
@@ -134,7 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     vapidKey,
     vapidSubject,
     egress,
-    shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS)),
+    shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS, mode)),
     signOutUrl,
     inviteUrl,
   };
@@ -171,9 +175,15 @@ function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL
 
 /** A host name as a shop's address names it: lower case letters, digits, dots and hyphens, two labels at least; no IP, no port. */
 const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
-function shopHostsOf(v: string | undefined): string[] {
-  if (!v || !v.trim()) return [];
-  const hosts = v.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+function shopHostsOf(v: string | undefined, mode: Mode): string[] {
+  // Unset or empty (compose passes an empty one): the mode's default.
+  const set = v?.trim().toLowerCase() || (mode === 'standalone' ? ANY_SHOP : 'off');
+  if (set === 'off') return [];
+  if (set === ANY_SHOP) {
+    if (mode !== 'standalone') throw new Error('KEEPSAKE_SHOP_HOSTS: * is for standalone mode only (HomersLab lists each host Keepsake may reach)');
+    return [ANY_SHOP];
+  }
+  const hosts = set.split(',').map((h) => h.trim()).filter(Boolean);
   for (const h of hosts) if (!HOST.test(h) || isIP(h)) throw new Error(`KEEPSAKE_SHOP_HOSTS: host names only (no scheme, port, path or IP address), not ${h}`);
   if (hosts.length > 100) throw new Error('KEEPSAKE_SHOP_HOSTS: at most 100 shops');
   return [...new Set(hosts)];

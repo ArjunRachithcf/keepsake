@@ -5,7 +5,7 @@
 // and kids), every answer is byte for byte the answer in a twin household with the same changes but no gifts at all,
 // until the gift reaches its person (the day after the later of its occasion and the day it was given).
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import { today } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
@@ -102,6 +102,9 @@ const claim = async (w: string, state?: 'bought' | 'given', who: Who = 'quinn') 
   await ok(as(who).send('PUT', `/api/wishes/${w}/claim`, { quantity: 1 }));
   if (state) await ok(as(who).send('PATCH', `/api/wishes/${w}/claim`, { state }));
 };
+/** Quinn says when they give it; then, `n` days on, whoever looks next (the database's give_on: time travel). */
+const giveOn = (w: string, day: string | null, who: Who = 'quinn') => as(who).send('PATCH', `/api/wishes/${w}/claim`, { giveOn: day });
+const dayPassed = (w: string, n = 1) => direct(() => { db.update(t.claim).set({ giveOn: D(-n) }).where(eq(t.claim.wishId, w)).run(); });
 const groupGiven = async (w: string) => { await group(w); await ok(as('quinn').send('PATCH', `/api/wishes/${w}/group`, { state: 'given' })); };
 /**
  * Given `n` days ago (the database's given_on: time travel). `look`: whoever looks next sees today's state (a rebuild,
@@ -139,6 +142,13 @@ const STATES: Record<string, State> = {
   'partly given (2 wanted, 1 given, 1 claimed)': {
     pre: async (w) => { await ok(as('sam').send('PATCH', `/api/wishes/${w}`, { quantity: 2 })); },
     gifts: async (w) => { await claim(w, 'given'); await claim(w, undefined, 'uma'); }, over: no, uma: true,
+  },
+  'a day to give it said, not come': { gifts: async (w) => { await claim(w); await ok(giveOn(w, D(9))); }, over: no, pure: true },
+  'bought, and the day to give it is today': { gifts: async (w) => { await claim(w, 'bought'); await ok(giveOn(w, D(0))); }, over: no, pure: true },
+  'the day to give it was yesterday, before the celebration': { gifts: async (w) => { await claim(w); await ok(giveOn(w, D(0))); dayPassed(w); }, over: yes, given: true },
+  'the day to give it was yesterday, named': { gifts: async (w) => { await claim(w); await ok(giveOn(w, D(0))); dayPassed(w); await named(w); }, over: yes, given: true, named: true },
+  'a day to give it said, then the giver removed (bought)': {
+    gifts: async (w) => { await claim(w, 'bought'); await ok(giveOn(w, D(3))); }, post: () => ok(as('alex').send('DELETE', '/api/people/p_quinn')).then(), over: no, quinnGone: true,
   },
   'group gift with shares': { gifts: group, over: no, group: true, uma: true, pure: true },
   'group gift given': { gifts: groupGiven, over: no, given: true, group: true, uma: true, pure: true },
@@ -289,7 +299,7 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
   it('the person\'s and a kid\'s answers to the gift routes and to their own changes are the same whatever the gifts are', async () => {
     const tries = [
       ['PUT', `/api/wishes/${target}/claim`, { quantity: 1 }], ['PATCH', `/api/wishes/${target}/claim`, { state: 'bought' }],
-      ['DELETE', `/api/wishes/${target}/claim`], ['PUT', `/api/wishes/${target}/named`, { named: true }],
+      ['PATCH', `/api/wishes/${target}/claim`, { giveOn: D(1) }], ['DELETE', `/api/wishes/${target}/claim`], ['PUT', `/api/wishes/${target}/named`, { named: true }],
       ['POST', `/api/wishes/${target}/group`, { targetMinor: 100 }], ['PATCH', `/api/wishes/${target}/group`, { state: 'bought' }],
       ['DELETE', `/api/wishes/${target}/group`], ['PUT', `/api/wishes/${target}/group/share`, { amountMinor: 100 }],
       ['DELETE', `/api/wishes/${target}/group/share`],
@@ -344,6 +354,80 @@ describe('claims', () => {
     expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'claimed' })).json().gift.given).toBe(false);
     expect((await as('quinn').send('DELETE', '/api/wishes/w_sam_book/claim')).statusCode).toBe(204);
     expect((await as('quinn').send('DELETE', '/api/wishes/w_sam_book/claim')).statusCode).toBe(404);
+  });
+
+  describe('when they give it', () => {
+    const tomorrow = () => vi.setSystemTime(new Date(PINNED.getTime() + 86_400_000));
+    afterEach(() => { vi.setSystemTime(PINNED); });
+    const received = async () => (await as('sam').get('/api/home')).json().thanks.map((x: { wish: { id: string }; on: string }) => [x.wish.id, x.on]);
+
+    it('changed, cleared or taken back up to and on that day; other givers never see it', async () => {
+      expect((await giveOn('w_sam_book', D(1))).statusCode).toBe(404); // not claimed
+      await claim('w_sam_book', 'bought');
+      expect((await ok(giveOn('w_sam_book', D(20)))).statusCode).toBe(200);
+      expect((await giveOn('w_sam_book', D(0))).json().gift.mine).toMatchObject({ state: 'bought', giveOn: D(0), over: false });
+      // Marking it bought or not keeps the day.
+      expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'claimed' })).json().gift.mine).toMatchObject({ state: 'claimed', giveOn: D(0) });
+      for (const who of ['robin', 'alex'] as const) {
+        const r = await as(who).get('/api/people/p_sam');
+        expect(r.json().wishes.find((w: { id: string }) => w.id === 'w_sam_book').gift.mine).toBeNull();
+        expect(r.body).not.toContain('"giveOn":"');
+      }
+      expect(await received()).toEqual([]);
+      expect((await giveOn('w_sam_book', null)).json().gift.mine.giveOn).toBeNull();
+      await ok(giveOn('w_sam_book', D(0)));
+      expect((await as('quinn').send('DELETE', '/api/wishes/w_sam_book/claim')).statusCode).toBe(204);
+      tomorrow();
+      expect(await received()).toEqual([]);
+    });
+
+    it('from the next day its person has it, whoever comes first; then nothing changes it', async () => {
+      const day = D(0);
+      // The giver is the first of the new day, with a change: too late.
+      for (const [m, u, b] of [['PATCH', '/claim', { giveOn: null }], ['PATCH', '/claim', { state: 'claimed' }], ['PATCH', '/claim', { state: 'bought', giveOn: null }], ['DELETE', '/claim', undefined]] as const) {
+        vi.setSystemTime(PINNED);
+        await fresh();
+        await claim('w_sam_book');
+        await ok(giveOn('w_sam_book', day));
+        tomorrow();
+        const r = await as('quinn').send(m, `/api/wishes/w_sam_book${u}`, b);
+        expect([r.statusCode, r.json()], `${m} ${JSON.stringify(b)}`).toEqual([409, { error: 'they have it since the day you chose: it stays given' }]);
+        expect(await received()).toEqual([['w_sam_book', day]]);
+      }
+      expect((await as('sam').get('/api/home')).json().wishes.map((w: { id: string }) => w.id)).not.toContain('w_sam_book');
+      expect((await as('quinn').get('/api/home')).json().gave).toMatchObject([{ wish: { id: 'w_sam_book' }, named: false }]);
+      // Theirs from now on, wherever the celebration goes.
+      vi.setSystemTime(new Date(PINNED.getTime() + 5 * 86_400_000));
+      await dateOf('c_xmas', D(30));
+      expect(await received()).toEqual([['w_sam_book', day]]);
+    });
+
+    it('from today to a year ahead, a real day; one bad field changes nothing', async () => {
+      await claim('w_sam_book');
+      for (const d of [D(-1), D(367)]) expect((await giveOn('w_sam_book', d)).json(), d).toEqual({ error: 'the day you give it is from today to a year ahead' });
+      for (const b of [{ giveOn: '2027-02-30' }, { giveOn: 'soon' }, { giveOn: 5 }, {}]) expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', b)).statusCode, JSON.stringify(b)).toBe(400);
+      expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'bought', giveOn: D(-1) })).statusCode).toBe(409);
+      expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).get()).toMatchObject({ state: 'claimed', giveOn: null });
+      await ok(giveOn('w_sam_book', D(366)));
+    });
+
+    it('two wanted, one given on its day: the other is still wished for', async () => {
+      await ok(as('sam').send('PATCH', '/api/wishes/w_sam_book', { quantity: 2 }));
+      await claim('w_sam_book');
+      await ok(giveOn('w_sam_book', D(0)));
+      tomorrow();
+      expect((await as('robin').get('/api/people/p_sam')).json().wishes.find((w: { id: string }) => w.id === 'w_sam_book').gift).toMatchObject({ left: 1 });
+      expect((await as('sam').get('/api/home')).json().wishes.map((w: { id: string }) => w.id)).toContain('w_sam_book');
+    });
+
+    it('bought, then the giver leaves the household: it still reaches its person on the day', async () => {
+      await claim('w_sam_book', 'bought');
+      await ok(giveOn('w_sam_book', D(0)));
+      await ok(as('alex').send('DELETE', '/api/people/p_quinn'));
+      const day = D(0);
+      tomorrow();
+      expect(await received()).toEqual([['w_sam_book', day]]);
+    });
   });
 
   it('how many: within what is left; given in part stays on the list for what is left', async () => {

@@ -88,6 +88,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
   const signInWindow = { start: 0, n: 0, clients: new Map<string, number>() };
   await app.register(async (api) => {
     installSeam(api);
+    api.addHook('onRequest', async () => data.newDay());
     api.addHook('onRequest', authHook(cfg, db));
     // preHandler: after the per-client limit (an onRequest hook on each sign-in route), so refused tries do not count.
     api.addHook('preHandler', async (req, reply) => {
