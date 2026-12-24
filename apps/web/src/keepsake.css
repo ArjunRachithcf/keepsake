@@ -306,3 +306,128 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
 
 /* A sheet on its way out takes no clicks (it is also inert): nothing in it runs twice. */
 .sheet.is-leaving, .scrim.is-leaving { pointer-events: none; }
+
+/* ======================================================================== the new look (approved 2026-12-24: teal with violet) */
+/* Teal in three depths, violet for what is someone's own day, everything else white or black. One hue does the work, so
+   what is next to do is always the teal at the bottom. */
+:root {
+  --k-teal: #1B6E66; --k-deep: #0B3F3A; --k-soft: #CDEDE6; --k-on-soft: #08322E;
+  --k-violet: #5B45D9; --k-violet-2: #7A66F0; --k-lilac: #A99BFF;
+  --k-bg: #FFFFFF; --k-ink: #1D1D1F; --k-mute: #5C6462; --k-link: #1B6E66;
+  --k-rule: rgba(11, 63, 58, 0.16); --k-key: rgba(11, 63, 58, 0.08); --k-box: linear-gradient(180deg, rgba(27, 110, 102, 0.07), rgba(27, 110, 102, 0.17));
+  --k-edge: #6F8A85;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --k-soft: #24544E; --k-on-soft: #FFFFFF; --k-bg: #000000; --k-ink: #F5F5F7; --k-mute: #A3AAA8; --k-link: #86D3C8;
+    --k-rule: rgba(255, 255, 255, 0.2); --k-key: rgba(255, 255, 255, 0.13); --k-box: linear-gradient(180deg, rgba(134, 211, 200, 0.12), rgba(134, 211, 200, 0.2)); --k-edge: #7F9A95;
+  }
+}
+[data-theme="dark"] {
+  --k-soft: #24544E; --k-on-soft: #FFFFFF; --k-bg: #000000; --k-ink: #F5F5F7; --k-mute: #A3AAA8; --k-link: #86D3C8;
+  --k-rule: rgba(255, 255, 255, 0.2); --k-key: rgba(255, 255, 255, 0.13); --k-box: linear-gradient(180deg, rgba(134, 211, 200, 0.12), rgba(134, 211, 200, 0.2)); --k-edge: #7F9A95;
+}
+
+/* the full sheet: the whole screen on a phone, a tall card on anything wider */
+dialog.ks-dialog .sheet.ks-full { background: var(--k-bg); color: var(--k-ink); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 17px; }
+.ks-full::after { display: none; }
+.ks-full .sheet-head { align-items: center; padding: calc(14px + env(safe-area-inset-top)) 16px 8px; }
+.ks-full .sheet-grab { display: none; }
+.ks-full .sheet-head .icon-btn { width: 44px; height: 44px; }
+.ks-full .sheet-sub { font-size: 16px; line-height: 21px; color: var(--k-mute); }
+.ks-full .sheet-body { flex: 1; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.ks-full .sheet-body > .hint, .ks-full .sheet-body > .notice { margin: 12px 20px; }
+@media (min-width: 641px) { dialog.ks-dialog .sheet.ks-full { width: min(520px, calc(100vw - 32px)); height: min(88vh, 820px); border-radius: 30px; } }
+@media (max-width: 640px) { dialog.ks-dialog .sheet.ks-full { inset: 0; width: auto; height: auto; max-height: none; border-radius: 0; } }
+
+.sheet-body > .ks-steps { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0; }
+.ks-step { flex: 1 0 auto; padding: 8px 20px 24px; }
+.ks-step :is(h3, .ks-day):focus { outline: none; }
+.ks-step-title { font-size: 44px; line-height: 1.06; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.ks-step-lead { font-size: 17px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.ks-step-sub { margin-top: 8px; font-size: 16px; line-height: 22px; color: var(--k-mute); }
+.ks-step-label { display: block; margin: 24px 0 8px; font-size: 17px; line-height: 22px; font-weight: 600; }
+.ks-step-hint { font-size: 16px; line-height: 22px; color: var(--k-mute); }
+.ks-step-hint b { font-weight: 600; color: var(--k-ink); }
+.ks-box { display: block; width: 100%; min-height: 52px; padding: 14px 16px; border: 0; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--k-edge); background: var(--k-box); color: inherit; font: inherit; font-size: 17px; line-height: 25px; letter-spacing: inherit; resize: none; }
+textarea.ks-box { field-sizing: content; }
+.ks-box::placeholder, .ks-price input::placeholder { color: var(--k-mute); opacity: 1; }
+.ks-box.is-link { min-height: 104px; max-height: 180px; overflow-wrap: anywhere; }
+.ks-box.is-name { margin-top: 8px; min-height: 88px; padding: 12px 14px; font-size: 24px; line-height: 31px; font-weight: 700; letter-spacing: -0.025em; }
+.ks-full :is(button, input, textarea, .switch):focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+.ks-level :is(button):focus-visible { outline-color: #FFFFFF; }
+
+.ks-found { margin-top: 28px; }
+.ks-found-mark { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--k-link); }
+.ks-found-mark > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--k-teal); color: #FFFFFF; }
+.ks-found-mark .icon { width: 16px; height: 16px; stroke-width: 2.4; }
+.ks-found-name { margin: 10px 0 16px; font-size: 34px; line-height: 38px; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.ks-found .ks-step-hint { padding-top: 12px; }
+.ks-found .ks-step-row + .ks-step-hint { border-top: 1px solid var(--k-rule); }
+
+.ks-step-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 9px 0; border: 0; border-top: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+button.ks-step-row { cursor: pointer; }
+button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color: var(--k-link); }
+.ks-step-row.is-open { display: block; padding-bottom: 16px; }
+.ks-step-row.is-open .ks-step-label { margin-top: 8px; }
+.ks-step-main { flex: 1; min-width: 0; display: grid; }
+.ks-step-main > b, .is-switch label { font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.ks-step-main > span, .is-switch .hint { font-size: 16px; line-height: 21px; color: var(--k-mute); overflow-wrap: anywhere; }
+.ks-step-price { font-size: 20px; font-weight: 600; white-space: nowrap; }
+.ks-step-price.is-none { color: var(--k-mute); }
+.is-switch > .ks-switch-row { flex: 1; }
+.ks-remove { min-height: 60px; font-weight: 600; color: var(--red-text); }
+
+/* the price, as large as it fits */
+.ks-price { display: flex; align-items: baseline; gap: 0.22em; margin: 2px 0 0 -0.04em; font-size: min(80px, calc((min(100vw, 520px) - 44px) / var(--n) / 0.6)); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
+.ks-price label { flex: none; }
+.ks-price input { flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+
+.ks-pick { display: flex; padding: 3px; border-radius: 26px; background: var(--k-key); margin-bottom: 14px; }
+.ks-pick.is-many { flex-wrap: wrap; gap: 8px; padding: 0; background: none; }
+.ks-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.ks-pick.is-many button { flex: 0 1 auto; padding: 6px 18px; background: var(--k-key); }
+.ks-pick button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
+.ks-count { display: flex; align-items: center; gap: 12px; }
+.ks-count button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--k-key); color: inherit; cursor: pointer; }
+.ks-count button[disabled] { opacity: 0.4; cursor: default; }
+.ks-count .icon { width: 20px; height: 20px; stroke-width: 1.8; }
+.ks-count output { min-width: 1.2em; text-align: center; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ks-full .switch { width: 64px; height: 34px; }
+.ks-full .switch::after { top: 3px; left: 3px; width: 34px; height: 28px; }
+.ks-full .switch:checked { background: var(--k-teal); }
+.ks-full .switch:checked::after { transform: translateX(24px); }
+
+/* the teal level: what to do next, always at the bottom */
+.ks-level { position: sticky; bottom: 0; z-index: 1; flex: none; display: grid; gap: 6px; padding: 24px 16px calc(20px + env(safe-area-inset-bottom)); background: var(--k-teal); }
+.ks-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 24px; border: 0; border-radius: 30px; background: #B9DBD5; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.45), 0 10px 30px rgba(11, 63, 58, 0.2); color: #1D1D1F; font: inherit; font-size: 19px; line-height: 24px; font-weight: 600; text-align: left; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
+.ks-cta > span { min-width: 0; overflow-wrap: anywhere; }
+.ks-cta small { flex: none; font-size: 15px; }
+.ks-cta:active { transform: scale(0.98); transition-duration: var(--dur-press); }
+.ks-cta[disabled] { background: rgba(255, 255, 255, 0.16); box-shadow: none; color: #FFFFFF; cursor: default; transform: none; }
+.ks-level-text { min-height: 48px; border: 0; border-radius: 24px; background: none; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* when will you give it? the day is teal, every day after it is theirs */
+.ks-day { margin-left: -0.04em; font-size: min(72px, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
+.ks-day + .ks-step-sub { margin: 2px 0 12px; }
+.ks-cal-head { display: flex; align-items: center; justify-content: space-between; }
+.ks-cal-head b { font-weight: 600; }
+.ks-cal-head button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--k-key); color: inherit; cursor: pointer; }
+.ks-cal-head button[disabled] { opacity: 0.35; cursor: default; }
+.ks-cal-head .icon { width: 20px; height: 20px; stroke-width: 1.8; }
+.ks-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 0; margin-top: 8px; }
+.ks-cal-week { font-size: 14px; line-height: 24px; text-align: center; color: var(--k-mute); }
+.ks-cal-grid button { height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ks-cal-grid button[disabled] { color: var(--k-mute); font-weight: 400; opacity: 0.7; cursor: default; }
+.ks-cal-grid .is-today:not(.is-day) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.ks-cal-grid .is-after { background: var(--k-soft); color: var(--k-on-soft); }
+.ks-cal-grid button.is-first { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+.ks-cal-grid button.is-last { border-top-right-radius: 16px; border-bottom-right-radius: 16px; }
+.ks-cal-grid button.is-day { border-radius: 16px; background: var(--k-teal); color: #FFFFFF; }
+.ks-cal-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-size: 16px; line-height: 22px; }
+.ks-cal-key span { display: inline-flex; align-items: center; gap: 7px; }
+.ks-cal-key i { width: 16px; height: 16px; border-radius: 6px; }
+.ks-cal-key .is-day { background: var(--k-teal); }
+.ks-cal-key .is-after { background: var(--k-soft); }
+.ks-cal-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--k-rule); }
+.ks-full .sheet-head .icon-btn { box-shadow: 0 0 0 1px var(--k-rule), 0 6px 18px rgba(11, 63, 58, 0.14); }

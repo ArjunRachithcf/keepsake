@@ -162,7 +162,9 @@ the PWA's service worker keeps the offline shell and never touches `/api`.
 2026-12-24 (decided by the user; ADR 0003, 0009, 0011): a giver may say the day they give a gift and change it up to
 and on that day; from the next day its person has it, for good. "Add from a link" reads any public shop unless
 `KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under HomersLab: the listed ones). A link opens on two devices; the
-guest's page and its maker see the second one. The web app does not offer the day yet: its screens are being redesigned.
+guest's page and its maker see the second one. Adding a wish starts with one box for a link or plain words: a pasted
+link is read at once, without a press, what someone typed is never replaced, and a shop that does not answer stops
+nobody. "I'll get it" asks for the day, with "I don't know the day yet".
 
 Decided by default (open to change): a giver chooses, per gift, whether the person learns their name after the
 celebration (for thank-yous); exclusions are seen by the host only; the reveal date is the host's choice, "never" by

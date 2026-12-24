@@ -10,6 +10,7 @@ import { dateTime, day, host, money, numericDate, setTimeZone, since, weekdayDat
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { AskSheet } from '../questions';
+import type { Occasion } from '../when';
 import { Field, Loading, Logo, Notice, PageHead, tabTitle, useConfirm } from '../ui';
 
 /** The link's token, still in the fragment until Open; null without one. */
@@ -129,7 +130,7 @@ export function Guest() {
               <h2 className="group-head" id="g-wishes">{page.kind === 'draw' ? `${who}’s list` : 'Wishes'} · {page.wishes.length}</h2>
               <ul className="group glass">
                 {page.wishes.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
-                {page.wishes.map((w) => <GuestWish key={w.id} wish={w} currency={page.currency} named={named} onChanged={() => void load()} />)}
+                {page.wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
               </ul>
               <p className="group-foot">A wish given once is gone from every list.</p>
             </section>
@@ -195,7 +196,7 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   );
 }
 
-function GuestWish({ wish, currency, named, onChanged }: { wish: Wish; currency: string | null; named: boolean; onChanged: () => void }) {
+function GuestWish({ wish, to, occasion, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; currency: string | null; named: boolean; onChanged: () => void }) {
   const meta = [wish.priceMinor !== null && currency ? money(wish.priceMinor, currency) : null, wish.quantity > 1 ? `${wish.quantity} wanted` : null, wish.link ? host(wish.link) : null].filter(Boolean).join(' · ');
   return (
     <li className="row ks-wish" data-row={wish.id}>
@@ -204,7 +205,7 @@ function GuestWish({ wish, currency, named, onChanged }: { wish: Wish; currency:
         {meta && <span className="row-sub">{meta}</span>}
         {wish.note && <span className="row-note">{wish.note}</span>}
         {wish.gift && (named
-          ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} />
+          ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} />
           : wish.gift.left === 0
             ? <span className="ks-taken is-other">Someone is getting this</span>
             : <span className="ks-wish-actions"><button type="button" className="btn btn-sm" disabled aria-describedby="name-first">I’ll get it</button></span>)}

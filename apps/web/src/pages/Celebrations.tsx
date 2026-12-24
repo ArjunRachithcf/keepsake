@@ -12,7 +12,7 @@ import { useRows } from '../motion';
 import { useGo } from '../router';
 import { AccountButton } from '../account';
 import { AddRow, Avatar, Check, Field, Group, IconButton, Link, Loading, Notice, PageHead, POSTER_LABEL, Poster, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
-import { WishForm } from '../wish';
+import { WishForm } from '../wish-form';
 import { DrawCard, DrawFields, DrawRest, defaultDrawOptions, drawInput, useDraw, useManagesDraw, type DrawOptions } from '../draw';
 
 /** A celebration's draw, in a few words, for its row. */
@@ -165,7 +165,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
           </div>
         )}
       </div>
-      <Sheet title={sheet === 'edit' ? `Change ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
           <CelebrationForm celebration={c} onDone={() => { setSheet(null); void load(); }} />
           <button type="button" className="btn btn-destructive btn-block" onClick={() => { setSheet(null); void remove(); }}>Remove {c.name}</button>

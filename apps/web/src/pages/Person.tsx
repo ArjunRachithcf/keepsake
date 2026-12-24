@@ -11,7 +11,8 @@ import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
 import { AddRow, Avatar, Chips, Field, Group, IconButton, Loading, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm } from '../ui';
-import { WishForm, WishRow } from '../wish';
+import { WishRow } from '../wish';
+import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
@@ -111,7 +112,7 @@ export function Person({ id }: { id: string }) {
       </div>
 
       {canAsk && <AskSheet name={p.name} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet title={sheet === 'profile' ? 'Sizes and likes' : sheet?.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet !== 'profile'} title={sheet === 'profile' ? 'Sizes and likes' : sheet?.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet && sheet !== 'profile' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>

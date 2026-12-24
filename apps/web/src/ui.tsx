@@ -155,9 +155,18 @@ const LEAVE_MS = 420;
  * closed; Escape and the scrim ask to close (`onClose`); Tab stays inside; the focus goes back to what opened it.
  * `footer`: its named action buttons. While it leaves it keeps showing what it showed.
  */
-export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide }: {
+/** The full sheet's way back: inside it, a step sets where Back goes (null: it closes the sheet). */
+const SheetBack = createContext<{ current: (() => void) | null } | null>(null);
+export function useSheetBack(back: (() => void) | null) {
+  const ref = useContext(SheetBack);
+  useLayoutEffect(() => { if (!ref) return; ref.current = back; return () => { ref.current = null; }; });
+}
+
+export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false }: {
   title: string; sub?: ReactNode; open: boolean; onClose: () => void; children?: ReactNode; footer?: ReactNode;
   icon?: ReactNode; closable?: boolean; wide?: boolean;
+  /** One thing at a time (add a wish, choose a day): the whole screen on a phone, with a way back and its own headings. */
+  full?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -165,11 +174,12 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
   const id = useId();
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
-  const kept = useRef({ title, sub, children, footer, icon });
-  if (open) kept.current = { title, sub, children, footer, icon };
+  const kept = useRef({ title, sub, children, footer, icon, full });
+  if (open) kept.current = { title, sub, children, footer, icon, full };
   const k = kept.current;
   const close = useRef(onClose);
   close.current = onClose;
+  const back = useRef<(() => void) | null>(null);
 
   if (open && !mounted) setMounted(true);
 
@@ -225,18 +235,19 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
     <dialog ref={ref} className="ks-dialog" aria-labelledby={`${id}-t`} aria-describedby={k.sub ? `${id}-s` : undefined}
       onCancel={(e) => { e.preventDefault(); if (open) close.current(); }} onKeyDown={onKey}>
       <div className={`scrim${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} onClick={() => { if (open) close.current(); }} aria-hidden="true" />
-      <section ref={panel} className={`sheet${wide ? ' sheet-wide' : ''}${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} tabIndex={-1}
+      <section ref={panel} className={`sheet${wide ? ' sheet-wide' : ''}${k.full ? ' ks-full' : ''}${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} tabIndex={-1}
         inert={!open} aria-hidden={open ? undefined : true}>
         <span className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
+          {k.full && <button type="button" className="icon-btn" aria-label="Back" onClick={() => (back.current ?? close.current)()}><Icon name="chevronLeft" /></button>}
           <div className="sheet-head-text">
             {k.icon}
-            <h2 className="sheet-title" id={`${id}-t`}>{k.title}</h2>
+            <h2 className={k.full ? 'sr-only' : 'sheet-title'} id={`${id}-t`}>{k.title}</h2>
             {k.sub && <div className="sheet-sub" id={`${id}-s`}>{k.sub}</div>}
           </div>
-          {closable && <button type="button" className="sheet-close" aria-label="Close" onClick={() => close.current()}><Icon name="x" /></button>}
+          {closable && !k.full && <button type="button" className="sheet-close" aria-label="Close" onClick={() => close.current()}><Icon name="x" /></button>}
         </div>
-        {body && <div className="sheet-body">{k.children}</div>}
+        {body && <div className="sheet-body"><SheetBack.Provider value={back}>{k.children}</SheetBack.Provider></div>}
         {k.footer && <div className="sheet-foot">{k.footer}</div>}
       </section>
     </dialog>,
@@ -314,6 +325,16 @@ export function Switch({ label, checked, onChange, hint, row, disabled }: {
     </>
   );
   return row ? <li className="row ks-switch-row">{body}</li> : <div className="ks-switch-row">{body}</div>;
+}
+
+/** A full sheet's step ends on the teal level: its one next thing to do (and, when it failed, why). */
+export function Level({ children, error }: { children: ReactNode; error?: ReactNode }) {
+  return <div className="ks-level">{error}{children}</div>;
+}
+
+/** A line of a step: what it is, a word about it, and its control or value at the end. */
+export function StepRow({ label, sub, children }: { label: string; sub?: ReactNode; children?: ReactNode }) {
+  return <div className="ks-step-row"><span className="ks-step-main"><b>{label}</b>{sub && <span className="wrap">{sub}</span>}</span>{children}</div>;
 }
 
 /** A labelled checkbox (tied to its name by id, so it is never read out as "on"). */

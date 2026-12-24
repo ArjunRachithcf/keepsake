@@ -1,0 +1,198 @@
+// Adding a wish, and changing one (spec §4 "New wish"). A new one takes two steps: a link or a few words, then what it
+// is, already filled in. A pasted link is read at once (ADR 0011): its address gives a name on the spot, the shop's page
+// a better one and the price a moment later. Nobody waits for it, and nothing typed is ever replaced by it.
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { api, message, type Celebration, type LinkPreview, type Wish, type WishInput, type WishPatch } from './api';
+import { host, money, parseMoney, toMoneyText } from './format';
+import { useHousehold } from './household';
+import { Icon } from './icons';
+import { linkIn, nameInLink } from './shop-link';
+import { Level, Notice, StepRow, Switch, useBusy, useConfirm, useSheetBack } from './ui';
+
+/** How long after the last key a link is read: a paste is read at once, as far as anyone can tell. */
+const READ_AFTER_MS = 350;
+
+/** "129" rather than "129.00": the price is written large. */
+const short = (t: string) => t.replace(/[.,]0+$/, '');
+
+type Read = { link: string; state: 'reading' | 'done' | 'failed'; page: LinkPreview | null };
+
+/** The shop's page behind `link`, read once the link stops changing; an answer for an earlier link is dropped. */
+function useShopPage(link: string | null, on: boolean): Read | null {
+  const [read, setRead] = useState<Read | null>(null);
+  useEffect(() => {
+    if (!on || !link || !/^https:/i.test(link)) { setRead(null); return; }
+    let live = true;
+    setRead({ link, state: 'reading', page: null });
+    const t = setTimeout(() => {
+      api<LinkPreview>('/link-preview', { method: 'POST', body: { url: link } })
+        .then((page) => { if (live) setRead({ link, state: page.name || page.pagePrice ? 'done' : 'failed', page }); }, () => { if (live) setRead({ link, state: 'failed', page: null }); });
+    }, READ_AFTER_MS);
+    return () => { live = false; clearTimeout(t); };
+  }, [link, on]);
+  return read;
+}
+
+/** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */
+export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering }: {
+  personId: string; wish?: Wish; celebrations: Celebration[]; initialFor?: string | null; onDone: () => void;
+  /** "Add a wish instead": the new wish answers this question. */
+  answering?: string;
+}) {
+  const { household, me, person, name: nameOf } = useHousehold();
+  const ask = useConfirm();
+  const id = useId();
+  const currency = household.currency;
+  const [step, setStep] = useState<1 | 2>(wish ? 2 : 1);
+  const [said, setSaid] = useState('');
+  // null: not touched here, so what the link says may still fill it
+  const [typedName, setName] = useState<string | null>(wish ? wish.name : null);
+  const [typedPrice, setPrice] = useState<string | null>(wish ? short(toMoneyText(wish.priceMinor, currency)) : null);
+  const [ownLink, setLink] = useState(wish?.link ?? '');
+  const [quantity, setQuantity] = useState(wish?.quantity ?? 1);
+  const [forId, setForId] = useState<string>(wish ? wish.celebrationId ?? '' : initialFor ?? '');
+  const [mostWanted, setMostWanted] = useState(wish?.mostWanted ?? false);
+  const [note, setNote] = useState(wish?.note ?? '');
+  const [busy, guard] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const stepped = useRef(false);
+
+  const pasted = wish ? null : linkIn(said);
+  const read = useShopPage(pasted, household.addFromLink);
+  const fromAddress = pasted ? nameInLink(pasted) : null;
+  const found = read?.page?.name ?? fromAddress;
+  const pagePrice = read?.page?.priceMinor ?? null;
+  const name = typedName ?? (pasted ? found ?? '' : said.replace(/\s+/g, ' ').trim().slice(0, 120));
+  const price = typedPrice ?? (currency && pagePrice !== null ? short(toMoneyText(pagePrice, currency)) : '');
+  const link = pasted ?? ownLink;
+  // a price in another currency is said, never converted or filled in
+  const elsewhere = read?.page?.pagePrice && pagePrice === null ? money(read.page.pagePrice.amountMinor, read.page.pagePrice.currency) : null;
+
+  const forOptions = [...celebrations.filter((c) => c.people.includes(personId)).map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
+  const forName = forOptions.find((o) => o.id === forId)?.label ?? 'Any time';
+  const owner = person(personId);
+  const mine = personId === me.id;
+  const keeps = mine || (owner?.role === 'kid' && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
+  const about = !wish && !keeps ? `A suggestion: ${nameOf(personId)} says yes or no before it is on their list.`
+    : !wish && mine && me.role === 'kid' ? 'A grown-up looks at it first, then everyone can see it.' : null;
+
+  const move = (to: 1 | 2) => { stepped.current = true; setError(null); setStep(to); };
+  useSheetBack(step === 2 && !wish ? () => move(1) : null);
+  // a new step starts at its top, and a screen reader hears its heading
+  useEffect(() => { if (stepped.current) { head.current?.focus(); head.current?.closest('.sheet-body')?.scrollTo?.({ top: 0 }); } }, [step]);
+
+  const save = async () => {
+    const priceMinor = currency ? parseMoney(price, currency) : null;
+    if (!name.trim()) return setError('Say what it is first.');
+    if (priceMinor === undefined) return setError('The price is a number, like 24 or 24.50.');
+    const fields = {
+      name: name.trim(), link: link.trim() || null, quantity, note: note.trim() || null, mostWanted,
+      celebrationId: forId || null, ...(currency ? { priceMinor } : {}),
+    } satisfies WishPatch;
+    if (!guard.start()) return; setError(null);
+    try {
+      if (wish) await api(`/wishes/${wish.id}`, { method: 'PATCH', body: fields });
+      else if (answering) await api(`/questions/${answering}/wish`, { method: 'POST', body: fields });
+      else await api('/wishes', { method: 'POST', body: { ...fields, personId } satisfies WishInput });
+      onDone();
+    } catch (err) { setError(message(err)); } finally { guard.end(); }
+  };
+  const remove = async () => {
+    if (!wish) return;
+    if (!(await ask({ title: `Remove “${wish.name}”?`, body: 'It goes from every list it is on. This cannot be undone.', confirm: 'Remove', dismiss: 'Keep it', destructive: true }))) return;
+    if (!guard.start()) return; setError(null);
+    try { await api(`/wishes/${wish.id}`, { method: 'DELETE' }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
+  };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (step === 1) { if (said.trim()) move(2); } else void save(); };
+
+  if (step === 1) {
+    const reading = read?.state === 'reading';
+    return (
+      <form onSubmit={submit} noValidate className="ks-steps">
+        <div className="ks-step">
+          <h3 className="ks-step-title" ref={head} tabIndex={-1}>{mine ? 'What would you like?' : `What would ${nameOf(personId)} like?`}</h3>
+          {about && <p className="ks-step-sub">{about}</p>}
+          <label className="ks-step-label" htmlFor={`${id}-said`}>Paste a link, or say it in your own words</label>
+          <textarea className="ks-box is-link" id={`${id}-said`} rows={3} value={said} maxLength={2000} autoComplete="off" autoCapitalize="sentences"
+            onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
+          <div role="status">
+            {pasted && (found || !reading ? (
+              <div className="ks-found">
+                <p className={`ks-found-mark${found ? '' : ' is-none'}`}><span aria-hidden="true"><Icon name={found ? 'check' : 'link'} /></span>{found ? 'Found it' : 'The link is kept'}</p>
+                {found && <p className="ks-found-name">{found}</p>}
+                {currency && found && household.addFromLink && (
+                  <StepRow label="Price" sub={reading ? `Still looking at ${host(pasted)}` : pagePrice !== null ? `From ${host(pasted)}` : elsewhere ? `${elsewhere} at ${host(pasted)}` : `${host(pasted)} did not say`}>
+                    <span className={`ks-step-price${pagePrice === null ? ' is-none' : ''}`}>{pagePrice !== null ? money(pagePrice, currency) : reading ? `${currency} …` : ''}</span>
+                  </StepRow>
+                )}
+                <p className="ks-step-hint">{found ? 'You can change all of it on the next page.' : 'Its page did not say what it is: you do that on the next page.'}</p>
+              </div>
+            ) : <p className="ks-step-hint ks-found">Looking at {host(pasted)}…</p>)}
+          </div>
+        </div>
+        <Level><button type="submit" className="ks-cta" disabled={!said.trim()}><span>Next</span><small>1 of 2</small></button></Level>
+      </form>
+    );
+  }
+
+  const doing = wish ? 'Save' : answering ? 'Add it and answer' : !keeps ? 'Suggest it' : forId ? `Add to ${forName}` : 'Add the wish';
+  return (
+    <form onSubmit={submit} noValidate className="ks-steps">
+      <div className="ks-step">
+        <h3 className="ks-step-lead" ref={head} tabIndex={-1}>{wish ? 'Tap anything to change it.' : pasted ? 'From the link. Tap to change.' : 'Add what you know.'}</h3>
+        {currency && (
+          <div className="ks-price" style={{ '--n': Math.max(5, price.length + (price ? currency.length + 1 : 0)) } as React.CSSProperties}>
+            <label className={price ? undefined : 'sr-only'} htmlFor={`${id}-price`}>{price ? currency : `Price in ${currency}, if you know it`}</label>
+            <input id={`${id}-price`} inputMode="decimal" value={price} placeholder="Price" autoComplete="off" maxLength={12}
+              aria-label={`Price in ${currency}, if you know it`} aria-describedby={elsewhere ? `${id}-else` : undefined} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+        )}
+        {elsewhere && !price && <p className="ks-step-hint" id={`${id}-else`}>{elsewhere} at {host(link)}.</p>}
+        <label className="sr-only" htmlFor={`${id}-name`}>What it is</label>
+        <textarea className="ks-box is-name" id={`${id}-name`} rows={2} value={name} maxLength={120} placeholder="What it is" autoComplete="off"
+          onChange={(e) => setName(e.target.value.replace(/\n/g, ' '))} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+        {(!currency) && <p className="ks-step-hint">Prices come once an admin sets the household’s currency.</p>}
+
+        <p className="ks-step-label" id={`${id}-for`}>Which list is it for?</p>
+        <div className={`ks-pick${forOptions.length > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`}>
+          {forOptions.map((o) => <button key={o.id} type="button" aria-pressed={o.id === forId} onClick={() => setForId(o.id)}>{o.label}</button>)}
+        </div>
+        <StepRow label="How many">
+          <span className="ks-count" role="group" aria-label="How many">
+            <button type="button" aria-label="Fewer" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><Icon name="minus" /></button>
+            <output aria-live="polite">{quantity}</output>
+            <button type="button" aria-label="More" disabled={quantity >= 99} onClick={() => setQuantity(quantity + 1)}><Icon name="plus" /></button>
+          </span>
+        </StepRow>
+        <div className="ks-step-row is-switch"><Switch label="Most wanted" hint="Shown with a star" checked={mostWanted} onChange={setMostWanted} /></div>
+        <More label="Add a note" set="Note" sub="Size, colour, anything that helps" value={note}>
+          <textarea className="ks-box" id={`${id}-note`} aria-label="Note" rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        </More>
+        {!pasted && (
+          <More label="Add a link" set="Link" sub="Where to find it" value={host(ownLink)}>
+            <input className="ks-box" id={`${id}-link`} aria-label="Link to the shop" type="url" inputMode="url" placeholder="https://" value={ownLink} maxLength={2000} autoComplete="off" onChange={(e) => setLink(e.target.value)} />
+          </More>
+        )}
+        {wish && <button type="button" className="ks-step-row ks-remove" disabled={busy} onClick={() => void remove()}>Remove the wish</button>}
+      </div>
+      <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
+        <button type="submit" className="ks-cta" disabled={busy || !name.trim()} aria-busy={busy}><span>{doing}</span>{!wish && <small>2 of 2</small>}</button>
+      </Level>
+    </form>
+  );
+}
+
+/** Something few wishes need: a row that opens into its field (open from the start when there is something in it). */
+function More({ label, set, sub, value, children }: { label: string; set: string; sub: string; value: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) box.current?.querySelector<HTMLElement>('input, textarea')?.focus(); }, [open]);
+  if (open) return <div className="ks-step-row is-open" ref={box}><p className="ks-step-label">{set}</p>{children}</div>;
+  return (
+    <button type="button" className="ks-step-row" onClick={() => setOpen(true)}>
+      <span className="ks-step-main"><b>{value ? set : label}</b><span className="wrap">{value || sub}</span></span>
+      <Icon name={value ? 'chevronRight' : 'plus'} />
+    </button>
+  );
+}

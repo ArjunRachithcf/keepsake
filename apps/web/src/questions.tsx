@@ -6,7 +6,7 @@ import { api, message, type AskedQuestion, type Celebration, type Celebrations, 
 import { day } from './format';
 import { Icon } from './icons';
 import { Chips, Field, Group, Notice, Sheet, useConfirm, useBusy } from './ui';
-import { WishForm } from './wish';
+import { WishForm } from './wish-form';
 
 const STARTERS = ['Which size?', 'Which colour?', 'Do you have one already?', 'Big or small?', 'Something to do, or something to keep?'];
 
@@ -132,7 +132,7 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
         ))}
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
-      <Sheet title={sheet?.kind === 'wish' ? 'Add a wish instead' : 'Answer'} sub={sheet ? `“${sheet.q.text}”` : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? 'Add a wish instead' : 'Answer'} sub={sheet ? `“${sheet.q.text}”` : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet?.kind === 'wish' && (sheet.q.for.id === meId
           ? <WishForm personId={meId} celebrations={celebrations} answering={sheet.q.id} onDone={() => { setSheet(null); onChanged(); }} />

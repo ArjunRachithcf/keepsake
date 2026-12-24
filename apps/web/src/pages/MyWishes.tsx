@@ -10,7 +10,8 @@ import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { AccountButton } from '../account';
 import { AddRow, Chips, Group, IconButton, Link, Loading, Notice, PageHead, Poster, Sheet, Switch, TopLine } from '../ui';
-import { WishForm, WishRow } from '../wish';
+import { WishRow } from '../wish';
+import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
 import { NoticesGroup, ThankYou } from '../notify';
 
@@ -131,7 +132,7 @@ export function MyWishes() {
         </div>
       </div>
 
-      <Sheet title={sheet?.wish ? 'Change the wish' : 'New wish'} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full title={sheet?.wish ? 'Change the wish' : 'New wish'} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && <WishForm personId={sheet.wish?.personId ?? me.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for}
           onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
