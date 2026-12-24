@@ -26,15 +26,19 @@ export function usePageTitle(title: string, heading: RefObject<HTMLHeadingElemen
   }, [title, heading]);
 }
 
-/** The phone's top line: the small lockup (or the way back) and glass capsules for the page's actions. */
-export function TopLine({ back, end, logo = !back }: { back?: { to: string; label: string }; end?: ReactNode; logo?: boolean }) {
+/** The way back (a round button on a phone, beside its words on anything wider), and a page's own actions. */
+export function TopLine({ back, end }: { back?: { to: string; label: string }; end?: ReactNode }) {
   return (
-    <div className="ks-top ks-narrow">
-      {back && <Link to={back.to} className="topbar-back"><Icon name="chevronLeft" />{back.label}</Link>}
-      {logo && <Logo size="sm" />}
-      {end && <div className="ks-top-end">{end}</div>}
+    <div className="ks-top">
+      {back && <Link to={back.to} className="ks-back"><Icon name="chevronLeft" /><span>{back.label}</span></Link>}
+      {end && <div className="ks-top-end ks-narrow">{end}</div>}
     </div>
   );
+}
+
+/** The Tied K alone, in the theme's teal. */
+export function Mark() {
+  return <svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M183 55.28L123.28 115L207 198.72L187.2 207.2L178.72 227L88.73 137.01L103 137.01Q106.32 137.01 108.66 134.66Q111.01 132.32 111.01 129L111.01 101Q111.01 97.68 108.66 95.34Q106.32 92.99 103 92.99L88.73 92.99L154.72 27L163.2 46.8ZM88.71 137.01L103 151.3L103 227L57 227L57 137.01ZM57 27L103 27L103 78.7L88.71 92.99L57 92.99Z" /></svg>;
 }
 
 /** A row that adds something ("Add a wish for Christmas", "Ask Leo something"): the list's last row. */

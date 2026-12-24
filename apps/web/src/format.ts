@@ -93,6 +93,9 @@ export function money(minor: number, currency: string): string {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: digits, minimumFractionDigits: digits }).format(minor / 10 ** digits);
 }
 
+/** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
+export const shortMoney = (minor: number, currency: string) => money(minor, currency).replace(/[.,]00$/, '');
+
 /** What someone typed as a price ("12.50", "12,5", "1 200") in minor units; undefined if it is not a price. */
 export function parseMoney(text: string, currency: string): number | null | undefined {
   const t = text.replace(/[\s'’]/g, '').replace(',', '.');

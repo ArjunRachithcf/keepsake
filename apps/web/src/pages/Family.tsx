@@ -1,59 +1,71 @@
-// Family (spec §4): the grown-ups and the kids (with how many wishes wait for you), notifications on this device, and
-// signing out (standalone your passkeys too; under HomersLab the edge's sign-out, when it gives its address). Admins
-// reach the Household from here (and from the sidebar).
-import { useEffect, useState } from 'react';
-import { api, type Home, type Person } from '../api';
-import { roleLabel, useHousehold } from '../household';
-import { Icon } from '../icons';
-import { AccountButton, EdgeSignOut, You } from '../account';
-import { PushSwitch } from '../notify';
-import { Avatar, Group, Link, PageHead, TopLine } from '../ui';
+// Family (spec §4): a block per person, whoever celebrates next first and largest, with how many wishes they have and
+// how many wait for your yes. You come last (your sizes and likes are on your page). Admins reach the Household here.
+import { useEffect, useRef, useState } from 'react';
+import { useAdding } from '../adding';
+import { api, type Celebration, type Home, type Person, type PersonPage } from '../api';
+import { Block, isOwnDay, Strip, type Tone } from '../blocks';
+import { inDays, longDay } from '../format';
+import { useHousehold } from '../household';
+import { usePageTitle } from '../ui';
 
-export function Family({ onSignOut }: { onSignOut?: () => void }) {
-  const { household, me, person } = useHousehold();
+const TONES: Tone[] = ['violet', 'teal', 'deep', 'soft'];
+const SIZES = [96, 64, 48, 38];
+
+/** Someone's next day: their own (a birthday) if one is coming, else the next celebration they are in. */
+export function nextOf(id: string, upcoming: Celebration[]): Celebration | undefined {
+  const theirs = upcoming.filter((c) => c.people.includes(id));
+  return theirs.find(isOwnDay) ?? theirs[0];
+}
+
+export function Family() {
+  const { household, me } = useHousehold();
+  const { added } = useAdding();
+  const [upcoming, setUpcoming] = useState<Celebration[] | null>(null);
   const [waiting, setWaiting] = useState<Record<string, number>>({});
+  const [wishes, setWishes] = useState<Record<string, number>>({});
+  const h1 = useRef<HTMLHeadingElement>(null);
+  usePageTitle('Family', h1);
+  const others = household.people.filter((p) => p.id !== me.id);
+  const ids = others.map((p) => p.id).join(' ');
   useEffect(() => {
+    api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setUpcoming(c.upcoming), () => setUpcoming([]));
     api<Home>('/home').then((h) => {
       const n: Record<string, number> = {};
       for (const w of h.toApprove) n[w.personId] = (n[w.personId] ?? 0) + 1;
       setWaiting(n);
     }, () => undefined);
-  }, []);
-  const grownUps = household.people.filter((p) => p.role !== 'kid');
-  const kids = household.people.filter((p) => p.role === 'kid');
-  const approvers = (p: Person) => {
-    const ms = p.managers.map((m) => (m === me.id ? 'you' : person(m)?.name)).filter(Boolean) as string[];
-    if (!ms.length) return 'the admins approve their wishes';
-    return `${ms.length === 1 ? ms[0] : `${ms.slice(0, -1).join(', ')} and ${ms.at(-1)}`} ${ms.length === 1 && ms[0] !== 'you' ? 'approves' : 'approve'} ${p.name}’s wishes`;
+    let live = true;
+    for (const id of ids.split(' ').filter(Boolean)) api<PersonPage>(`/people/${id}`).then((p) => { if (live) setWishes((w) => ({ ...w, [id]: p.wishes.length })); }, () => undefined);
+    return () => { live = false; };
+  }, [ids, added]);
+
+  const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
+  const order = [...others].sort((a, b) => {
+    const x = at(a), y = at(b);
+    // own days first, by how soon; then the rest in the household's order
+    const rank = (c?: Celebration) => (c && isOwnDay(c) ? c.daysUntil : 10_000);
+    return rank(x) - rank(y);
+  });
+  const sub = (p: Person) => {
+    const c = at(p);
+    const n = wishes[p.id];
+    return [
+      c ? `${c.name} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}` : null,
+      n === undefined ? null : `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`,
+      waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
+    ].filter(Boolean).join('. ');
   };
-  const row = (p: Person) => (
-    <li key={p.id} data-row={p.id}>
-      <Link to={`/family/${p.id}`} className="row row-link">
-        <span className="row-lead"><Avatar id={p.id} name={p.name} /></span>
-        <span className="row-main">
-          <span className="row-title">{p.id === me.id ? `${p.name} (you)` : p.name}</span>
-          <span className="row-sub wrap">{roleLabel(p)}{p.role === 'kid' ? ` · ${approvers(p)}` : ''}</span>
-        </span>
-        {waiting[p.id] ? <span className="pill pill-orange">{waiting[p.id]} to approve</span> : null}
-        <Icon name="chevronRight" className="icon row-chev" />
-      </Link>
-    </li>
-  );
   return (
     <>
-      <TopLine end={<>{me.role === 'admin' && <Link to="/household" className="topbar-back is-plain"><Icon name="home" />&nbsp;Household</Link>}<AccountButton /></>} />
-      <PageHead title="Family" wideSub sub={`${household.people.length} ${household.people.length === 1 ? 'person' : 'people'}. Open someone to see their wishes, ask them something, or keep an idea for them.`}
-        actions={me.role === 'admin' ? <Link to="/household" className="btn"><Icon name="home" />Household</Link> : undefined} />
-      <div className="ks-two">
-        <div>
-          <Group title="Grown-ups" lead="md">{grownUps.map(row)}</Group>
-          {kids.length > 0 && <Group title="Kids" lead="md" footer="A kid’s new wish waits for a parent before anyone else sees it.">{kids.map(row)}</Group>}
-        </div>
-        <div>
-          <PushSwitch />
-          {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}
-        </div>
-      </div>
+      <header className="ks-plain-head">
+        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>Family</h1>
+        <p className="ks-step-sub">{others.length ? 'Whoever celebrates next is the biggest.' : 'Nobody else is here yet.'}</p>
+      </header>
+      {upcoming && <nav className="ks-blocks is-people" aria-label="The family">
+        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % 4]!} large={p.name} sub={sub(p) || (p.role === 'kid' ? 'Kid' : 'Grown-up')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
+        {me.role === 'admin' && <Strip to="/household" tone="deep" title="Household: people, links and roles" />}
+        <Strip to={`/family/${me.id}`} tone="soft" title="You: your sizes and likes" />
+      </nav>}
     </>
   );
 }

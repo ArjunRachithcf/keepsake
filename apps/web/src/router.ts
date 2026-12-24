@@ -1,4 +1,4 @@
-// A small router over the History API: /, /family, /family/:id, /household, /celebrations, /celebrations/:id, and the
+// A small router over the History API: /, /wishes/:list, /family, /family/:id, /household, /celebrations, /celebrations/:id, and the
 // one-time links /setup and /enrol, and the guest page /guest (ADR 0009). The server answers every one of them with
 // the page (apps/server/src/paths.ts). A move pushes deeper (a list to its detail), pops back, or fades between tabs,
 // on motion.js's screen transitions.
@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { screen, type ScreenMove } from './motion';
 
 export type Route =
-  | { tab: 'wishes' }
+  | { tab: 'wishes'; list?: string }
   | { tab: 'family'; person?: string }
   | { tab: 'household' }
   | { tab: 'celebrations'; celebration?: string }
@@ -18,6 +18,7 @@ export function parse(path: string): Route {
   const [, a, b] = path.replace(/\/+$/, '').split('/');
   if (a === 'family') return b && ID.test(b) ? { tab: 'family', person: b } : { tab: 'family' };
   if (a === 'celebrations') return b && ID.test(b) ? { tab: 'celebrations', celebration: b } : { tab: 'celebrations' };
+  if (a === 'wishes') return b && ID.test(b) ? { tab: 'wishes', list: b } : { tab: 'wishes' };
   if (a === 'household') return { tab: 'household' };
   if (a === 'setup' || a === 'enrol' || a === 'guest') return { tab: a };
   return { tab: 'wishes' };
@@ -29,8 +30,12 @@ export function place(path: string): { section: string; depth: number } {
   if (r.tab === 'family') return { section: 'family', depth: r.person ? 1 : 0 };
   if (r.tab === 'household') return { section: 'family', depth: 1 };
   if (r.tab === 'celebrations') return { section: 'celebrations', depth: r.celebration ? 1 : 0 };
+  if (r.tab === 'wishes') return { section: 'wishes', depth: r.list ? 1 : 0 };
   return { section: r.tab, depth: 0 };
 }
+
+/** The path of a page of the app. */
+export const pathOf = (r: Route): string => (r.tab === 'wishes' ? (r.list ? `/wishes/${r.list}` : '/') : r.tab === 'family' && r.person ? `/family/${r.person}` : r.tab === 'celebrations' && r.celebration ? `/celebrations/${r.celebration}` : `/${r.tab}`);
 
 /** How the screen moves from one page to the next: deeper in a section pushes, back pops, anything else fades. */
 export function move(from: string, to: string): ScreenMove {

@@ -2,7 +2,7 @@
 // wish-form.tsx.
 import { useState } from 'react';
 import { api, message, type Celebration, type Wish } from './api';
-import { host, money } from './format';
+import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { useHousehold } from './household';
 import { Star } from './icons';
@@ -24,11 +24,14 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
   const occasion = on ? { name: on.name, date: on.nextDate } : null;
   const forName = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId)?.name ?? 'A celebration' : 'Any time';
   const grp = wish.gift?.group;
+  const price = wish.priceMinor !== null && household.currency ? shortMoney(wish.priceMinor, household.currency) : null;
+  const mine = Boolean(wish.gift?.claims.some((c) => c.mine && c.state !== 'given'));
+  const taken = Boolean(wish.gift && !grp && !mine && wish.gift.left === 0);
   const meta = [
-    wish.priceMinor !== null && household.currency ? money(wish.priceMinor, household.currency) : null,
+    wish.mostWanted && !wish.gift ? 'Most wanted' : null,
+    wish.gift ? price : null,
     wish.quantity > 1 ? `${wish.quantity} wanted` : null,
-    showFor ? forName : null,
-    wish.link ? host(wish.link) : null,
+    showFor && !mine ? forName : null,
     grp ? `a group gift${grp.givers.length ? ` · ${grp.givers.length} chipping in` : ''}` : null,
     wish.addedBy && wish.state !== 'suggested' ? `${wish.addedBy.name} added it` : null,
     wish.addedBy && wish.state === 'suggested' ? `${name(wish.addedBy.id)} suggested it for ${name(wish.personId).replace(/^You$/, 'you')}` : null,
@@ -41,10 +44,10 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
   const edit = wish.canEdit && onEdit;
   const own = Boolean(wish.link || wish.canApprove || move);
   return (
-    <li className="row ks-wish" data-row={wish.id}>
+    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}`} data-row={wish.id}>
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>
-          {wish.mostWanted && <Star />}{wish.name}
+          {edit ? <button type="button" className="ks-wish-name" onClick={() => onEdit(wish)}>{wish.mostWanted && <Star />}{wish.name}<span className="sr-only">, change it</span></button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
           {state && <span className="badge">{state}</span>}
         </span>
         {meta && <span className="row-sub">{meta}</span>}
@@ -53,7 +56,7 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
         {error && <span className="row-error" role="alert">{error}</span>}
         {own && (
           <span className="ks-wish-actions">
-            {wish.link && <a className="btn btn-sm" href={wish.link} target="_blank" rel="noopener noreferrer">Open<span className="sr-only"> the link for {wish.name} (another site)</span></a>}
+            {wish.link && <a className="btn btn-sm" href={wish.link} target="_blank" rel="noopener noreferrer"><span className="sr-only">Open {wish.name} at </span>{host(wish.link)}</a>}
             {wish.canApprove && <>
               <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act('approve')}>Approve<span className="sr-only"> {wish.name}</span></button>
               <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void act('decline')}>Decline<span className="sr-only"> {wish.name}</span></button>
@@ -65,7 +68,7 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
           </span>
         )}
       </span>
-      {edit && <span className="row-trail"><button type="button" className="btn btn-sm" onClick={() => onEdit(wish)}>Edit<span className="sr-only"> {wish.name}</span></button></span>}
+      {price && !wish.gift && <span className="ks-wish-price">{price}</span>}
     </li>
   );
 }

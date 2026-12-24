@@ -76,9 +76,12 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
         </span>
       ) : lines.map((l) => <span key={l.text} className={`ks-taken${l.mine ? '' : ' is-other'}`}>{l.text}</span>)}
       {error && <span className="row-error" role="alert">{error}</span>}
-      {open && <span className="ks-wish-actions">
+      {open && <span className="ks-wish-do">
         {!grp && !mine && g.left > 0 && <Act primary disabled={busy} onClick={() => setWhen(true)} label={wish.name}>I’ll get it</Act>}
         {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={() => setWhen(true)} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
+        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? 'Chip in' : 'Change my share'}</Act>}
+      </span>}
+      {open && <span className="ks-wish-actions">
         {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>One more</Act>}
         {mine && mine.state !== 'given' && (
           <Act pressed={mine.state === 'bought'} disabled={busy} label={wish.name}
@@ -89,7 +92,6 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
         {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>Not me after all</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>Release the imported reservation</Act>}
         {!guest && !grp && g.claims.length === 0 && cur && <Act disabled={busy} onClick={() => setSheet('group')}>Make it a group gift</Act>}
-        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? 'Chip in' : 'Change my share'}</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>Take my share back</Act>}
         {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>Mark bought</Act>}
         {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>Given</Act>}

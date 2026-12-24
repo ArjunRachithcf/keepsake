@@ -10,7 +10,6 @@ import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
-import { AccountButton } from '../account';
 import { AddRow, Avatar, Check, Field, Group, IconButton, Link, Loading, Notice, PageHead, POSTER_LABEL, Poster, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawFields, DrawRest, defaultDrawOptions, drawInput, useDraw, useManagesDraw, type DrawOptions } from '../draw';
@@ -50,7 +49,7 @@ export function Celebrations() {
   const canAdd = me.role !== 'kid';
   return (
     <>
-      <TopLine end={<>{canAdd && <IconButton icon="plus" label="New celebration" onClick={() => setAdding(true)} />}<AccountButton /></>} />
+      <TopLine end={<>{canAdd && <IconButton icon="plus" label="New celebration" onClick={() => setAdding(true)} />}</>} />
       <PageHead title="Celebrations" wideSub sub="Birthdays, Christmas and the rest: their dates, their lists and their draws."
         actions={canAdd ? <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />New celebration</button> : undefined} />
       {error && <Notice kind="error">{error}</Notice>}
