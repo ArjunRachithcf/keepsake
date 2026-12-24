@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, message, type AuthSession } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
-import { AppIcon, Field, Logo, Notice, tabTitle, useBusy } from '../ui';
+import { Field, Logo, Notice, tabTitle, useBusy } from '../ui';
 
 export function takeToken(): string | null {
   const t = location.hash.slice(1);
@@ -60,7 +60,7 @@ export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
 /** The frame of the pages before an account: the lockup, a line about this Keepsake, the words and the card. */
 function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro: ReactNode; children: ReactNode; foot?: ReactNode }) {
   return (
-    <main className="ks-auth" id="main">
+    <main className="ks-auth tone-deep has-orbs" id="main">
       <div className="ks-auth-inner">
         <div className="ks-auth-bar">
           <span className="ks-narrow"><Logo size="sm" /></span>
@@ -93,7 +93,7 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
     return (
       <AuthFrame intro={intro}>
         <section className="glass-thick ks-auth-card" aria-labelledby="si-h">
-          <div className="ks-card-head"><AppIcon small /><h2 className="title" id="si-h">Open Keepsake from HomersLab</h2></div>
+          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from HomersLab</h2></div>
           <p className="ks-auth-lede">HomersLab signs you in; Keepsake has no sign-in of its own here.</p>
         </section>
       </AuthFrame>
@@ -107,8 +107,6 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
     <AuthFrame badge={<Host />} intro={intro}>
       <section className="glass-thick ks-auth-card is-hero" aria-labelledby="si-h">
         <div className="ks-card-head">
-          <span className="ks-narrow"><AppIcon /></span>
-          <span className="ks-wide"><AppIcon small /></span>
           <div>
             <h1 className="ks-auth-title ks-narrow" id="si-h">Wishes and celebrations for the family</h1>
             <h2 className="title ks-wide">Sign in</h2>
@@ -169,7 +167,6 @@ export function Enrol({ kind, token, onSignedIn }: { kind: 'setup' | 'enrol'; to
       foot={kind === 'setup' ? 'The link works once and only on this machine’s address. Nobody becomes admin by arriving first.' : 'The link works once. Whoever made it can make you another.'}>
       <section className="glass-thick ks-auth-card" aria-labelledby={`${id}-h`}>
         <div className="ks-center">
-          <span className="ks-plate" aria-hidden="true"><Icon name="key" /></span>
           <h1 className="ks-auth-title" id={`${id}-h`} ref={h1} tabIndex={-1}>{title}</h1>
           <p className="ks-auth-lede">{lede}</p>
         </div>

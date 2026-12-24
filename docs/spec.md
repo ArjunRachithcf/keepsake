@@ -68,7 +68,7 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
 
 Look: iOS 26 on phones: ground `#F2F2F7`, inset grouped lists, large titles 34 px, rows 17 px, secondary 15/13 px,
 glass tab bar and buttons, spring animations, reduced motion honoured. The 17/34 phone sizes become HomersLab's
-design tokens for all its apps (decision 2026-11-24). Installable (PWA). Logo: the Tied K (decision 2026-11-25).
+design tokens for all its apps (decision 2026-11-24). Installable (PWA). Logo: the Kept Orb (decision 2026-12-24).
 
 ## 5. Import
 
@@ -110,7 +110,11 @@ celebration's own people hear of it a week before.
 - **iOS type sizes** (17 px rows, 34 px titles) on phones for all HomersLab apps.
 - Decided by default: the draw is opened in the app; a push never says the name.
 
-2026-11-25: logo A, the Tied K.
+2026-11-25: logo A, the Tied K. Replaced 2026-12-24 by the Kept Orb: a K whose arms hold a violet circle, the new
+look's own shape; the icons stand on deep teal.
+
+2026-12-24: "Share the cost with others" (a group gift) is on the list only for wishes of 100 or more in the
+household's currency; for the others it is inside "I'll get it".
 
 2026-11-25 (M2, decided by default, open to change): kids see no claims or shares of anyone and do not claim; givers
 see who chipped in, whether it is enough and their own share, never each other's amounts nor the total (Gate,

@@ -14,13 +14,8 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 /* the logo: the kit's files, the light cut or the white one as the theme says (never the name retyped) */
 .ks-logo { display: flex; align-items: center; flex: none; }
 .ks-logo img { display: block; height: auto; }
-.ks-logo .logo-l { display: var(--logo-light, block); }
-.ks-logo .logo-d { display: var(--logo-dark, none); }
 .ks-logo-sm img { width: 108px; }
-.ks-logo-side img { width: 120px; }
 .ks-logo-lg img { width: 290px; max-width: 100%; }
-.ks-app-icon { display: block; flex: none; width: 96px; height: 96px; border-radius: var(--radius-icon); box-shadow: var(--mat-depth); }
-.ks-app-icon.is-sm { width: 56px; height: 56px; }
 
 /* the phone and the wider screens each show their own parts */
 @media (max-width: 640px) { .ks-wide { display: none !important; } }
@@ -117,11 +112,9 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-wish-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 @media (min-width: 1001px) { .ks-wish.has-trail .ks-wish-actions { margin-top: 8px; } }
 
-/* celebration chips: a row that scrolls sideways on a phone */
-.ks-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-.ks-chips::-webkit-scrollbar { display: none; }
+/* celebration chips: on as many lines as they need, none hidden off the side */
+.ks-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ks-chips .chip { height: 34px; flex: none; }
-@media (max-width: 640px) { .ks-chips { margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); } }
 .draw-progress { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; margin-top: 8px; }
 .draw-progress > span { display: block; height: 100%; width: var(--value, 0%); background: var(--accent); border-radius: 3px; transition: width var(--dur-smooth) var(--spring-smooth); }
 /* the reveal: the card gives a little and springs back, its light swells, the name comes into focus. Short: under a
@@ -173,8 +166,6 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-auth-title:focus { outline: none; }
 .ks-auth-lede { color: var(--text-2); font-size: var(--fs-headline); line-height: 1.4; }
 .ks-center { display: grid; justify-items: center; gap: 12px; text-align: center; }
-.ks-plate { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--mat-plate); box-shadow: var(--mat-inner), var(--mat-depth); color: var(--accent); }
-.ks-plate .icon { width: 38px; height: 38px; stroke-width: 1.3; }
 .ks-auth .footnote { text-align: center; padding: 0 24px; }
 @media (max-width: 900px) {
   .ks-auth-split { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 16px; }
@@ -431,7 +422,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* ======================================================================== the new look: blocks of colour */
 .tone-deep { --bg: var(--k-deep); --on: #FFFFFF; --line: rgba(255, 255, 255, 0.3); --orb-a: var(--k-teal); --orb-b: var(--k-lilac); }
 .tone-teal { --bg: var(--k-teal); --on: #FFFFFF; --line: rgba(255, 255, 255, 0.3); --orb-a: var(--k-deep); --orb-b: var(--k-lilac); }
-.tone-violet { --bg: var(--k-violet); --on: #FFFFFF; --line: rgba(255, 255, 255, 0.3); --orb-a: var(--k-violet-2); --orb-b: #CDEDE6; }
+.tone-violet { --bg: var(--k-violet); --on: #FFFFFF; --line: rgba(255, 255, 255, 0.3); --orb-a: #715DEC; --orb-b: #CDEDE6; }
 .tone-soft { --bg: var(--k-soft); --on: var(--k-on-soft); --line: color-mix(in srgb, var(--k-on-soft) 24%, transparent); }
 [class*="tone-"] { background: var(--bg); color: var(--on); --text-2: var(--on); --k-mute: var(--on); --k-link: var(--on); --k-rule: var(--line); --text: var(--on); --accent: var(--on); --red-text: var(--on); }
 .has-orbs { position: relative; overflow: hidden; }
@@ -510,7 +501,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page .group-head h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; color: inherit; }
 .ks-page .group-foot { padding: 12px 0 0; border-top: 1px solid var(--k-rule); font-size: 16px; line-height: 22px; color: var(--k-mute); }
 .ks-page .row { min-height: 64px; }
-.ks-page :is(.row-title, .row-label) { font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: anywhere; }
+.ks-page :is(.row-title, .row-label) { font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: break-word; }
 .ks-page :is(.row-sub, .row-note, .row-foot, .hint) { font-size: 16px; line-height: 21px; white-space: normal; }
 .ks-page :is(.row-sub, .row-foot) { color: var(--k-mute); }
 .ks-page .btn { height: auto; min-height: 44px; padding: 8px 18px; border-radius: 22px; font-size: 16px; line-height: 20px; font-weight: 600; white-space: normal; }
@@ -530,7 +521,6 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-wish > .row-main > .ks-wish-do { grid-column: 2; grid-row: 1 / span 2; }
 .ks-wish-price { grid-column: 2; grid-row: 1 / span 2; font-size: 20px; font-weight: 600; white-space: nowrap; }
 .ks-wish-name { position: static; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
-.ks-wish-name::after { content: ""; display: none; }
 .ks-wish .ks-wish-actions { gap: 0 18px; margin-top: 0; }
 .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { min-height: 44px; padding: 0; background: none; color: var(--k-link); }
 [class*="tone-"] .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -638,6 +628,70 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .ks-auth-card .btn-primary { min-height: 56px; font-size: 18px; }
 @media (max-width: 640px) { .ks-auth .ks-auth-card { padding-inline: 0; } }
 
+/* a page before an account is one deep block, like a list's own page */
+.ks-auth.tone-deep { background: var(--k-deep); }
+.ks-auth.has-orbs::before { width: 300px; height: 300px; right: -130px; top: -90px; }
+.ks-auth.has-orbs::after { width: 84px; height: 84px; right: 26px; top: 150px; }
+.ks-auth .ks-auth-card { gap: 14px; }
+.ks-auth .ks-auth-card::before, .ks-auth .ks-auth-card::after { display: none; }
+.ks-auth .ks-auth-title { font-size: 54px; line-height: 1; letter-spacing: -0.05em; max-width: 340px; }
+.ks-auth .ks-auth-lede { max-width: 340px; color: inherit; font-size: 18px; line-height: 25px; }
+.ks-auth .ks-center { justify-items: start; text-align: left; }
+.ks-auth .ks-auth-card .btn-primary { min-height: 60px; margin-top: 10px; border-radius: 30px; font-size: 19px; }
+.ks-auth .pill { height: auto; min-height: 32px; font-size: 14px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; }
+.ks-auth .ks-auth-intro :is(.ks-soft, p:not(.ks-auth-display)) { color: var(--k-soft); }
+.ks-auth .ks-auth-card .group { background: none; border-radius: 0; }
+.ks-auth .ks-auth-card .ks-card-head { display: block; }
+.ks-auth .group .row { padding-inline: 0; border-top: 1px solid var(--line); }
+.ks-auth .group .row::before, .ks-auth .group .row::after { display: none; }
+.ks-auth .row-title { font-size: 18px; line-height: 24px; }
+.ks-auth :is(.row-sub, .hint, .footnote) { font-size: 16px; line-height: 21px; color: #CDEDE6; }
+.ks-auth .row-lead { color: #CDEDE6; }
+.ks-auth .subhead { font-size: 16px; line-height: 22px; color: #CDEDE6; }
+.ks-auth .field-label { font-size: 16px; }
+.ks-auth .input { min-height: 48px; font-size: 17px; }
+.ks-auth .notice { font-size: 16px; line-height: 22px; }
+.ks-auth .notice:not(.notice-error) { background: rgba(255, 255, 255, 0.14); }
+.ks-auth .notice-error { background: #FFFFFF; color: #A3150F; }
+.ks-auth code { font-size: 15px; color: inherit; }
+@media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: left; } }
+@media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 40px; top: auto; bottom: 48px; } }
+
+/* the mark: the K in the page's colour, the orb it keeps in violet (lilac on dark and on a deep page) */
+.ks-mark-orb { fill: #5B45D9; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ks-mark-orb { fill: #A99BFF; } }
+:root[data-theme="dark"] .ks-mark-orb, :root:has(.ks-page > :is(.ks-open, .ks-hero):not(.tone-soft)) .ks-mark-orb { fill: #A99BFF; }
+.ks-bar .ks-mark { width: 44px; height: 44px; margin: -5px; place-items: center; place-content: center; }
+
+/* your own wish opens as a whole */
+.ks-page .row.ks-wish.is-opening { position: relative; }
+.is-opening .ks-wish-name::before { content: ""; position: absolute; inset: 0; }
+.is-opening .ks-wish-actions { position: relative; z-index: 1; justify-self: start; }
+.ks-wish-price { display: inline-flex; align-items: center; gap: 8px; }
+.ks-wish-price .icon { width: 18px; height: 18px; stroke-width: 2.4; }
+
+/* the account: read at arm's length */
+.sheet.is-plain { background: var(--k-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet.is-plain .group-head h2 { font-size: 18px; line-height: 24px; font-weight: 700; color: var(--k-ink); }
+.sheet.is-plain :is(.group-foot, .hint, .row-sub, .sheet-sub) { font-size: 16px; line-height: 22px; white-space: normal; color: var(--k-mute); }
+.sheet.is-plain :is(.row-title, label) { font-size: 18px; line-height: 24px; }
+.sheet.is-plain .group.glass { background: var(--k-plain); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet.is-plain .btn-block { min-height: 52px; height: auto; font-size: 17px; }
+.sheet.is-plain .btn-block:not(.btn-destructive) { background: var(--k-plain); }
+.sheet.is-plain { --k-plain: color-mix(in srgb, var(--k-ink) 6%, var(--k-bg)); }
+.ks-glass-pick .segmented button { height: 44px; padding: 0 6px; font-size: 16px; }
+
+/* everything pressed is 44 px or more */
+.sheet-close { width: 44px; height: 44px; }
+.ks-check { min-height: 44px; }
+.ks-check input { width: 24px; height: 24px; }
+.ks-switch-row label { display: flex; align-items: center; min-height: 44px; }
+
+/* words keep clear of the small orb */
+.has-orbs :is(.ks-block-title, .ks-block-sub, .ks-draw-sub) { max-width: calc(100% - 76px); }
+@media (max-width: 640px) { .ks-page > :is(.ks-draw, .ks-hero, .ks-open, .ks-tell) + .ks-body { padding-top: 22px; } }
+@media (max-width: 360px) { .has-orbs::after { opacity: 0; } .has-orbs :is(.ks-block-title, .ks-block-sub, .ks-draw-sub) { max-width: none; } .ks-auth .ks-auth-title { font-size: 44px; } }
+
 /* text at twice the size on a phone (WCAG 1.4.4): the bar keeps every tab, the year is one column */
 @media (max-width: 280px) {
   .ks-tabbar { right: 8px; left: 8px; width: auto; }
@@ -652,4 +706,16 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-auth-bar .pill { max-width: 100%; height: auto; min-height: 32px; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; }
   .ks-auth-inner, .ks-auth-split, .ks-auth-card, .ks-auth-card > * { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
   .ks-auth-card :is(h1, h2, p, .btn) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .ks-page .row.ks-wish { grid-template-columns: minmax(0, 1fr); }
+  .ks-wish > .row-main > .ks-wish-do, .ks-wish-price { grid-column: 1; grid-row: auto; justify-self: start; }
+  .ks-wish.is-mine > .row-main > .ks-wish-do { grid-row: auto; }
+  .btn, .ks-page .btn { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }
+  .ks-page .row:has(> .row-trail) { flex-wrap: wrap; }
+  .ks-page .row-trail { max-width: 100%; margin-left: 0; }
+  .ks-glass-pick .segmented { grid-template-columns: 1fr 1fr; }
+  .ks-glass-pick .segmented-thumb { display: none; }
+  .ks-glass-pick .segmented button[aria-checked="true"] { background: var(--segment-thumb); }
+  .ks-auth .ks-auth-title { font-size: 27px; line-height: 1.1; }
+  .ks-glass-pick .segmented button { font-size: 14px; }
+  .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding-top: 40px; }
 }

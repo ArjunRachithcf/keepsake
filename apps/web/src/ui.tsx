@@ -7,9 +7,7 @@ import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
-import lockup from './assets/horizontal.svg';
 import lockupWhite from './assets/horizontal-white.svg';
-import appIcon from './assets/symbol-app-icon.svg';
 
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
 export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : `${title} · Keepsake`);
@@ -35,9 +33,9 @@ export function TopLine({ back, end }: { back?: { to: string; label: string }; e
   );
 }
 
-/** The Tied K alone, in the theme's teal. */
+/** The Kept Orb alone: the K in the theme's teal, holding its orb. */
 export function Mark() {
-  return <svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M183 55.28L123.28 115L207 198.72L187.2 207.2L178.72 227L88.73 137.01L103 137.01Q106.32 137.01 108.66 134.66Q111.01 132.32 111.01 129L111.01 101Q111.01 97.68 108.66 95.34Q106.32 92.99 103 92.99L88.73 92.99L154.72 27L163.2 46.8ZM88.71 137.01L103 151.3L103 227L57 227L57 137.01ZM57 27L103 27L103 78.7L88.71 92.99L57 92.99Z" /></svg>;
+  return <svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M44 28H92V88.5L138 28H200L152.6 90.4A46 46 0 0 0 152.6 165.6L200 228H138L92 167.5V228H44Z" /><circle className="ks-mark-orb" cx="180" cy="128" r="32" /></svg>;
 }
 
 /** A row that adds something ("Add a wish for Christmas", "Ask Leo something"): the list's last row. */
@@ -164,11 +162,13 @@ export function useSheetBack(back: (() => void) | null) {
   useLayoutEffect(() => { if (!ref) return; ref.current = back; return () => { ref.current = null; }; });
 }
 
-export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false }: {
+export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false }: {
   title: string; sub?: ReactNode; open: boolean; onClose: () => void; children?: ReactNode; footer?: ReactNode;
   icon?: ReactNode; closable?: boolean; wide?: boolean;
   /** One thing at a time (add a wish, choose a day): the whole screen on a phone, with a way back and its own headings. */
   full?: boolean;
+  /** Read at arm's length (the account): a solid sheet, larger words and controls. */
+  plain?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -237,7 +237,7 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
     <dialog ref={ref} className="ks-dialog" aria-labelledby={`${id}-t`} aria-describedby={k.sub ? `${id}-s` : undefined}
       onCancel={(e) => { e.preventDefault(); if (open) close.current(); }} onKeyDown={onKey}>
       <div className={`scrim${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} onClick={() => { if (open) close.current(); }} aria-hidden="true" />
-      <section ref={panel} className={`sheet${wide ? ' sheet-wide' : ''}${k.full ? ' ks-full' : ''}${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} tabIndex={-1}
+      <section ref={panel} className={`sheet${wide ? ' sheet-wide' : ''}${k.full ? ' ks-full' : ''}${shown ? ' is-open' : ''}${plain ? ' is-plain' : ''}${open ? '' : ' is-leaving'}`} tabIndex={-1}
         inert={!open} aria-hidden={open ? undefined : true}>
         <span className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
@@ -348,18 +348,9 @@ export function Loading() {
   return <p className="loading" role="status">Loading…</p>;
 }
 
-/** The lockup from the logo kit: the teal one, and the white cut in dark mode. */
-export function Logo({ size }: { size: 'sm' | 'side' | 'lg' }) {
-  return (
-    <span className={`ks-logo ks-logo-${size}`}>
-      <img className="logo-l" src={lockup} alt="Keepsake" width="290" height="80" />
-      <img className="logo-d" src={lockupWhite} alt="Keepsake" width="290" height="80" />
-    </span>
-  );
-}
-
-export function AppIcon({ small }: { small?: boolean }) {
-  return <img className={`ks-app-icon${small ? ' is-sm' : ''}`} src={appIcon} alt="" width="96" height="96" />;
+/** The lockup for the deep pages before an account: the Kept Orb and the kit's own wordmark, both white. */
+export function Logo({ size }: { size: 'sm' | 'lg' }) {
+  return <span className={`ks-logo ks-logo-${size}`}><img src={lockupWhite} alt="Keepsake" width="290" height="80" /></span>;
 }
 
 /** A person's avatar: their initial on their own hue (an identity, never data). */

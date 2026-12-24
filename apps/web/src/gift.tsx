@@ -6,7 +6,7 @@
 // two sharers either would give away the other's amount).
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { api, message, type Gift, type Wish } from './api';
-import { longDay, money, parseMoney, toMoneyText } from './format';
+import { fractionDigits, longDay, money, parseMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { WhenSheet, type Occasion } from './when';
@@ -15,6 +15,10 @@ const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -
 
 /** Whether the row's title is struck through: someone bought it (or everything wanted is bought). */
 export const isBought = (g: Gift | undefined) => Boolean(g && (g.group ? g.group.state !== 'open' : g.claims.length > 0 && g.left === 0 && g.claims.every((c) => c.state !== 'claimed')));
+
+/** Whether a wish offers to share its cost on the list itself: from 100 in the household's currency. For the rest, and
+ * one without a price, the offer is inside "I'll get it". */
+export const worthSharing = (priceMinor: number | null, currency: string) => priceMinor !== null && priceMinor >= 100 * 10 ** fractionDigits(currency);
 
 /** What a group gift says, and all it says: whether it is enough, and your own share (never the total). */
 export function groupWords(g: NonNullable<Gift['group']>, currency: string | null): { state: string; mine: string | null } {
@@ -62,6 +66,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
   if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: `${g.claimed} of ${wish.quantity} claimed`, mine: false });
 
   const grp = g.group;
+  const shareable = !guest && !grp && g.claims.length === 0 && Boolean(cur);
   const gw = grp ? groupWords(grp, cur) : null;
   const release = async () => {
     if (await ask({ title: 'Release the imported reservation?', body: 'It came with the sheet and is nobody’s here. Once released, anyone giving may get it.', confirm: 'Release it', dismiss: 'Keep it' })) void call('/imported-claim', 'DELETE');
@@ -91,15 +96,16 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
         {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>Not given yet</Act>}
         {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>Not me after all</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>Release the imported reservation</Act>}
-        {!guest && !grp && g.claims.length === 0 && cur && <Act disabled={busy} onClick={() => setSheet('group')}>Make it a group gift</Act>}
+        {shareable && worthSharing(wish.priceMinor, cur!) && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>Share the cost with others</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>Take my share back</Act>}
         {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>Mark bought</Act>}
         {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>Given</Act>}
         {grp?.canManage && grp.state !== 'open' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'open' })}>Open again</Act>}
         {grp?.canManage && grp.state === 'open' && grp.givers.every((x) => x.mine) && <Act plain disabled={busy} onClick={() => void call('/group', 'DELETE')}>Not a group gift</Act>}
       </span>}
-      <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={() => { setWhen(false); onChanged(); }} wish={wish} to={to} occasion={occasion} guest={guest} />
-      <Sheet title={sheet === 'chip' ? 'Chip in' : 'Make it a group gift'} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+      <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={() => { setWhen(false); onChanged(); }} wish={wish} to={to} occasion={occasion} guest={guest}
+        onShare={shareable ? () => { setWhen(false); setSheet('group'); } : undefined} />
+      <Sheet title={sheet === 'chip' ? 'Chip in' : 'Share the cost with others'} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && cur && <AmountForm currency={cur} wish={wish} kind={sheet} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>
     </>

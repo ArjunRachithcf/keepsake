@@ -18,11 +18,11 @@ export function startDay(said: string | null, occasion: Occasion | null, now: st
   return ok(said) ?? ok(occasion?.date) ?? null;
 }
 
-export function WhenSheet({ open, ...rest }: { open: boolean; onClose: () => void; onDone: () => void; wish: Wish; to: string; occasion: Occasion | null; guest?: boolean }) {
+export function WhenSheet({ open, ...rest }: { open: boolean; onClose: () => void; onDone: () => void; wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onShare?: () => void }) {
   return <Sheet full title="When will you give it?" open={open} onClose={rest.onClose}>{open && <When {...rest} />}</Sheet>;
 }
 
-function When({ wish, to, occasion, guest, onDone }: { wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onDone: () => void }) {
+function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onDone: () => void; onShare?: () => void }) {
   const id = useId();
   const mine = wish.gift?.claims.find((c) => c.mine);
   const said = wish.gift?.mine?.giveOn ?? null;
@@ -75,6 +75,7 @@ function When({ wish, to, occasion, guest, onDone }: { wish: Wish; to: string; o
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
         <button type="button" className="ks-cta" disabled={busy || !day} aria-busy={busy} onClick={() => void save(day)}><span>{day ? `Give it on ${longDay(day)}` : 'Pick a day above'}</span></button>
         <button type="button" className="ks-level-text" disabled={busy} onClick={() => void save(null)}>I don’t know the day yet</button>
+        {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>Share the cost with others</button>}
       </Level>
     </div>
   );
