@@ -57,6 +57,16 @@ describe('what may be reached', () => {
     ['ftp://shop.test/x', false],
   ])('%s allowed: %s', (u, want) => expect(allowed(new URL(u), SHOPS)).toBe(want));
 
+  it('a service\'s JSON or one event of it, with the session it gives; a session that is no plain token is dropped', async () => {
+    const say = (type: string, session?: string): Handler => (q, r) => { r.setHeader('content-type', type); if (session) r.setHeader('mcp-session-id', session); r.end(String(q.headers.accept)); };
+    reset({ 'shop.test/a': say('application/json', 'ab-12'), 'shop.test/b': say('text/event-stream; charset=utf-8', 'no spaces allowed'), 'shop.test/c': say('text/html') });
+    const ask = (p: string) => client().request(`https://shop.test/${p}`, SHOPS, 'json', { method: 'POST', body: Buffer.from('{}') });
+    const a = await ask('a');
+    expect([a.session, a.body.toString()]).toEqual(['ab-12', 'application/json, text/event-stream']);
+    expect('session' in await ask('b')).toBe(false);
+    await fails(ask('c'), 'type');
+  });
+
   it('push services: the known ones, Microsoft\'s by pattern, nothing else', () => {
     const push = { name: 'push', hosts: PUSH_HOSTS };
     for (const u of ['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://wns2-par02p.notify.windows.com/w/?token=x']) expect(allowed(new URL(u), push), u).toBe(true);

@@ -25,12 +25,15 @@ export type Host = string | RegExp;
 export interface Anywhere { own: string }
 export interface Rules { name: string; hosts: readonly Host[] | Anywhere }
 
-/** What the caller expects back: a shop's page (HTML), or a push service's answer (only its status is read). */
-export type Want = 'html' | 'push';
-export const LIMITS: Record<Want, number> = { html: 2 << 20, push: 4 << 10 };
+/** What the caller expects back: a shop's page (HTML), a service's JSON (or one event of it), or a push service's answer (only its status is read). */
+export type Want = 'html' | 'json' | 'push';
+export const LIMITS: Record<Want, number> = { html: 2 << 20, json: 512 << 10, push: 4 << 10 };
 export const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
-const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, push: /^.*$/ };
+const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, json: /^(?:application\/json|text\/event-stream)$/, push: /^.*$/ };
+const ACCEPT: Record<Want, string> = { html: 'text/html', json: 'application/json, text/event-stream', push: '*/*' };
+/** A session a service gives its caller (MCP), as it may be sent back: a short plain token. */
+const SESSION = /^[\w.~+/=-]{1,200}$/;
 export const USER_AGENT = `Keepsake/${VERSION} (self-hosted household gift app; https://github.com/ArjunRachithcf/keepsake)`;
 
 /**
@@ -42,7 +45,7 @@ export const PUSH_HOSTS: readonly Host[] = Object.freeze([
   /^[a-z0-9-]{1,63}\.notify\.windows\.com$/,
 ]);
 
-export interface Response { status: number; type: string; body: Buffer; url: string }
+export interface Response { status: number; type: string; body: Buffer; url: string; session?: string }
 
 /** Why a request did not happen or was cut off. `status` is the answer's when there was one. */
 export class EgressError extends Error {
@@ -153,7 +156,7 @@ export function createEgress(o: EgressOptions = {}): Egress {
         // we are (PR #12 review, L5).
         headers: {
           ...req.headers,
-          'user-agent': USER_AGENT, accept: want === 'html' ? 'text/html' : '*/*', 'accept-encoding': 'identity',
+          'user-agent': USER_AGENT, accept: ACCEPT[want], 'accept-encoding': 'identity',
           ...(req.method === 'POST' ? { 'content-length': String(body.length) } : {}),
         },
       }, ok);
@@ -210,7 +213,8 @@ export function createEgress(o: EgressOptions = {}): Egress {
           } catch {
             throw ctl.signal.aborted ? timeout(u.hostname) : new EgressError('network', `${u.hostname}: the answer broke off`);
           }
-          return { status, type, body: Buffer.concat(chunks), url: u.toString() };
+          const session = want === 'json' ? res.headers['mcp-session-id'] : undefined;
+          return { status, type, body: Buffer.concat(chunks), url: u.toString(), ...(typeof session === 'string' && SESSION.test(session) ? { session } : {}) };
         }
       } finally {
         clearTimeout(timer);

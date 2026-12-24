@@ -77,6 +77,15 @@ told apart from a shop (the answer still gives away no more than that).
 names (`?variant=`, `sku`, `pid`), prices in a `priceSpecification` or nested offers. A page that keeps robots out
 ("Just a moment…") is not taken for a product's name.
 
+**Galaxus and Digitec** (same day; the user: "the most commonly used website in Switzerland"): both answer every program
+that reads a page with "Access denied". Keepsake does not pretend to be a browser. Galaxus runs a product search for
+assistants (`mcp.galaxus.ch`, MCP over https, no key or account), and Keepsake asks that (`wishes/galaxus.ts`): it
+searches the words in the link and takes only the result with the link's own product number, so a product that merely
+looks alike is never filled in. Measured: 48 of 48 links in four languages found. It goes through the same client, to that one
+host, as JSON (512 KB at most), and says who is asking. Galaxus learns what it would from the page. When `KEEPSAKE_SHOP_HOSTS`
+lists shops, `mcp.galaxus.ch` must be listed beside `www.galaxus.ch`. Accepted: it is not a documented interface with a
+promise, so it can change or close; then the name in the link's address is what is left, as before.
+
 **Read when it is pasted** (same day): the web app asks for the page as soon as a link stands in the box, without a
 press; the name written in the link's own address shows at once and needs no page. What someone typed is never replaced,
 and a page that cannot be read stops nobody.

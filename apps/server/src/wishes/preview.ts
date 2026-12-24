@@ -8,7 +8,8 @@
 // - Nothing is stored: the answer is a proposal the person reads, changes and saves as any typed wish (POST /wishes),
 //   and the link they keep is the one they pasted.
 import type { Egress } from '../net/egress';
-import { EgressError, type Rules } from '../net/egress';
+import { EgressError, allowed, type Rules } from '../net/egress';
+import { askGalaxus, galaxusLink } from './galaxus';
 import { ANY_SHOP, type Config } from '../config';
 import { Refused } from '../errors';
 
@@ -217,6 +218,13 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
   if (!rules) throw new Refused(409, 'adding from a link is off on this server: type the wish instead');
   let body: Buffer;
   try {
+    // Galaxus and Digitec: their product search instead of the page they refuse, when both are places this server may ask.
+    const g = galaxusLink(link);
+    if (g && allowed(new URL(link), rules) && allowed(new URL('https://mcp.galaxus.ch/'), rules)) {
+      const p = await askGalaxus(egress, g);
+      if (!p) throw new EgressError('network', 'the shop\'s search does not have it');
+      return proposal(link, p, householdCurrency);
+    }
     body = (await egress.request(link, rules, 'html')).body;
   } catch (e) {
     if (e instanceof EgressError && e.reason === 'not-allowed') {
