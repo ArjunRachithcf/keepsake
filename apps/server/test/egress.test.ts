@@ -57,6 +57,16 @@ describe('what may be reached', () => {
     ['ftp://shop.test/x', false],
   ])('%s allowed: %s', (u, want) => expect(allowed(new URL(u), SHOPS)).toBe(want));
 
+  it('a service\'s JSON or one event of it, with the session it gives; a session that is no plain token is dropped', async () => {
+    const say = (type: string, session?: string): Handler => (q, r) => { r.setHeader('content-type', type); if (session) r.setHeader('mcp-session-id', session); r.end(String(q.headers.accept)); };
+    reset({ 'shop.test/a': say('application/json', 'ab-12'), 'shop.test/b': say('text/event-stream; charset=utf-8', 'no spaces allowed'), 'shop.test/c': say('text/html') });
+    const ask = (p: string) => client().request(`https://shop.test/${p}`, SHOPS, 'json', { method: 'POST', body: Buffer.from('{}') });
+    const a = await ask('a');
+    expect([a.session, a.body.toString()]).toEqual(['ab-12', 'application/json, text/event-stream']);
+    expect('session' in await ask('b')).toBe(false);
+    await fails(ask('c'), 'type');
+  });
+
   it('push services: the known ones, Microsoft\'s by pattern, nothing else', () => {
     const push = { name: 'push', hosts: PUSH_HOSTS };
     for (const u of ['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://wns2-par02p.notify.windows.com/w/?token=x']) expect(allowed(new URL(u), push), u).toBe(true);
@@ -93,6 +103,40 @@ describe('what may be reached', () => {
   });
 });
 
+describe('any public shop (KEEPSAKE_SHOP_HOSTS=*)', () => {
+  const ANY: Rules = { name: 'shop', hosts: { own: 'keepsake.family.test' } };
+  it.each([
+    ['https://shop.test/x', true], ['https://www.some-shop.example/x', true], ['https://family.test.shop.example/x', true],
+    ['http://shop.test/x', false], ['https://shop.test:8443/x', false], ['https://u:p@shop.test/x', false], ['https://93.184.215.14/x', false], ['https://[2606:4700::1111]/x', false],
+    // An address written as a number is an address (the URL parser says so).
+    ['https://2130706433/', false], ['https://0x7f.1/', false],
+    ['https://localhost/', false], ['https://router/', false], ['https://nas.local/', false], ['https://nas.lan/', false], ['https://a.internal/', false], ['https://box.home.arpa/', false],
+    ['https://shop.test./x', false],
+    // Keepsake itself, its domain and its neighbours there.
+    ['https://keepsake.family.test/', false], ['https://family.test/', false], ['https://photos.family.test/', false], ['https://a.keepsake.family.test/', false],
+  ])('%s allowed: %s', (u, want) => expect(allowed(new URL(u), ANY)).toBe(want));
+  it('a domain of its own under a country\'s shared one does not shut out every shop there', () => {
+    const own = { name: 'shop', hosts: { own: 'family.co.uk' } };
+    expect(allowed(new URL('https://shop.co.uk/x'), own)).toBe(true);
+    expect(allowed(new URL('https://nas.family.co.uk/x'), own)).toBe(false);
+  });
+  it('never a private address, at first or after a redirect; IPv4 only', async () => {
+    const c = (answer: (h: string) => { address: string; family: number }[]) => createEgress({ resolve: async (h) => answer(h), test: { ca: TLS.ca, httpsPort: port, isPublic: (a) => a === '127.0.0.1' || isPublicAddress(a) } });
+    reset({ 'shop.test/a': redirect('https://other-shop.test/b'), 'other-shop.test/b': page() });
+    await fails(c(() => [{ address: '192.168.1.1', family: 4 }]).request('https://shop.test/a', ANY, 'html'), 'private-address');
+    await fails(c((h) => [{ address: h === 'shop.test' ? '127.0.0.1' : '10.0.0.5', family: 4 }]).request('https://shop.test/a', ANY, 'html'), 'private-address');
+    for (const to of ['https://nas.local/', 'https://photos.family.test/', 'https://127.0.0.1/', 'http://other-shop.test/b']) {
+      reset({ 'shop.test/a': redirect(to) });
+      await fails(c(() => [{ address: '127.0.0.1', family: 4 }]).request('https://shop.test/a', ANY, 'html'), 'redirect');
+      expect(seen.length, to).toBe(1);
+    }
+    reset({ 'shop.test/b': page() });
+    await fails(c(() => [{ address: '2606:4700::1111', family: 6 }]).request('https://shop.test/b', ANY, 'html'), 'network');
+    expect(seen).toEqual([]);
+    expect((await c(() => [{ address: '2606:4700::1111', family: 6 }, { address: '127.0.0.1', family: 4 }]).request('https://shop.test/b', ANY, 'html')).status).toBe(200);
+  });
+});
+
 describe('what comes back', () => {
   it('a page, with an honest User-Agent and nothing of the household: no cookie, no credentials, no referer, no compression', async () => {
     reset({ 'shop.test/kite': page() });
@@ -120,12 +164,20 @@ describe('what comes back', () => {
     await fails(c.request('https://shop.test/a', SHOPS, 'html'), 'private-address');
   });
 
-  it('too large: by its length, or as it arrives', async () => {
-    const big = 'x'.repeat(LIMITS.html + 1);
-    reset({ 'shop.test/a': page(big) });
-    await fails(client().request('https://shop.test/a', SHOPS, 'html'), 'too-large');
-    reset({ 'shop.test/b': (_q, r) => { r.setHeader('content-type', 'text/html'); r.write('x'.repeat(LIMITS.html)); r.end('xx'); } });
-    await fails(client().request('https://shop.test/b', SHOPS, 'html'), 'too-large');
+  it('too large: cut at the limit, whatever length it says, and the rest never read', async () => {
+    reset({ 'shop.test/a': page(`<title>A kite</title>${'x'.repeat(LIMITS.html + 1)}`) });
+    const a = await client().request('https://shop.test/a', SHOPS, 'html');
+    expect([a.body.length, a.body.subarray(0, 21).toString()]).toEqual([LIMITS.html, '<title>A kite</title>']);
+    // A page that never ends: what arrived is the answer, and the connection is closed.
+    let closed: () => void;
+    const gone = new Promise<void>((ok) => { closed = ok; });
+    reset({ 'shop.test/b': (_q, r) => {
+      r.setHeader('content-type', 'text/html');
+      const more = () => { while (!r.destroyed && r.write('x'.repeat(65_536))); };
+      r.on('drain', more); r.on('close', () => closed()); more();
+    } });
+    expect((await client().request('https://shop.test/b', SHOPS, 'html')).body.length).toBe(LIMITS.html);
+    await gone;
   });
 
   it('compressed, of another type, or not a 2xx: refused', async () => {

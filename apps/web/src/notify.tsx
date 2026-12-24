@@ -52,7 +52,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
         const t = noticeText(n, (id) => (id ? name(id) : ''));
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
-        const lead = <span className="row-lead">{n.celebration ? <span className="poster-small poster-pine" style={{ width: 28, height: 28, borderRadius: 8 }} aria-hidden="true" />
+        const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />
           : n.person ? <Avatar id={n.person.id} name={n.person.name} /> : <Icon name="bell" className="icon icon-md" />}</span>;
         const text = <span className="row-main"><span className="row-title wrap">{t.text}</span><span className="row-sub">{day(n.on)}</span></span>;
         if (mine) {

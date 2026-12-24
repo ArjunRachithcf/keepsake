@@ -6,9 +6,10 @@
 // two sharers either would give away the other's amount).
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { api, message, type Gift, type Wish } from './api';
-import { money, parseMoney, toMoneyText } from './format';
+import { longDay, money, parseMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
+import { WhenSheet, type Occasion } from './when';
 
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
@@ -27,7 +28,11 @@ export function groupWords(g: NonNullable<Gift['group']>, currency: string | nul
  * `guest`: on the guest page (ADR 0009), where a guest claims through /guest/… and starts no group gift; the currency
  * then comes from `currency` (a guest has no household).
  */
-export function GiftLine({ wish, onChanged, guest, currency }: { wish: Wish; onChanged: () => void; guest?: boolean; currency?: string | null }) {
+export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
+  wish: Wish; onChanged: () => void; guest?: boolean; currency?: string | null;
+  /** Whose wish it is, and the day it is most likely given: for "When will you give it?". */
+  to: string; occasion: Occasion | null;
+}) {
   const g = wish.gift!;
   const open = wish.state === 'listed';
   const ctx = useContext(HouseholdContext);
@@ -36,6 +41,7 @@ export function GiftLine({ wish, onChanged, guest, currency }: { wish: Wish; onC
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'chip' | 'group' | null>(null);
+  const [when, setWhen] = useState(false);
   const call = async (path: string, method: string, body?: unknown) => {
     if (!guard.start()) return; setError(null);
     try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
@@ -47,7 +53,8 @@ export function GiftLine({ wish, onChanged, guest, currency }: { wish: Wish; onC
     ?? (c.guest ? `${c.guest.name} (guest${c.guest.label !== c.guest.name ? `: ${c.guest.label}` : ''})` : c.imported ? 'An imported reservation' : 'Someone');
   const admin = ctx?.household.me.role === 'admin';
   const lines: { text: string; mine: boolean }[] = [];
-  if (mine) lines.push({ text: mine.state === 'claimed' ? 'You’re getting this' : mine.state === 'bought' ? 'You bought this' : 'You gave this', mine: true });
+  const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
+  if (mine) lines.push({ text: `${mine.state === 'claimed' ? 'You’re getting this' : mine.state === 'bought' ? 'You bought this' : 'You gave this'}${giveOn ? `, and giving it on ${longDay(giveOn)}` : ''}`, mine: true });
   const getting = others.filter((c) => c.state === 'claimed').map(who);
   const bought = others.filter((c) => c.state !== 'claimed').map(who);
   if (getting.length) lines.push({ text: `${names(getting)} ${getting.length > 1 ? 'are' : 'is'} getting this`, mine: false });
@@ -69,8 +76,12 @@ export function GiftLine({ wish, onChanged, guest, currency }: { wish: Wish; onC
         </span>
       ) : lines.map((l) => <span key={l.text} className={`ks-taken${l.mine ? '' : ' is-other'}`}>{l.text}</span>)}
       {error && <span className="row-error" role="alert">{error}</span>}
+      {open && <span className="ks-wish-do">
+        {!grp && !mine && g.left > 0 && <Act primary disabled={busy} onClick={() => setWhen(true)} label={wish.name}>I’ll get it</Act>}
+        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={() => setWhen(true)} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
+        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? 'Chip in' : 'Change my share'}</Act>}
+      </span>}
       {open && <span className="ks-wish-actions">
-        {!grp && !mine && g.left > 0 && <Act primary disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: 1 })} label={wish.name}>I’ll get it</Act>}
         {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>One more</Act>}
         {mine && mine.state !== 'given' && (
           <Act pressed={mine.state === 'bought'} disabled={busy} label={wish.name}
@@ -81,13 +92,13 @@ export function GiftLine({ wish, onChanged, guest, currency }: { wish: Wish; onC
         {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>Not me after all</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>Release the imported reservation</Act>}
         {!guest && !grp && g.claims.length === 0 && cur && <Act disabled={busy} onClick={() => setSheet('group')}>Make it a group gift</Act>}
-        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? 'Chip in' : 'Change my share'}</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>Take my share back</Act>}
         {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>Mark bought</Act>}
         {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>Given</Act>}
         {grp?.canManage && grp.state !== 'open' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'open' })}>Open again</Act>}
         {grp?.canManage && grp.state === 'open' && grp.givers.every((x) => x.mine) && <Act plain disabled={busy} onClick={() => void call('/group', 'DELETE')}>Not a group gift</Act>}
       </span>}
+      <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={() => { setWhen(false); onChanged(); }} wish={wish} to={to} occasion={occasion} guest={guest} />
       <Sheet title={sheet === 'chip' ? 'Chip in' : 'Make it a group gift'} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && cur && <AmountForm currency={cur} wish={wish} kind={sheet} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>

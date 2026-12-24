@@ -1,0 +1,40 @@
+// The new look's blocks: a full-width field of colour with one thing said large (a number, a name). The colour says what
+// it is: violet is someone's own day, deep teal and teal are shared celebrations, soft teal is any time.
+import type { ReactNode } from 'react';
+import type { Celebration } from './api';
+import { longDay } from './format';
+import { Link } from './ui';
+
+export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
+/** Someone's own day (a birthday): a celebration of one person. */
+export const isOwnDay = (c: Pick<Celebration, 'people'>) => c.people.length === 1;
+/** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
+export function tones(list: Pick<Celebration, 'id' | 'people'>[]): Map<string, Tone> {
+  let n = 0;
+  return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
+}
+/** "Christmas, 24 December" */
+export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
+
+/** Words as large as they fit one line of the screen, at most `max` px. */
+export function Large({ children, max, as: As = 'span', wide = max }: { children: string | number; max: number; wide?: number; as?: 'span' | 'p' }) {
+  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max}px`, '--wide': `${wide}px` } as React.CSSProperties}>{children}</As>;
+}
+
+export function Block({ to, tone, title, large, sub, children, orbs = true, max = 92, wide = 136, className = '' }: {
+  to: string; tone: Tone; title?: ReactNode; large: string | number; sub?: ReactNode; children?: ReactNode; orbs?: boolean; max?: number; wide?: number; className?: string;
+}) {
+  return (
+    <Link to={to} className={`ks-block tone-${tone}${orbs && tone !== 'soft' ? ' has-orbs' : ''} ${className}`}>
+      {title && <span className="ks-block-title">{title}</span>}
+      <Large max={max} wide={wide}>{large}</Large>
+      {sub && <span className="ks-block-sub">{sub}</span>}
+      {children}
+    </Link>
+  );
+}
+
+/** A block shrunk to its name and its number. */
+export function Strip({ to, tone, title, count }: { to: string; tone: Tone; title: string; count?: number | string }) {
+  return <Link to={to} className={`ks-strip tone-${tone}`}><span>{title}</span>{count !== undefined && <b>{count}</b>}</Link>;
+}

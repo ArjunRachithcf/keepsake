@@ -57,6 +57,29 @@ export function dateTime(iso: string): string {
   return `${weekdayDate(iso)}, ${two(p.h)}:${two(p.min)}`;
 }
 
+/** "24 December" (and its year when it is not this one or the next few months): a day written large. */
+export function longDay(d: string, now = today()): string {
+  const p = parts(d);
+  const far = Math.abs(Date.parse(d.slice(0, 10)) - Date.parse(now)) > 300 * 86_400_000;
+  return `${p.day} ${MONTHS_LONG[p.m]}${far ? ` ${p.y}` : ''}`;
+}
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** "Saturday" */
+export const longWeekday = (d: string) => WEEKDAYS_LONG[parts(d).wd]!;
+
+// ---------- the calendar a day is chosen in; weeks start on Monday ----------
+export const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+/** The household's today, as YYYY-MM-DD. */
+export function today(now = new Date()): string { const p = parts(now); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** "January 2027" of "2027-01" */
+export const monthName = (m: string) => `${MONTHS_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+/** Every day of a month ("2027-01"), with its column (1 Monday to 7 Sunday). */
+export function monthDays(m: string): { date: string; column: number }[] {
+  const n = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate();
+  return Array.from({ length: n }, (_, i) => { const date = `${m}-${two(i + 1)}`; return { date, column: ((parts(date).wd + 6) % 7) + 1 }; });
+}
+
 /** "from October 2026", for a dated profile part. */
 export const since = (iso: string | null) => { if (!iso) return ''; const p = parts(iso); return `from ${MONTHS_LONG[p.m]} ${p.y}`; };
 
@@ -69,6 +92,9 @@ export function money(minor: number, currency: string): string {
   const digits = fractionDigits(currency);
   return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: digits, minimumFractionDigits: digits }).format(minor / 10 ** digits);
 }
+
+/** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
+export const shortMoney = (minor: number, currency: string) => money(minor, currency).replace(/[.,]00$/, '');
 
 /** What someone typed as a price ("12.50", "12,5", "1 200") in minor units; undefined if it is not a price. */
 export function parseMoney(text: string, currency: string): number | null | undefined {

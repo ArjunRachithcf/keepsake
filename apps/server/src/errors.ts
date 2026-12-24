@@ -34,6 +34,7 @@ export const MESSAGES = [
   'someone is getting it already', 'not that many are left to claim', 'you have not claimed it',
   'it was given, and its celebration is over', 'it is given: mark it not given first', 'it was given: the reservation stays', 'a reset of their sign-in waits: it is carried out or called off first',
   'only for a gift you gave, once its celebration is over', 'it is a group gift already',
+  'the day you give it is from today to a year ahead', 'they have it since the day you chose: it stays given', 'state or giveOn: one of them',
   'whoever started the group gift changes it', 'it is bought: the target stays',
   'others have chipped in: they take their share back first', 'it is bought: shares stay as they are',
   'you have not chipped in', 'someone has chipped in: only whoever started it raises the target', 'you changed your share 3 times today: again tomorrow', 'the target went up today already: again tomorrow', 'targetMinor or state: one of them', 'that would go over the target',
@@ -66,7 +67,7 @@ export const MESSAGES = [
   'at most 20 links for one person', 'at most 100 celebrations for one host', 'no such link', 'a draw holds at most 50 guests', 'tell us your name first',
   'someone in the household has that name: add something to tell them apart', 'guest links work once HomersLab lets guests in',
   'admins release an imported reservation', 'no such reservation',
-  'this link was opened on another device: ask whoever sent it for a new address',
+  'this link was opened on two devices: ask whoever sent it for a new address',
   'a guest by link has that name: add something to tell them apart, or confirm',
   'someone in the household has a name like that: add something to tell them apart, or confirm',
   // the sheet import (M4, ADR 0005)
@@ -78,6 +79,7 @@ export const MESSAGES = [
   // add from a link (M5, ADR 0011): never the page's own words
   'adding from a link is off on this server: type the wish instead',
   'Keepsake reads pages only from the shops on its list: type the wish instead',
+  'Keepsake reads only https pages of public shops: type the wish instead',
   'the page could not be read: type the wish instead', 'too many pages read: wait a few minutes',
 ] as const;
 export type Message = (typeof MESSAGES)[number];
@@ -86,7 +88,7 @@ export type Message = (typeof MESSAGES)[number];
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
   'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'token', 'label',
-  'targetMinor', 'amountMinor', 'state', 'named',
+  'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url',

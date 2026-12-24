@@ -1,11 +1,11 @@
 // Gifts (spec §3, ADR 0003): claim, bought, given, unclaim; group gifts and shares; after the celebration, a giver's
 // name on a gift. Who may act is gifts/gifts.ts's (givers only: never the wish's person, never a kid, decided before
 // any gift is read); what comes back is the view layer's, for the request's person.
-import { CLAIM_STATES, GROUP_STATES } from '@keepsake/contracts';
+import { GROUP_STATES } from '@keepsake/contracts';
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { bool, int, object, oneOf } from '../validate';
+import { bool, claimPatch, int, object, oneOf } from '../validate';
 
 const MONEY = 100_000_000;
 const required = <T>(v: T | undefined, field: Field): T => {
@@ -20,8 +20,8 @@ export function giftRoutes(api: Router, data: Data) {
   });
 
   api.patch('/wishes/:wishId/claim', (r) => {
-    const state = required(oneOf(object(r.body, ['state']), 'state', CLAIM_STATES), 'state');
-    return data.view(r).wish(data.gifts.setState(r, r.params.wishId, state));
+    const p = claimPatch(r.body);
+    return data.view(r).wish(data.gifts.editClaim(r, r.params.wishId, p));
   });
 
   api.delete('/wishes/:wishId/claim', (r) => data.gifts.unclaim(r, r.params.wishId));

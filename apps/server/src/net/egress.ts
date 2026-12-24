@@ -3,7 +3,9 @@
 // opens a connection (test/architecture.test.ts keeps it so): every outgoing request names a host on the allowlist, and
 // the answer is held to a size, a time and a content type before anyone reads it.
 //
-// - Only allowlisted hosts, by name (the shops in KEEPSAKE_SHOP_HOSTS, the Web Push services); https on 443 only.
+// - Only allowlisted hosts, by name (the shops in KEEPSAKE_SHOP_HOSTS, the Web Push services); https on 443 only. With
+//   KEEPSAKE_SHOP_HOSTS=* (ADR 0011, decided 2026-12-24) any public name, held to more (`Anywhere`): never a home
+//   network's name nor this Keepsake's own domain, and IPv4 only (a home's own devices may have public IPv6 addresses).
 // - The name is resolved here and the connection goes to the address that was checked (no second lookup a DNS
 //   rebinding could change); every address the name resolves to must be public, so a hostile DNS answer cannot point
 //   Keepsake at the router, the HomersLab edge, the host or a container next to it.
@@ -19,14 +21,19 @@ import { VERSION } from '../version';
 
 /** A host that may be reached: an exact name, or (push services) a pattern anchored on both ends. */
 export type Host = string | RegExp;
-export interface Rules { name: string; hosts: readonly Host[] }
+/** Any public host but these: `own` is this Keepsake's own host name. */
+export interface Anywhere { own: string }
+export interface Rules { name: string; hosts: readonly Host[] | Anywhere }
 
-/** What the caller expects back: a shop's page (HTML), or a push service's answer (only its status is read). */
-export type Want = 'html' | 'push';
-export const LIMITS: Record<Want, number> = { html: 1 << 20, push: 4 << 10 };
+/** What the caller expects back: a shop's page (HTML), a service's JSON (or one event of it), or a push service's answer (only its status is read). */
+export type Want = 'html' | 'json' | 'push';
+export const LIMITS: Record<Want, number> = { html: 2 << 20, json: 512 << 10, push: 4 << 10 };
 export const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
-const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, push: /^.*$/ };
+const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, json: /^(?:application\/json|text\/event-stream)$/, push: /^.*$/ };
+const ACCEPT: Record<Want, string> = { html: 'text/html', json: 'application/json, text/event-stream', push: '*/*' };
+/** A session a service gives its caller (MCP), as it may be sent back: a short plain token. */
+const SESSION = /^[\w.~+/=-]{1,200}$/;
 export const USER_AGENT = `Keepsake/${VERSION} (self-hosted household gift app; https://github.com/ArjunRachithcf/keepsake)`;
 
 /**
@@ -38,11 +45,11 @@ export const PUSH_HOSTS: readonly Host[] = Object.freeze([
   /^[a-z0-9-]{1,63}\.notify\.windows\.com$/,
 ]);
 
-export interface Response { status: number; type: string; body: Buffer; url: string }
+export interface Response { status: number; type: string; body: Buffer; url: string; session?: string }
 
 /** Why a request did not happen or was cut off. `status` is the answer's when there was one. */
 export class EgressError extends Error {
-  constructor(readonly reason: 'off' | 'not-allowed' | 'private-address' | 'redirect' | 'too-large' | 'timeout' | 'type' | 'encoding' | 'status' | 'network', message: string, readonly status?: number) {
+  constructor(readonly reason: 'off' | 'not-allowed' | 'private-address' | 'redirect' | 'timeout' | 'type' | 'encoding' | 'status' | 'network', message: string, readonly status?: number) {
     super(message);
     this.name = 'EgressError';
   }
@@ -73,10 +80,25 @@ export function isPublicAddress(addr: string): boolean {
   return globalV6.check(addr, 'ipv6') && !blockedV6.check(addr, 'ipv6');
 }
 
+/** Names that only mean something at home (RFC 6762, 8375, and the ones routers use). */
+const HOME_NAME = /\.(?:local|localhost|lan|internal|intranet|home|corp|private|home\.arpa|arpa|onion)$/;
+/** A country's second level ("co.uk"), as a domain's parent: everyone's, so nobody's own. */
+const SHARED_PARENT = /^[a-z]{2,3}\.[a-z]{2}$/;
+/** This Keepsake's host, what is under it, and its neighbours (keepsake.example.org: example.org and all under it). */
+function isOwn(host: string, own: string): boolean {
+  const parent = own.slice(own.indexOf('.') + 1);
+  const domain = own.includes('.') && parent.includes('.') && !SHARED_PARENT.test(parent) ? parent : own;
+  return host === domain || host.endsWith(`.${domain}`);
+}
+const anywhere = (host: string, a: Anywhere) =>
+  host.includes('.') && !host.endsWith('.') && !HOME_NAME.test(host) && !isOwn(host, a.own.toLowerCase());
+const isList = (h: Rules['hosts']): h is readonly Host[] => Array.isArray(h);
+
 /** Whether a URL may be asked for under `rules`: https, no port but 443, no credentials, a listed host (never an IP). */
 export function allowed(u: URL, rules: Rules): boolean {
   if (u.protocol !== 'https:' || (u.port !== '' && u.port !== '443') || u.username || u.password) return false;
   if (isIP(u.hostname.replace(/^\[|\]$/g, ''))) return false;
+  if (!isList(rules.hosts)) return anywhere(u.hostname, rules.hosts);
   return rules.hosts.some((h) => (typeof h === 'string' ? h === u.hostname : h.test(u.hostname)));
 }
 
@@ -102,7 +124,7 @@ export function createEgress(o: EgressOptions = {}): Egress {
   const isPublic = o.test?.isPublic ?? isPublicAddress;
   const timeout = (host: string) => new EgressError('timeout', `${host} took longer than ${timeoutMs} ms`);
 
-  async function addressFor(host: string, signal: AbortSignal): Promise<LookupAddress> {
+  async function addressFor(host: string, signal: AbortSignal, v4Only: boolean): Promise<LookupAddress> {
     let all: LookupAddress[];
     // The lookup is inside the deadline too: a resolver that never answers is cut off with the rest.
     const aborted = new Promise<never>((_, fail) => {
@@ -114,11 +136,13 @@ export function createEgress(o: EgressOptions = {}): Egress {
     if (!all.length) throw new EgressError('network', `cannot resolve ${host}`);
     // Every answer must be public, not just the first: a mixed answer is a rebinding attempt.
     if (all.some((a) => !isPublic(a.address))) throw new EgressError('private-address', `${host} resolves to a private address`);
-    return all[0]!;
+    const usable = v4Only ? all.filter((a) => isIP(a.address) === 4) : all;
+    if (!usable.length) throw new EgressError('network', `${host} has no IPv4 address`);
+    return usable[0]!;
   }
 
-  function once(u: URL, want: Want, req: Request, signal: AbortSignal): Promise<http.IncomingMessage> {
-    return addressFor(u.hostname, signal).then((addr) => new Promise((ok, fail) => {
+  function once(u: URL, want: Want, req: Request, signal: AbortSignal, v4Only: boolean): Promise<http.IncomingMessage> {
+    return addressFor(u.hostname, signal, v4Only).then((addr) => new Promise((ok, fail) => {
       // The connection goes to the address checked above; the name stays for TLS (SNI and the certificate).
       const lookup: LookupFunction = (_h, opts, cb) => {
         if ((opts as { all?: boolean }).all) (cb as unknown as (e: null, a: LookupAddress[]) => void)(null, [addr]);
@@ -132,7 +156,7 @@ export function createEgress(o: EgressOptions = {}): Egress {
         // we are (PR #12 review, L5).
         headers: {
           ...req.headers,
-          'user-agent': USER_AGENT, accept: want === 'html' ? 'text/html' : '*/*', 'accept-encoding': 'identity',
+          'user-agent': USER_AGENT, accept: ACCEPT[want], 'accept-encoding': 'identity',
           ...(req.method === 'POST' ? { 'content-length': String(body.length) } : {}),
         },
       }, ok);
@@ -151,7 +175,7 @@ export function createEgress(o: EgressOptions = {}): Egress {
       const timer = setTimeout(() => ctl.abort(), timeoutMs);
       try {
         for (let hop = 0; ; hop++) {
-          const res = await once(u, want, req, ctl.signal);
+          const res = await once(u, want, req, ctl.signal, !isList(rules.hosts));
           const status = res.statusCode ?? 0;
           // A push service's answer: its status only, the body never read (Philobiblos' push; PR #12 review, L4), so a
           // 410 with a body or an encoding is still a 410.
@@ -175,21 +199,22 @@ export function createEgress(o: EgressOptions = {}): Egress {
           const type = String(res.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
           if (status < 200 || status >= 300) { res.destroy(); throw new EgressError('status', `${u.hostname} answered ${status}`, status); }
           if (!TYPES[want].test(type)) { res.destroy(); throw new EgressError('type', `${u.hostname} sent ${type || 'no content type'}, not ${want}`); }
+          // A longer page is cut there, not refused: what a wish needs is near its start, and never more is kept.
           const limit = LIMITS[want];
-          if (Number(res.headers['content-length'] ?? 0) > limit) { res.destroy(); throw new EgressError('too-large', `${u.hostname} sent more than ${limit} bytes`); }
           const chunks: Buffer[] = [];
           let size = 0;
           try {
             for await (const c of res as AsyncIterable<Buffer>) {
+              chunks.push(c.subarray(0, limit - size));
               size += c.length;
-              if (size > limit) { res.destroy(); throw new EgressError('too-large', `${u.hostname} sent more than ${limit} bytes`); }
-              chunks.push(c);
+              // Leaving the loop closes the connection.
+              if (size >= limit) break;
             }
-          } catch (e) {
-            if (e instanceof EgressError) throw e;
+          } catch {
             throw ctl.signal.aborted ? timeout(u.hostname) : new EgressError('network', `${u.hostname}: the answer broke off`);
           }
-          return { status, type, body: Buffer.concat(chunks), url: u.toString() };
+          const session = want === 'json' ? res.headers['mcp-session-id'] : undefined;
+          return { status, type, body: Buffer.concat(chunks), url: u.toString(), ...(typeof session === 'string' && SESSION.test(session) ? { session } : {}) };
         }
       } finally {
         clearTimeout(timer);

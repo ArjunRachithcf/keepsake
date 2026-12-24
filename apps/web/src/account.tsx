@@ -118,10 +118,3 @@ export function You({ onSignOut }: { onSignOut: () => void }) {
     </>
   );
 }
-
-/** The avatar in a phone's top line: opens the account sheet. */
-export function AccountButton() {
-  const { me } = useHousehold();
-  const open = useAccount();
-  return <button type="button" className="icon-btn" aria-label={`${me.name}, your account`} onClick={open}><Avatar id={me.id} name={me.name} /></button>;
-}

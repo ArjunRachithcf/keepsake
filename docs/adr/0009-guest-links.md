@@ -134,3 +134,14 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
 - **Known and accepted** (fifth review, L-c): if the answer to a first exchange is lost, or two first exchanges race in
   two tabs, the device's other links have moved to a value the browser never stored. On that device they then answer
   "opened on another device" (409) until each gets a new address. Open coming first makes this rare.
+
+**Two devices** (decided by the user, 2026-12-24; replaces "one device" above): a guest opens a link on a phone and on
+a computer. A link now opens on two devices; a third is refused ("this link was opened on two devices").
+
+- Each opening takes the first free place in one conditional statement and is audited. The device that has a place may
+  exchange again. Every first exchange still gives the device a fresh value.
+- Forgetting a link on a device ends that device's session only; its place stays used. A new address frees both places
+  and ends both sessions.
+- **What this weakens**: whoever else sees the address before the second place is taken can use it, and nobody is
+  refused, which is how the first owner used to notice. So it is shown instead: the guest's page says since when a
+  second device has it (`secondDeviceOn`), and the link's maker sees both openings (`secondOpenedAt`).

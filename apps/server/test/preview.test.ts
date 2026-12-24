@@ -22,6 +22,31 @@ describe('reading a page', () => {
     expect(proposal('l', readPage('<p>nothing here</p>'), 'CHF')).toEqual({ link: 'l', name: null, priceMinor: null, pagePrice: null });
   });
 
+  const ld = (...xs: unknown[]) => xs.map((x) => `<script type="application/ld+json">${JSON.stringify(x)}</script>`).join('');
+  const read = (html: string, link = '') => readPage(html, link);
+  it('the type written as an address; a price in a specification, or in an offer of offers', () => {
+    expect(read(ld({ '@type': 'http://schema.org/Product', name: 'Kite', offers: { price: 12, priceCurrency: 'CHF' } }))).toEqual({ name: 'Kite', amount: '12', currency: 'CHF' });
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { '@type': 'Offer', priceCurrency: 'EUR', priceSpecification: [{ price: '9.50' }] } }))).toEqual({ name: 'Kite', amount: '9.50', currency: 'EUR' });
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { '@type': 'AggregateOffer', offers: [{ price: '8', priceCurrency: 'EUR' }] } }))).toEqual({ name: 'Kite', amount: '8', currency: 'EUR' });
+    // Another kind of thing first (the shop itself), then the product.
+    expect(read(ld({ '@type': 'Organization', name: 'The shop' }, { '@type': 'Product', name: 'Kite' })).name).toBe('Kite');
+  });
+  it('the variant the link names: its name and price; an unknown one, the product\'s', () => {
+    const group = ld({ '@type': 'ProductGroup', name: 'Azure set', hasVariant: [
+      { '@type': 'Product', name: 'Azure set - 12 pieces', offers: { price: '79.00', priceCurrency: 'EUR', url: 'https://shop.test/products/set?variant=111111' } },
+      { '@type': 'Product', name: 'Azure set - 24 pieces', '@id': '/products/set?variant=222222#variant', offers: { price: '129.00', priceCurrency: 'EUR' } }] });
+    expect(read(group, 'https://shop.test/products/set?variant=222222')).toEqual({ name: 'Azure set - 24 pieces', amount: '129.00', currency: 'EUR' });
+    expect(read(group, 'https://shop.test/products/set?variant=111111').amount).toBe('79.00');
+    for (const l of ['https://shop.test/products/set', 'https://shop.test/products/set?variant=2222', 'https://shop.test/products/set?variant=%3Cb%3E']) expect(read(group, l), l).toEqual({ name: 'Azure set', amount: '79.00', currency: 'EUR' });
+    const offers = ld({ '@type': 'Product', name: 'Set', offers: [{ price: '1', priceCurrency: 'EUR', sku: 'small' }, { price: '2', priceCurrency: 'EUR', sku: 'large' }] });
+    expect(read(offers, 'https://shop.test/set?sku=large').amount).toBe('2');
+  });
+  it('a page that keeps robots out names no wish; a product called so does', () => {
+    for (const title of ['Just a moment...', 'Attention Required! | Cloudflare', 'Access Denied', 'Robot Check', '404 Not Found', 'Are you a human?']) expect(read(`<title>${title}</title>`).name, title).toBeNull();
+    expect(read(ld({ '@type': 'Product', name: 'Just a moment (a novel)' })).name).toBe('Just a moment (a novel)');
+    expect(read('<title>Please Mr. Postman, 7 inch</title>').name).toBe('Please Mr. Postman, 7 inch');
+  });
+
   it('nothing in a page runs or carries through: control and format characters dropped, the name cut to 120', () => {
     expect(plain('A‮bidi​ kite\u0000\u0007 &lt;b&gt; &#x1F600; &#0; &#xD800;')).toBe('A bidi kite <b> 😀');
     const long = proposal('l', { name: 'x'.repeat(500), amount: null, currency: null }, null);
@@ -105,16 +130,29 @@ describe('POST /api/link-preview', () => {
     unchanged();
   });
 
-  it('off without a list of shops, or with egress off: nothing is fetched', async () => {
+  it('turned off, or with egress off: nothing is fetched', async () => {
     asked.length = 0;
-    for (const env of [{ KEEPSAKE_EGRESS: 'on' }, { KEEPSAKE_EGRESS: 'off', KEEPSAKE_SHOP_HOSTS: 'shop.test' }]) {
+    for (const env of [{ KEEPSAKE_EGRESS: 'on', KEEPSAKE_SHOP_HOSTS: 'off' }, { KEEPSAKE_EGRESS: 'off', KEEPSAKE_SHOP_HOSTS: 'shop.test' }, { KEEPSAKE_EGRESS: 'off', KEEPSAKE_SHOP_HOSTS: '*' }]) {
       const { post } = await start(env, pageOf('<title>x</title>'));
       const r = await post('https://shop.test/kite');
       expect(r.statusCode).toBe(409);
       await built!.app.close();
       built = undefined;
     }
-    expect(asked.filter((a) => a.startsWith('shop')).length).toBeLessThanOrEqual(1);
+    expect(asked).toEqual([]);
+  });
+
+  it('any public shop by default; never a home name, an address or this Keepsake, which are not even looked up', async () => {
+    const looked: string[] = [];
+    const { post } = await start({ KEEPSAKE_EGRESS: 'on' }, createEgress({ resolve: async (h) => { looked.push(h); return [{ address: '192.168.1.1', family: 4 }]; }, test: { httpsPort: 1 } }));
+    for (const u of ['https://nas.local/', 'https://router/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data/', 'https://localhost/', 'http://shop.test/kite', 'https://shop.test:8443/']) {
+      const r = await post(u);
+      expect([r.statusCode, r.json()], u).toEqual([409, { error: 'Keepsake reads only https pages of public shops: type the wish instead' }]);
+    }
+    expect(looked).toEqual([]);
+    // A public name that points home is looked up, and refused before any connection.
+    expect((await post('https://sneaky.example/')).json()).toEqual({ error: 'the page could not be read: type the wish instead' });
+    expect(looked).toEqual(['sneaky.example']);
   });
 
   it('every failure is one of the fixed refusals, never the page\'s words', async () => {
@@ -124,7 +162,7 @@ describe('POST /api/link-preview', () => {
     expect(r.json()).toEqual({ error: 'the page could not be read: type the wish instead' });
     const notListed = await start(SHOP, { request: async () => { throw new EgressError('not-allowed', 'evil.test is not on the list'); } });
     expect((await notListed.post('https://evil.test/kite')).json()).toEqual({ error: 'Keepsake reads pages only from the shops on its list: type the wish instead' });
-    expect((await notListed.post('http://shop.test/kite')).json()).toEqual({ error: 'Keepsake reads pages only from the shops on its list: type the wish instead' });
+    expect((await notListed.post('http://shop.test/kite')).json()).toEqual({ error: 'Keepsake reads only https pages of public shops: type the wish instead' });
     for (const bad of ['javascript:alert(1)', 'https://u:p@shop.test/', 'x'.repeat(3000), 42]) expect((await notListed.post(bad)).statusCode, String(bad)).toBe(400);
   });
 

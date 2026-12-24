@@ -77,3 +77,16 @@ assignment of a draw other than the one where they give (ADR 0004).
   clock pinned so both make them at the same moment: bodies and headers). M4's (`test/questions.test.ts`, `ideas.test.ts`, `guests.test.ts`) compares twin households the same way: who asked a
   question, whether ideas exist, whether a guest claimed; every viewer who may not know (the person, kids, the host,
   admins, other guests) gets the same bytes.
+
+**A day the giver chooses** (decided by the user, 2026-12-24): whoever claims a gift may say when they give it
+(`claim.give_on`, today to a year ahead).
+
+- From the next day (the household's time zone) the gift is given and its person has it, before the celebration or
+  after it. The chosen day alone decides; without one, the rule above (the latest of the days) stays.
+- Up to and on that day the giver changes it, clears it or takes the claim back. After it, nothing does: there is no
+  "it did not happen" button.
+- Only that giver ever sees the day. The person and kids get the twin household's bytes until it has passed; other
+  givers see the claim as before.
+- It is settled by the first request of the new day, whoever makes it (`settleDue`), before that request reads or
+  changes anything: a giver who comes first finds it already given.
+- A bought gift whose giver leaves the household keeps its day. Group gifts have no chosen day.

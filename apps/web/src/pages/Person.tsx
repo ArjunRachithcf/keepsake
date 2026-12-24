@@ -3,15 +3,19 @@
 // (gift.tsx); the server sends the gifts to givers only. Givers also see the person's answers (and ask anonymously)
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
 // admin removes someone here, on their own page. On a desktop: the list on the left, the rest beside it.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
-import { since } from '../format';
-import { roleLabel, useHousehold } from '../household';
+import { Large } from '../blocks';
+import { inDays, longDay, since } from '../format';
+import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
+import { nextOf } from './Family';
 import { useGo } from '../router';
-import { AddRow, Avatar, Chips, Field, Group, IconButton, Loading, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm } from '../ui';
-import { WishForm, WishRow } from '../wish';
+import { AddRow, Chips, Field, Group, Loading, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
+import { WishRow } from '../wish';
+import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
@@ -26,6 +30,9 @@ export function Person({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | null>(null);
   const [asking, setAsking] = useState(false);
+  const { added } = useAdding();
+  const h1 = useRef<HTMLHeadingElement>(null);
+  usePageTitle(page?.person.name ?? 'Family', h1);
   const load = useCallback(async () => {
     try {
       const [p, c] = await Promise.all([
@@ -37,15 +44,16 @@ export function Person({ id }: { id: string }) {
       setError(null);
     } catch (e) { setError(message(e)); }
   }, [id, chip, setPage]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, added]);
+  usePlus(page && id !== me.id ? (page.keeps ? `Add a wish for ${page.person.name}` : `Suggest a wish for ${page.person.name}`) : null, () => setSheet({ for: chip === 'all' || chip === 'any' ? null : chip }));
 
   const back = { to: '/family', label: 'Family' };
-  if (error && !page) return <><TopLine back={back} /><PageHead title="Family" /><Notice kind="error">{error}</Notice></>;
-  if (!page) return <><TopLine back={back} /><Loading /></>;
+  if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title="Family" /><Notice kind="error">{error}</Notice></div></>;
+  if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
   const self = p.id === me.id;
   const current = page.celebrations.find((c) => c.id === chip);
-  const chips = [{ id: 'all', label: 'All' }, ...page.celebrations.map((c) => ({ id: c.id, label: c.name, poster: c.poster })), { id: 'any', label: 'Any time' }];
+  const chips = [{ id: 'all', label: 'All' }, ...page.celebrations.map((c) => ({ id: c.id, label: c.name })), { id: 'any', label: 'Any time' }];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
   const canAsk = Boolean(page.questions) && !page.keeps;
@@ -62,26 +70,38 @@ export function Person({ id }: { id: string }) {
     try { await api(`/people/${p.id}`, { method: 'DELETE' }); await reload(); go('/family'); } catch (e) { setError(message(e)); }
   };
 
+  // what I am getting comes first, then what nobody has yet
+  const mineFirst = (w: Wish) => (w.gift?.claims.some((c) => c.mine && c.state !== 'given') ? 0 : 1);
+  const wishes = [...page.wishes].sort((a, b) => mineFirst(a) - mineFirst(b));
+  const next = nextOf(p.id, all);
+  const count = `${page.wishes.length}\u00a0${page.wishes.length === 1 ? 'wish' : 'wishes'}`;
+  const line = [next ? `${next.name} ${next.daysUntil <= 31 ? inDays(next.daysUntil) : `on ${longDay(next.nextDate)}`}` : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
+
   return (
     <>
-      <TopLine back={back} end={canAsk ? <IconButton icon="ask" label={`Ask ${p.name} something`} onClick={() => setAsking(true)} /> : undefined} />
-      <PageHead title={self ? `${p.name} (you)` : p.name} ident={<Avatar id={p.id} name={p.name} size="xl" />}
-        sub={<>{roleLabel(p)}{!self && page.wishes.some((w) => w.gift) && <span className="ks-wide"> · only people giving to {p.name} see who’s getting what</span>}</>}
-        actions={<>
-          {canAsk && <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="ask" />Ask {p.name} something</button>}
-          {!self && <button type="button" className="btn btn-primary" onClick={suggest}><Icon name="plus" />{page.keeps ? 'Add a wish' : 'Suggest a wish'}</button>}
-          {page.keeps && <button type="button" className="btn" onClick={() => setSheet('profile')}>Sizes and likes</button>}
-        </>} />
+      <TopLine back={back} />
+      <header className="ks-hero tone-violet has-orbs">
+        <div className="ks-inner">
+          <h1 ref={h1} tabIndex={-1}><Large max={88} wide={136}>{p.name}</Large></h1>
+          <p className="ks-block-title">{self ? `You. ${line}` : line}</p>
+        </div>
+      </header>
+      <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
-
+      {(canAsk || page.keeps) && (
+        <div className="ks-quick">
+          {canAsk && <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="ask" />Ask {p.name} something</button>}
+          {page.keeps && <button type="button" className="btn" onClick={() => setSheet('profile')}>Sizes and likes</button>}
+        </div>
+      )}
       <div className="ks-two">
         <div>
-          <Chips label={`Show ${p.name}’s wishes for`} value={chip} options={chips} onChange={setChip} />
-          <Group title={`${current ? `${p.name}’s list for ${current.name}` : chip === 'any' ? 'Any time' : `${p.name}’s wishes`} · ${page.wishes.length}`}
+          {page.celebrations.length > 1 && <Chips label={`Show ${p.name}’s wishes for`} value={chip} options={chips} onChange={setChip} />}
+          <Group label={current ? `${p.name}’s list for ${current.name}` : `${p.name}’s wishes`}
             footer={[current ? 'Their wishes for it and their any-time wishes.' : null,
               page.wishes.some((w) => w.gift) ? `${p.name} never sees who’s getting what. A wish given once is gone from every list.` : null].filter(Boolean).join(' ') || undefined}>
             {page.wishes.length === 0 && <li className="row"><span className="row-sub">No wishes here yet.</span></li>}
-            {page.wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
+            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.questions && <QuestionsGroup name={p.name} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
@@ -110,8 +130,9 @@ export function Person({ id }: { id: string }) {
         </div>
       </div>
 
+      </div>
       {canAsk && <AskSheet name={p.name} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet title={sheet === 'profile' ? 'Sizes and likes' : sheet?.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet !== 'profile'} title={sheet === 'profile' ? 'Sizes and likes' : sheet?.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet && sheet !== 'profile' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>

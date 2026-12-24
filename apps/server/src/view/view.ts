@@ -225,7 +225,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const occ = occasionOf(w, mine.dated.givenOn ?? now, calendar());
         // Given: the reveal never moves earlier than the occasion kept when it was given.
         if (mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
-        return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date };
+        return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: myClaim && !g.group ? myClaim.giveOn : null };
       })() : null,
     };
   };
@@ -318,7 +318,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     id: l.id, kind: l.kind, label: l.label, guestName: l.guestName,
     person: l.personId ? ref(l.personId) : null, celebration: celebrationRef(l.celebrationId),
     lastDay: lastDayOf(db, l), createdAt: l.createdAt, openedAt: l.openedAt, revokedAt: l.revokedAt,
-    reissuedAt: l.reissuedAt, reissueCount: l.reissueCount,
+    secondOpenedAt: l.secondAt, reissuedAt: l.reissuedAt, reissueCount: l.reissueCount,
   });
   const mustLink = (id: string) => {
     const l = getLink(db, id);
@@ -633,7 +633,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       mine: mine ? (() => {
         const occ = occasionOf(w, mine.givenOn ?? now, calendar());
         if (mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
-        return { state: mine.state, named: false, over: isOver(w, mine, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date };
+        return { state: mine.state, named: false, over: isOver(w, mine, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: mine.giveOn };
       })() : null,
     };
   };
@@ -683,6 +683,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         wishes: wishes(reach),
         questions: questions(reach),
         lastDay: lastDayOf(db, l),
+        // Open on a second device: the guest is told since when, so someone else opening it shows (ADR 0009).
+        secondDeviceOn: l.secondAt ? dayOfInstant(cfg.timezone, l.secondAt) : null,
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by
         // whoever held it in between shows to the guest.
         reissued: l.reissuedAt ? { on: dayOfInstant(cfg.timezone, l.reissuedAt), count: l.reissueCount, earlierLastUsedOn: l.earlierLastUsedAt ? dayOfInstant(cfg.timezone, l.earlierLastUsedAt) : null } : null,

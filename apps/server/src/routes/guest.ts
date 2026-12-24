@@ -1,12 +1,11 @@
 // A guest's routes (ADR 0009): the token from the link's #fragment is exchanged (a POST, rate limited like a sign-in,
-// only after the guest taps Open) for a guest session on this device, which lasts as long as the link; after that a
+// only after the guest taps Open) for a guest session on this device (two at most), which lasts as long as the link; after that a
 // guest sees what their link reaches (each request names it: X-Keepsake-Link), gives their name, claims, opens their
 // draw and asks. Nothing else: these routes take the guest session only, and no other route takes it.
-import { CLAIM_STATES } from '@keepsake/contracts';
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { int, object, oneOf, plainText, text } from '../validate';
+import { claimPatch, int, object, plainText, text } from '../validate';
 
 const required = <T>(v: T | undefined, field: Field): T => {
   if (v === undefined) throw Refused.field(field, 'required');
@@ -38,8 +37,8 @@ export function guestRoutes(api: Router, data: Data) {
   });
 
   api.patch('/guest/wishes/:wishId/claim', { guest: true }, (r) => {
-    const state = required(oneOf(object(r.body, ['state']), 'state', CLAIM_STATES), 'state');
-    return data.guest.view(r).wish(data.guest.setState(r, r.params.wishId, state));
+    const p = claimPatch(r.body);
+    return data.guest.view(r).wish(data.guest.editClaim(r, r.params.wishId, p));
   });
 
   api.delete('/guest/wishes/:wishId/claim', { guest: true }, (r) => data.guest.unclaim(r, r.params.wishId));

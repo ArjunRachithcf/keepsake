@@ -493,7 +493,7 @@ export interface paths {
         delete: operations["unclaimWish"];
         options?: never;
         head?: never;
-        /** Your claim bought, given, or back (a given gift whose celebration is over stays given) */
+        /** Your claim bought, given, or back, and the day you give it (a gift its person has stays given) */
         patch: operations["editClaim"];
         trace?: never;
     };
@@ -944,7 +944,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A guest's link token (from the link's #fragment) for a session cookie (__Host-keepsake_guest) on one device: the first exchange spends the token, and the session lasts as long as the link (at most 400 days); the browser holding it may exchange again, any other gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in */
+        /** A guest's link token (from the link's #fragment) for a session cookie (__Host-keepsake_guest) on up to two devices: the second exchange spends the token, and a session lasts as long as the link (at most 400 days); a browser that opened it may exchange again, a third gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in */
         post: operations["startGuest"];
         delete?: never;
         options?: never;
@@ -1020,7 +1020,7 @@ export interface paths {
         delete: operations["guestUnclaim"];
         options?: never;
         head?: never;
-        /** Bought, given, or back to claimed, as the guest */
+        /** Bought, given, or back to claimed, and the day they give it, as the guest */
         patch: operations["guestEditClaim"];
         trace?: never;
     };
@@ -1190,7 +1190,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reads a shop's page (only the shops on the server's list) for a wish's name and price; nothing is stored */
+        /** Reads a shop's page (any public shop, or only those on the server's list) for a wish's name and price; nothing is stored */
         post: operations["previewLink"];
         delete?: never;
         options?: never;
@@ -1293,7 +1293,7 @@ export interface components {
             inviteUrl: string | null;
             /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
             timeZone: string;
-            /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: it lists shops, and egress is on) */
+            /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on) */
             addFromLink: boolean;
             mode: components["schemas"]["Mode"];
             me: components["schemas"]["Person"];
@@ -1423,8 +1423,10 @@ export interface components {
             over: boolean;
             /** @description The occasion it counts for, as the wish is now (computed when read) */
             celebrationId: components["schemas"]["Id"] | null;
-            /** @description That occasion's day (once given, never earlier than the day kept then); its person learns of a given gift the day after the later of this and the day it was given */
+            /** @description That occasion's day (once given, never earlier than the day kept then); its person learns of a given gift the day after the later of this and the day it was given, or after `giveOn` when you said one */
             forDate: components["schemas"]["Day"] | null;
+            /** @description The day you said you give it (null: not said, or a group gift): its person has it from the day after */
+            giveOn: components["schemas"]["Day"] | null;
         };
         CelebrationRef: {
             id: components["schemas"]["Id"];
@@ -1538,7 +1540,9 @@ export interface components {
             quantity: number;
         };
         ClaimPatch: {
-            state: components["schemas"]["ClaimState"];
+            state?: components["schemas"]["ClaimState"];
+            /** @description The day you give it (from today to a year ahead; null: not said). Yours alone to see. From the day after, the gift is given and its person has it, before the celebration or not; up to and on that day you may change or clear it */
+            giveOn?: components["schemas"]["Day"] | null;
         };
         NamedInput: {
             named: boolean;
@@ -1651,8 +1655,10 @@ export interface components {
             /** @description A draw link: the last day it works (the draw's day, household time) */
             lastDay: components["schemas"]["Day"] | null;
             createdAt: components["schemas"]["DateTime"];
-            /** @description When it was opened, on its one device (null: not yet) */
+            /** @description When it was first opened (null: not yet) */
             openedAt: components["schemas"]["DateTime"] | null;
+            /** @description When it was opened on a second device, the last it opens on (null: not yet) */
+            secondOpenedAt: components["schemas"]["DateTime"] | null;
             revokedAt: components["schemas"]["DateTime"] | null;
             /** @description When it last got a new address (null: never) */
             reissuedAt: components["schemas"]["DateTime"] | null;
@@ -1720,6 +1726,8 @@ export interface components {
             questions: components["schemas"]["AskedQuestion"][];
             /** @description A draw link: the last day it works */
             lastDay: components["schemas"]["Day"] | null;
+            /** @description The day a second device opened this link (null: only this one did) */
+            secondDeviceOn: components["schemas"]["Day"] | null;
             /** @description The link got a new address (on, household day) and when its earlier address was last used (null: never opened); null when it never got one */
             reissued: {
                 on: components["schemas"]["Day"];

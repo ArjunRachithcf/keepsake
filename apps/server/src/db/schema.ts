@@ -179,7 +179,7 @@ export const profile = sqliteTable('profile', {
  */
 export const AUDIT_ACTIONS = [
   'passkeys_reset', 'draw_created', 'draw_changed', 'drawn', 'redrawn', 'draw_refused', 'reveal_set', 'draw_removed', 'draw_moved', 'draw_cleared',
-  // M4: an admin removed a question (never who asked it); guest links made, opened (on their one device) and revoked;
+  // M4: an admin removed a question (never who asked it); guest links made, opened (on each of their two devices) and revoked;
   // a sheet imported; an admin released an imported reservation.
   'question_removed', 'link_created', 'link_revoked', 'imported', 'reservation_released', 'link_opened', 'link_reissued',
   // The Gate (routes M1): every step of taking over a sign-in is audited, and a reset needs a second admin or a day.
@@ -232,6 +232,11 @@ export const claim = sqliteTable('claim', {
   guestId: text('guest_id').references((): AnySQLiteColumn => guestLink.id, { onDelete: 'set null' }),
   /** A Reserved row of the sheet import whose buyer is nobody here (review L1): nobody's claim, an admin releases it. */
   imported: integer('imported').notNull().default(0),
+  /**
+   * The day its giver says they give it (household day; null: not said). Theirs alone to see and to change, up to and on
+   * that day; from the day after, the gift is given and its person has it (gifts/gifts.ts settleDue, ADR 0003).
+   */
+  giveOn: text('give_on'),
 }, (t) => [
   uniqueIndex('claim_wish_giver').on(t.wishId, t.giverId),
   uniqueIndex('claim_wish_guest').on(t.wishId, t.guestId),
@@ -404,8 +409,8 @@ export const drawAssignment = sqliteTable('draw_assignment', {
  * person's wishes (person_id), made by another grown-up (a kid's: a parent), never the person. kind 'draw': a personal
  * link for one named guest to one celebration's draw (celebration_id), made by its host; it expires at the end of the
  * draw's day, household time (computed when read). The token (256 bits) travels in the link's #fragment and is kept
- * here as its SHA-256 only. A link opens on one device: opened_at and opened_by (the device's hash) are set by the
- * first exchange, which spends the token (review N2, M-a); a new address (review M-b) puts a new token on the same row. label: who it is for, from its maker; guest_name: the name the guest gives (claims wait for it).
+ * here as its SHA-256 only. A link opens on two devices: opened_at and opened_by (the device's hash) are set by the
+ * first exchange, second_at and second_by by the next, which spends the token (review N2, M-a); a new address (review M-b) puts a new token on the same row. label: who it is for, from its maker; guest_name: the name the guest gives (claims wait for it).
  * approved_at: set when it is made.
  */
 export const guestLink = sqliteTable('guest_link', {
@@ -426,6 +431,9 @@ export const guestLink = sqliteTable('guest_link', {
   reissuedAt: text('reissued_at'),
   reissueCount: integer('reissue_count').notNull().default(0),
   earlierLastUsedAt: text('earlier_last_used_at'),
+  // The second device (ADR 0009, decided 2026-12-24: a phone and a computer): set once, as opened_at and opened_by are.
+  secondAt: text('second_at'),
+  secondBy: text('second_by'),
 }, (t) => [
   uniqueIndex('guest_link_token').on(t.tokenHash),
   index('guest_link_person').on(t.personId),

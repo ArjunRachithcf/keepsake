@@ -1,39 +1,30 @@
 // The guest page (spec §4, ADR 0009): what a share link or a personal draw link reaches, in a browser, without an
 // account. The token is in the link's #fragment: nothing is sent until the guest taps Open (review L-1: a mail scanner
 // that renders the page spends nothing); then it is taken out of the address bar and sent once in a POST, so no request
-// line, log or history entry has it. A link opens on one device only (review N2, M-a): the first exchange spends it
-// and records this browser, which can open its links again; the page's address then names the link (?link=), and every
+// line, log or history entry has it. A link opens on two devices (ADR 0009): the first two exchanges each
+// record their browser, which can open its links again; the page's address then names the link (?link=), and every
 // guest request carries it. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
-import { dateTime, day, host, money, numericDate, setTimeZone, since, weekdayDate } from '../format';
+import { Large } from '../blocks';
+import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { AskSheet } from '../questions';
-import { Field, Loading, Logo, Notice, PageHead, tabTitle, useConfirm } from '../ui';
+import type { Occasion } from '../when';
+import { Field, Loading, Mark, Notice, PageHead, tabTitle, useConfirm, usePageTitle } from '../ui';
 
 /** The link's token, still in the fragment until Open; null without one. */
 const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
 /** The link this address names once opened. */
 const linkInAddress = () => new URLSearchParams(location.search).get('link');
-/** The one exchange of this page load: a link opens on one device, so it is never sent twice at once. */
+/** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
 let exchanged: Promise<GuestPage> | undefined;
 const exchange = (token: string) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: { token } }));
 
-/** The guest's frame: the lockup and "Shared by link", then the page. */
+/** The guest's frame before there is a list to show. */
 function Frame({ children }: { children: ReactNode }) {
-  return (
-    <main className="ks-auth" id="main">
-      <div className="ks-guest">
-        <div className="ks-auth-bar">
-          <span className="ks-narrow"><Logo size="sm" /></span>
-          <span className="ks-wide"><Logo size="side" /></span>
-          <span className="pill"><Icon name="link" />Shared by link<span className="ks-wide">&nbsp;· opens on this device only</span></span>
-        </div>
-        {children}
-      </div>
-    </main>
-  );
+  return <main className="ks-page is-plain is-guest" id="main"><span className="ks-mark"><Mark /></span>{children}</main>;
 }
 
 export function Guest() {
@@ -77,9 +68,9 @@ export function Guest() {
   if (ended) {
     return (
       <Frame>
-        <PageHead title={ended === 'elsewhere' ? 'Opened on another device' : 'This link does not open'} />
+        <PageHead title={ended === 'elsewhere' ? 'Opened on two devices already' : 'This link does not open'} />
         {ended === 'elsewhere'
-          ? <Notice title="A link opens on one device only">It was opened on another one before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
+          ? <Notice title="A link opens on two devices">It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
           : <Notice title="It opens nothing (any more)">It may have been revoked, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
       </Frame>
     );
@@ -89,8 +80,8 @@ export function Guest() {
     return (
       <Frame>
         <PageHead title="Someone shared a wish list with you" eyebrow="By link" />
-        <section className="glass-thick ks-auth-card" style={{ maxWidth: 520 }} aria-label="Open the link">
-          <Notice title="This link opens on one device">Open it on the phone or computer you’ll use for it: after that it opens only there.</Notice>
+        <section className="ks-stack" style={{ maxWidth: 520 }} aria-label="Open the link">
+          <Notice title="This link opens on two devices">Open it on the phone or computer you’ll use for it. It opens on one more, then nowhere else.</Notice>
           <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void open()}>Open</button>
         </section>
       </Frame>
@@ -99,49 +90,66 @@ export function Guest() {
   if (!page) return <Frame><Loading /></Frame>;
 
   const who = page.person?.name;
-  const title = page.kind === 'share' ? `${who ?? 'Someone'}’s wishes` : page.celebration?.name ?? 'Your draw';
+  const c = page.celebration;
   const forget = async () => {
-    if (!(await ask({ title: 'Forget this link on this device?', body: 'It opens on one device only: after this it opens nowhere, until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: 'Forget this link on this device?', body: 'This device still counts as one of the two it opens on. If you have used both, it opens nowhere new until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
     await api('/guest/sign-out', { method: 'POST' }).catch(() => undefined);
     setEnded('ended');
   };
   const named = Boolean(page.name);
+  const taken = page.wishes.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
+  const wishes = [...taken, ...page.wishes.filter((w) => !taken.includes(w))];
   return (
-    <Frame>
-      <PageHead title={title} eyebrow={page.name ? `Hello, ${page.name}` : 'By link'}
-        sub={`${who ? `Say you’ll get one and the others giving see it is taken, so nobody buys it twice. ${who} never sees who is getting what.` : ''}${page.lastDay ? ` This link works until ${numericDate(page.lastDay)}.` : ''}`} />
-      {page.reissued && (
-        <Notice title={`This link got a new address on ${day(page.reissued.on)}`}>
-          {page.reissued.count > 1 ? `It has had ${page.reissued.count} new addresses. ` : ''}
-          {page.reissued.earlierLastUsedOn
-            ? `The earlier one was last opened on ${day(page.reissued.earlierLastUsedOn)}. If that wasn’t you, tell whoever sent it.`
-            : 'The earlier one was never opened.'}
-        </Notice>
-      )}
-      <div className="ks-two is-wide-rail is-guest">
-        <div>
-          {page.kind === 'draw' && <GuestDraw page={page} onChanged={setPage} />}
-          {page.person && (
-            <section className="ks-section" aria-labelledby="g-wishes">
-              <h2 className="group-head" id="g-wishes">{page.kind === 'draw' ? `${who}’s list` : 'Wishes'} · {page.wishes.length}</h2>
-              <ul className="group glass">
-                {page.wishes.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
-                {page.wishes.map((w) => <GuestWish key={w.id} wish={w} currency={page.currency} named={named} onChanged={() => void load()} />)}
-              </ul>
-              <p className="group-foot">A wish given once is gone from every list.</p>
-            </section>
-          )}
+    <main className="ks-page is-guest" id="main">
+      <header className="ks-hero tone-violet has-orbs">
+        <div className="ks-inner">
+          <p className="ks-block-title">{page.name ? `Hello, ${page.name}` : page.kind === 'share' ? 'A list shared with you' : 'You are in the draw'}</p>
+          <GuestTitle title={who ?? c?.name ?? 'Your draw'} />
+          {c && <p className="ks-block-title">{who ? `${c.name}, ` : ''}{longDay(c.date)}</p>}
         </div>
-        <div>
-          {!named && <NameCard onDone={setPage} />}
-          {page.person && <GuestProfile page={page} name={who!} />}
-          {page.person && <GuestQuestions questions={page.questions} name={who!} onAsk={() => setAsking(true)} />}
-          <button type="button" className="btn btn-block" style={{ height: 44, background: 'var(--mat-thick)' }} onClick={() => void forget()}>Forget this link on this device</button>
+      </header>
+      {page.secondDeviceOn && (
+        <section className="ks-tell tone-deep"><b>This link is open on two devices</b><p>The second one since {longDay(page.secondDeviceOn.slice(0, 10))}. If that wasn’t you, tell whoever sent it: they can give the link a new address, and you keep everything you did with it.</p></section>
+      )}
+      {page.kind === 'draw' && <GuestDraw page={page} onChanged={setPage} />}
+      <div className="ks-body">
+        {page.reissued && (
+          <Notice title={`This link got a new address on ${day(page.reissued.on)}`}>
+            {page.reissued.count > 1 ? `It has had ${page.reissued.count} new addresses. ` : ''}
+            {page.reissued.earlierLastUsedOn
+              ? `The earlier one was last opened on ${day(page.reissued.earlierLastUsedOn)}. If that wasn’t you, tell whoever sent it.`
+              : 'The earlier one was never opened.'}
+          </Notice>
+        )}
+        <div className="ks-two is-guest">
+          <div>
+            {!named && <NameCard onDone={setPage} />}
+            {page.person && (
+              <section className="ks-section" aria-label={`${who}’s wishes`}>
+                <ul className="group glass">
+                  {page.wishes.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
+                  {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
+                </ul>
+                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${numericDate(page.lastDay)}.` : ''}</p>
+              </section>
+            )}
+          </div>
+          <div>
+            {page.person && <GuestProfile page={page} name={who!} />}
+            {page.person && <GuestQuestions questions={page.questions} name={who!} onAsk={() => setAsking(true)} />}
+            <p><button type="button" className="ks-text" onClick={() => void forget()}>Forget this link on this device</button></p>
+          </div>
         </div>
       </div>
       {who && <AskSheet name={who} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
-    </Frame>
+    </main>
   );
+}
+
+function GuestTitle({ title }: { title: string }) {
+  const h1 = useRef<HTMLHeadingElement>(null);
+  usePageTitle(title, h1);
+  return <h1 ref={h1} tabIndex={-1}><Large max={88} wide={136}>{title}</Large></h1>;
 }
 
 function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
@@ -153,7 +161,7 @@ function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
     try { onDone(await api<GuestPage>('/guest/name', { method: 'PUT', body: { name: name.trim() } })); } catch (err) { setError(message(err)); }
   };
   return (
-    <form className="glass-thick ks-auth-card ks-name-first" style={{ padding: 20, gap: 12, borderRadius: 'var(--radius-card)' }} onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
+    <form className="ks-name-first" onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
       <h2 className="headline" id={`${id}-h`}>First, your name</h2>
       <p id="name-first" style={{ color: 'var(--text-2)' }}>The family sees it on what you say you’ll get, never on the person it’s for. Until you give your name, you can look but not claim.</p>
       <Field label="Your name" id={`${id}-n`}><input className="input" id={`${id}-n`} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
@@ -171,41 +179,45 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const d = page.draw;
   if (!c || !d) return null;
   const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(message(e)); } };
-  const budget = d.budgetMinor !== null && page.currency ? ` Budget about ${money(d.budgetMinor, page.currency)}.` : '';
+  const budget = d.budgetMinor !== null && page.currency ? `About ${shortMoney(d.budgetMinor, page.currency)}. ` : '';
+  const to = page.person?.name ?? d.receiverGuest ?? 'someone';
   return (
-    <div className="ks-stack">
-      <div className={`draw-card${d.opened ? ' is-open' : ''}${revealing ? ' is-revealing' : ''}`}>
-        <p className="poster-eyebrow">{[weekdayDate(c.date), c.place].filter(Boolean).join(' · ')}</p>
-        {!d.drawn && <p className="draw-title">Not drawn yet</p>}
-        {d.drawn && !d.opened && !d.canOpen && <p className="draw-title">Opens together</p>}
-        {d.drawn && !d.opened && d.canOpen && <p className="draw-title">Who will it be?</p>}
-        {d.opened && <><p className="poster-eyebrow" style={{ marginTop: 8 }}>You give to</p><p className="draw-title" aria-live="polite">{page.person?.name ?? d.receiverGuest ?? 'someone'}</p></>}
-        <p className="poster-sub">
-          {d.drawn && !d.opened && !d.canOpen && d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}. ` : ''}
-          {d.drawn ? `${d.openedCount} of ${d.total} opened theirs.` : `${d.total} drawing names.`}{budget}
-        </p>
-        {d.drawn && !d.opened && d.canOpen && <button type="button" className="btn btn-lg" onClick={() => void open()}>Open your draw</button>}
+    <section className={`ks-draw ${d.opened ? 'tone-deep is-open' : 'tone-teal has-orbs'}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+      <div className="ks-inner">
+        {d.opened ? <>
+          <p className="ks-draw-lead">For {c.name} you give to</p>
+          <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{to}</Large></div>
+          <p className="ks-draw-sub">{budget}Only you can see this name.{d.receiverGuest ? ` ${d.receiverGuest} joined by link too and keeps no list here.` : ''}</p>
+        </> : <>
+          <p className="ks-block-title">Your draw</p>
+          <p className="ks-draw-title">{!d.drawn ? 'Not drawn yet' : d.canOpen ? 'Who will it be?' : 'Opens together'}</p>
+          <p className="ks-draw-sub">
+            {d.drawn && !d.canOpen && d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}. ` : ''}
+            {budget}{d.drawn ? `${d.openedCount} of ${d.total} opened theirs.` : `${d.total} drawing names.`}{c.place ? ` At ${c.place}.` : ''}
+          </p>
+          {d.drawn && d.canOpen && <button type="button" className="ks-cta" onClick={() => void open()}><span>Open your draw</span></button>}
+        </>}
+        {error && <Notice kind="error">{error}</Notice>}
       </div>
-      {d.opened && d.receiverGuest && <p className="hint">{d.receiverGuest} joined by link too: they keep no list here.</p>}
-      {error && <Notice kind="error">{error}</Notice>}
-    </div>
+    </section>
   );
 }
 
-function GuestWish({ wish, currency, named, onChanged }: { wish: Wish; currency: string | null; named: boolean; onChanged: () => void }) {
-  const meta = [wish.priceMinor !== null && currency ? money(wish.priceMinor, currency) : null, wish.quantity > 1 ? `${wish.quantity} wanted` : null, wish.link ? host(wish.link) : null].filter(Boolean).join(' · ');
+function GuestWish({ wish, to, occasion, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; currency: string | null; named: boolean; onChanged: () => void }) {
+  const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? `${wish.quantity} wanted` : null].filter(Boolean).join(' · ');
+  const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   return (
-    <li className="row ks-wish" data-row={wish.id}>
+    <li className={`row ks-wish${mine ? ' is-mine' : ''}${!mine && wish.gift && !wish.gift.group && wish.gift.left === 0 ? ' is-taken' : ''}`} data-row={wish.id}>
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>{wish.mostWanted && <Star />}{wish.name}</span>
         {meta && <span className="row-sub">{meta}</span>}
         {wish.note && <span className="row-note">{wish.note}</span>}
         {wish.gift && (named
-          ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} />
+          ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} />
           : wish.gift.left === 0
             ? <span className="ks-taken is-other">Someone is getting this</span>
-            : <span className="ks-wish-actions"><button type="button" className="btn btn-sm" disabled aria-describedby="name-first">I’ll get it</button></span>)}
-        {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow">Open the link<span className="sr-only"> for {wish.name} (another site)</span></a></span>}
+            : <span className="ks-wish-do"><button type="button" className="btn btn-sm" disabled aria-describedby="name-first">I’ll get it</button></span>)}
+        {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow"><span className="sr-only">Open {wish.name} at </span>{host(wish.link)}</a></span>}
       </span>
     </li>
   );

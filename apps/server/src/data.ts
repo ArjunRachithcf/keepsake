@@ -22,7 +22,8 @@ import {
   addPerson, currency, editPerson, hasPasskey, household, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setupNeeded,
   type Person, type PersonInput,
 } from './household/people';
-import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setNamed, startGroup, unclaimWish, withdrawShare, type ClaimState, type GroupState } from './gifts/gifts';
+import type { ClaimPatch } from './validate';
+import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import {
   auditMoves, beforePersonRemoved, veilCelebration, checkCelebrationMove, checkCelebrationRemoval, checkPeopleChange, createDraw, dropLeavers, editDraw, openDraw,
@@ -41,7 +42,7 @@ import {
   startGuestSession, type GuestLink,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, unrevealedDraws } from './draws/draws';
-import { claimFor, setClaimStateFor, unclaimFor } from './gifts/gifts';
+import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
@@ -49,7 +50,7 @@ import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
 import { thankRecipients, writeThanks } from './thanks/thanks';
-import { previewLink } from './wishes/preview';
+import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
 import { and, eq } from 'drizzle-orm';
 import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, type WishInput } from './wishes/wishes';
@@ -163,6 +164,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   const previews = { inFlight: new Set<string>(), all: 0, recent: new Map<string, number[]>() };
 
   return {
+    /**
+     * Before every request: what the day brings (gifts whose chosen day has passed) is settled by whoever comes first,
+     * so nobody's answer, and no change, still finds yesterday. Done once a day, whatever is due.
+     */
+    newDay: () => { revealed(db, day()); },
     /** The view layer for the request's person. One-off celebrations whose day has passed let go of their wishes first (ADR 0007). */
     view: (r: Req) => {
       const viewer = me(r);
@@ -311,7 +317,13 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
       claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity).id),
-      setState: (r: Req, wishId: string, state: ClaimState) => changed(setClaimState(db, onWish(r, wishId), wishId, state, day()).id),
+      /** Bought, given or back, and when it is given: both or neither. */
+      editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
+        const by = onWish(r, wishId);
+        if (p.giveOn !== undefined) setGiveOn(db, by, wishId, p.giveOn, day());
+        if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day());
+        return wishId;
+      })),
       unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
@@ -383,7 +395,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /** Read again: a change in this request (their name) shows in its answer. */
       view: (r: Req) => guestViewFor(db, cfg, getLink(db, guestOf(r).id) ?? guestOf(r), fastifyRequestOf(r)),
       /**
-       * A link's token for a session, on one device (review N2): the cookie's token, its age, and the page for that
+       * A link's token for a session, on up to two devices (review N2): the cookie's token, its age, and the page for that
        * guest. The browser's own guest session of that link goes on; another exchange of an opened link is refused.
        */
       start: (r: Req, token: unknown) => {
@@ -404,10 +416,13 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const g = guestOf(r);
         return changed(claimFor(db, guestGiving(db, g, keyring(cfg), wishId), { guestId: g.id }, quantity).id);
       },
-      setState: (r: Req, wishId: string, state: ClaimState) => {
+      editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const g = guestOf(r);
-        return changed(setClaimStateFor(db, guestGiving(db, g, keyring(cfg), wishId), { guestId: g.id }, state, day()).id);
-      },
+        const w = guestGiving(db, g, keyring(cfg), wishId);
+        if (p.giveOn !== undefined) setGiveOnFor(db, w, { guestId: g.id }, p.giveOn, day());
+        if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day());
+        return w.id;
+      })),
       unclaim: (r: Req, wishId: string) => {
         const g = guestOf(r);
         changed(unclaimFor(db, guestGiving(db, g, keyring(cfg), wishId), { guestId: g.id }));
@@ -470,7 +485,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       previews.all++;
       try {
         // KEEPSAKE_EGRESS=off turns it off here too, whatever client is in hand.
-        return viewOf(r).preview(await previewLink(egress, cfg.egress ? cfg.shopHosts : [], link, currency(db)));
+        return viewOf(r).preview(await previewLink(egress, shopRules(cfg), link, currency(db)));
       } finally {
         previews.inFlight.delete(p.id);
         previews.all--;

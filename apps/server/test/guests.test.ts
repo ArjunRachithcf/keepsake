@@ -1,5 +1,5 @@
 // Guests by link (ADR 0009): the token lives in the link's #fragment and is exchanged by a POST for a session on one
-// device (the first exchange spends it); tokens are hashed at rest; revoking ends the session at once; a share link is
+// (two devices: the second exchange spends it); tokens are hashed at rest; revoking ends the session at once; a share link is
 // another grown-up's (a kid's: a parent's), never the person's; a guest session never opens with a household session
 // it is not for; a guest reaches one person (or one draw and their own person's list for it), claims, asks and names
 // themselves, nothing else; a draw link joins the draw under its rules and ends with the draw's day. The person never
@@ -179,7 +179,7 @@ describe('share links', () => {
     expect(r.statusCode).toBe(401);
   }, 60_000);
 
-  it('a link opens on one device: the first exchange spends it, its maker sees it opened, and it is audited (review N2)', async () => {
+  it('a link opens on two devices: the second exchange spends it, its maker sees both, and they are audited (review N2)', async () => {
     const db = household();
     const s = await start(db);
     const made = (await s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' })).json();
@@ -190,30 +190,39 @@ describe('share links', () => {
     const first = await s.exchange(made.url);
     expect(first.statusCode).toBe(200);
     const cookie = cookieOf(first);
-    // Another browser, with or without a household session that may open it: opened elsewhere, no session made.
+    // Its one other device: a session of its own, and the first is told since when.
+    const second = await ok(s.exchange(made.url));
+    expect(second.json()).toMatchObject({ link: made.link.id, secondDeviceOn: new Date().toISOString().slice(0, 10) });
+    expect((await ok(s.guest(first).get('/api/guest'))).json().secondDeviceOn).toBe(new Date().toISOString().slice(0, 10));
+    expect(first.json().secondDeviceOn).toBeNull();
+    expect(cookieOf(second)).not.toBe(cookie);
+    // A third browser, with or without a household session that may open it: refused, no session made.
     for (const who of [undefined, 'p_sam']) {
       const again = await s.exchange(made.url, who);
-      expect([again.statusCode, again.json(), again.headers['set-cookie']]).toEqual([409, { error: 'this link was opened on another device: ask whoever sent it for a new address' }, undefined]);
+      expect([again.statusCode, again.json(), again.headers['set-cookie']]).toEqual([409, { error: 'this link was opened on two devices: ask whoever sent it for a new address' }, undefined]);
     }
-    expect(db.select().from(t.guestSession).all()).toHaveLength(1);
+    expect(db.select().from(t.guestSession).all()).toHaveLength(2);
     // The same browser following the link again: its own session goes on (the same cookie, no new session).
     const same = await s.inject({ method: 'POST', url: '/api/guest/session', payload: { token: made.url.split('#')[1] }, headers: { origin: ORIGIN, cookie } });
     expect([same.statusCode, cookieOf(same)]).toEqual([200, cookie]);
-    expect(db.select().from(t.guestSession).all()).toHaveLength(1);
+    expect((await ok(s.exchange(made.url, undefined, cookieOf(second)))).statusCode).toBe(200);
+    expect(db.select().from(t.guestSession).all()).toHaveLength(2);
     // The session lasts as long as the link (a browser keeps a cookie 400 days at most).
     const row = db.select().from(t.guestSession).get()!;
     expect(new Date(row.expiresAt).getTime() - new Date(row.createdAt).getTime()).toBe(400 * 86_400_000);
-    // Its maker sees it opened; the opening is audited once, with the link as its actor.
+    // Its maker sees it opened, twice; each opening is audited once, with the link as its actor.
     const listed = (await s.person('p_alex').get('/api/links')).json().links[0];
     expect(listed.openedAt).toBe(db.select().from(t.guestLink).get()!.openedAt);
     expect(listed.openedAt).not.toBeNull();
-    expect(db.select().from(t.audit).all().filter((a) => a.action === 'link_opened').map((a) => [a.actorId, a.subjectId])).toEqual([[made.link.id, made.link.id]]);
+    expect(listed.secondOpenedAt).not.toBeNull();
+    expect(db.select().from(t.audit).all().filter((a) => a.action === 'link_opened').map((a) => [a.actorId, a.subjectId])).toEqual([[made.link.id, made.link.id], [made.link.id, made.link.id]]);
     // A revoked link answers as unknown, opened or not.
     await ok(s.person('p_alex').send('DELETE', `/api/links/${made.link.id}`));
     expect((await s.exchange(made.url)).statusCode).toBe(401);
+    for (const x of [first, second]) expect((await s.guest(x).get('/api/guest')).statusCode).toBe(401);
   });
 
-  it('a draw link opened by its host spends it: the cousin is told it was opened on another device', async () => {
+  it('a draw link opened by its host shows to the cousin: her page says a second device has it, a third is refused', async () => {
     const db = withDraws(household());
     db.insert(t.setting).values({ key: 'currency', value: 'CHF' }).run();
     const s = await start(db);
@@ -221,11 +230,12 @@ describe('share links', () => {
     // Alex is in the draw: in his browser, refused; on his phone (no household session) it opens, and spends the link.
     expect((await s.exchange(made.url, 'p_alex')).statusCode).toBe(401);
     expect((await s.exchange(made.url)).statusCode).toBe(200);
-    expect((await s.exchange(made.url)).json().error).toBe('this link was opened on another device: ask whoever sent it for a new address');
+    expect((await ok(s.exchange(made.url))).json().secondDeviceOn).toBe(new Date().toISOString().slice(0, 10));
+    expect((await s.exchange(made.url)).json().error).toBe('this link was opened on two devices: ask whoever sent it for a new address');
     expect((await s.person('p_alex').get('/api/links')).json().links[0].openedAt).not.toBeNull();
   });
 
-  it('one browser keeps every link it opened, back and forth; another device still gets the 409 (review M-a)', async () => {
+  it('one browser keeps every link it opened, back and forth; a third device still gets the 409 (review M-a)', async () => {
     const db = withDraws(household());
     db.insert(t.setting).values({ key: 'currency', value: 'CHF' }).run();
     const s = await start(db);
@@ -251,7 +261,8 @@ describe('share links', () => {
     // A link it did not open, or one the device never named: nothing.
     expect((await page('l_nope')).statusCode).toBe(401);
     expect((await s.inject({ url: '/api/guest', headers: { cookie: device } })).statusCode).toBe(401);
-    // A third browser (and another device cookie) gets the 409 for each.
+    // One more device each; then a third browser (and another device cookie) gets the 409 for each.
+    for (const l of [robin, sam, cousin]) await ok(s.exchange(l.url));
     for (const l of [robin, sam, cousin]) {
       expect((await s.exchange(l.url)).statusCode).toBe(409);
       expect((await s.exchange(l.url, undefined, `__Host-keepsake_guest=${'o'.repeat(43)}`)).statusCode).toBe(409);
@@ -281,10 +292,16 @@ describe('share links', () => {
     for (const old of [planted, victim]) for (const l of [robin, sam]) expect((await page(old, l.link.id)).statusCode).toBe(401);
     for (const l of [robin, sam]) expect((await page(second, l.link.id)).statusCode).toBe(200);
     expect((await s.exchange(robin.url, undefined, second)).statusCode).toBe(200);
+    // Robin's link on a second device too; there a further link moves both to a fresh value.
+    const other = cookieOf(await ok(s.exchange(robin.url)));
+    const moved = cookieOf(await ok(s.exchange(sam.url, undefined, other)));
+    expect((await page(other, robin.link.id)).statusCode).toBe(401);
+    for (const l of [robin, sam]) expect((await page(moved, l.link.id)).statusCode).toBe(200);
+    expect((await s.exchange(robin.url, undefined, moved)).statusCode).toBe(200);
     expect((await s.exchange(robin.url, undefined, victim)).statusCode).toBe(409);
   });
 
-  it('"Forget this link on this device" ends the session and leaves no device holding the link', async () => {
+  it('"Forget this link on this device" ends that device\'s session only; it opens twice in all, forgotten or not', async () => {
     const db = household();
     const s = await start(db);
     const made = (await ok(s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' }))).json();
@@ -297,7 +314,12 @@ describe('share links', () => {
     for (const a of ['__Host-keepsake_guest=', 'Max-Age=0', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Strict']) expect(cleared, a).toContain(a);
     expect(db.select().from(t.guestLink).where(eq(t.guestLink.id, made.link.id)).get()!.openedBy).toBeNull();
     expect(db.select().from(t.guestSession).all()).toEqual([]);
-    // Not even the device that had it reopens it: only a new address does.
+    // Opened again, on the same device or not, it is its second and last time; then only a new address does.
+    const again = await ok(s.exchange(made.url, undefined, device));
+    const third = await s.exchange(made.url, undefined, device);
+    expect(third.statusCode).toBe(409);
+    await ok(s.guest(again).send('POST', '/api/guest/sign-out'));
+    expect(db.select().from(t.guestLink).where(eq(t.guestLink.id, made.link.id)).get()!.secondBy).toBeNull();
     expect((await s.exchange(made.url, undefined, device)).statusCode).toBe(409);
   });
 
@@ -327,16 +349,18 @@ describe('share links', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('a first exchange spends the link in one statement: a stale read never opens it twice', async () => {
+  it('each exchange takes its place in one statement: a stale read never opens a link a third time', async () => {
     const db = household();
     const s = await start(db);
     const made = (await ok(s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' }))).json();
     const stale = db.select().from(t.guestLink).where(eq(t.guestLink.id, made.link.id)).get()!;
     expect((await s.exchange(made.url)).statusCode).toBe(200);
-    // Read before it was opened, spent after: the conditional UPDATE refuses, and nothing is written.
-    expect(() => openLink(db, stale, hashToken('d'.repeat(43)), new Date(), 'p_alex')).toThrow('this link was opened on another device');
-    expect(db.select().from(t.guestSession).all()).toHaveLength(1);
-    expect(db.select().from(t.audit).all().filter((a) => a.action === 'link_opened')).toHaveLength(1);
+    // Read before it was opened, used after: the second place, never the first again, whose session goes on.
+    openLink(db, stale, hashToken('d'.repeat(43)), new Date(), 'p_alex');
+    // Both taken: the conditional UPDATEs refuse, and nothing is written.
+    expect(() => openLink(db, stale, hashToken('e'.repeat(43)), new Date(), 'p_alex')).toThrow('this link was opened on two devices');
+    expect(db.select().from(t.guestSession).all()).toHaveLength(2);
+    expect(db.select().from(t.audit).all().filter((a) => a.action === 'link_opened')).toHaveLength(2);
   });
 
   it('the exchange is rate limited like a sign-in', async () => {
@@ -378,6 +402,10 @@ describe('share links', () => {
     // The household's givers see the guest's name; Robin and the kids nothing.
     expect((await as(h, 'alex').get('/api/people/p_robin')).json().wishes.find((w: { id: string }) => w.id === lantern).gift.claims[0]).toMatchObject({ giver: null, guest: { name: 'Ada', label: 'Guest gR' } });
     await ok(as(h, 'gR').send('PATCH', `/api/guest/wishes/${lantern}/claim`, { state: 'bought' }));
+    // When they give it: theirs to say and to see, nobody else's.
+    const now = new Date().toISOString().slice(0, 10);
+    expect((await ok(as(h, 'gR').send('PATCH', `/api/guest/wishes/${lantern}/claim`, { giveOn: now }))).json().gift.mine).toMatchObject({ state: 'bought', giveOn: now });
+    for (const r of [await as(h, 'gR2').get('/api/guest'), await as(h, 'alex').get('/api/people/p_robin')]) expect(r.body).not.toContain(`"giveOn":"${now}"`);
     expect((await as(h, 'gR').send('DELETE', `/api/guest/wishes/${lantern}/claim`)).statusCode).toBe(204);
   });
 
@@ -565,7 +593,7 @@ describe('personal draw links', () => {
 });
 
 describe('a new address for a link (review M-b)', () => {
-  it('its managers give the same link a new token: the old address and session end, the new one opens on one device', async () => {
+  it('its managers give the same link a new token: the old address and session end, the new one opens on two devices again', async () => {
     const db = household();
     const s = await start(db);
     const made = (await ok(s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' }))).json();
@@ -581,9 +609,11 @@ describe('a new address for a link (review M-b)', () => {
     expect((await s.exchange(made.url)).statusCode).toBe(401);
     const h = await s.exchange(fresh.url);
     expect([h.statusCode, h.json().name]).toEqual([200, 'Ada']);
+    // Both places are free again: one more device, then no other.
+    expect((await ok(s.exchange(fresh.url))).json().secondDeviceOn).not.toBeNull();
     expect((await s.exchange(fresh.url)).statusCode).toBe(409);
     expect(db.select().from(t.audit).all().filter((a) => a.subjectId === made.link.id).map((a) => [a.action, a.actorId]))
-      .toEqual([['link_created', 'p_alex'], ['link_opened', made.link.id], ['link_reissued', 'p_alex'], ['link_opened', made.link.id]]);
+      .toEqual([['link_created', 'p_alex'], ['link_opened', made.link.id], ['link_reissued', 'p_alex'], ['link_opened', made.link.id], ['link_opened', made.link.id]]);
     // A revoked link gets no new address.
     await ok(s.person('p_alex').send('DELETE', `/api/links/${made.link.id}`));
     expect((await s.person('p_alex').send('POST', `/api/links/${made.link.id}/address`)).statusCode).toBe(404);
@@ -643,12 +673,15 @@ describe('a new address for a link (review M-b)', () => {
     const g = s.guest(await s.exchange(made.url));
     const person = (await ok(g.send('POST', '/api/guest/draw/open'))).json().person.id as string;
     await ok(g.send('PUT', `/api/guest/wishes/w_${person.slice(2)}_xmas/claim`, { quantity: 1 }));
-    // Her second device is refused; the host gives the link a new address.
+    // Her second device opens it, a third is refused; the host gives the link a new address.
+    const tablet = s.guest(await ok(s.exchange(made.url)));
+    expect((await tablet.get('/api/guest')).json().person.id).toBe(person);
     expect((await s.exchange(made.url)).statusCode).toBe(409);
     const before = { draw: db.select().from(t.draw).get(), participants: db.select().from(t.drawParticipant).all(), pairs: db.select().from(t.drawAssignment).all() };
     const fresh = (await ok(s.person('p_alex').send('POST', `/api/links/${made.link.id}/address`))).json();
     expect({ draw: db.select().from(t.draw).get(), participants: db.select().from(t.drawParticipant).all(), pairs: db.select().from(t.drawAssignment).all() }).toEqual(before);
     expect(before.participants.filter((p) => p.kind === 'guest')).toHaveLength(1);
+    for (const x of [g, tablet]) expect((await x.get('/api/guest')).statusCode).toBe(401);
     // On the new device: the same person, opened already, and her claim is hers.
     const page = (await ok(s.exchange(fresh.url))).json();
     expect([page.person.id, page.draw.opened]).toEqual([person, true]);
