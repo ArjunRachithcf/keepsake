@@ -17,7 +17,7 @@ export const useAccount = () => useContext(AccountContext);
 export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut?: () => void }) {
   const { me, household } = useHousehold();
   return (
-    <Sheet title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
+    <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
       <GlassLevel />
       <PushSwitch />
       {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}

@@ -5,7 +5,7 @@ import { api, message, type Celebration, type Wish } from './api';
 import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { useHousehold } from './household';
-import { Star } from './icons';
+import { Icon, Star } from './icons';
 import { useBusy } from './ui';
 
 const STATE_LABEL: Record<Wish['state'], string | null> = { listed: null, awaiting_parent: 'Waiting for a parent', suggested: 'Suggestion' };
@@ -42,9 +42,11 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
   };
   const state = STATE_LABEL[wish.state];
   const edit = wish.canEdit && onEdit;
+  // a wish with nothing for a giver to do on it opens as a whole, and shows that it does
+  const opens = Boolean(edit && !wish.gift);
   const own = Boolean(wish.link || wish.canApprove || move);
   return (
-    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}`} data-row={wish.id}>
+    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}${opens ? ' is-opening' : ''}`} data-row={wish.id}>
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>
           {edit ? <button type="button" className="ks-wish-name" onClick={() => onEdit(wish)}>{wish.mostWanted && <Star />}{wish.name}<span className="sr-only">, change it</span></button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
@@ -68,7 +70,7 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
           </span>
         )}
       </span>
-      {price && !wish.gift && <span className="ks-wish-price">{price}</span>}
+      {!wish.gift && (price || opens) && <span className="ks-wish-price">{price}{opens && <Icon name="chevronRight" />}</span>}
     </li>
   );
 }

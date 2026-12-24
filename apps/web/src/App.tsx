@@ -57,7 +57,7 @@ function Keepsake() {
 
   // A guest has no account: their page needs no session (and the household's sign-in is never shown to them).
   if (route.tab === 'guest') return <Guest />;
-  if (error) return <main className="ks-auth" id="main"><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;
