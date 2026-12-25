@@ -1,7 +1,7 @@
 # ADR 0021: Migrations: foreign keys off around them; kinds and actions checked in TypeScript
 
-Status: accepted, 2026-12-25. The first part is built (slice 0.3a, `apps/server/src/db/open.ts`); the second comes with
-slice 0.3c. A change of convention; it amends no earlier ADR.
+Status: accepted, 2026-12-25. Built: the first part in slice 0.3a (`apps/server/src/db/open.ts`), the second in slice
+0.3c (`enum_rebuild`, `drizzle/0017_enum_rebuild.sql`). A change of convention; it amends no earlier ADR.
 
 ## Context
 
@@ -50,6 +50,30 @@ for each new action.
 - **Before each release with a migration**: stop writes, back up the SQLite file, run the migration on a copy, compare
   the counts (child tables included), then deploy. Migrations are not reversible: rollback is the backup with the
   previous image, kept until the next release is healthy.
+
+## As built in 0.3c
+
+- `enum_rebuild` rebuilds `audit` and `notice` (no CHECK on `action` and `kind`), `celebration` (`recurrence` adds
+  `movable`), `wish` (`state` adds `declined`, `removed`, `offlist`; and, as ADR 0016 left open, CHECK
+  `wish_price_currency`: a price and its currency come together) and `question` (new `kind`, `anonymous` or `named`,
+  every existing question `anonymous`). Every row is copied as it is. drizzle-kit wrote `"kind"` in the copy's
+  `SELECT` from the old `question`, which has no such column; the migration copies the literal `'anonymous'` instead
+  (the header comment of the file says so). A price stored without a currency (possible only by hand since
+  `money_columns`) stops the migration and changes nothing.
+- The constants are in `db/schema.ts`: `WISH_STATES`, `WISH_TOMBSTONES`, `WISH_ON_LIST`, `WISH_LIVE`, `RECURRENCES`,
+  `QUESTION_KINDS`, next to `NOTICE_KINDS` and `AUDIT_ACTIONS`; each CHECK is built from its constant.
+- **Tombstones are seen by nobody until their slice.** `canSee` (`wishes/wishes.ts`) has a branch for every state, a
+  type-level exhaustiveness check, and a run-time default of "not seen"; `declined`, `removed` and `offlist` return
+  false for everyone (the person, a keeper, the suggester) until 5.1, 1.13 and 5.5 say who sees each. The 300-wish cap
+  counts `WISH_ON_LIST` only, a new wish's position comes after the last wish that is not a tombstone (a tombstone
+  keeps its place), and a list's order neither needs nor takes one. `shownState` narrows a wish's state for an answer
+  and stops the answer if a tombstone ever gets that far, so no answer carries a value a cached shell may not know.
+- **`movable` is in the CHECK, not yet in the TypeScript type.** The column's type stays `none | yearly`
+  (`Recurrence`) until slice 6.2 writes and reads movable dates, so no code can store one before the one function that
+  gives a movable celebration's date exists.
+- The snapshot test (`test/enum-rebuild.contract.test.ts`) runs the release before's database through 0017 and
+  compares every answer to every seeded viewer, and the guest, with what 0.3b gave (the same bytes as
+  `__answers__/money-columns.json`); then puts a tombstone of each kind on every list and compares again.
 
 ## Consequences
 

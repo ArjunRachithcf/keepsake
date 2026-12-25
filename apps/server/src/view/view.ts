@@ -27,7 +27,7 @@ import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKi
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -291,7 +291,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
 
   const wishOf = (w: Wish): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
     addedBy: w.addedBy && w.addedBy !== w.personId ? ref(w.addedBy) : null,
     createdAt: w.createdAt, updatedAt: w.updatedAt,
     canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
@@ -771,7 +771,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   };
   const wishOf = (w: Wish, g: Gifts): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state, addedBy: null,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w), addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
   const wishes = (reach: ReturnType<typeof reachNow>) => {

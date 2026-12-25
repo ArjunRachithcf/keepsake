@@ -231,7 +231,8 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0016 comes next
       const now = openDb(file).$client;
-      const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency' };
+      // And enum_rebuild (0017), which comes after it in drizzle/, adds question.kind.
+      const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency', question: 'kind' };
       const after = Object.fromEntries(Object.entries(everyRow(now)).map(([table, rows]) => [table, NEW[table]
         ? rows.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o[NEW[table]!]; return JSON.stringify(o); }).sort() : rows]));
       expect(after).toEqual(before);
@@ -247,6 +248,68 @@ describe('migrations', () => {
       expect(() => now.prepare("update group_gift set target_minor = 100000000001").run()).toThrow(/group_gift_target/);
       expect(() => now.prepare("update draw set budget_currency = null where id = 'd1'").run()).toThrow(/draw_budget_currency/);
       now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0017 (enum_rebuild) rebuilds audit, celebration, notice, wish and question keeping every row and every row pointing at them', () => {
+    const { file, cleanup } = head(16);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'CHF')").run();
+      c.prepare("update wish set price_minor = 2500, price_currency = 'CHF' where id = 'w1'").run();
+      c.prepare("insert into audit (id, at, actor_id, action, subject_id) values ('a1', '2026-11-01T10:00:00.000Z', 'p1', 'drawn', 'd1')").run();
+      // The CHECKs as they were: the new values are refused before.
+      expect(() => c.prepare("update wish set state = 'removed' where id = 'w1'").run()).toThrow(/wish_state/);
+      expect(() => c.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run()).toThrow(/celebration_recurrence/);
+      expect(() => c.prepare("update notice set kind = 'later_kind'").run()).toThrow(/notice_kind/);
+      expect(() => c.prepare("update audit set action = 'later_action'").run()).toThrow(/audit_action/);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0017 comes next
+      const now = openDb(file).$client;
+      const after = everyRow(now);
+      // Every question so far is anonymous; nothing else changed, in any table.
+      expect(now.prepare('select id, kind from question order by id').all()).toEqual([{ id: 'q1', kind: 'anonymous' }, { id: 'q2', kind: 'anonymous' }]);
+      after.question = after.question!.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o.kind; return JSON.stringify(o); }).sort();
+      expect(after).toEqual(before);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      // The new CHECKs: the tombstones, movable dates and the two question kinds are stored; anything else is not.
+      for (const state of schema.WISH_STATES) expect(() => now.prepare('update wish set state = ? where id = ?').run(state, 'w2')).not.toThrow();
+      expect(() => now.prepare("update wish set state = 'gone' where id = 'w2'").run()).toThrow(/wish_state/);
+      expect(() => now.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run()).not.toThrow();
+      expect(() => now.prepare("update celebration set recurrence = 'monthly' where id = 'c1'").run()).toThrow(/celebration_recurrence/);
+      expect(() => now.prepare("update question set kind = 'named' where id = 'q1'").run()).not.toThrow();
+      expect(() => now.prepare("update question set kind = 'open' where id = 'q1'").run()).toThrow(/question_kind/);
+      // A price and its currency come together (ADR 0016).
+      expect(() => now.prepare("update wish set price_currency = null where id = 'w1'").run()).toThrow(/wish_price_currency/);
+      expect(() => now.prepare("update wish set price_currency = 'CHF' where id = 'w2'").run()).toThrow(/wish_price_currency/);
+      // notice.kind and audit.action are checked in TypeScript from now on (ADR 0021): the database takes a later kind.
+      expect(() => now.prepare("update notice set kind = 'later_kind'").run()).not.toThrow();
+      expect(() => now.prepare("update audit set action = 'later_action'").run()).not.toThrow();
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0017 stops, and changes nothing, on a price stored without its currency', () => {
+    const { file, cleanup } = head(16);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("update wish set price_minor = 2500, price_currency = null where id = 'w1'").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR;
+      expect(() => openDb(file)).toThrow(/wish_price_currency/);
+      const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
+      expect(raw.prepare("select count(*) n from pragma_table_info('question') where name = 'kind'").get()).toEqual({ n: 0 });
+      raw.close();
     } finally {
       cleanup();
     }

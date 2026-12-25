@@ -15,20 +15,49 @@ import { isIn } from '../celebrations/celebrations';
 import { stampCurrency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
 
 export type Wish = typeof t.wish.$inferSelect;
-export type WishState = Wish['state'];
+export type WishState = t.WishState;
+/** The states an answer may carry today (ADR 0021): every state but the tombstones. */
+export type ShownState = Exclude<WishState, Tombstone>;
+type Tombstone = (typeof t.WISH_TOMBSTONES)[number];
+
+export const isTombstone = (s: WishState): s is Tombstone => (t.WISH_TOMBSTONES as readonly WishState[]).includes(s);
+
+/**
+ * A seen wish's state, for an answer. A tombstone never gets this far (`canSee`, the guest's `reaches`): one here is a
+ * bug that would send a state a cached web shell may not know (ADR 0021), so it stops the answer instead.
+ */
+export function shownState(w: Wish): ShownState {
+  if (isTombstone(w.state)) throw new Error(`wish ${w.id} is a tombstone (${w.state}) and may not be shown`);
+  return w.state;
+}
 
 export interface WishInput {
   name: string; link: string | null; priceMinor: number | null; quantity: number; note: string | null;
   mostWanted: boolean; celebrationId: string | null;
 }
 
-/** Who may see a wish (before any claim exists; claims come with M2 and are cut in the view layer). */
+/**
+ * Who may see a wish (before any claim exists; claims come with M2 and are cut in the view layer). Every state has its
+ * branch: a tombstone (declined, removed, offlist: ADR 0019, 0021) is seen by nobody until the slice that writes it
+ * says who sees it (5.1, 1.13, 5.5), so no answer can carry one before then.
+ */
 export function canSee(db: Db, me: Person, w: Wish): boolean {
-  if (w.state === 'listed') return true;
-  const owner = getPerson(db, w.personId);
-  if (!owner) return false;
-  if (w.state === 'awaiting_parent') return keeps(db, me, owner);
-  return w.addedBy === me.id || keeps(db, me, owner); // suggested
+  switch (w.state) {
+    case 'listed': return true;
+    case 'declined': case 'removed': case 'offlist': return false;
+    case 'awaiting_parent': case 'suggested': {
+      const owner = getPerson(db, w.personId);
+      if (!owner) return false;
+      if (w.state === 'awaiting_parent') return keeps(db, me, owner);
+      return w.addedBy === me.id || keeps(db, me, owner);
+    }
+    default: return unknownState(w.state);
+  }
+}
+
+/** A type-level check that every state has its branch; at run time, a state from a newer server is seen by nobody. */
+function unknownState(_s: never): false {
+  return false;
 }
 
 /** May change or remove it: whoever keeps the person's list; the one who suggested it, while it is a suggestion. */
@@ -87,19 +116,23 @@ function priced(db: Db, priceMinor: number | null, was?: Pick<Wish, 'priceMinor'
   return { priceMinor, priceCurrency: code };
 }
 
-/** At most this many wishes on a person's list (listed and waiting), and this many of one person's suggestions waiting for another. */
+/**
+ * At most this many wishes on a person's list (listed and waiting: `WISH_ON_LIST`; never a suggestion or a tombstone),
+ * and this many of one person's suggestions waiting for another.
+ */
 export const MAX_WISHES = 300; // the messages below say these numbers
 export const MAX_SUGGESTIONS = 30;
 
 function onList(db: Db, personId: string): number {
-  return db.select({ n: count() }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, ['listed', 'awaiting_parent']))).get()?.n ?? 0;
+  return db.select({ n: count() }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, t.WISH_ON_LIST))).get()?.n ?? 0;
 }
 function checkRoom(db: Db, personId: string): void {
   if (onList(db, personId) >= MAX_WISHES) throw new Refused(409, 'list_full');
 }
 
-const nextPosition = (db: Db, personId: string) =>
-  (db.select({ p: max(t.wish.position) }).from(t.wish).where(eq(t.wish.personId, personId)).get()?.p ?? -1) + 1;
+/** After the last of the person's wishes that is not a tombstone (a tombstone keeps its place and takes no new one). */
+export const nextPosition = (db: Db, personId: string) =>
+  (db.select({ p: max(t.wish.position) }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, t.WISH_LIVE))).get()?.p ?? -1) + 1;
 
 export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wish {
   const owner = mustGetPerson(db, personId);
@@ -175,7 +208,7 @@ export function orderWishes(db: Db, me: Person, personId: string, ids: string[],
   const owner = mustGetPerson(db, personId);
   if (!keeps(db, me, owner)) throw new Refused(403, 'order_not_yours');
   const all = db.select({ id: t.wish.id }).from(t.wish)
-    .where(and(eq(t.wish.personId, owner.id), inArray(t.wish.state, ['listed', 'awaiting_parent'])))
+    .where(and(eq(t.wish.personId, owner.id), inArray(t.wish.state, t.WISH_ON_LIST)))
     .orderBy(asc(t.wish.position), asc(t.wish.createdAt)).all().map((r) => r.id);
   const seen = new Set(visible(owner.id));
   const mine = all.filter((x) => seen.has(x));
