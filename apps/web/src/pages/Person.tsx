@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
+import { KidSignIn } from '../child';
 import { turning, Large } from '../blocks';
 import { inDays, longDay, since } from '../format';
 import { useHousehold } from '../household';
@@ -22,7 +23,7 @@ import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
 
 export function Person({ id }: { id: string }) {
-  const { me, household, reload } = useHousehold();
+  const { me, reload } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const [chip, setChip] = useState('all');
@@ -60,7 +61,7 @@ export function Person({ id }: { id: string }) {
   const canAsk = Boolean(page.questions) && !page.keeps;
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = page.keeps ? `Add a wish for ${p.name}` : `Suggest a wish for ${p.name}`;
-  const canRemove = me.role === 'admin' && household.mode === 'standalone' && !self;
+  const canRemove = p.canRemove;
 
   const signOutKid = async () => {
     if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
@@ -123,6 +124,7 @@ export function Person({ id }: { id: string }) {
           {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} onChanged={load} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
           {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} /> : null}
+          {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
               {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>Sign {p.name} out on every device</button>}

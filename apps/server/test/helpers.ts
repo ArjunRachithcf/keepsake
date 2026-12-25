@@ -103,6 +103,7 @@ const PARAMS: Record<string, Record<string, string>> = {
 /** Bodies that name something real where a bare sample would be refused. */
 const BODIES: Record<string, unknown> = {
   addPerson: { name: 'Jordan', role: 'adult' },
+  addChild: { name: 'Nora', birthday: '2021-06-04', guardian: true, managerIds: ['p_sam'] },
   editHousehold: { currency: 'CHF' },
   setManagers: { managerIds: ['p_sam'] },
   setBirthday: { birthday: '2018-05-09' },

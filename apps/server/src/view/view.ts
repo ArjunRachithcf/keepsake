@@ -20,7 +20,7 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns } from '../celebrations/birthdays';
 import { daysBetween, nextDate, today } from '../celebrations/dates';
-import { currency, hasPasskey, household, keeps, managersOf, mustGetPerson, type Person } from '../household/people';
+import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
@@ -173,9 +173,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   };
 
   const birthdaysSet = lazy(() => birthdays(db));
-  /** The sign-in link waiting for someone, for admins only: when it was made and until when it works, never the link. */
+  const handsLinks = (p: Person) => cfg.mode === 'standalone' && (viewer.role === 'admin' || managesKid(db, viewer, p));
+  /** The sign-in link waiting for someone, for admins and a kid's parents only: when it was made and until when it works, never the link. */
   const inviteOf = (p: Person): api.Person['invite'] => {
-    const i = cfg.mode === 'standalone' && viewer.role === 'admin' ? openInvite(db, p.id) : null;
+    const i = handsLinks(p) ? openInvite(db, p.id) : null;
     return i ? { createdAt: i.createdAt, expiresAt: i.expiresAt } : null;
   };
   const person = (p: Person): api.Person => ({
@@ -185,6 +186,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     invite: inviteOf(p),
     birthday: birthdaysSet().get(p.id) ?? null,
     setsBirthday: maySetBirthday(db, viewer, p),
+    canInvite: handsLinks(p) && !hasPasskey(db, p.id),
+    canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
   });
 
   /**

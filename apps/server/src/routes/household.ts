@@ -1,5 +1,6 @@
 // The household (spec §2): everyone in it sees it and each person's page; admins change it. Under HomersLab people
-// are HomersLab's, so adding, changing and removing them answers 409 (kids' managers stay Keepsake's).
+// are HomersLab's, so adding, changing and removing them answers 409 (kids' managers stay Keepsake's, and
+// so do the children a parent adds here).
 import { ROLES } from '@keepsake/contracts';
 import type { Config } from '../config';
 import { isBirthday, type Data } from '../data';
@@ -35,6 +36,15 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.view(r).person(id);
   });
 
+  api.post('/children', (r, res) => {
+    const b = object(r.body, ['name', 'birthday', 'guardian', 'managerIds', 'confirmName']);
+    if (b.guardian !== true) throw new Refused(400, 'guardian: only a parent or legal guardian adds a child');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday: a whole date, YYYY-MM-DD');
+    const id = data.people.addChild(r, { name: plainText(b, 'name', 60, { required: true })!, birthday: b.birthday, managerIds: ids(b, 'managerIds', { max: 20 }) ?? [] }, bool(b, 'confirmName') ?? false);
+    res.created();
+    return data.view(r).person(id);
+  });
+
   api.get('/people/:personId', (r) => data.view(r).personPage(r.params.personId, data.listFor(r.query)));
 
   api.patch('/people/:personId', (r) => {
@@ -47,7 +57,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.delete('/people/:personId', (r) => {
     admin(r);
-    standalone();
+    if (!data.people.isKeptHere(r.params.personId)) standalone();
     data.people.remove(r, r.params.personId);
   });
 
@@ -68,7 +78,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   });
 
   api.post('/people/:personId/invites', (r, res) => {
-    admin(r);
+    data.auth.mayInvite(r, r.params.personId);
     if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
     // Once someone has a passkey, only they add more (an admin cannot slip a passkey into someone's account).
     if (data.people.hasPasskey(r.params.personId)) throw new Refused(409, 'they already sign in; they add passkeys themselves');
@@ -78,7 +88,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   });
 
   api.delete('/people/:personId/invites', (r) => {
-    admin(r);
+    data.auth.mayInvite(r, r.params.personId);
     if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
     data.auth.cancelInvite(r, r.params.personId);
   });

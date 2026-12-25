@@ -284,6 +284,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a child to the household (any grown-up who says they are the parent or legal guardian; under HomersLab too) */
+        post: operations["addChild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}": {
         parameters: {
             query?: never;
@@ -1274,7 +1291,7 @@ export interface components {
             managers: components["schemas"]["Id"][];
             /** @description Standalone: whether they have a passkey; null under HomersLab */
             signsIn: boolean | null;
-            /** @description Standalone, for admins only: the sign-in link waiting for them (never its address); otherwise null */
+            /** @description Standalone, for admins and a kid's parents only: the sign-in link waiting for them (never its address); otherwise null */
             invite: {
                 createdAt: components["schemas"]["DateTime"];
                 expiresAt: components["schemas"]["DateTime"];
@@ -1283,6 +1300,10 @@ export interface components {
             birthday: string | null;
             /** @description Whether the viewer sets it (their own */
             setsBirthday: boolean;
+            /** @description Whether the viewer may make them a sign-in link: standalone, an admin or the kid's parent, while they have no passkey */
+            canInvite: boolean;
+            /** @description Whether the viewer may remove them: an admin, never themselves; under HomersLab only a kid added in Keepsake */
+            canRemove: boolean;
         };
         BirthdayInput: {
             /** @description A day that has come, YYYY-MM-DD */
@@ -1364,6 +1385,19 @@ export interface components {
             name: string;
             role: components["schemas"]["Role"];
             /** @description true: the name is like a guest's by link (409 without it), and that is meant */
+            confirmName?: boolean;
+        };
+        ChildInput: {
+            name: string;
+            birthday: string;
+            /**
+             * @description The caller says they are the child's parent or legal guardian; refused without it
+             * @constant
+             */
+            guardian: true;
+            /** @description Other grown-ups who approve the child's wishes too (the caller always does) */
+            managerIds?: components["schemas"]["Id"][];
+            /** @description true: the name is like someone else's (409 without it), and that is meant */
             confirmName?: boolean;
         };
         PersonPatch: {
@@ -2585,6 +2619,34 @@ export interface operations {
         };
         responses: {
             /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addChild: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChildInput"];
+            };
+        };
+        responses: {
+            /** @description Added, with their birthday; the caller is one of their parents */
             201: {
                 headers: {
                     [name: string]: unknown;

@@ -740,3 +740,28 @@ dialog.ks-dialog .sheet { overflow: clip; }
 @media (max-width: 340px) { .ks-birthday .select { padding: 0 26px 0 10px; background-position: right 8px center; } .ks-birthday .input { padding: 0 10px; } }
 @media (max-width: 280px) { .ks-birthday { grid-template-columns: minmax(0, 1fr); } }
 .ks-birthday-form { display: grid; gap: var(--space-4); }
+
+/* ======================================================================== adding a child */
+.ks-add-child { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 12px var(--k-side); border: 0; background: none; color: var(--k-ink); font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ks-add-child > .icon { flex: none; width: 48px; height: 48px; padding: 12px; box-sizing: border-box; border-radius: 24px; background: var(--k-teal); color: #FFFFFF; stroke-width: 2.4; }
+.ks-add-child > span { display: grid; font-size: 16px; line-height: 21px; color: var(--k-mute); }
+.ks-add-child b { font-size: 19px; line-height: 24px; font-weight: 600; color: var(--k-ink); }
+.ks-add-child:focus-visible { outline: 3px solid var(--k-teal); outline-offset: -6px; }
+.ks-child-born { margin-top: 20px; }
+.ks-child-born .field-label { font-size: 17px; line-height: 22px; font-weight: 600; }
+.ks-child-born .hint { margin-top: 8px; font-size: 16px; line-height: 21px; }
+.ks-child-born :is(.select, .input) { height: 52px; font-size: 17px; }
+.ks-child-yes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-child-yes .ks-check { position: relative; min-height: 46px; padding: 0 18px; border-radius: 23px; background: color-mix(in srgb, var(--k-deep) 8%, transparent); color: var(--k-ink); font-weight: 600; }
+.ks-child-yes .ks-check input { width: 20px; height: 20px; accent-color: #FFFFFF; }
+.ks-child-yes .ks-check:has(input:checked) { background: var(--k-deep); color: #FFFFFF; }
+.ks-child-yes .ks-check:has(input:disabled) { padding-left: 18px; cursor: default; }
+.ks-child-yes .ks-check input:disabled { display: none; }
+.ks-section .ks-buttons .btn.ks-child-let { background: color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.ks-child-signs { margin-top: 24px; }
+.ks-child-link { list-style: none; margin: 16px 0 0; padding: 0; }
+.ks-child-guardian { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; padding: 16px; border-radius: 20px; background: var(--k-soft); color: var(--k-on-soft); cursor: pointer; }
+.ks-child-guardian input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--k-teal); }
+.ks-child-guardian > span { display: grid; gap: 4px; font-size: 16px; line-height: 21px; overflow-wrap: anywhere; min-width: 0; }
+.ks-child-guardian b { font-size: 18px; line-height: 24px; font-weight: 600; }
+@media (min-width: 641px) { .ks-blocks > .ks-add-child { order: 2; flex: 1 0 100%; } }
