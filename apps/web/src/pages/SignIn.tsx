@@ -89,6 +89,9 @@ const intro = (
   </>
 );
 
+/** What the welcome and the card under HomersLab say: the name is the household's (KEEPSAKE_EDGE_NAME), else Homeward. */
+const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? 'Homeward'} signs you in; Keepsake has no sign-in of its own here.`;
+
 /**
  * The public welcome (ADR 0014): where HomersLab's edge sends someone who opens Keepsake signed out, instead of
  * straight to its sign-in. It asks the server one thing, `/api/welcome` (a guest path: operator settings, nothing of the
@@ -107,7 +110,10 @@ export function Welcome() {
       else setAnswer(a);
     }, () => setFailed(true));
   }, []);
-  const lede = 'HomersLab signs you in; Keepsake has no sign-in of its own here.';
+  // The name of what signs people in comes with the answer (KEEPSAKE_EDGE_NAME). Until it comes the words are kept
+  // from view, so no other name shows first; offline, the page says it without a name.
+  const lede = answer ? signsYouIn(answer.edgeName) : 'Your household’s account signs you in; Keepsake has no sign-in of its own here.';
+  const waiting = !answer && !failed;
   return (
     <AuthFrame intro={intro}>
       <section className="glass-thick ks-auth-card is-hero" aria-labelledby="wl-h">
@@ -115,10 +121,10 @@ export function Welcome() {
           <div>
             <h1 className="ks-auth-title ks-narrow" id="wl-h">Wishes and celebrations for the family</h1>
             <h2 className="title ks-wide">Welcome</h2>
-            <p className="subhead ks-wide">{lede}</p>
+            <p className="subhead ks-wide" style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</p>
           </div>
         </div>
-        <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. {lede}</p>
+        <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. <span style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</span></p>
         {answer?.signInUrl && <a className="btn btn-primary btn-lg btn-block" href={answer.signInUrl}>Sign in</a>}
         {/* Offline (the worker serves the kept page) or Keepsake not answering, which a page cannot tell apart reliably:
             the page stays, without a way on, and says one thing for both. */}
@@ -136,8 +142,8 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
     return (
       <AuthFrame intro={intro}>
         <section className="glass-thick ks-auth-card" aria-labelledby="si-h">
-          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from HomersLab</h2></div>
-          <p className="ks-auth-lede">HomersLab signs you in; Keepsake has no sign-in of its own here.</p>
+          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from {session.edgeName ?? 'Homeward'}</h2></div>
+          <p className="ks-auth-lede">{signsYouIn(session.edgeName)}</p>
         </section>
       </AuthFrame>
     );

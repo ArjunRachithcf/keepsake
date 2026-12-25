@@ -214,7 +214,8 @@ backstop, and rogue routes run behind the seam there.
   it as an `EdgeRedirect`. After a read (GET or HEAD) the screens that would show "Keepsake did not answer" go to `/`
   instead (and so to the welcome or the edge's sign-in); after a write the page stays, with the person's input, and
   says they were signed out and should sign in again in a new tab, so nothing typed is lost to a navigation. Signing
-  out at the edge still ends this device's push subscription and reaches the edge's sign-out. On the public paths (`/welcome`, `/guest…`) a redirect is only a failure, never a navigation.
+  out at the edge still ends this device's push subscription and reaches the edge's sign-out. On the public paths
+  (`/welcome`, `/guest…`) a redirect is only a failure, never a navigation.
 - Under HomersLab there is no setup link and no Keepsake sign-in (the enrol and sign-in steps, and invites, are 404):
   the first admin is whoever the edge first names with `X-HomersLab-Role: admin` (`test/identity.test.ts`).
 - Signing out, inviting and signing in at the welcome are the edge's too: `KEEPSAKE_SIGN_OUT_URL`,
@@ -227,6 +228,12 @@ backstop, and rogue routes run behind the seam there.
   `test/edge-links.test.ts`). Before leaving for the sign-out, the app ends this device's push subscription
   (`POST /api/push/unsubscribe`), so a signed-out phone gets nothing more for that person; the service worker keeps
   nothing of the household to clear.
+- What people read for the edge is its name, `KEEPSAKE_EDGE_NAME` (optional, homerslab only; standalone refuses to
+  start with it; default "Homeward"): on the welcome (through `/api/welcome`, the same bytes for everyone), on the card
+  for someone the edge signed in without a role, and on the Household page. It is checked at start (trimmed, 1 to 40
+  letters, digits, spaces and `. - '`, `test/edge-links.test.ts`), and the web renders it as text, never markup. Only
+  words change: the `X-HomersLab-*` headers, `homerslab-v1`, `KEEPSAKE_MODE=homerslab` and every machine name keep
+  HomersLab's (Homeward ADR 0022). The server's refusals name no product ("people are managed where you sign in").
 - The logger redacts `authorization`, `cookie`, `x-homerslab-person`, `x-homerslab-name` and `x-homerslab-role`.
 - Kids sign in (their own passkey standalone, their role under HomersLab). Who manages a kid is Keepsake's own in both
   modes until HomersLab's household API gives it. Under HomersLab a person exists in Keepsake only after their first

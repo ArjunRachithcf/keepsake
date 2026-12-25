@@ -33,7 +33,7 @@ describe('the welcome', () => {
   });
 
   it('asks only /api/welcome, and "Sign in" is a plain link to the address it gave', async () => {
-    network(() => json({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/' }));
+    network(() => json({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/', edgeName: 'Homeward' }));
     await show();
     expect(fetched.map((f) => f.url)).toEqual(['/api/welcome']);
     const a = host.querySelector('a.btn')!;
@@ -43,9 +43,27 @@ describe('the welcome', () => {
     expect(host.textContent).toContain('Wishes and celebrations for the family.');
   });
 
+  it('names what signs people in as the server was told (KEEPSAKE_EDGE_NAME), else Homeward, never HomersLab', async () => {
+    network(() => json({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/', edgeName: 'Rachith' }));
+    await show();
+    expect(host.textContent).toContain('Rachith signs you in; Keepsake has no sign-in of its own here.');
+    expect(host.textContent).not.toMatch(/HomersLab|Homeward/);
+    act(() => root.unmount()); root = createRoot(host);
+    network(() => json({ mode: 'homerslab', signInUrl: null, edgeName: null }));
+    await show();
+    expect(host.textContent).toContain('Homeward signs you in; Keepsake has no sign-in of its own here.');
+  });
+
+  it('offline it names nobody: no name it was not told', async () => {
+    network(() => Promise.reject(new TypeError('Failed to fetch')));
+    await show();
+    expect(host.textContent).toContain('Your household’s account signs you in');
+    expect(host.textContent).not.toMatch(/HomersLab|Homeward/);
+  });
+
   it('no address under HomersLab: no button, and it stays', async () => {
     const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
-    network(() => json({ mode: 'homerslab', signInUrl: null }));
+    network(() => json({ mode: 'homerslab', signInUrl: null, edgeName: 'Homeward' }));
     await show();
     expect(host.querySelector('a.btn')).toBeNull();
     expect(replace).not.toHaveBeenCalled();
@@ -53,7 +71,7 @@ describe('the welcome', () => {
 
   it('standalone signs people in itself: it goes to its sign-in', async () => {
     const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
-    network(() => json({ mode: 'standalone', signInUrl: null }));
+    network(() => json({ mode: 'standalone', signInUrl: null, edgeName: null }));
     await show();
     expect(replace).toHaveBeenCalledWith('/');
     expect(host.querySelector('a.btn')).toBeNull();

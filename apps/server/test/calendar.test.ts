@@ -75,7 +75,7 @@ describe('the link', () => {
   it('is not made under HomersLab, whose edge lets no calendar in', async () => {
     const other = await buildApp(homerslab(), db, {});
     const r = await other.app.inject({ method: 'POST', url: '/api/calendar', payload: ALL, headers: { ...hl('hl-alex', 'Alex', 'admin'), origin: ORIGIN } });
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'calendar links work once HomersLab lets calendars in' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, { error: 'calendar links work once calendars can reach Keepsake' }]);
     await other.app.close();
   });
 });

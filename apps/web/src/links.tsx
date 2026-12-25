@@ -34,7 +34,8 @@ export function LinksList({ title, filter, make, footer, plain }: {
 }) {
   const id = useId();
   const ask = useConfirm();
-  const homersLab = useContext(HouseholdContext)?.household.mode === 'homerslab';
+  const household = useContext(HouseholdContext)?.household;
+  const homersLab = household?.mode === 'homerslab';
   const [links, setLinks] = useState<GuestLink[] | null>(null);
   const shown = useRef(false);
   /** The address just made, and where: under a link's row (a new address) or under the field ('new'). */
@@ -81,7 +82,7 @@ export function LinksList({ title, filter, make, footer, plain }: {
           </li>,
           made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
         ])}
-        {make && homersLab && <li className="row"><span className="row-sub wrap">Links for guests work once HomersLab lets guests in (Homeward #317). Until then nobody outside the household can open one.</span></li>}
+        {make && homersLab && <li className="row"><span className="row-sub wrap">Links for guests work once {household?.edgeName ?? 'Homeward'} lets guests in (Homeward #317). Until then nobody outside the household can open one.</span></li>}
         {make && !homersLab && (
           <li className="row">
             <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { [make.field]: text.trim() } }) }); setText(''); }); }}>

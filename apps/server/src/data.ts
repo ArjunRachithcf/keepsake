@@ -120,7 +120,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     return g;
   };
   /** Guests reach Keepsake only standalone until HomersLab's edge lets them in (Homeward #317). */
-  const homersLabWaits = () => { if (cfg.mode === 'homerslab') throw new Refused(409, 'guest links work once HomersLab lets guests in'); };
+  const homersLabWaits = () => { if (cfg.mode === 'homerslab') throw new Refused(409, 'guest links work once guests can reach Keepsake'); };
   const viewOf = (r: Req) => viewFor(db, cfg, me(r), fastifyRequestOf(r));
 
   /** Notices (ADR 0010): made in the changing request, pushed from the queue after it. */
@@ -456,7 +456,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
     calendar: {
       make: (r: Req, i: FeedInput) => {
-        if (cfg.mode === 'homerslab') throw new Refused(409, 'calendar links work once HomersLab lets calendars in');
+        if (cfg.mode === 'homerslab') throw new Refused(409, 'calendar links work once calendars can reach Keepsake');
         return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
       },
       change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },

@@ -1534,6 +1534,8 @@ export interface components {
             mode: components["schemas"]["Mode"];
             /** @description KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset */
             signInUrl: string | null;
+            /** @description KEEPSAKE_EDGE_NAME: the name people read for what signs them in (default Homeward); null standalone */
+            edgeName: string | null;
         };
         PersonRef: {
             id: components["schemas"]["Id"];
@@ -1574,6 +1576,8 @@ export interface components {
             signedIn: boolean;
             setupNeeded: boolean;
             person?: components["schemas"]["Person"];
+            /** @description homerslab only, signed out (signed in at the edge without a role): KEEPSAKE_EDGE_NAME, the name people read for what signs them in (default Homeward) */
+            edgeName?: string;
         };
         EnrolOptionsInput: {
             token: string;
@@ -1624,6 +1628,8 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household's brand (default Homeward). null standalone */
+            edgeName: string | null;
             /** @description homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge's sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out) */
             signOutUrl: string | null;
             /** @description homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge's invitation); a path on this origin (/…) or an https:// address. null otherwise */

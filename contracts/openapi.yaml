@@ -1925,11 +1925,14 @@ components:
     Welcome:
       type: object
       additionalProperties: false
-      required: [mode, signInUrl]
+      required: [mode, signInUrl, edgeName]
       properties:
         mode: { $ref: '#/components/schemas/Mode' }
         signInUrl:
           description: 'KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset'
+          type: [string, 'null']
+        edgeName:
+          description: 'KEEPSAKE_EDGE_NAME: the name people read for what signs them in (default Homeward); null standalone'
           type: [string, 'null']
 
     PersonRef:
@@ -1991,6 +1994,7 @@ components:
         signedIn: { type: boolean }
         setupNeeded: { type: boolean }
         person: { $ref: '#/components/schemas/Person' }
+        edgeName: { type: string, description: 'homerslab only, signed out (signed in at the edge without a role): KEEPSAKE_EDGE_NAME, the name people read for what signs them in (default Homeward)' }
 
     EnrolOptionsInput:
       type: object
@@ -2061,8 +2065,11 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, addFromLink, timeZone, signOutUrl, inviteUrl]
+      required: [mode, me, people, currency, addFromLink, timeZone, signOutUrl, inviteUrl, edgeName]
       properties:
+        edgeName:
+          description: 'homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household''s brand (default Homeward). null standalone'
+          type: [string, 'null']
         signOutUrl:
           description: 'homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge''s sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out)'
           type: [string, 'null']

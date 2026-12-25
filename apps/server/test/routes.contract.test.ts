@@ -152,20 +152,20 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
 });
 
 describe('the welcome\'s setting (ADR 0014): a guest path, so the same bytes for anyone, and nothing of the household', () => {
-  it('/api/welcome from the edge\'s address with no identity: the mode and the sign-in address only, the same for two households', async () => {
+  it('/api/welcome from the edge\'s address with no identity: the mode, the sign-in address and the name of what signs people in only, the same for two households', async () => {
     const answers: string[] = [];
     for (const db of [household(), withM4(withDraws(household()))]) {
-      const { app } = await buildApp(homerslab('127.0.0.1', { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }), db, { webauthn: fakeWebAuthn() });
+      const { app } = await buildApp(homerslab('127.0.0.1', { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/', KEEPSAKE_EDGE_NAME: 'Rachith' }), db, { webauthn: fakeWebAuthn() });
       const res = await app.inject({ url: '/api/welcome', remoteAddress: '127.0.0.1' });
       expect(res.statusCode, res.body).toBe(200);
       expect(res.headers['set-cookie']).toBeUndefined();
       expect(res.headers['cache-control']).toContain('no-store');
-      expect(Object.keys(res.json()).sort()).toEqual(['mode', 'signInUrl']);
+      expect(Object.keys(res.json()).sort()).toEqual(['edgeName', 'mode', 'signInUrl']);
       answers.push(res.body);
       await app.close();
     }
     expect(answers[0]).toBe(answers[1]);
-    expect(JSON.parse(answers[0]!)).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/' });
+    expect(JSON.parse(answers[0]!)).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/', edgeName: 'Rachith' });
   });
 });
 

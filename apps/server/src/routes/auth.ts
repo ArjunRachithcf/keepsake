@@ -12,7 +12,7 @@ import { object, plainText } from '../validate';
 
 export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAuthn, challenges: Challenges) {
   const standaloneOnly = () => {
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign-in comes from the household\'s account, not from Keepsake');
   };
   // A sign-in replaces this browser's earlier session and remembers the passkey.
   const signIn = (r: Req, res: Res, personId: string, passkeyId: string) => {

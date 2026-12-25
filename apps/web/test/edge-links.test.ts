@@ -6,13 +6,16 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EdgeSignOut, leaveForSignOut } from '../src/account';
-import { InviteRow } from '../src/pages/HouseholdPage';
+import type { Household } from '../src/api';
+import { HouseholdContext } from '../src/household';
+import { HouseholdPage, InviteRow } from '../src/pages/HouseholdPage';
+import { SignIn } from '../src/pages/SignIn';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
-afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); });
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('signing out at the edge', () => {
   it('ends this device\'s push subscription, then leaves for the sign-out', async () => {
@@ -49,5 +52,43 @@ describe('inviting at the edge', () => {
     expect(a.getAttribute('href')).toBe('https://home.example/invite');
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+});
+
+describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'s, else Homeward', () => {
+  const me = { id: 'p_alex', name: 'Alex', role: 'admin', managers: [], signsIn: true };
+  const household = (edgeName: string | null) => ({
+    me, people: [me], currency: 'CHF', addFromLink: false, mode: 'homerslab', timeZone: 'UTC', signOutUrl: null, inviteUrl: 'https://home.example/invite', edgeName,
+  }) as unknown as Household;
+  const page = async (edgeName: string | null) => {
+    vi.stubGlobal('fetch', async (url: string) => ({ status: 200, ok: true, type: 'basic', json: async () => (url.endsWith('/links') ? { links: [] } : { upcoming: [] }) }));
+    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: household(edgeName), reload: async () => undefined } }, h(HouseholdPage))); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    return host.textContent ?? '';
+  };
+
+  it('the Household page names it: people, leaving and inviting', async () => {
+    const text = await page('Rachith');
+    expect(text).toContain('People and roles come from Rachith.');
+    expect(text).toContain('Someone leaves the household in Rachith.');
+    expect(text).toContain('In Rachith, in a new tab.');
+    expect(text).not.toContain('HomersLab');
+    expect(text).not.toContain('Homeward');
+  });
+
+  it('none given: Homeward', async () => {
+    const text = await page(null);
+    expect(text).toContain('People and roles come from Homeward.');
+    expect(text).toContain('In Homeward, in a new tab.');
+    expect(text).not.toContain('HomersLab');
+  });
+
+  it('the card for someone the edge signed in without a role names it too', () => {
+    act(() => root.render(h(SignIn, { session: { mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Rachith' }, onSignedIn: () => undefined })));
+    expect(host.textContent).toContain('Open Keepsake from Rachith');
+    expect(host.textContent).toContain('Rachith signs you in; Keepsake has no sign-in of its own here.');
+    act(() => root.render(h(SignIn, { session: { mode: 'homerslab', signedIn: false, setupNeeded: false }, onSignedIn: () => undefined })));
+    expect(host.textContent).toContain('Homeward signs you in');
+    expect(host.textContent).not.toContain('HomersLab');
   });
 });
