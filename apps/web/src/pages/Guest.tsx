@@ -18,6 +18,7 @@ import type { Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
 import { Loading, Mark } from '../logo';
+import { knownWishes } from '../wish';
 
 /** The link's token, still in the fragment until Open; null without one. */
 const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
@@ -141,8 +142,10 @@ export function Guest() {
     setEnded('gone');
   };
   const named = Boolean(page.name);
-  const taken = page.wishes.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
-  const wishes = [...taken, ...page.wishes.filter((w) => !taken.includes(w))];
+  // a newer server's wish state renders nothing here (slice 0.8)
+  const known = knownWishes(page.wishes);
+  const taken = known.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
+  const wishes = [...taken, ...known.filter((w) => !taken.includes(w))];
   return (
     <main className="ks-page is-guest" id="main" data-arrive="first">
       <header className="ks-hero tone-violet has-orbs">
@@ -177,7 +180,7 @@ export function Guest() {
             {page.person && (
               <section className="ks-section" aria-label={`${who}’s wishes`}>
                 <ul className="group glass">
-                  {page.wishes.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
+                  {known.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
                   {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
                 </ul>
                 <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${numericDate(page.lastDay)}.` : ''}</p>

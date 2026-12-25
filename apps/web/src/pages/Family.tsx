@@ -9,6 +9,7 @@ import { useGo } from '../router';
 import { Block, comingLine, isOwnDay, Strip, type Tone } from '../blocks';
 import { useHousehold } from '../household';
 import { usePageTitle } from '../ui';
+import { knownWishes } from '../wish';
 
 const TONES: Tone[] = ['violet', 'teal', 'deep', 'soft'];
 const SIZES = [96, 64, 48, 38];
@@ -51,11 +52,11 @@ export function Family() {
     api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setUpcoming(c.upcoming), () => setUpcoming([]));
     api<Home>('/home').then((h) => {
       const n: Record<string, number> = {};
-      for (const w of h.toApprove) n[w.personId] = (n[w.personId] ?? 0) + 1;
+      for (const w of knownWishes(h.toApprove)) n[w.personId] = (n[w.personId] ?? 0) + 1;
       setWaiting(n);
     }, () => undefined);
     let live = true;
-    for (const id of ids.split(' ').filter(Boolean)) api<PersonPage>(`/people/${id}`).then((p) => { if (live) setWishes((w) => ({ ...w, [id]: p.wishes.length })); }, () => undefined);
+    for (const id of ids.split(' ').filter(Boolean)) api<PersonPage>(`/people/${id}`).then((p) => { if (live) setWishes((w) => ({ ...w, [id]: knownWishes(p.wishes).length })); }, () => undefined);
     return () => { live = false; };
   }, [ids, added]);
 

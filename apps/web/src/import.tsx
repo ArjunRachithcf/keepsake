@@ -18,7 +18,9 @@ const WARNINGS: Record<ImportPlan['warnings'][number]['kind'], string> = {
   buyer_unknown: '“Bought by” is nobody who could claim it (no claim made)', not_in_celebration: 'a celebration the person is not part of (any time instead)', note_cut: 'a note cut to 500 characters',
 };
 const counted = <K extends string>(xs: K[], words: Record<K, string>) =>
-  Object.entries(xs.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {})).map(([k, n]) => `${n} with ${words[k as K]}`);
+  // a reason or warning this release has no words for is left out, not written as "undefined" (slice 0.8)
+  Object.entries(xs.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}))
+    .filter(([k]) => Object.hasOwn(words, k)).map(([k, n]) => `${n} with ${words[k as K]}`);
 
 /** "1 row", "2 rows"; "1 wish", "6 wishes"; "1 claim", "3 claims". */
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

@@ -3,9 +3,11 @@
 // the build's files are. A push shows one fixed text and nothing from the push itself (its payload is always the
 // same, {"v":1}); what is new is read from the API once Keepsake is open.
 /* global self, caches, clients, fetch, Response */
+// v4 (slice 0.8): the first shell that renders nothing for a notice kind or wish state it does not know; activating it
+// drops v3's kept page, which would throw on one.
 // v3: the Kept Orb icons (a kept icon is served as it is until the name changes).
 // v2 (PR #17): v1 kept `/` whatever answered it; activating v2 drops v1's cache with whatever it holds.
-const SHELL = 'keepsake-shell-v3';
+const SHELL = 'keepsake-shell-v4';
 // The shell's static files, all on the manifest's guest_paths, so they are reachable for anyone this worker runs for.
 // Never `/`: under HomersLab it sits behind the edge's sign-in, which must never be kept as the shell (PR #17 review,
 // L4). The page itself is kept from a navigation that brings Keepsake's own page (`isShell`).

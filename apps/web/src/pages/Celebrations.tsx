@@ -16,6 +16,7 @@ import { useGo } from '../router';
 import { SameDayCards, SplitDay } from '../same-day';
 import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, Balls } from '../ui';
 import { Loading } from '../logo';
+import { knownWishes } from '../wish';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
 
@@ -190,16 +191,17 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
             {page.lists.length === 0 && <li className="row"><span className="row-sub">Nobody’s list yet.</span></li>}
             {page.lists.map((l) => {
               const mine = l.person.id === meId;
-              const forIt = l.wishes.filter((w) => w.celebrationId === c.id).length;
-              const any = l.wishes.length - forIt;
-              const counts = l.wishes.length === 0 ? 'No wishes for it yet' : [forIt ? `${forIt} for ${c.name}` : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
+              const ws = knownWishes(l.wishes);
+              const forIt = ws.filter((w) => w.celebrationId === c.id).length;
+              const any = ws.length - forIt;
+              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? `${forIt} for ${c.name}` : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
               const body = <>
                 <span className="row-main">
                   <span className="row-title">{mine ? 'Your list' : l.person.name}</span>
                   <span className="row-sub ks-narrow">{counts}</span>
-                  <span className="row-sub ks-wide">{l.wishes.length ? l.wishes.map((w) => w.name).join(', ') : counts}</span>
+                  <span className="row-sub ks-wide">{ws.length ? ws.map((w) => w.name).join(', ') : counts}</span>
                 </span>
-                {l.wishes.length > 0 && <span className="row-value ks-wide">{l.wishes.length}</span>}
+                {ws.length > 0 && <span className="row-value ks-wide">{ws.length}</span>}
               </>;
               const to = mine ? '/' : known(l.person.id) ? `/family/${l.person.id}` : null;
               return (

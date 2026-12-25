@@ -70,7 +70,8 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
 const asked = (q: AskedQuestion) => q.state === 'waiting' ? `${q.mine ? 'Arrives' : 'Gets it'} ${day(q.on)} at 8:00, with the morning’s other questions`
   : q.state === 'open' ? 'No answer yet'
     : q.state === 'declined' ? 'They’d rather not say'
-      : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
+      : q.state !== 'answered' ? '' // a state this release does not know says nothing (slice 0.8)
+        : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
 
 /** A person's questions as a giver sees them: answers for everyone giving; yours marked, with when it arrives. */
 export function QuestionsGroup({ name, questions, onAsk, onChanged }: { name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void }) {

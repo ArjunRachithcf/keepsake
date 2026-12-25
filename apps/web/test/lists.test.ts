@@ -10,7 +10,7 @@ import { turnsText } from '../src/blocks';
 import { move, parse, pathOf } from '../src/router';
 
 const cel = (id: string, people: string[]) => ({ id, name: id, people, birthdays: [], nextDate: '2026-12-31', daysUntil: 5 }) as unknown as Celebration;
-const wish = (id: string, celebrationId: string | null) => ({ id, name: id, celebrationId }) as unknown as Wish;
+const wish = (id: string, celebrationId: string | null) => ({ id, name: id, celebrationId, state: 'listed' }) as unknown as Wish;
 
 describe('my lists', () => {
   it('put every wish on one list, any time last, and lose none of an earlier celebration', () => {

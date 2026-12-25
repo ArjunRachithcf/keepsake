@@ -13,7 +13,7 @@ import { glide, still, useRows } from '../motion';
 import { TogetherAsks } from '../same-day';
 import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
-import { WishRow } from '../wish';
+import { knownWishes, WishRow } from '../wish';
 import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
 import { NoticesGroup, ThankYou } from '../notify';
@@ -32,11 +32,13 @@ interface List { id: string; title: string; short: string; tone: Tone; wishes: W
 export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>): List[] {
   const tone = tones(home.celebrations);
   const known = new Set(home.celebrations.map((c) => c.id));
-  const earlier = home.wishes.filter((w) => w.celebrationId && !known.has(w.celebrationId));
+  // a newer server's wish state is in no list (slice 0.8); the order sent back still holds every wish (`put`)
+  const wishes = knownWishes(home.wishes);
+  const earlier = wishes.filter((w) => w.celebrationId && !known.has(w.celebrationId));
   return [
-    ...home.celebrations.map((c) => ({ id: c.id, title: titled(c), short: c.name, tone: tone.get(c.id)!, wishes: home.wishes.filter((w) => w.celebrationId === c.id) })),
+    ...home.celebrations.map((c) => ({ id: c.id, title: titled(c), short: c.name, tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
     ...(earlier.length ? [{ id: 'earlier', title: 'From earlier celebrations', short: 'earlier', tone: 'teal' as const, wishes: earlier }] : []),
-    { id: 'any', title: 'Any time', short: 'any time', tone: 'soft', wishes: home.wishes.filter((w) => !w.celebrationId) },
+    { id: 'any', title: 'Any time', short: 'any time', tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
   ];
 }
 
@@ -217,17 +219,17 @@ export function MyWishes({ list: open }: { list?: string }) {
         <NoticesGroup refresh={loaded} />
         <TogetherAsks asks={home.together} onChanged={load} />
         <HomeQuestions questions={home.questions} meId={me.id} celebrations={home.celebrations} onChanged={load} />
-        {home.suggestions.length > 0 && (
+        {knownWishes(home.suggestions).length > 0 && (
           <Group title="Suggested for you" footer="Say yes and it joins your list.">
             {home.suggestions.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} />)}
           </Group>
         )}
-        {home.toApprove.length > 0 && (
+        {knownWishes(home.toApprove).length > 0 && (
           <Group title="Waiting for your yes" footer="Kids’ wishes and suggestions for them. Nobody else sees them yet.">
             {home.toApprove.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} />)}
           </Group>
         )}
-        {home.suggested.length > 0 && (
+        {knownWishes(home.suggested).length > 0 && (
           <Group title="Your suggestions" footer="Waiting for a yes. You can change or take back a suggestion until then.">
             {home.suggested.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} />)}
           </Group>
