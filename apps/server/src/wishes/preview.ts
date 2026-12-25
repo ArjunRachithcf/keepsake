@@ -282,14 +282,18 @@ export function minorUnits(amount: string, currency: string): number | null {
   }
   if (!run) return null;
   groups.push(run);
-  // The last separator followed by one or two digits is the decimal one; every other one groups thousands.
-  const last = groups.length > 1 && groups.at(-1)!.length <= 2 ? groups.pop()! : null;
+  // The last separator followed by one or two digits is the decimal one; every other one groups thousands. A currency
+  // with three minor digits (KWD, BHD) also writes three after its decimal point ("12.345"): a last group of up to
+  // three after the only "." is decimal there, however the thousands before it are grouped ("1,234.500").
+  const digits = minorDigits(currency);
+  const lastLen = groups.at(-1)!.length;
+  const dinars = digits >= 3 && seps.at(-1) === '.' && seps.indexOf('.') === seps.length - 1 && lastLen <= digits;
+  const last = groups.length > 1 && (lastLen <= 2 || dinars) ? groups.pop()! : null;
   if (last !== null) seps.pop();
   if (groups[0]!.length > 12 || groups.slice(1).some((g) => g.length !== 3)) return null;
   const whole = groups.join('');
   const frac = last === null ? '00' : last.padEnd(2, '0');
   // In the currency's own minor units (ADR 0016): whole yen, cents, or thousandths of a dinar.
-  const digits = minorDigits(currency);
   const n = digits === 0 ? Math.round(Number(`${whole}.${frac}`)) : Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0').slice(0, digits));
   return Number.isSafeInteger(n) && n >= 0 && n <= MONEY_MAX ? n : null;
 }

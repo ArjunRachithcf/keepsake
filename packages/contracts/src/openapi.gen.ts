@@ -680,7 +680,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes a wish a group gift with a target (a giver; not a wish someone has claimed; the household's currency first) */
+        /** Makes a wish a group gift with a target (a giver; not a wish someone has claimed; in the wish's currency, or the household's for a wish without a price) */
         post: operations["startGroupGift"];
         /** Back to a plain wish, while nobody else has chipped in */
         delete: operations["endGroupGift"];

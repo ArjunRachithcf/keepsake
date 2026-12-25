@@ -40,6 +40,13 @@ describe('currencies', () => {
 
   it('a page\'s price is read in its currency\'s own minor units, up to the cap', () => {
     expect(minorUnits('12.5', 'KWD')).toBe(12500);
+    // Dinars are written with three decimals: "12.345" is twelve dinars, not twelve thousand.
+    expect(minorUnits('12.345', 'KWD')).toBe(12345);
+    expect(minorUnits('1.250', 'KWD')).toBe(1250);
+    expect(minorUnits('KWD 1,234.500', 'KWD')).toBe(1234500);
+    expect(minorUnits('1,250', 'BHD')).toBe(1250000); // a comma before three digits still groups thousands
+    expect(minorUnits('1.250.000', 'KWD')).toBe(1250000000); // so does a "." that comes twice
+    expect(minorUnits('1.250', 'CHF')).toBe(125000); // and a "." before three digits elsewhere
     expect(minorUnits('1,299', 'INR')).toBe(129900);
     expect(minorUnits('1500', 'JPY')).toBe(1500);
     expect(minorUnits('1,000,000,000', 'CHF')).toBe(MONEY_MAX);
@@ -93,6 +100,15 @@ describe('a wish\'s price', () => {
     expect([over.statusCode, over.json().params?.field]).toEqual([400, 'priceMinor']);
   });
 
+  it('a made-up household currency stored before codes were checked is stamped on nothing', async () => {
+    const { db, send } = await app({ currency: 'XYZ' });
+    const r = await send('alex', 'POST', '/api/wishes', { personId: 'p_alex', name: 'A rug', celebrationId: null, priceMinor: 100 });
+    expect([r.statusCode, r.json().code]).toEqual([409, 'no_currency_yet']);
+    const g = await send('alex', 'POST', '/api/wishes/w_mia_bike/group', { targetMinor: 5000 });
+    expect([g.statusCode, g.json().code]).toEqual([409, 'no_currency_yet']);
+    expect(db.select().from(t.wish).where(eq(t.wish.name, 'A rug')).all()).toEqual([]);
+  });
+
   it('the household\'s currency is an ISO 4217 code Intl knows', async () => {
     const { setHousehold } = await app();
     const r = await setHousehold('XYZ');
@@ -112,7 +128,7 @@ describe('a wish\'s price', () => {
 });
 
 describe('a group gift', () => {
-  it('is in the household\'s currency when it starts, for good; its target and shares go up to the cap', async () => {
+  it('a wish without a price: in the household\'s currency when it starts, for good; its target and shares go up to the cap', async () => {
     const { db, send, setHousehold } = await app();
     await setHousehold('INR');
     const r = await send('alex', 'POST', '/api/wishes/w_mia_bike/group', { targetMinor: MONEY_MAX });
@@ -128,6 +144,25 @@ describe('a group gift', () => {
     expect([over.statusCode, over.json().params?.field], over.body).toEqual([400, 'targetMinor']);
   });
 
+  it('is in the wish\'s own currency, not the household\'s of now', async () => {
+    const { db, send, setHousehold, wish } = await app();
+    db.update(t.wish).set({ priceMinor: 50000, priceCurrency: 'CHF' }).where(eq(t.wish.id, 'w_mia_bike')).run(); // priced while the household was in CHF
+    expect(wish('w_mia_bike')).toEqual({ priceMinor: 50000, priceCurrency: 'CHF' });
+    await setHousehold('INR');
+    const r = await send('alex', 'POST', '/api/wishes/w_mia_bike/group', { targetMinor: 50000 });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(db.select({ currency: t.groupGift.currency }).from(t.groupGift).where(eq(t.groupGift.wishId, 'w_mia_bike')).get()).toEqual({ currency: 'CHF' });
+  });
+
+  it('a priced wish starts one even without a household currency', async () => {
+    const { db, send, setHousehold } = await app();
+    db.update(t.wish).set({ priceMinor: 50000, priceCurrency: 'CHF' }).where(eq(t.wish.id, 'w_mia_bike')).run(); // priced while the household was in CHF
+    await setHousehold(null);
+    const r = await send('alex', 'POST', '/api/wishes/w_mia_bike/group', { targetMinor: 50000 });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(db.select({ currency: t.groupGift.currency }).from(t.groupGift).where(eq(t.groupGift.wishId, 'w_mia_bike')).get()).toEqual({ currency: 'CHF' });
+  });
+
   it('without a household currency, none starts', async () => {
     const { send } = await app({ currency: null });
     const r = await send('alex', 'POST', '/api/wishes/w_mia_bike/group', { targetMinor: 5000 });
@@ -138,17 +173,22 @@ describe('a group gift', () => {
 describe('a draw\'s budget', () => {
   const budget = (db: Db) => db.select({ budgetMinor: t.draw.budgetMinor, budgetCurrency: t.draw.budgetCurrency }).from(t.draw).where(eq(t.draw.celebrationId, 'c_cousins')).get();
 
-  it('is stamped with the household\'s currency and frozen with the draw while it has one', async () => {
+  it('is stamped with the household\'s currency, keeps it while its figure stays, and a new figure takes the household\'s of now', async () => {
     const { db, send, setHousehold } = await app({ draws: true });
     const r = await send('alex', 'POST', '/api/celebrations/c_cousins/draw', { people: ['p_alex', 'p_sam', 'p_robin'], budgetMinor: 5000 });
     expect(r.statusCode, r.body).toBe(201);
     expect(budget(db)).toEqual({ budgetMinor: 5000, budgetCurrency: 'CHF' });
     await setHousehold('EUR');
+    // The same figure again (the form sends every field) relabels nothing.
+    expect((await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { budgetMinor: 5000, notLastYear: true })).statusCode).toBe(200);
+    expect(budget(db)).toEqual({ budgetMinor: 5000, budgetCurrency: 'CHF' });
+    // A figure typed now is typed in the household's currency, as the form labels it, like a wish's price.
     expect((await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { budgetMinor: 6000 })).statusCode).toBe(200);
-    expect(budget(db)).toEqual({ budgetMinor: 6000, budgetCurrency: 'CHF' });
+    expect(budget(db)).toEqual({ budgetMinor: 6000, budgetCurrency: 'EUR' });
     // Without a household currency, a change that keeps the budget is not refused for it.
     await setHousehold(null);
-    expect((await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { notLastYear: true })).statusCode).toBe(200);
+    expect((await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { notLastYear: false })).statusCode).toBe(200);
+    expect(budget(db)).toEqual({ budgetMinor: 6000, budgetCurrency: 'EUR' });
     expect((await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { budgetMinor: null })).statusCode).toBe(200);
     expect(budget(db)).toEqual({ budgetMinor: null, budgetCurrency: null });
     const again = await send('alex', 'PATCH', '/api/celebrations/c_cousins/draw', { budgetMinor: 4000 });

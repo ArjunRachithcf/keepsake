@@ -22,7 +22,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { nextDay } from '../celebrations/dates';
-import { currency, getPerson, managesKid, type Person } from '../household/people';
+import { stampCurrency, getPerson, managesKid, type Person } from '../household/people';
 import { seeWish, type Wish } from '../wishes/wishes';
 
 export type Claim = typeof t.claim.$inferSelect;
@@ -345,13 +345,13 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
 }
 
 /**
- * Makes a wish a group gift with a target (the household's currency first, and the gift's for good: ADR 0016); not one
- * somebody has claimed.
+ * Makes a wish a group gift with a target, in the wish's own currency (the household's for a wish without a price), the
+ * gift's for good (ADR 0016); not one somebody has claimed.
  */
 export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number): Wish {
   const w = giving(db, me, wishId);
   listed(w);
-  const code = currency(db);
+  const code = w.priceCurrency ?? stampCurrency(db);
   if (!code) throw new Refused(409, 'no_currency_yet');
   db.transaction((tx0) => {
     const tx = asDb(tx0);

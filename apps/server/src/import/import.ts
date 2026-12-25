@@ -23,7 +23,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { Refused } from '../errors';
-import { currency, household, type Person } from '../household/people';
+import { household, stampCurrency, type Person } from '../household/people';
 import { MONEY_MAX, minorDigits } from '../money/currencies';
 import { MAX_WISHES } from '../wishes/wishes';
 import { givenFields } from '../gifts/gifts';
@@ -140,7 +140,7 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     return found?.length === 1 ? { celebrationId: found[0]!, status: 'matched' } : { celebrationId: null, status: 'unmatched' };
   };
   const inCelebration = peopleByCelebration(db);
-  const c = currency(db);
+  const c = stampCurrency(db);
   const digits = c ? minorDigits(c) : null;
   const room = new Map<string, number>();
   const roomOf = (personId: string) => {
@@ -242,7 +242,7 @@ export function applyImport(db: Db, me: Person, i: ImportInput, tz = 'UTC', keys
     const { plan, make } = planOf(tx, i);
     if (!plan.ready) throw new Refused(409, 'csv_map_names');
     // Prices are read in the household's currency (planOf drops them without one) and keep it (ADR 0016).
-    const priceCurrency = currency(tx);
+    const priceCurrency = stampCurrency(tx);
     // Only now, with the plan complete and valid: has this file been imported before?
     const seen = fingerprints(i.csv, keys);
     if (seen.some((key) => tx.select().from(t.setting).where(eq(t.setting.key, key)).get())) throw new Refused(409, 'csv_imported_already');

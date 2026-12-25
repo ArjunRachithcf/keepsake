@@ -823,7 +823,7 @@ paths:
     post:
       tags: [gifts]
       operationId: startGroupGift
-      summary: Makes a wish a group gift with a target (a giver; not a wish someone has claimed; the household's currency first)
+      summary: Makes a wish a group gift with a target (a giver; not a wish someone has claimed; in the wish's currency, or the household's for a wish without a price)
       requestBody:
         required: true
         content:

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { migrate, openDb } from '../src/db/open';
+import { StartRefused, migrate, openDb } from '../src/db/open';
 import * as schema from '../src/db/schema';
 
 function checks(sql: string): string[] {
@@ -272,6 +272,28 @@ describe('migrations', () => {
       const raw = new Database(file);
       expect(everyRow(raw)).toEqual(before);
       expect(raw.prepare('select count(*) n from __drizzle_migrations').get()).toEqual(applied);
+      expect(raw.prepare("select count(*) n from pragma_table_info('wish') where name = 'price_currency'").get()).toEqual({ n: 0 });
+      raw.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('before 0016, a household currency that is no ISO 4217 code (taken before codes were checked) stops the start too', () => {
+    const { file, cleanup } = head(15);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'XYZ')").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR;
+      let refused: unknown;
+      try { openDb(file); } catch (e) { refused = e; }
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect((refused as Error).message).toMatch(/the household's currency, "XYZ", is not an ISO 4217 code.*Nothing was changed/);
+      const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
       expect(raw.prepare("select count(*) n from pragma_table_info('wish') where name = 'price_currency'").get()).toEqual({ n: 0 });
       raw.close();
     } finally {

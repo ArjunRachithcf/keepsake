@@ -22,7 +22,7 @@ import * as t from '../db/schema';
 import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
-import { currency, getPerson, type Person } from '../household/people';
+import { stampCurrency, getPerson, type Person } from '../household/people';
 import { today as dayIn } from '../celebrations/dates';
 import { keyId, openRow, sealReceiver, type Keyring } from './sealed';
 
@@ -199,13 +199,14 @@ function writeRules(db: Db, drawId: string, i: DrawInput): void {
 }
 
 /**
- * A budget's currency (ADR 0016): none without a budget; the one it has while it keeps one (frozen with the draw);
- * otherwise the household's, which a new budget needs.
+ * A budget's currency (ADR 0016), as a wish's price is stamped: none without a budget; the same figure again (the form
+ * sends every field) keeps the one it has, so a change of household currency relabels nothing; a figure typed now
+ * (a new budget or a changed one) is typed in the household's currency, as the form labels it, and takes it.
  */
 function budgetCurrency(db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null): string | null {
   if (budgetMinor === null) return null;
-  if (was?.budgetMinor != null && was.budgetCurrency) return was.budgetCurrency;
-  const code = currency(db);
+  if (was?.budgetMinor === budgetMinor && was.budgetCurrency) return was.budgetCurrency;
+  const code = stampCurrency(db);
   if (!code) throw new Refused(409, 'no_currency_yet');
   return code;
 }

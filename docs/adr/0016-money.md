@@ -23,20 +23,26 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   wish's currency and a draw's budget in the household currency (below). A write is refused only when neither a currency
   is given nor a household currency exists. Import stamps the household currency. As built in 0.3b: a wish's price is
   stamped whenever its figure changes, and the same figure sent again (a form sends every field) keeps the currency it
-  had; no price, no currency. A group gift's currency is set when it starts and never changes (`group_gift.currency` is
-  NOT NULL; a raised target and every share are in it). A draw's budget keeps its currency while it has a budget, so an
-  edit that keeps the budget needs no household currency; removing the budget clears it, and a later one is stamped
-  afresh (CHECK `draw_budget_currency`: a budget and its currency come together). `wish.price_currency` has no CHECK
-  yet: `wish` is rebuilt in 0.3c, which can add one.
+  had; no price, no currency. A group gift takes the wish's currency when it starts (the household's for a wish without
+  a price, so a priced wish starts one even without a household currency) and never changes it (`group_gift.currency` is
+  NOT NULL; a raised target and every share are in it). A draw's budget is stamped as a wish's price is: the same figure
+  again keeps its currency, so an edit that keeps the budget needs no household currency; a changed figure is typed in
+  the household currency the form shows and takes it; removing the budget clears it (CHECK `draw_budget_currency`: a
+  budget and its currency come together). `wish.price_currency` has no CHECK yet: `wish` is rebuilt in 0.3c, which can
+  add one. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b checked codes (any three
+  capitals were taken) counts as none.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
-  (reachable through `setCurrency(null)` after a group gift or a budget was made); otherwise
-  `money_columns` would stamp a NULL currency on them. An invented placeholder currency (`XXX`) was rejected: it would
+  (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an
+  ISO 4217 code; otherwise `money_columns` would stamp a NULL or made-up currency on them. `main.ts`
+  prints only that message (`StartRefused`), not a stack trace. An invented placeholder currency (`XXX`) was rejected: it would
   show on every price.
 - **Codes are ISO 4217, checked with `Intl`** (`money/currencies.ts`: `isCurrency`, `minorDigits`), so a currency
   with no minor unit (JPY) or three (KWD) is stored correctly. An unknown code is refused, the household's included
   (`PATCH /api/household`). Minor units are Intl's (CLDR's), the same count the web formats with; for a few
-  currencies they differ from ISO 4217's table.
+  currencies they differ from ISO 4217's table (IDR: 0 in CLDR, 2 in ISO 4217, so "150000.50" IDR reads as 150,001
+  rupiah). A page's price in a three-digit currency reads three digits after its only "." as decimals ("12.345" KWD
+  is 12,345 fils); a comma before three digits still groups thousands.
 - **Caps** rise to 100,000,000,000 minor units in the three CHECKs (`group_gift_target`, `share_amount`,
   `draw_budget`, three table rebuilds, safe since ADR 0021), in `validate.ts`, wherever a route or the preview writes
   the cap, and in `openapi.yaml`: one constant, `MONEY_MAX` (`money/currencies.ts`). A refusal's numbers may go up to

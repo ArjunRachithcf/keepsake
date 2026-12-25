@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { isCurrency } from '../money/currencies';
 import * as schema from './schema';
 
 export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
@@ -89,16 +90,24 @@ export function amountsHaveACurrency(client: Database.Database): void {
     return column === undefined ? cols.length > 0 : cols.some((c) => c.name === column);
   };
   if (!has('wish') || has('wish', 'price_currency')) return;
-  if (has('setting') && client.prepare("SELECT 1 FROM setting WHERE key = 'currency'").get()) return;
+  const stored = has('setting') ? (client.prepare("SELECT value FROM setting WHERE key = 'currency'").get() as { value: string } | undefined)?.value : undefined;
+  // Before this release any three capitals were taken as the household's currency: one Intl does not know is none.
+  if (isCurrency(stored)) return;
   const n = (sql: string) => (client.prepare(sql).get() as { n: number }).n;
   const prices = n('SELECT count(*) n FROM wish WHERE price_minor IS NOT NULL');
   const gifts = has('group_gift') ? n('SELECT count(*) n FROM group_gift') : 0;
   const budgets = has('draw', 'budget_minor') ? n('SELECT count(*) n FROM draw WHERE budget_minor IS NOT NULL') : 0;
   if (prices + gifts + budgets === 0) return;
-  throw new Error(`Keepsake did not start: the database holds ${prices} wish price(s), ${gifts} group gift(s) and ${budgets} draw budget(s), `
-    + 'and the household has no currency. From this release every amount keeps the currency it was typed in, and these '
+  const none = stored === undefined ? 'the household has no currency' : `the household's currency, "${stored}", is not an ISO 4217 code`;
+  throw new StartRefused(`Keepsake did not start: the database holds ${prices} wish price(s), ${gifts} group gift(s) and ${budgets} draw budget(s), `
+    + `and ${none}. From this release every amount keeps the currency it was typed in, and these `
     + 'were typed in the household\'s. Start the previous release, have an admin set the household\'s currency, then start '
     + 'this release again. Nothing was changed.');
+}
+
+/** A start refused for a reason its message gives whoever runs Keepsake in full; main.ts prints only the message. */
+export class StartRefused extends Error {
+  override name = 'StartRefused';
 }
 
 /** Throws, naming up to 10 of them, if any row points at a row that is not there. */

@@ -12,7 +12,7 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { isIn } from '../celebrations/celebrations';
-import { currency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
+import { stampCurrency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = Wish['state'];
@@ -82,7 +82,7 @@ function checkFor(db: Db, personId: string, celebrationId: string | null): void 
 function priced(db: Db, priceMinor: number | null, was?: Pick<Wish, 'priceMinor' | 'priceCurrency'>): { priceMinor: number | null; priceCurrency: string | null } {
   if (priceMinor === null) return { priceMinor, priceCurrency: null };
   if (was && was.priceMinor === priceMinor && was.priceCurrency) return { priceMinor, priceCurrency: was.priceCurrency };
-  const code = currency(db);
+  const code = stampCurrency(db);
   if (!code) throw new Refused(409, 'no_currency_yet');
   return { priceMinor, priceCurrency: code };
 }

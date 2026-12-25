@@ -9,6 +9,7 @@ import { asDb } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import type { Identity, Role } from '../identity';
+import { isCurrency } from '../money/currencies';
 
 export type Person = typeof t.person.$inferSelect;
 
@@ -184,6 +185,16 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
 /** The household's currency (ISO 4217), or null until an admin sets it: prices wait for it (no default). */
 export function currency(db: Db): string | null {
   return db.select().from(t.setting).where(eq(t.setting.key, 'currency')).get()?.value ?? null;
+}
+
+/**
+ * The currency a new amount is stamped with (ADR 0016): the household's, when it is one Intl knows. One stored before
+ * `PATCH /api/household` checked codes with `isCurrency` (any three capitals were taken) is no currency here, so a new
+ * price waits for an admin to set a real one rather than taking the made-up code for good.
+ */
+export function stampCurrency(db: Db): string | null {
+  const code = currency(db);
+  return isCurrency(code) ? code : null;
 }
 
 export function setCurrency(db: Db, code: string | null): void {

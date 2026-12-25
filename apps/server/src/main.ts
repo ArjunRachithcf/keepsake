@@ -2,7 +2,7 @@ import { buildApp } from './app';
 import { ensureSetupLink, watchSetupLink } from './auth/invites';
 import { pruneSessions } from './auth/sessions';
 import { loadConfig } from './config';
-import { openDb } from './db/open';
+import { StartRefused, openDb } from './db/open';
 import { SealError, keyFileWarning, sealingKey } from './draws/sealed';
 import { scheduleMorning } from './jobs/morning';
 import { vapidKey } from './push/keys';
@@ -11,7 +11,17 @@ import { vapidKey } from './push/keys';
 // so this runs before any file is made.
 process.umask(0o077);
 const cfg = loadConfig(); // refuses to start in homerslab mode without its settings
-const db = openDb(cfg.dbFile); // creates and migrates the database in the data folder
+// Creates and migrates the database in the data folder. A start it refuses (StartRefused) says why for whoever runs
+// Keepsake, so that message is all they see, not a stack trace around it.
+const db = (() => {
+  try {
+    return openDb(cfg.dbFile);
+  } catch (e) {
+    if (!(e instanceof StartRefused)) throw e;
+    console.error(e.message);
+    process.exit(1);
+  }
+})();
 const { app, morning } = await buildApp(cfg, db, { logger: true });
 pruneSessions(db);
 // The draws' key (ADR 0004): standalone makes its file once here; without a usable key Keepsake runs, but draws are
