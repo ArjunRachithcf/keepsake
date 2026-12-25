@@ -41,6 +41,41 @@ describe('reading a page', () => {
     const offers = ld({ '@type': 'Product', name: 'Set', offers: [{ price: '1', priceCurrency: 'EUR', sku: 'small' }, { price: '2', priceCurrency: 'EUR', sku: 'large' }] });
     expect(read(offers, 'https://shop.test/set?sku=large').amount).toBe('2');
   });
+  it('what it costs now: not a crossed-out price, not a 0, a sale before the price it was', () => {
+    const spec = (...x: unknown[]) => ld({ '@type': 'Product', name: 'Kite', offers: { '@type': 'Offer', priceSpecification: x } });
+    expect(read(spec({ priceType: 'https://schema.org/ListPrice', price: '99', priceCurrency: 'CHF' }, { price: '79', priceCurrency: 'CHF' })).amount).toBe('79');
+    expect(read(spec({ priceType: 'https://schema.org/ListPrice', price: '99', priceCurrency: 'CHF' })).amount).toBe('99');
+    const meta = (k: string, v: string) => `<meta property="product:${k}" content="${v}">`;
+    const price = meta('price:amount', '99') + meta('price:currency', 'CHF');
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '0', priceCurrency: 'EUR' } }) + price)).toEqual({ name: 'Kite', amount: '99', currency: 'CHF' });
+    expect(read(price + meta('sale_price:amount', '79')).amount).toBe('79');
+    // a sale with dates may be over
+    expect(read(price + meta('sale_price:amount', '79') + meta('sale_price_dates', '2020-01-01/2020-02-01')).amount).toBe('99');
+  });
+  it('the product the page is about: never the price of another one beside it', () => {
+    const kite = { '@type': 'Product', name: 'Kite', url: '/p/kite/', offers: { price: '34', priceCurrency: 'CHF' } };
+    const rope = { '@type': 'Product', name: 'Rope', url: '/p/rope', offers: { price: '5', priceCurrency: 'CHF' } };
+    const list = (...x: unknown[]) => ({ '@type': 'ItemList', itemListElement: x.map((item) => ({ '@type': 'ListItem', item })) });
+    expect(read(ld(list(rope), kite))).toEqual({ name: 'Kite', amount: '34', currency: 'CHF' });
+    expect(read(ld(rope, kite), 'https://shop.test/p/kite?from=mail').name).toBe('Kite');
+    expect(read(ld({ '@type': 'Product', name: 'Kite' }, rope))).toEqual({ name: 'Kite', amount: null, currency: null });
+    // written twice, once without its price
+    expect(read(ld({ '@type': 'Product', name: 'Kite' }, kite)).amount).toBe('34');
+    // a page of many products names none of them
+    expect(read(`<title>All toys</title>${ld(list(rope, kite))}`)).toEqual({ name: 'All toys', amount: null, currency: null });
+  });
+  it('a price in the page\'s visible parts, when it says only one; line breaks inside a JSON-LD text', () => {
+    const cur = '<meta itemprop="priceCurrency" content="CHF">';
+    expect(read(`<title>Kite</title>${cur}<span class="p" itemprop="price" content="19.90">now 19.90</span>`)).toEqual({ name: 'Kite', amount: '19.90', currency: 'CHF' });
+    expect(read(`<title>Kite</title>${cur}<b itemprop="price"> 19.90 </b><b itemprop="price">19.90</b>`).amount).toBe('19.90');
+    expect(read(`<title>Kite</title>${cur}<b itemprop="price">19.90</b><b itemprop="price">5.00</b>`).amount).toBeNull();
+    expect(read('<script type="application/ld+json">{"@type":"Product","name":"Kite","description":"a\nb","offers":{"price":"9","priceCurrency":"CHF"}}</script>')).toEqual({ name: 'Kite', amount: '9', currency: 'CHF' });
+  });
+  it('a currency said beside the price, or in it; "$" alone is many countries\'', () => {
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '9' } }) + '<meta property="og:price:currency" content="CHF">').currency).toBe('CHF');
+    const minor = (amount: string) => proposal('l', { name: 'Kite', amount, currency: null }, 'CHF').pagePrice;
+    expect([minor('CHF 25.–'), minor('25,50 €'), minor('$25'), minor('25'), minor('CHFX 25')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'EUR', amountMinor: 2550 }, null, null, null]);
+  });
   it('a page that keeps robots out names no wish; a product called so does', () => {
     for (const title of ['Just a moment...', 'Attention Required! | Cloudflare', 'Access Denied', 'Robot Check', '404 Not Found', 'Are you a human?']) expect(read(`<title>${title}</title>`).name, title).toBeNull();
     expect(read(ld({ '@type': 'Product', name: 'Just a moment (a novel)' })).name).toBe('Just a moment (a novel)');
@@ -57,7 +92,7 @@ describe('reading a page', () => {
   });
 
   it('a page made to be slow to read is not: no pattern runs over the page, tags are counted and bounded', () => {
-    for (const html of ['<script'.repeat(150_000), `<script type="application/ld+json">${'['.repeat(90_000)}</script>`, '<meta '.repeat(170_000) + '>', `<meta content="${'"'.repeat(900_000)}`, '<title>'.repeat(140_000), `<${'a'.repeat(1 << 20)}`]) {
+    for (const html of ['<script'.repeat(150_000), `<script type="application/ld+json">${'['.repeat(90_000)}</script>`, '<meta '.repeat(170_000) + '>', `<meta content="${'"'.repeat(900_000)}`, '<title>'.repeat(140_000), 'itemprop '.repeat(200_000) + '>', '<' + ' itemprop=price'.repeat(130_000) + '>', '<b itemprop=price>'.repeat(110_000), `<${'a'.repeat(1 << 20)}`]) {
       const t = performance.now();
       readPage(html);
       expect(performance.now() - t, html.slice(0, 20)).toBeLessThan(500);

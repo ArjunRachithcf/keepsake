@@ -89,3 +89,11 @@ promise, so it can change or close; then the name in the link's address is what 
 **Read when it is pasted** (same day): the web app asks for the page as soon as a link stands in the box, without a
 press; the name written in the link's own address shows at once and needs no page. What someone typed is never replaced,
 and a page that cannot be read stops nobody.
+
+**Better prices** (2026-12-25; the user: "better price finding from links"): what a thing costs now, or nothing. A
+crossed-out or recommended price is taken only when there is no other, a 0 never, a sale price before the price it was
+(unless the sale has dates: it may be over). Of several products on a page, the one with the link's own address, else
+the first that does not stand in a list; another product's price is never used, and a page of many products gives only
+its title. Also read: a price in the page's visible parts (`itemprop="price"`), only when the page says a single one;
+JSON-LD with line breaks inside its texts; a currency written with the amount ("CHF 25.–", "25 €", never "$" alone).
+Measured: 10 of 10 Transa products, name and price.
