@@ -2,6 +2,9 @@
 // message, which is written for people to read. The browser adds the Origin header every change needs.
 export type * from '@keepsake/contracts';
 
+/** What signs people in under HomersLab when the household names nothing else (KEEPSAKE_EDGE_NAME; Homeward ADR 0022). */
+export const DEFAULT_EDGE_NAME = 'Homeward';
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }

@@ -5,7 +5,7 @@
 // (under the field that made it, or under its row for a new address): only its hash is kept.
 // Under HomersLab, guests cannot reach Keepsake yet (Homeward #317): no link is made there.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { api, message, type GuestLink, type GuestLinkMade, type GuestLinks } from './api';
+import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks } from './api';
 import { day, numericDate } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
@@ -82,7 +82,8 @@ export function LinksList({ title, filter, make, footer, plain }: {
           </li>,
           made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
         ])}
-        {make && homersLab && <li className="row"><span className="row-sub wrap">Links for guests work once {household?.edgeName ?? 'Homeward'} lets guests in (Homeward #317). Until then nobody outside the household can open one.</span></li>}
+        {/* Waits for the edge to let guests in (Homeward #317). */}
+        {make && homersLab && <li className="row"><span className="row-sub wrap">Links for guests work once {household?.edgeName ?? DEFAULT_EDGE_NAME} lets guests in. Until then nobody outside the household can open one.</span></li>}
         {make && !homersLab && (
           <li className="row">
             <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { [make.field]: text.trim() } }) }); setText(''); }); }}>

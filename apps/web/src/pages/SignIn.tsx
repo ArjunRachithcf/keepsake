@@ -3,7 +3,7 @@
 // kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
 // on a desktop the words sit beside the card.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy } from '../ui';
@@ -90,7 +90,7 @@ const intro = (
 );
 
 /** What the welcome and the card under HomersLab say: the name is the household's (KEEPSAKE_EDGE_NAME), else Homeward. */
-const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? 'Homeward'} signs you in; Keepsake has no sign-in of its own here.`;
+const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? DEFAULT_EDGE_NAME} signs you in; Keepsake has no sign-in of its own here.`;
 
 /**
  * The public welcome (ADR 0014): where HomersLab's edge sends someone who opens Keepsake signed out, instead of
@@ -142,7 +142,7 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
     return (
       <AuthFrame intro={intro}>
         <section className="glass-thick ks-auth-card" aria-labelledby="si-h">
-          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from {session.edgeName ?? 'Homeward'}</h2></div>
+          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from {session.edgeName ?? DEFAULT_EDGE_NAME}</h2></div>
           <p className="ks-auth-lede">{signsYouIn(session.edgeName)}</p>
         </section>
       </AuthFrame>

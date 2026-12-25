@@ -1132,7 +1132,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode until HomersLab lets guests in (Homeward #317) */
+        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode until guests can reach Keepsake (Homeward #317) */
         post: operations["shareLink"];
         delete?: never;
         options?: never;
@@ -1151,7 +1151,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A personal draw link for one named guest (the host; refused in homerslab mode until HomersLab lets guests in): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
+        /** A personal draw link for one named guest (the host; refused in homerslab mode until guests can reach Keepsake): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
         post: operations["inviteGuest"];
         delete?: never;
         options?: never;

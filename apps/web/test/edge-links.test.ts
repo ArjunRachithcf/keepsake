@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EdgeSignOut, leaveForSignOut } from '../src/account';
 import type { Household } from '../src/api';
 import { HouseholdContext } from '../src/household';
+import { LinksList } from '../src/links';
 import { HouseholdPage, InviteRow } from '../src/pages/HouseholdPage';
 import { SignIn } from '../src/pages/SignIn';
 
@@ -81,6 +82,17 @@ describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'
     expect(text).toContain('People and roles come from Homeward.');
     expect(text).toContain('In Homeward, in a new tab.');
     expect(text).not.toContain('HomersLab');
+  });
+
+  it('the list of guest links says the household\'s edge lets guests in, and names no product', async () => {
+    vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links: [] }) }));
+    const make = { label: 'Who it is for', field: 'label' as const, url: '/people/p_sam/links', button: 'Make a link' };
+    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: household('Rachith'), reload: async () => undefined } }, h(LinksList, { title: 'Shared by link', make }))); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    const text = host.textContent ?? '';
+    expect(text).toContain('Rachith lets guests in');
+    expect(text).not.toContain('HomersLab');
+    expect(text).not.toContain('Homeward');
   });
 
   it('the card for someone the edge signed in without a role names it too', () => {

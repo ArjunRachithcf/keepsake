@@ -3,7 +3,7 @@
 // the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
 // their own page (Family › their name › Remove).
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
@@ -41,7 +41,7 @@ export function HouseholdPage() {
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   const standalone = household.mode === 'standalone';
   // What signs people in under HomersLab, by the name its household gives it (KEEPSAKE_EDGE_NAME).
-  const edge = household.edgeName ?? 'Homeward';
+  const edge = household.edgeName ?? DEFAULT_EDGE_NAME;
   useEffect(() => { api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setCelebrations(c.upcoming), () => undefined); }, []);
   useEffect(() => { api<{ links: unknown[] }>('/links').then((l) => setLinks(l.links.length), () => undefined); }, []);
   const run = async (f: () => Promise<unknown>) => {
@@ -200,7 +200,7 @@ export function HouseholdPage() {
 }
 
 /** HomersLab: people join at the edge (KEEPSAKE_INVITE_URL), another site, so it opens in a new tab. */
-export function InviteRow({ url, edgeName = 'Homeward' }: { url: string; edgeName?: string }) {
+export function InviteRow({ url, edgeName = DEFAULT_EDGE_NAME }: { url: string; edgeName?: string }) {
   return (
     <ul className="group glass">
       <li>
