@@ -2,7 +2,7 @@
 // text size applies everywhere. The vendored kit stays as Homeward has it, so its px sizes are still in the bundle;
 // each one must be overridden by a later rule for the same selector, in the same at-rules, with a size that is not in
 // px. Keepsake's own CSS has no px font size at all, besides the width in a fit-to-the-screen formula (`calc()` with
-// vw: the words fit the screen's width whatever the text size, and the formula's cap is in rem). Line heights are
+// vw inside a min() or clamp() capped in rem: the words fit the screen's width whatever the text size). Line heights are
 // unitless. text-size-adjust stays the kit's 100% until a real Android phone says otherwise (ADR 0015).
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -19,15 +19,32 @@ beforeAll(async () => {
     .flatMap((f) => (f.type === 'asset' && f.fileName.endsWith('.css') ? [String(f.source)] : [])).join('\n');
 }, 120_000);
 
-/** A value's px, leaving out those inside a calc() that also holds vw (a fit to the screen's width). */
+/** A min() or clamp() value's own arguments, split at its top-level commas; none for anything else. */
+const capArgs = (value: string) => {
+  const m = /^(min|clamp)\((.*)\)$/.exec(value.trim());
+  if (!m) return [];
+  const out: string[] = [];
+  let depth = 0, from = 0;
+  const body = m[2]!;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '(') depth++; else if (body[i] === ')') depth--;
+    else if (body[i] === ',' && !depth) { out.push(body.slice(from, i).trim()); from = i + 1; }
+  }
+  return [...out, body.slice(from).trim()];
+};
+/** A value's px. The px inside a calc() that also holds vw are a width (a fit to the screen's width), left out only
+ *  when the whole value is a min() or clamp() capped in rem (or by a custom property, as a Large's rem cap is), so the
+ *  size still follows the reader's text size; `calc(14px + 0.1vw)` on its own is a px size. */
 const px = (value: string) => {
   let v = value, m: RegExpExecArray | null;
-  const fit = /calc\(/g;
-  while ((m = fit.exec(v))) {
-    let depth = 0, j = m.index + 4;
-    for (; j < v.length; j++) { if (v[j] === '(') depth++; else if (v[j] === ')' && !--depth) break; }
-    const inner = v.slice(m.index, j + 1);
-    if (/vw/.test(inner)) { v = v.slice(0, m.index) + v.slice(j + 1); fit.lastIndex = m.index; }
+  if (capArgs(value).some((a) => /^[\d.]+rem$|^var\(--[\w-]+\)$/.test(a))) {
+    const fit = /calc\(/g;
+    while ((m = fit.exec(v))) {
+      let depth = 0, j = m.index + 4;
+      for (; j < v.length; j++) { if (v[j] === '(') depth++; else if (v[j] === ')' && !--depth) break; }
+      const inner = v.slice(m.index, j + 1);
+      if (/vw/.test(inner)) { v = v.slice(0, m.index) + v.slice(j + 1); fit.lastIndex = m.index; }
+    }
   }
   return /\d(\.\d+)?px/.test(v);
 };
@@ -85,6 +102,31 @@ describe('text sizes in rem', () => {
     const list = rules(own);
     expect(pxSizes(list).map((f) => `${f.sel} { ${f.prop}: ${f.value} }`)).toEqual([]);
     expect(list.filter((r) => /line-height\s*:\s*[^;]*\dpx/.test(r.body) || /(^|;)\s*font\s*:[^;]*\/\s*[\d.]+px/.test(r.body)).map((r) => r.sel)).toEqual([]);
+  });
+
+  it('lets px widths into a size only inside a min() or clamp() capped in rem', () => {
+    expect(px('min(5rem, calc((min(100vw, 520px) - 44px) / var(--n) / 0.6))')).toBe(false);
+    expect(px('min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.58))')).toBe(false);
+    expect(px('calc(14px + 0.1vw)')).toBe(true);
+    expect(px('min(80px, calc(10px + 2vw))')).toBe(true);
+    expect(px('clamp(24px, 3vw, 32px)')).toBe(true);
+    expect(px('max(2rem, calc(14px + 1vw))')).toBe(true);
+  });
+
+  it('rounds each line-height ratio up, so no line box falls a hair short of its px and moves a line by a pixel', () => {
+    // A ratio such as 22 / 17 written to 4 places must be 1.2942, not 1.2941: 1.2941 × 17 = 21.9997 px, and Chrome
+    // lays that line out a pixel higher than the 22 px it replaced.
+    const short = [...own.matchAll(/line-height\s*:\s*(\d+\.\d{4,})(?=\s*[;}]|$)/gm)].map((m) => m[1]!).filter((r) => {
+      const x = Number(r);
+      for (let b = 8; b <= 96; b++) { const a = Math.round(x * b); if (a / b - x > 1e-9 && a / b - x < 0.0001) return true; }
+      return false;
+    });
+    expect([...new Set(short)]).toEqual([]);
+  });
+
+  it('a badge in a row title keeps the 24 px line box it had from the title (12 px × 2)', () => {
+    const badge = rules(own).filter((r) => selectors(r.sel).some((s) => /\.row-title \.badge$/.test(s)));
+    expect(badge.map((r) => decls(r.body).get('line-height'))).toEqual(['2']);
   });
 
   it('no line height in the built CSS is in px', () => {
