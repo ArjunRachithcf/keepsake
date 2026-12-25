@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { openDb } from '../src/db/open';
+import { migrate, openDb } from '../src/db/open';
 import * as schema from '../src/db/schema';
 
 function checks(sql: string): string[] {
@@ -119,12 +119,147 @@ describe('migrations', () => {
     }
   });
 
+  it('a migration that rebuilds parent tables keeps every row that points at them (foreign keys off around it)', () => {
+    const { dir, file, migrateTo } = head();
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      // Rebuilt as drizzle-kit writes a rebuild: the four tables most others point at, one after the other.
+      const rebuild = ['person', 'celebration', 'wish', 'guest_link'].flatMap((t) => rebuildSql(c, t));
+      c.close();
+      migrateTo('rebuild_parents', rebuild);
+      const now = openDb(file).$client;
+      expect(everyRow(now)).toEqual(before);
+      expect(Object.values(before).every((rows) => rows.length > 0)).toBe(true);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      expect(describeDb(now)).toEqual(describeDb(openDb(':memory:').$client));
+      now.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a migration that leaves a row pointing at nothing stops the start and changes nothing', () => {
+    const { dir, file, migrateTo } = head();
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      const applied = c.prepare('select count(*) n from __drizzle_migrations').get();
+      c.close();
+      // With foreign keys off nothing cascades: the wish's claims, picture and thank-you would point at nothing.
+      migrateTo('orphans', ["DELETE FROM wish WHERE id = 'w1'"]);
+      const raw = new Database(file);
+      expect(() => migrate(raw, dir)).toThrow(/not migrated.*claim row \d+ -> wish.*Nothing was changed/);
+      expect(raw.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(raw.inTransaction).toBe(false);
+      expect(everyRow(raw)).toEqual(before);
+      expect(raw.prepare('select count(*) n from __drizzle_migrations').get()).toEqual(applied);
+      raw.close();
+      expect(() => openDb(file)).toThrow(/not migrated/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('nothing to apply: foreign keys stay on and the start does not check every row again', () => {
+    const { dir, file } = head();
+    try {
+      openDb(file).$client.close();
+      const raw = new Database(file);
+      raw.pragma('foreign_keys = ON');
+      raw.exec('PRAGMA foreign_keys = OFF; INSERT INTO claim (id, wish_id, quantity, state, created_at, updated_at) VALUES (\'x\', \'gone\', 1, \'claimed\', \'t\', \'t\'); PRAGMA foreign_keys = ON;');
+      expect(() => migrate(raw, dir)).not.toThrow();
+      expect(raw.pragma('foreign_keys', { simple: true })).toBe(1);
+      raw.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('the latest snapshot is in sync with the schema', async () => {
     const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number }[] };
     const snapshot = JSON.parse(readFileSync(join(drizzleDir, 'meta', `${String(journal.entries.at(-1)!.idx).padStart(4, '0')}_snapshot.json`), 'utf8'));
     expect(await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(schema, snapshot.id))).toEqual([]);
   });
 });
+
+/**
+ * A data folder at the head of drizzle/, and a way to add one more migration to its journal (as `pnpm db:generate`
+ * would, the next number and a later `when`).
+ */
+function head() {
+  const dir = mkdtempSync(join(tmpdir(), 'keepsake-mig-'));
+  mkdirSync(join(dir, 'meta'));
+  const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number; version: string; breakpoints: boolean }[] };
+  for (const e of journal.entries) copyFileSync(join(drizzleDir, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
+  writeFileSync(join(dir, 'meta/_journal.json'), JSON.stringify(journal));
+  process.env.KEEPSAKE_MIGRATIONS_DIR = dir;
+  const migrateTo = (name: string, statements: string[]) => {
+    const last = journal.entries.at(-1)!;
+    const tag = `${String(last.idx + 1).padStart(4, '0')}_${name}`;
+    writeFileSync(join(dir, `${tag}.sql`), statements.join('--> statement-breakpoint\n'));
+    journal.entries.push({ ...last, idx: last.idx + 1, tag, when: last.when + 1000 });
+    writeFileSync(join(dir, 'meta/_journal.json'), JSON.stringify(journal));
+  };
+  return { dir, file: join(dir, 'k.sqlite'), migrateTo };
+}
+
+/** drizzle-kit's rebuild of a table, its own CREATE statement unchanged (its indexes go with the DROP and come back). */
+function rebuildSql(db: Database.Database, table: string): string[] {
+  const { sql } = db.prepare("select sql from sqlite_master where type = 'table' and name = ?").get(table) as { sql: string };
+  const indexes = (db.prepare("select sql from sqlite_master where type = 'index' and tbl_name = ? and sql is not null").all(table) as { sql: string }[]).map((i) => i.sql);
+  // As drizzle-kit writes it: the new name, and CHECKs with bare column names (`"person"."role"` would name the old table).
+  const create = sql.replace(/^CREATE TABLE [`"]?\w+[`"]?/, `CREATE TABLE \`__new_${table}\``).replaceAll(`"${table}".`, '');
+  expect(create).not.toBe(sql);
+  return ['PRAGMA foreign_keys=OFF;', create, `INSERT INTO \`__new_${table}\` SELECT * FROM \`${table}\`;`, `DROP TABLE \`${table}\`;`,
+    `ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\`;`, 'PRAGMA foreign_keys=ON;', ...indexes];
+}
+
+/** Every row of every table, in a fixed order (the database's content, whatever its row ids). */
+function everyRow(db: Database.Database): Record<string, string[]> {
+  const tables = db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%' order by name").all() as { name: string }[];
+  const out: Record<string, string[]> = {};
+  for (const { name } of tables) {
+    const rows = (db.prepare(`select * from "${name}"`).all() as Record<string, unknown>[]).map((r) => JSON.stringify(r, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v))).sort();
+    if (rows.length) out[name] = rows;
+  }
+  return out;
+}
+
+/**
+ * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
+ * a guest's claim, a group gift and its share, a wish picture, a thank-you, a draw with its sealed assignments, a guest
+ * session; and rows that point at them with ON DELETE SET NULL (a wish's celebration and `was_for`, an answer's wish).
+ */
+function seedChildren(c: Database.Database) {
+  const at = '2026-11-01T10:00:00.000Z';
+  c.prepare("insert into person (id, name, role, created_at, admin_since) values ('p1','A','admin',?,?),('p2','B','adult',?,null),('k1','C','kid',?,null)").run(at, at, at, at);
+  c.prepare("insert into manager (kid_id, manager_id) values ('k1','p1')").run();
+  c.prepare("insert into celebration (id, name, date, poster, recurrence, host_id, created_at) values ('c1','X','2026-12-24','pine','yearly','p1',?),('c0','Y','2026-06-01','gold','none','p1',?)").run(at, at);
+  c.prepare("insert into celebration_person (celebration_id, person_id) values ('c1','p1'),('c1','p2')").run();
+  const wish = c.prepare("insert into wish (id, person_id, celebration_id, name, position, state, added_by, created_at, updated_at, was_for, picture_id) values (?,?,?,?,?,'listed','p1',?,?,?,?)");
+  wish.run('w1', 'p1', 'c1', 'Kite', 0, at, at, null, 'pic1');
+  wish.run('w2', 'p1', null, 'Bike', 1, at, at, 'c0', null);
+  c.prepare("insert into wish_picture (wish_id, jpeg) values ('w1', x'ffd8ffd9')").run();
+  c.prepare("insert into guest_link (id, kind, person_id, label, token_hash, created_by, approved_at, created_at) values ('g1','share','p1','Gran','h1','p2',?,?)").run(at, at);
+  c.prepare("insert into guest_session (id, link_id, device_hash, created_at, last_seen_at, expires_at) values ('gs1','g1','d1',?,?,?)").run(at, at, at);
+  const claim = c.prepare("insert into claim (id, wish_id, giver_id, guest_id, quantity, state, created_at, updated_at) values (?,?,?,?,1,'claimed',?,?)");
+  claim.run('cl1', 'w1', 'p2', null, at, at);
+  claim.run('cl2', 'w1', null, 'g1', at, at);
+  c.prepare("insert into group_gift (wish_id, organizer_id, target_minor, state, created_at, updated_at) values ('w2','p2',5000,'open',?,?)").run(at, at);
+  c.prepare("insert into share (id, wish_id, giver_id, amount_minor, created_at, updated_at) values ('s1','w2','p2',2500,?,?)").run(at, at);
+  c.prepare("insert into share_change (wish_id, giver_id, day, changes) values ('w2','p2','2026-11-01',1)").run();
+  c.prepare("insert into thank_you (id, wish_id, written_by, text, day) values ('ty1','w1','p1','Thanks','2026-12-26')").run();
+  c.prepare("insert into question (id, person_id, asker_id, text, asked_at, deliver_at, state, answer_wish_id, answered_at) values ('q1','p1','p2','Size?',?,?,'answered','w1',?)").run(at, at, at);
+  c.prepare("insert into draw (id, celebration_id, year, rules_version, created_by, created_at, updated_at) values ('d1','c1',2026,1,'p1',?,?)").run(at, at);
+  c.prepare("insert into draw_participant (id, draw_id, kind, person_id, guest_id, created_at) values ('dp1','d1','person','p1',null,?),('dp2','d1','person','p2',null,?),('dp3','d1','guest',null,'g1',?)").run(at, at, at);
+  c.prepare("insert into draw_exclusion (draw_id, a, b) values ('d1','dp1','dp2')").run();
+  c.prepare("insert into draw_assignment (draw_id, giver_id, sealed, key_id) values ('d1','dp1',x'00','k'),('d1','dp2',x'01','k'),('d1','dp3',x'02','k')").run();
+  c.prepare("insert into notice (id, person_id, kind, subject_id, about_id, day) values ('n1','p1','remind','c1','p2','2026-12-17')").run();
+}
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
 // migration may be regenerated until its PR is ready to merge; that PR adds it here.
