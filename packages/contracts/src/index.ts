@@ -25,6 +25,8 @@ export type WishPatch = S['WishPatch'];
 export type Poster = S['Poster'];
 export type Recurrence = S['Recurrence'];
 export type Celebration = S['Celebration'];
+export type DayPlan = S['DayPlan'];
+export type DaySlot = S['DaySlot'];
 export type CelebrationInput = S['CelebrationInput'];
 export type CelebrationPatch = S['CelebrationPatch'];
 export type Celebrations = S['Celebrations'];
@@ -51,6 +53,9 @@ export const ROLES = ['admin', 'adult', 'kid'] as const satisfies readonly Role[
 export const CLAIM_STATES = ['claimed', 'bought', 'given'] as const satisfies readonly ClaimState[];
 export const GROUP_STATES = ['open', 'bought', 'given'] as const satisfies readonly GroupState[];
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const satisfies readonly Poster[];
+export const DAY_ANSWERS = ['yes', 'maybe', 'no'] as const satisfies readonly S['AnswerDaysInput']['answers'][number]['answer'][];
+/** At most this many days in one question (AskDaysInput). */
+export const MAX_DAYS = 12;
 
 // M4
 export type AskedQuestion = S['AskedQuestion'];

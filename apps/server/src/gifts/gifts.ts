@@ -21,7 +21,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { nextDate } from '../celebrations/dates';
+import { nextDay } from '../celebrations/dates';
 import { currency, getPerson, managesKid, type Person } from '../household/people';
 import { seeWish, type Wish } from '../wishes/wishes';
 
@@ -40,8 +40,9 @@ export const seesGifts = (me: Pick<Person, 'id' | 'role'>, w: Pick<Wish, 'person
 
 /** The household's celebrations and who is in them, read once for an answer. */
 export interface Calendar { byId: Map<string, Celebration>; ofPerson: (personId: string) => Celebration[] }
-export function calendarOf(db: Db): Calendar {
-  const all = allCelebrations(db);
+/** `as`: a celebration as someone sees it (days.ts asSeenBy), for a day that is shown rather than kept to. */
+export function calendarOf(db: Db, as: (c: Celebration) => Celebration = (c) => c): Calendar {
+  const all = allCelebrations(db).map(as);
   const people = peopleByCelebration(db);
   return { byId: new Map(all.map((c) => [c.id, c])), ofPerson: (id) => all.filter((c) => people.get(c.id)?.includes(id)) };
 }
@@ -49,7 +50,7 @@ export function calendarOf(db: Db): Calendar {
 /** A yearly celebration's day a gift given on `on` counts for: one up to this many days before (a late gift), or the next. */
 export const LATE_DAYS = 30;
 const minusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
-const occurrence = (c: Celebration, on: string) => (c.recurrence === 'none' ? c.date : nextDate(c.date, 'yearly', minusDays(on, LATE_DAYS)));
+const occurrence = (c: Celebration, on: string) => (c.recurrence === 'none' ? c.date : nextDay(c, minusDays(on, LATE_DAYS)));
 
 type WishFor = Pick<Wish, 'personId' | 'celebrationId' | 'wasFor'>;
 /**
@@ -63,7 +64,7 @@ export function occasionOf(w: WishFor, on: string, cal: Calendar): { celebration
   if (c) return { celebrationId: c.id, date: occurrence(c, on) };
   const was = w.wasFor ? cal.byId.get(w.wasFor) : undefined;
   if (was && was.recurrence === 'none' && was.date >= minusDays(on, LATE_DAYS)) return { celebrationId: was.id, date: was.date };
-  const next = cal.ofPerson(w.personId).map((x) => ({ x, d: nextDate(x.date, x.recurrence, on) })).filter((n) => n.d >= on)
+  const next = cal.ofPerson(w.personId).map((x) => ({ x, d: nextDay(x, on) })).filter((n) => n.d >= on)
     .sort((a, b) => a.d.localeCompare(b.d) || a.x.name.localeCompare(b.x.name))[0];
   return next ? { celebrationId: next.x.id, date: next.d } : { celebrationId: null, date: null };
 }

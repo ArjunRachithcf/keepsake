@@ -1,9 +1,9 @@
 // Celebrations (spec §3, ADR 0007): everyone sees them; grown-ups host; the host or an admin changes them.
-import { POSTERS } from '@keepsake/contracts';
+import { MAX_DAYS, POSTERS } from '@keepsake/contracts';
 import type { CelebrationInput, Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { ids, isDate, isId, nullablePlainText, object, oneOf, plainText, type Body } from '../validate';
+import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, object, oneOf, plainText, type Body } from '../validate';
 
 const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people'];
 const RECURRENCES = ['none', 'yearly'] as const;
@@ -24,6 +24,12 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 
+function replaces(b: Body): string | null {
+  if (b.replaces === undefined || b.replaces === null) return null;
+  if (!isId(b.replaces)) throw new Refused(400, 'replaces: a day plan');
+  return b.replaces;
+}
+
 export function celebrationRoutes(api: Router, data: Data) {
   api.get('/celebrations', (r) => data.view(r).celebrations());
 
@@ -38,6 +44,39 @@ export function celebrationRoutes(api: Router, data: Data) {
 
   api.patch('/celebrations/:celebrationId', (r) => {
     data.celebrations.edit(r, r.params.celebrationId, fields(object(r.body, FIELDS), false));
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.post('/celebrations/:celebrationId/day', (r) => {
+    const b = object(r.body, ['options', 'hidden', 'kids', 'replaces']);
+    if (!Array.isArray(b.options) || b.options.length < 1 || b.options.length > MAX_DAYS) throw new Refused(400, 'options: 1 to 12 days');
+    const options = b.options.map((o) => daySlot(object(o, ['date', 'from', 'to'])));
+    if (new Set(options.map((o) => `${o.date} ${o.from} ${o.to}`)).size !== options.length) throw new Refused(400, 'options: each once');
+    data.celebrations.askDays(r, r.params.celebrationId, { options, hidden: bool(b, 'hidden') ?? false, kids: bool(b, 'kids') ?? true, replaces: replaces(b) });
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.put('/celebrations/:celebrationId/day', (r) => {
+    const b = object(r.body, ['date', 'from', 'to', 'hidden', 'replaces']);
+    data.celebrations.pickDay(r, r.params.celebrationId, { ...daySlot(b), hidden: bool(b, 'hidden') ?? false, replaces: replaces(b) });
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.delete('/celebrations/:celebrationId/day/:planId', (r) => {
+    data.celebrations.dropDay(r, r.params.celebrationId, r.params.planId);
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.put('/celebrations/:celebrationId/day/:planId/answers', (r) => {
+    const b = object(r.body, ['answers', 'personId']);
+    const answers = dayAnswers(b.answers);
+    if (b.personId !== undefined && !isId(b.personId)) throw new Refused(400, 'personId: someone of the household');
+    data.celebrations.answerDays(r, r.params.celebrationId, r.params.planId, (b.personId as string | undefined) ?? null, answers);
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.post('/celebrations/:celebrationId/day/:planId/remind', (r) => {
+    data.celebrations.remindDays(r, r.params.celebrationId, r.params.planId);
     return data.view(r).celebration(r.params.celebrationId);
   });
 

@@ -194,3 +194,11 @@ Buying, payment, shop integrations, price tracking, public registries for strang
 2026-12-25, decided by Arjun: any grown-up adds a child from Family (`POST /children`), under HomersLab too, and is one of
 their parents; the form says it is for parents and legal guardians only, and nothing is added until they confirm they are
 one. The child has a birthday from the start. A parent, not only an admin, makes and cancels their kid's sign-in link.
+
+
+**The day to celebrate on** (2026-12-25). A celebration may be celebrated on another day than its own, all day or from
+when to when, this once: a yearly one is on its own day again next year. On its page a grown-up picks the day, or asks
+the family about up to twelve days, each with its time; everyone asked says they can, maybe or can't (parents for their
+kids), everyone asked sees the answers, and whoever asked picks. Kids are asked unless switched off. Any grown-up may do
+this for a birthday, and may keep it from whoever's birthday it is: they are not asked, not told, and see their birthday
+as before. Gifts, reminders and a draw follow the chosen day. A yearly celebration moves at most 60 days.

@@ -14,6 +14,10 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
 - Once a **one-off** celebration's day has passed (in the household's time zone), its wishes that were not given are
   for **any time** (decided 2026-11-25, PR #8 review): they stay on the person's list instead of dropping out of every
   chip. A yearly one rolls on to its next date and keeps its wishes.
+- **Celebrated on another day** (2026-12-25): a yearly celebration's row says which of its days moved and where
+  (`moved_for`, `moved_to`), for that one time; a one-off's own date moves. The question, its days and answers are
+  `day_plan`, `day_option`, `day_answer`. Its own day changed, or birthdays merged, clears them. A plan hidden from a
+  birthday's own person exists beside one they may make, and every read of theirs goes through `asSeenBy`.
 - **Birthdays** (2026-12-25): a person's birthday is a yearly celebration marked as theirs, and stored nowhere else, so
   the two cannot disagree: setting it makes the celebration, and a new day moves it. **Only the person sets
   theirs**, and everyone does: the app asks for the whole date before anything else, right after the passkey at sign-up

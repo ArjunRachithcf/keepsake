@@ -82,6 +82,20 @@ export function monthDays(m: string): { date: string; column: number }[] {
   return Array.from({ length: n }, (_, i) => { const date = `${m}-${two(i + 1)}`; return { date, column: ((parts(date).wd + 6) % 7) + 1 }; });
 }
 
+/** "12 Jan": a day beside another one. */
+export const dayMonthShort = (d: string) => { const p = parts(d); return `${p.day} ${MONTHS[p.m]}`; };
+/** "14:30 to 19:00" */
+export const slotTime = (t: { from: string | null; to: string | null }) => `${t.from} to ${t.to}`;
+/** "16th" */
+export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+/** "Alex, Robin and Sam" */
+export const listOf = (xs: string[]) => (xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+/** "4, 8 and 9 January", "30 January and 2 February" */
+export function daysText(ds: string[]): string {
+  return listOf(ds.map((d, i) => (ds[i + 1]?.slice(0, 7) === d.slice(0, 7) ? String(Number(d.slice(8))) : longDay(d))));
+}
+
 /** "from October 2026", for a dated profile part. */
 export const since = (iso: string | null) => { if (!iso) return ''; const p = parts(iso); return `from ${MONTHS_LONG[p.m]} ${p.y}`; };
 

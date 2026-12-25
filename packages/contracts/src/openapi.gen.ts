@@ -655,6 +655,86 @@ export interface paths {
         patch: operations["editCelebration"];
         trace?: never;
     };
+    "/celebrations/{celebrationId}/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** The day and time it is celebrated, for the next time it comes */
+        put: operations["pickDay"];
+        /** Asks the family which of these days suit; the same days again keep their answers */
+        post: operations["askDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/day/{planId}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Which of the days someone can come (the caller, or a kid of theirs) */
+        put: operations["answerDays"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/day/{planId}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tells who has not answered yet, once a day at most */
+        post: operations["remindDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/day/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** No longer asked, and on its own day again */
+        delete: operations["dropDay"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/celebrations/{celebrationId}/merge": {
         parameters: {
             query?: never;
@@ -1553,10 +1633,10 @@ export interface components {
         Notice: {
             id: string;
             /**
-             * @description reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch)
+             * @description reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set";
             on: components["schemas"]["Day"];
             read: boolean;
             celebration: components["schemas"]["CelebrationRef"] | null;
@@ -1890,6 +1970,14 @@ export interface components {
             name: string;
             date: components["schemas"]["Day"];
             nextDate: components["schemas"]["Day"];
+            /** @description Its own day the next time it comes: nextDate, unless it is celebrated on another day this once */
+            ownDate: components["schemas"]["Day"];
+            /** @description From when to when, when chosen with its day */
+            time: components["schemas"]["DaySlotTime"] | null;
+            /** @description The caller may ask for, or pick, the day to celebrate on */
+            canPlan: boolean;
+            /** @description The day asked about or chosen; two when one is kept from whoever's birthday it is and they chose their own (the first counts) */
+            plans: components["schemas"]["DayPlan"][];
             /** @description From today in the household's time zone to nextDate (negative: past) */
             daysUntil: number;
             upcoming: boolean;
@@ -1913,6 +2001,78 @@ export interface components {
             canEdit: boolean;
             /** @description Its latest draw, in short (no pairs), or none */
             draw?: components["schemas"]["DrawSummary"] | null;
+        };
+        /** @description HH:MM, 24-hour */
+        ClockTime: string;
+        /** @description A day, all of it (from and to null) or from when to when (to before from: into the night) */
+        DaySlot: {
+            date: components["schemas"]["Day"];
+            from: components["schemas"]["ClockTime"] | null;
+            to: components["schemas"]["ClockTime"] | null;
+        };
+        DaySlotTime: {
+            from: components["schemas"]["ClockTime"];
+            to: components["schemas"]["ClockTime"];
+        };
+        AskDaysInput: {
+            options: components["schemas"]["DaySlot"][];
+            /**
+             * @description A birthday: whoever was born that day is not asked and not told
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * @description Kids are asked too
+             * @default true
+             */
+            kids: boolean;
+            /** @description The day plan being changed, when hidden changes with it */
+            replaces?: components["schemas"]["Id"] | null;
+        };
+        PickDayInput: {
+            date: components["schemas"]["Day"];
+            from: components["schemas"]["ClockTime"] | null;
+            to: components["schemas"]["ClockTime"] | null;
+            /** @default false */
+            hidden: boolean;
+            replaces?: components["schemas"]["Id"] | null;
+        };
+        AnswerDaysInput: {
+            /** @description A kid of the caller; left out, the caller */
+            personId?: components["schemas"]["Id"];
+            answers: {
+                option: components["schemas"]["Id"];
+                /** @enum {string} */
+                answer: "yes" | "maybe" | "no";
+            }[];
+        };
+        /** @description The day to celebrate on, asked of the family (open) or chosen; only sent to whom it is not kept from */
+        DayPlan: {
+            id: components["schemas"]["Id"];
+            /** @description Kept from whoever's birthday it is */
+            hidden: boolean;
+            kids: boolean;
+            open: boolean;
+            askedBy: components["schemas"]["PersonRef"] | null;
+            /** @description The caller may pick, change it and remind */
+            canManage: boolean;
+            chosen: components["schemas"]["DaySlot"] | null;
+            options: {
+                id: components["schemas"]["Id"];
+                date: components["schemas"]["Day"];
+                from: components["schemas"]["ClockTime"] | null;
+                to: components["schemas"]["ClockTime"] | null;
+                yes: components["schemas"]["Id"][];
+                maybe: components["schemas"]["Id"][];
+                no: components["schemas"]["Id"][];
+            }[];
+            asked: components["schemas"]["Id"][];
+            /** @description Who has not answered every day yet */
+            waiting: components["schemas"]["Id"][];
+            /** @description They were reminded today already */
+            reminded: boolean;
+            /** @description Whom the caller answers for: themselves when asked, and their kids */
+            answersFor: components["schemas"]["Id"][];
         };
         MergeInput: {
             /** @description The other birthday */
@@ -2190,6 +2350,7 @@ export interface components {
         personId: components["schemas"]["Id"];
         wishId: components["schemas"]["Id"];
         celebrationId: components["schemas"]["Id"];
+        planId: components["schemas"]["Id"];
         questionId: components["schemas"]["Id"];
         ideaId: components["schemas"]["Id"];
         linkId: components["schemas"]["Id"];
@@ -3432,6 +3593,154 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    pickDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickDayInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    askDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskDaysInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    answerDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerDaysInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    remindDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dropDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                planId: components["parameters"]["planId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     mergeBirthdays: {

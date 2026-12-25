@@ -845,6 +845,113 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /celebrations/{celebrationId}/day:
+    parameters:
+      - { $ref: '#/components/parameters/celebrationId' }
+    post:
+      tags: [celebrations]
+      operationId: askDays
+      summary: Asks the family which of these days suit; the same days again keep their answers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskDaysInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Celebration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    put:
+      tags: [celebrations]
+      operationId: pickDay
+      summary: The day and time it is celebrated, for the next time it comes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PickDayInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Celebration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /celebrations/{celebrationId}/day/{planId}/answers:
+    parameters:
+      - { $ref: '#/components/parameters/celebrationId' }
+      - { $ref: '#/components/parameters/planId' }
+    put:
+      tags: [celebrations]
+      operationId: answerDays
+      summary: Which of the days someone can come (the caller, or a kid of theirs)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerDaysInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Celebration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /celebrations/{celebrationId}/day/{planId}/remind:
+    parameters:
+      - { $ref: '#/components/parameters/celebrationId' }
+      - { $ref: '#/components/parameters/planId' }
+    post:
+      tags: [celebrations]
+      operationId: remindDays
+      summary: Tells who has not answered yet, once a day at most
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Celebration' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /celebrations/{celebrationId}/day/{planId}:
+    parameters:
+      - { $ref: '#/components/parameters/celebrationId' }
+      - { $ref: '#/components/parameters/planId' }
+    delete:
+      tags: [celebrations]
+      operationId: dropDay
+      summary: No longer asked, and on its own day again
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Celebration' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /celebrations/{celebrationId}/merge:
     parameters:
       - { $ref: '#/components/parameters/celebrationId' }
@@ -1523,6 +1630,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    planId:
+      name: planId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     questionId:
       name: questionId
       in: path
@@ -1993,7 +2105,7 @@ components:
       required: [id, kind, on, read, celebration, person, question, by]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised], description: 'reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch)' }
+        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set], description: 'reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen' }
         on: { $ref: '#/components/schemas/Day' }
         read: { type: boolean }
         celebration: { anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
@@ -2467,12 +2579,16 @@ components:
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, date, nextDate, daysUntil, upcoming, place, poster, recurrence, birthdays, sameDay, canSplit, host, people, toApprove, canEdit]
+      required: [id, name, date, nextDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, poster, recurrence, birthdays, sameDay, canSplit, host, people, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
         date: { $ref: '#/components/schemas/Day' }
         nextDate: { $ref: '#/components/schemas/Day' }
+        ownDate: { $ref: '#/components/schemas/Day', description: 'Its own day the next time it comes: nextDate, unless it is celebrated on another day this once' }
+        time: { description: 'From when to when, when chosen with its day', anyOf: [{ $ref: '#/components/schemas/DaySlotTime' }, { type: 'null' }] }
+        canPlan: { type: boolean, description: 'The caller may ask for, or pick, the day to celebrate on' }
+        plans: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/DayPlan' }, description: 'The day asked about or chosen; two when one is kept from whoever''s birthday it is and they chose their own (the first counts)' }
         daysUntil: { type: integer, description: 'From today in the household''s time zone to nextDate (negative: past)' }
         upcoming: { type: boolean }
         place: { type: [string, 'null'] }
@@ -2498,6 +2614,91 @@ components:
         draw:
           description: Its latest draw, in short (no pairs), or none
           anyOf: [{ $ref: '#/components/schemas/DrawSummary' }, { type: 'null' }]
+
+    ClockTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', description: 'HH:MM, 24-hour' }
+    DaySlot:
+      description: 'A day, all of it (from and to null) or from when to when (to before from: into the night)'
+      type: object
+      additionalProperties: false
+      required: [date, from, to]
+      properties:
+        date: { $ref: '#/components/schemas/Day' }
+        from: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+        to: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+    DaySlotTime:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { $ref: '#/components/schemas/ClockTime' }
+        to: { $ref: '#/components/schemas/ClockTime' }
+    AskDaysInput:
+      type: object
+      additionalProperties: false
+      required: [options]
+      properties:
+        options: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/DaySlot' } }
+        hidden: { type: boolean, default: false, description: 'A birthday: whoever was born that day is not asked and not told' }
+        kids: { type: boolean, default: true, description: Kids are asked too }
+        replaces: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }], description: 'The day plan being changed, when hidden changes with it' }
+    PickDayInput:
+      type: object
+      additionalProperties: false
+      required: [date, from, to]
+      properties:
+        date: { $ref: '#/components/schemas/Day' }
+        from: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+        to: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+        hidden: { type: boolean, default: false }
+        replaces: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+    AnswerDaysInput:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        personId: { $ref: '#/components/schemas/Id', description: 'A kid of the caller; left out, the caller' }
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [option, answer]
+            properties:
+              option: { $ref: '#/components/schemas/Id' }
+              answer: { type: string, enum: [yes, maybe, no] }
+    DayPlan:
+      description: The day to celebrate on, asked of the family (open) or chosen; only sent to whom it is not kept from
+      type: object
+      additionalProperties: false
+      required: [id, hidden, kids, open, askedBy, canManage, chosen, options, asked, waiting, reminded, answersFor]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        hidden: { type: boolean, description: Kept from whoever's birthday it is }
+        kids: { type: boolean }
+        open: { type: boolean }
+        askedBy: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        canManage: { type: boolean, description: 'The caller may pick, change it and remind' }
+        chosen: { anyOf: [{ $ref: '#/components/schemas/DaySlot' }, { type: 'null' }] }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, date, from, to, yes, maybe, no]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              date: { $ref: '#/components/schemas/Day' }
+              from: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+              to: { anyOf: [{ $ref: '#/components/schemas/ClockTime' }, { type: 'null' }] }
+              yes: { type: array, items: { $ref: '#/components/schemas/Id' } }
+              maybe: { type: array, items: { $ref: '#/components/schemas/Id' } }
+              no: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        asked: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        waiting: { type: array, items: { $ref: '#/components/schemas/Id' }, description: Who has not answered every day yet }
+        reminded: { type: boolean, description: They were reminded today already }
+        answersFor: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'Whom the caller answers for: themselves when asked, and their kids' }
 
     MergeInput:
       type: object

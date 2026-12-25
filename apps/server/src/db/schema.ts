@@ -121,6 +121,9 @@ export const celebration = sqliteTable('celebration', {
   birthYear: integer('birth_year'),
   /** A birthday shown as part of another's on the same day (its people and wishes are there meanwhile), or null. */
   mergedInto: text('merged_into').references((): AnySQLiteColumn => celebration.id, { onDelete: 'set null' }),
+  /** A yearly one celebrated on another day this once: which of its days, and when instead (celebrations/days.ts). */
+  movedFor: text('moved_for'),
+  movedTo: text('moved_to'),
 }, (t) => [
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),
@@ -132,6 +135,42 @@ export const celebrationPerson = sqliteTable('celebration_person', {
   celebrationId: text('celebration_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.celebrationId, t.personId] }), index('celebration_person_person').on(t.personId)]);
+
+/**
+ * The day a celebration is celebrated on (celebrations/days.ts), for one time it comes: asked of the family (`open`), or
+ * chosen (`date`, and from when to when). Two at most: one a birthday's own person does not see (`hidden`), one they do.
+ */
+export const dayPlan = sqliteTable('day_plan', {
+  id: text('id').primaryKey(),
+  celebrationId: text('celebration_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
+  /** The celebration's own day this is about, and the day it had before any choice (a one-off's own day moves). */
+  forDate: text('for_date').notNull(),
+  was: text('was').notNull(),
+  hidden: integer('hidden').notNull().default(0),
+  kids: integer('kids').notNull().default(1),
+  open: integer('open').notNull().default(0),
+  askedBy: text('asked_by').references(() => person.id, { onDelete: 'set null' }),
+  date: text('date'),
+  fromTime: text('from_time'),
+  toTime: text('to_time'),
+  remindedOn: text('reminded_on'),
+  createdAt: text('created_at').notNull(),
+}, (t) => [uniqueIndex('day_plan_celebration').on(t.celebrationId, t.hidden)]);
+
+export const dayOption = sqliteTable('day_option', {
+  id: text('id').primaryKey(),
+  planId: text('plan_id').notNull().references(() => dayPlan.id, { onDelete: 'cascade' }),
+  date: text('date').notNull(),
+  fromTime: text('from_time'),
+  toTime: text('to_time'),
+}, (t) => [index('day_option_plan').on(t.planId)]);
+
+export const DAY_ANSWERS = ['yes', 'maybe', 'no'] as const;
+export const dayAnswer = sqliteTable('day_answer', {
+  optionId: text('option_id').notNull().references(() => dayOption.id, { onDelete: 'cascade' }),
+  personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  answer: text('answer', { enum: DAY_ANSWERS }).notNull(),
+}, (t) => [primaryKey({ columns: [t.optionId, t.personId] }), check('day_answer_answer', sql`${t.answer} IN ('yes', 'maybe', 'no')`)]);
 
 /**
  * A wish (ADR 0007): belongs to its person; for one celebration, or any time (celebration_id null).
@@ -510,9 +549,9 @@ export const idea = sqliteTable('idea', {
 /**
  * The kinds of notice. The Gate's second re-attack added three: someone became an admin (everyone, at the batch: C1),
  * someone else ended your sessions (you, at once: C2), the target of a group gift you chipped in to went up (its
- * sharers, at the batch: Q3).
+ * sharers, at the batch: Q3). `day_asked` and `day_set`: which day to celebrate on, and the day chosen (days.ts).
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

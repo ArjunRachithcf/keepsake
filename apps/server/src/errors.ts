@@ -32,6 +32,13 @@ export const MESSAGES = [
   'only they set their own birthdate', 'birthday: a whole date, YYYY-MM-DD', 'birthday: a day that has come',
   'its day is their birthdate, which only they change', 'a birthday is not removed: it goes when they leave the household', 'it is their birthday: it stays every year, for whoever was born that day', 'a birthday has no draw: its gifts are for whoever was born that day',
   'only birthdays on the same day become one',
+  // the day to celebrate on: nothing here may say that one is kept from whoever's birthday it is
+  'no such day to answer', 'only whoever asked, its host or an admin picks the day', 'hidden: only on a birthday, from whoever was born that day',
+  'hidden: it is your own birthday', 'it has a draw: its people see its day', 'its day has come: ask before it', 'date: a day from today on',
+  'date: at most 60 days from its own day, or a year ahead for one that comes once', 'its first day has passed: choose another',
+  'you answer for yourself, and for a kid of yours', 'they are not asked', 'the day is chosen already', 'the days have changed: look again',
+  'they were reminded today already', 'from, to: two different times, HH:MM, or neither', 'replaces: a day plan', 'options: 1 to 12 days',
+  'options: each once', 'answers: one for each day', 'personId: someone of the household',
   // gifts (M2): only ever said to a giver, or to the person and kids before any gift is read
   'your own wishes are for others to give', 'grown-ups claim gifts and chip in', 'only a wish on the list can be given',
   'it is not a group gift', 'it is a group gift: chip in instead', 'you have given it already',
@@ -91,7 +98,7 @@ export type Message = (typeof MESSAGES)[number];
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
-  'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'token', 'label',
+  'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
   'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

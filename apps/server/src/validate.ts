@@ -1,6 +1,6 @@
 // Request bodies checked against what contracts/openapi.yaml declares (the contract tests send the spec's samples).
 // Each reader returns the value or throws Refused(400) with a message naming the field.
-import { CLAIM_STATES } from '@keepsake/contracts';
+import { CLAIM_STATES, DAY_ANSWERS, MAX_DAYS } from '@keepsake/contracts';
 import { Refused, type Field, type Template } from './errors';
 
 export type Body = Record<string, unknown>;
@@ -134,7 +134,8 @@ export function sizes(b: Body) {
   return (v as { label: string; value: string }[]).map((s) => ({ label: s.label.trim(), value: s.value.trim() }));
 }
 import { isDate as isDay } from './celebrations/dates';
-export { isDate } from './celebrations/dates';
+import { isDate } from './celebrations/dates';
+export { isDate };
 
 /** An instant with its time zone (ISO 8601, e.g. 2026-12-24T18:00:00.000Z or +01:00), or null. Returned in UTC. */
 export function nullableDateTime(b: Body, field: string): string | null | undefined {
@@ -231,4 +232,23 @@ export function shopLink(body: unknown): string {
   if (!v) throw Refused.field('url', 'required');
   if (!v.startsWith('https:')) throw new Refused(409, 'Keepsake reads only https pages of public shops: type the wish instead');
   return v;
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** A day, all of it or from when to when. */
+export function daySlot(b: Body): { date: string; from: string | null; to: string | null } {
+  if (!isDate(b.date)) throw new Refused(400, 'date: a day, YYYY-MM-DD');
+  const [from, to] = [b.from ?? null, b.to ?? null];
+  if (from === null && to === null) return { date: b.date, from: null, to: null };
+  if (typeof from !== 'string' || typeof to !== 'string' || !TIME.test(from) || !TIME.test(to) || from === to) throw new Refused(400, 'from, to: two different times, HH:MM, or neither');
+  return { date: b.date, from, to };
+}
+/** Which of the days asked about someone can come: one answer for each day. */
+export function dayAnswers(xs: unknown): { option: string; answer: (typeof DAY_ANSWERS)[number] }[] {
+  if (!Array.isArray(xs) || xs.length < 1 || xs.length > MAX_DAYS) throw new Refused(400, 'answers: one for each day');
+  return xs.map((x) => {
+    const a = object(x, ['option', 'answer']);
+    if (!isId(a.option)) throw Refused.field('option', 'required');
+    return { option: a.option, answer: oneOf(a, 'answer', DAY_ANSWERS, { required: true })! };
+  });
 }
