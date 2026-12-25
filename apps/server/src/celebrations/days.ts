@@ -51,6 +51,13 @@ export function plansFor(db: Db, me: Pick<Person, 'id'>, c: Celebration, today: 
   return plansOf(db, c.id).filter((p) => p.forDate === on && !(p.hidden && theirs)).sort((a, b) => b.hidden - a.hidden);
 }
 
+/** The time of day chosen for one time it comes, as this person may know it: null for all day, or nothing chosen. */
+export function timeOn(db: Db, me: Pick<Person, 'id'>, c: Celebration, on: string, day: string): { from: string; to: string } | null {
+  const theirs = born(db, c).includes(me.id);
+  const p = plansOf(db, c.id).filter((x) => x.forDate === on && x.date === day && !(x.hidden && theirs)).sort((a, b) => b.hidden - a.hidden)[0];
+  return p?.fromTime && p.toTime ? { from: p.fromTime, to: p.toTime } : null;
+}
+
 /** Everyone it concerns: the household for a birthday, else its people and its host; never whom it is hidden from. */
 export function concerned(db: Db, c: Celebration, p: Pick<DayPlan, 'hidden'>): string[] {
   const theirs = born(db, c);

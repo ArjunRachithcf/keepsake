@@ -63,10 +63,10 @@ function wallClock(timeZone: string, at: number): number {
   return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second));
 }
 
-/** The instant a day's `hour`:00 falls on in a time zone (the morning batch, ADR 0008). */
-export function atHour(day: string, hour: number, timeZone: string): Date {
+/** The instant a day's `hour`:00 falls on in a time zone (the morning batch, ADR 0008); with `minute`, any time of it. */
+export function atHour(day: string, hour: number, timeZone: string, minute = 0): Date {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  const want = Date.UTC(y, m - 1, d, hour);
+  const want = Date.UTC(y, m - 1, d, hour, minute);
   let at = want - (wallClock(timeZone, want) - want);
   // Once more across a change of offset (summer time) between the guess and the answer.
   at = want - (wallClock(timeZone, at) - at);

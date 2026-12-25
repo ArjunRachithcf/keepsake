@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
+import { AddToCalendar } from '../calendar';
 import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
@@ -108,6 +109,7 @@ export function Guest() {
           <p className="ks-block-title">{page.name ? `Hello, ${page.name}` : page.kind === 'share' ? 'A list shared with you' : 'You are in the draw'}</p>
           <GuestTitle title={who ?? c?.name ?? 'Your draw'} />
           {c && <p className="ks-block-title">{who ? `${c.name}, ` : ''}{longDay(c.date)}</p>}
+          {c && <AddToCalendar guest event={{ name: c.name, date: c.date, time: null, place: c.place, url: null }} />}
         </div>
       </header>
       {page.secondDeviceOn && (

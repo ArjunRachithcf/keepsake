@@ -21,6 +21,8 @@ export function guestRoutes(api: Router, data: Data) {
 
   api.get('/guest', { guest: true }, (r) => data.guest.view(r).page());
 
+  api.get('/guest/event.ics', { guest: true, calendar: true }, (r) => data.guest.view(r).celebrationFile());
+
   api.put('/guest/name', { guest: true }, (r) => {
     data.guest.setName(r, plainText(object(r.body, ['name']), 'name', 60, { required: true })!);
     return data.guest.view(r).page();

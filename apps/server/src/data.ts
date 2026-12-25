@@ -18,6 +18,7 @@ import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, mergeBirthd
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
+import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
@@ -448,6 +449,21 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         homersLabWaits();
         const made = reissueLink(db, me(r), id);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
+      },
+    },
+    /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
+    calendar: {
+      make: (r: Req, i: FeedInput) => {
+        if (cfg.mode === 'homerslab') throw new Refused(409, 'calendar links work once HomersLab lets calendars in');
+        return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
+      },
+      change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },
+      stop: (r: Req) => dropFeed(db, me(r)),
+      /** What a calendar reads: as whoever made the link, and only its dates. One answer for every link that opens nothing. */
+      read: (r: Req, token: string) => {
+        const p = cfg.mode === 'homerslab' ? null : calendarReader(db, token);
+        if (!p) throw new Refused(404, 'not found');
+        return viewFor(db, cfg, p, fastifyRequestOf(r)).calendarFile();
       },
     },
     /** The sheet import (import/import.ts): admins only, checked there too. */

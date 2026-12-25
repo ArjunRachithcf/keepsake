@@ -219,3 +219,10 @@ the family about up to twelve days, each with its time; everyone asked says they
 kids), everyone asked sees the answers, and whoever asked picks. Kids are asked unless switched off. Any grown-up may do
 this for a birthday, and may keep it from whoever's birthday it is: they are not asked, not told, and see their birthday
 as before. Gifts, reminders and a draw follow the chosen day. A yearly celebration moves at most 60 days.
+
+**In your own calendar** (2026-12-25). A grown-up makes one link their calendar follows: the celebrations they are part of
+or host, everyone's birthdays and, off to begin with, the days they give a gift (it says "Gift day", never what or for
+whom). It shows each day as that person knows it, so a day kept from whoever's birthday it is stays out of theirs, and a
+moved day moves by itself. Never a wish, a claim, a draw or an age. The link works without signing in: it is shown once,
+and its maker replaces or stops it. One celebration may also be added once, as a file or in Google Calendar, by guests of
+its draw too. ADR 0012.

@@ -948,6 +948,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own calendar link: what it shows and when a calendar last read it (null: none); never its address again */
+        get: operations["getCalendarLink"];
+        /** What the caller's calendar link shows; its address stays */
+        put: operations["changeCalendarLink"];
+        /** A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode until its edge lets calendars in */
+        post: operations["makeCalendarLink"];
+        /** Ends the caller's calendar link at once (also when there is none) */
+        delete: operations["endCalendarLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar/{token}/keepsake.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** What a calendar reads at a link: the dates its maker may see, and nothing of gifts or draws. The token is all it needs; one 404 for every link that opens nothing */
+        get: operations["readCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/event.ics": {
+        parameters: {
+            query?: {
+                /** @description One that comes every year: its own day, every year */
+                every?: "year";
+            };
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        /** One celebration as a calendar file, on the day the caller knows */
+        get: operations["celebrationFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/links": {
         parameters: {
             query?: never;
@@ -1101,6 +1162,23 @@ export interface paths {
         };
         /** What the guest's link reaches: one person's wishes (a share link) or their draw and their person's list for the celebration (a draw link), as a giver sees them */
         get: operations["getGuestPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest/event.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A draw link's celebration as a calendar file, on the draw's day (404 for a share link) */
+        get: operations["guestCelebrationFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1841,6 +1919,30 @@ export interface components {
         GuestLinkMade: {
             link: components["schemas"]["GuestLink"];
             /** @description Shown this once: the token is in the #fragment and only its hash is kept */
+            url: string;
+        };
+        CalendarShows: {
+            /** @description Those the person is part of or hosts */
+            celebrations: boolean;
+            /** @description Everyone's in the household */
+            birthdays: boolean;
+            /** @description The days they said they give a gift: the day only, never what or for whom */
+            giftDays: boolean;
+        };
+        CalendarLink: {
+            link: components["schemas"]["CalendarLinkInfo"] | null;
+        };
+        CalendarLinkInfo: {
+            celebrations: boolean;
+            birthdays: boolean;
+            giftDays: boolean;
+            createdAt: components["schemas"]["DateTime"];
+            /** @description When a calendar last read it */
+            lastReadAt: components["schemas"]["DateTime"] | null;
+        };
+        CalendarLinkMade: {
+            link: components["schemas"]["CalendarLinkInfo"];
+            /** @description Shown this once: only the hash of its token is kept */
             url: string;
         };
         ShareLinkInput: {
@@ -4108,6 +4210,155 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getCalendarLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link, or none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    changeCalendarLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarShows"];
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    makeCalendarLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarShows"];
+            };
+        };
+        responses: {
+            /** @description The link and its address */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarLinkMade"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    endCalendarLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    readCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description iCalendar text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    celebrationFile: {
+        parameters: {
+            query?: {
+                /** @description One that comes every year: its own day, every year */
+                every?: "year";
+            };
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description iCalendar text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listLinks: {
         parameters: {
             query?: never;
@@ -4316,6 +4567,32 @@ export interface operations {
             200: components["responses"]["GuestAnswer"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    guestCelebrationFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
+                "X-Keepsake-Link": components["parameters"]["guestLink"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description iCalendar text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setGuestName: {

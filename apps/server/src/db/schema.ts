@@ -586,6 +586,20 @@ export const pushSubscription = sqliteTable('push_subscription', {
   failingSince: text('failing_since'),
 }, (t) => [index('push_subscription_person').on(t.personId)]);
 
+/**
+ * A person's calendar link (celebrations/calendar.ts): whoever holds it reads the dates they may see, without signing in.
+ * One each, its token here as its SHA-256 only; what goes in, and when a calendar last read it.
+ */
+export const calendarFeed = sqliteTable('calendar_feed', {
+  personId: text('person_id').primaryKey().references(() => person.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  celebrations: integer('celebrations').notNull(),
+  birthdays: integer('birthdays').notNull(),
+  giftDays: integer('gift_days').notNull(),
+  createdAt: text('created_at').notNull(),
+  lastReadAt: text('last_read_at'),
+}, (t) => [uniqueIndex('calendar_feed_token').on(t.tokenHash)]);
+
 /** "Remind me": one person asks to be reminded `days` before each celebration of another (ADR 0010). Only theirs to see. */
 export const reminder = sqliteTable('reminder', {
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

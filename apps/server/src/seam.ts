@@ -5,6 +5,7 @@
 //   it is refused with a 500;
 // - 3xx: refused (Keepsake's API never redirects);
 // - 400 and above: `{ error }` only, the message from the fixed catalogue (src/errors.ts);
+// - a calendar route's answer ({ ics }) is checked the same way, then leaves as its text, as text/calendar;
 // - headers: only the names below, and no cookie but the session's and the guest session's.
 // Both hooks sit on each route (installSeam's onRoute), so they run after every scope-level hook.
 // At start-up it refuses any /api route not made by the router (src/router.ts), and any route-level hook, serializer or
@@ -60,7 +61,11 @@ function wrong(req: FastifyRequest, reply: FastifyReply, payload: unknown): stri
 /** The guard as a function (installed by installSeam as the API's last onSend hook). */
 export async function guardAnswer(req: FastifyRequest, reply: FastifyReply, payload: unknown): Promise<unknown> {
   const why = wrong(req, reply, payload);
-  if (!why) return payload;
+  if (!why) {
+    if (!req.routeOptions.config.calendar || reply.statusCode !== 200 || typeof payload !== 'string') return payload;
+    void reply.type('text/calendar; charset=utf-8');
+    return (JSON.parse(payload) as { ics: string }).ics;
+  }
   (payload as { destroy?: () => void } | null)?.destroy?.();
   req.log.error({ url: req.routeOptions.url, status: reply.statusCode, why }, 'an answer refused at the seam');
   for (const h of Object.keys(reply.getHeaders())) if (!API_HEADERS.has(h.toLowerCase()) || h.toLowerCase() === 'set-cookie') reply.removeHeader(h);

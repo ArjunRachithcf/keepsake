@@ -252,3 +252,14 @@ export function dayAnswers(xs: unknown): { option: string; answer: (typeof DAY_A
     return { option: a.option, answer: oneOf(a, 'answer', DAY_ANSWERS, { required: true })! };
   });
 }
+
+/** What a calendar link shows: all three said. */
+export function calendarShows(body: unknown): { celebrations: boolean; birthdays: boolean; giftDays: boolean } {
+  const b = object(body, ['celebrations', 'birthdays', 'giftDays']);
+  const said = (f: 'celebrations' | 'birthdays' | 'giftDays') => {
+    const v = bool(b, f);
+    if (v === undefined) throw Refused.field(f, 'required');
+    return v;
+  };
+  return { celebrations: said('celebrations'), birthdays: said('birthdays'), giftDays: said('giftDays') };
+}
