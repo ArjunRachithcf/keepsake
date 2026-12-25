@@ -15,8 +15,9 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, mergeBirthdays, splitBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
+import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
@@ -169,6 +170,19 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (refused) throw refused.e;
     return v;
   };
+  const planning = (r: Req, id: string, kind: 'day_asked' | 'day_set' | null, f: (check: (c: Celebration, m: Move) => void) => DayPlan | null) => drawsTold(r, () => {
+    const by = me(r);
+    const moved: string[] = [];
+    const p = f((c, m) => { moved.push(...drawsMoved(db, c, m, day())); });
+    auditMoves(db, by, moved);
+    if (p && kind) {
+      const c = mustGetCelebration(db, id);
+      const all = new Set(concerned(db, c, p));
+      const to = kind === 'day_asked' ? withParents(db, askedOf(db, c, p)) : [...all];
+      tellLater(kind, id, { again: true, people: to.filter((x) => x !== by.id && all.has(x)) });
+    }
+    settled(0);
+  });
   const previews = { inFlight: new Set<string>(), all: 0, recent: new Map<string, number[]>() };
 
   return {
@@ -559,6 +573,16 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           settled(0);
         });
       },
+      /**
+       * The day to celebrate on (celebrations/days.ts): asked, picked, dropped. Its draws only move later, as when its
+       * date changes, and a move is audited; whoever it concerns is told, never whom it is hidden from.
+       */
+      askDays: (r: Req, id: string, i: PlanInput & { kids: boolean; options: Slot[] }) => planning(r, id, 'day_asked', (check) => askDays(db, me(r), id, i, day(), check)),
+      pickDay: (r: Req, id: string, i: PlanInput & Slot) => planning(r, id, 'day_set', (check) => pickDay(db, me(r), id, i, day(), check)),
+      dropDay: (r: Req, id: string, planId: string) => planning(r, id, null, (check) => { dropDay(db, me(r), id, planId, day(), check); return null; }),
+      answerDays: (r: Req, id: string, planId: string, personId: string | null, answers: { option: string; answer: DayAnswer }[]) =>
+        answerDays(db, me(r), id, planId, personId ?? me(r).id, answers, day()),
+      remindDays: (r: Req, id: string, planId: string) => atomically(() => tellLater('day_asked', id, { again: true, people: remindDays(db, me(r), id, planId, day()) })),
       /** Two birthdays on the same day as one celebration, and each their own again. */
       merge: (r: Req, id: string, withId: string) => { mergeBirthdays(db, me(r), id, withId); return changed(undefined); },
       split: (r: Req, id: string) => { splitBirthdays(db, me(r), id); return changed(undefined); },

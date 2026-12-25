@@ -2,7 +2,7 @@
 // it is: violet is someone's own day, deep teal and teal are shared celebrations, soft teal is any time.
 import type { ReactNode } from 'react';
 import type { Celebration } from './api';
-import { longDay } from './format';
+import { inDays, longDay } from './format';
 import { Link } from './ui';
 
 export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
@@ -15,6 +15,12 @@ export function turnsText(c: Pick<Celebration, 'birthdays'>, name: (id: string) 
   const known = c.birthdays.filter((b) => b.turns !== null);
   if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
   return known.map((b, i) => `${name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+}
+/** "Turns 42 in 9 days"; celebrated on another day, "Celebrating in 13 days": they turn 42 on their own day. */
+export function comingLine(c: Celebration, personId: string, self = false): string {
+  const age = turning(c, personId);
+  const what = c.nextDate !== c.ownDate ? 'Celebrating' : age ? `${self ? 'Turning' : 'Turns'} ${age}` : c.name;
+  return `${what} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}`;
 }
 /** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
 export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]): Map<string, Tone> {

@@ -17,9 +17,10 @@ import type { Config } from '../config';
 import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
-import { canChange, allCelebrations, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
+import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns } from '../celebrations/birthdays';
-import { daysBetween, nextDate, today } from '../celebrations/dates';
+import { daysBetween, occurrence, today } from '../celebrations/dates';
+import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
@@ -236,15 +237,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         canManage: me !== null && managesGroup(db, viewer, g.group),
       } : null,
       mine: mine ? (() => {
-        const occ = occasionOf(w, mine.dated.givenOn ?? now, calendar());
+        // The day as this viewer knows it: a shared birthday's other person may give here, and have it kept from them.
+        const occ = occasionOf(w, mine.dated.givenOn ?? now, shownCalendar());
+        const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== shownCalendar().byId.get(occ.celebrationId)?.movedTo;
         // Given: the reveal never moves earlier than the occasion kept when it was given.
-        if (mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
+        if (!kept && mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
         return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: myClaim && !g.group ? myClaim.giveOn : null };
       })() : null,
     };
   };
   type Seen = { w: Wish; gift?: api.Gift };
   const calendar = lazy(() => calendarOf(db));
+  const shownCalendar = lazy(() => calendarOf(db, (c) => asSeenBy(db, c, viewer.id)));
   // What the household has received: the same work whatever is hidden from this viewer (gifts/gifts.ts `revealed`).
   const received = lazy(() => revealed(db, now).received);
   /** The first step of every list: only what the viewer may see, and gifts read only for the wishes of a giver's. */
@@ -294,12 +298,33 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const byName = (a: api.PersonRef | null, b: api.PersonRef | null) => (a?.name ?? '').localeCompare(b?.name ?? '') || (a?.id ?? '').localeCompare(b?.id ?? '');
   const ring = lazy(() => keyring(cfg));
   const waiting = () => seen(allWaiting(db)).filter(({ w }) => canApprove(db, viewer, w));
-  const celebration = (c: Celebration, approvals = waiting()): api.Celebration => {
-    const next = nextDate(c.date, c.recurrence, now);
-    const days = daysBetween(now, next);
+  /** A day asked about or chosen, for a viewer it is not kept from (plansFor); the days and answers while it is asked, to whoever is asked or picks. */
+  const dayPlan = (c: Celebration, p: DayPlan): api.DayPlan => {
+    const asked = daysAskedOf(db, c, p);
+    const canManage = managesPlan(viewer, c, p);
+    const sees = p.open === 1 && (canManage || asked.includes(viewer.id));
+    const of = (answers: ReturnType<typeof answersOf>, a: string) => answers.filter((x) => x.answer === a && asked.includes(x.personId)).map((x) => x.personId);
     return {
+      id: p.id, hidden: p.hidden === 1, kids: p.kids === 1, open: p.open === 1, askedBy: ref(p.askedBy), canManage,
+      chosen: p.date ? { date: p.date, from: p.fromTime, to: p.toTime } : null,
+      options: sees ? optionsOf(db, p.id).map((o) => {
+        const xs = answersOf(db, o.id);
+        return { id: o.id, date: o.date, from: o.fromTime, to: o.toTime, yes: of(xs, 'yes'), maybe: of(xs, 'maybe'), no: of(xs, 'no') };
+      }) : [],
+      asked: sees ? asked : [], waiting: sees ? waitingOn(db, c, p) : [], reminded: p.remindedOn === now,
+      answersFor: sees ? asked.filter((id) => id === viewer.id || managesKid(db, viewer, people().get(id)!)) : [],
+    };
+  };
+  const celebration = (c: Celebration, approvals = waiting()): api.Celebration => {
+    const { on, day: next } = occurrence(asSeenBy(db, c, viewer.id), now);
+    const days = daysBetween(now, next);
+    const plans = plansFor(db, viewer, c, now);
+    const chosen = plans.find((p) => p.date === next);
+    return {
+      ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
+      canPlan: mayPlan(db, viewer, c) && days >= 0, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, name: c.name, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
-      poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, next) })),
+      poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
       sameDay: sameDay(db, viewer, c).map((o) => ({ id: o.id, name: o.name })), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
       canEdit: canChange(viewer, c),
@@ -389,6 +414,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       case 'remind': {
         const c = celebrationRef(n.subjectId);
         return c && !(n.aboutId && sealedFor(n.aboutId)) ? [{ ...base, celebration: c, person: n.aboutId ? ref(n.aboutId) : null }] : [];
+      }
+      // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so.
+      case 'day_asked': case 'day_set': {
+        const c = getCelebration(db, n.subjectId);
+        const ps = c ? plansFor(db, viewer, c, now) : [];
+        return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: c.name } }] : [];
       }
       case 'say_thanks': return [{ ...base, celebration: n.subjectId === 'any' ? null : celebrationRef(n.subjectId) }];
       // Whose sign-in, and who asked to reset it (Gate routes M1): to the person, the other admins, the people of their draws.
@@ -647,8 +678,11 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         givers: byTime(g.shares).map(() => ({ giver: null, mine: false })), myShareMinor: null, canManage: false,
       } : null,
       mine: mine ? (() => {
-        const occ = occasionOf(w, mine.givenOn ?? now, calendar());
-        if (mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
+        // The day as the list's person knows it: a day kept from them is not in a link they could open themselves.
+        const seen = calendarOf(db, (c) => asSeenBy(db, c, w.personId));
+        const occ = occasionOf(w, mine.givenOn ?? now, seen);
+        const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== seen.byId.get(occ.celebrationId)?.movedTo;
+        if (!kept && mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
         return { state: mine.state, named: false, over: isOver(w, mine, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: mine.giveOn };
       })() : null,
     };

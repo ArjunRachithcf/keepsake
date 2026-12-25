@@ -5,7 +5,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type CelebrationPage, type Celebrations as List } from '../api';
 import { usePlus } from '../adding';
 import { Large, isOwnDay, tones, turnsText, type Tone } from '../blocks';
-import { celebrationLine, inDays, longDay, longWeekday, monthName, today } from '../format';
+import { DaySection } from '../days';
+import { celebrationLine, inDays, longDay, longWeekday, monthName, slotTime, today } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -38,7 +39,8 @@ export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today(
 /** A celebration on the year: its colour says whose day it is (violet someone's own, soft yours). */
 function OnTheYear({ c, tone }: { c: Celebration; tone: Tone }) {
   const { name } = useHousehold();
-  const turns = turnsText(c, name);
+  // On another day than their own nobody turns anything: the page's tile says it.
+  const turns = c.nextDate === c.ownDate ? turnsText(c, name) : '';
   const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : '', c.sameDay[0] ? `Same day as ${c.sameDay[0].name}` : ''].filter(Boolean);
   return (
     <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
@@ -138,10 +140,11 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
 }) {
   const c = page.celebration;
   const { name } = useHousehold();
-  const turns = turnsText(c, name);
+  // On another day than their own nobody turns anything: the page's tile says it.
+  const turns = c.nextDate === c.ownDate ? turnsText(c, name) : '';
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
-  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
+  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? `Add a wish for ${c.name}` : null, () => setSheet('wish'));
@@ -162,6 +165,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       {hasDraw && <DrawCard {...draw} celebration={c} onChanged={() => void load()} />}
       <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
+      <DaySection c={c} onChanged={load} />
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
           <Group title="Everyone’s lists" footer="Each list has their wishes for it and their any-time ones.">

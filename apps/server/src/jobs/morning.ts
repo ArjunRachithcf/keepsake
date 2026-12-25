@@ -13,7 +13,8 @@ import { and, eq, gte, lte } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
-import { addDays, atHour, daysBetween, nextDate, today } from '../celebrations/dates';
+import { addDays, atHour, daysBetween, nextDay, today } from '../celebrations/dates';
+import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { revealed } from '../gifts/gifts';
 import { household, managesKid, type Person } from '../household/people';
@@ -68,12 +69,12 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     const cPeople = peopleByCelebration(db);
     const reminders = db.select().from(t.reminder).all();
     for (const c of celebrations) {
-      const next = nextDate(c.date, c.recurrence, day);
-      const days = daysBetween(day, next);
+      // Each as they know it: a day kept from whoever's birthday it is never moves their reminder (days.ts).
+      const nextOf = (id: string) => nextDay(asSeenBy(db, c, id), day);
       const its = (cPeople.get(c.id) ?? []).filter((id) => byId.has(id));
-      if (days === REMIND_DAYS) add(tell(db, its, 'remind', c.id, next));
+      for (const id of its) if (daysBetween(day, nextOf(id)) === REMIND_DAYS) add(tell(db, [id], 'remind', c.id, nextOf(id)));
       for (const r of reminders) {
-        if (r.days === days && its.includes(r.aboutId) && byId.has(r.personId)) add(tell(db, [r.personId], 'remind', c.id, next, { aboutId: r.aboutId }));
+        if (its.includes(r.aboutId) && byId.has(r.personId) && daysBetween(day, nextOf(r.personId)) === r.days) add(tell(db, [r.personId], 'remind', c.id, nextOf(r.personId), { aboutId: r.aboutId }));
       }
     }
 

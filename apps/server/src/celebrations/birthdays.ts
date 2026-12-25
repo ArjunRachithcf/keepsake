@@ -7,7 +7,7 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { hasPasskey, household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
-import { canChange, celebrationsOfPerson, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
+import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 
 /** YYYY-MM-DD: a day that year has. Whether it has come yet is setBirthday's to say. */
@@ -83,6 +83,7 @@ export function setBirthday(db: Db, me: Person, personId: string, birthday: stri
   if (c) {
     if (!c.birthdayOf) onlyTheirs(db, c, p.id);
     else if (dayOfYear(c) !== day) splitBirthday(db, c); // another day: no longer a shared one
+    if (dayOfYear(c) !== day) clearDays(db, c.id);
     db.update(t.celebration).set({ birthdayOf: p.id, birthYear, ...(dayOfYear(c) === day ? {} : { date: lastTime(day, today) }) }).where(eq(t.celebration.id, c.id)).run();
     return;
   }
@@ -149,6 +150,7 @@ export function mergeBirthdays(db: Db, me: Person, id: string, withId: string): 
   if (!sameDay(db, me, c).some((x) => x.id === o.id)) throw new Refused(409, 'only birthdays on the same day become one');
   db.transaction((x) => {
     const tx = x as unknown as Db;
+    for (const x of [c, o]) clearDays(tx, x.id); // chosen for one of them, not for both
     named(tx, c, () => {
       for (const b of birthdaysIn(tx, o)) {
         carry(tx, b.birthdayOf!, o.id, c.id);

@@ -765,3 +765,52 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-child-guardian > span { display: grid; gap: 4px; font-size: 16px; line-height: 21px; overflow-wrap: anywhere; min-width: 0; }
 .ks-child-guardian b { font-size: 18px; line-height: 24px; font-weight: 600; }
 @media (min-width: 641px) { .ks-blocks > .ks-add-child { order: 2; flex: 1 0 100%; } }
+
+/* ======================================================================== the day to celebrate on (days.tsx) */
+.ks-days-card { display: grid; gap: 6px; max-width: 720px; padding: 18px; border-radius: 24px; background: var(--k-soft); color: var(--k-on-soft); font-size: 17px; line-height: 23px; }
+.ks-days-card h2 { font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.03em; }
+.ks-days-go { min-height: 56px; margin-top: 8px; padding: 8px 20px; border: 0; border-radius: 28px; background: #1B6E66; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
+.ks-days-more { min-height: 48px; border: 0; border-radius: 24px; background: none; color: inherit; font: inherit; font-weight: 600; box-shadow: inset 0 0 0 1px currentColor; cursor: pointer; }
+.ks-days-change { width: 100%; min-height: 48px; padding: 8px 20px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.ks-days-change[disabled] { opacity: 0.6; cursor: default; }
+:is(.ks-days-go, .ks-days-more, .ks-days-change, .ks-days-pills button, .ks-days-answer button, .ks-days-best button, .ks-days-option button):active { transform: scale(0.98); }
+.ks-days-set { display: grid; gap: 14px; max-width: 720px; }
+.ks-days-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ks-days-tiles > div { display: grid; align-content: start; padding: 14px 16px 18px; border-radius: 24px; background: var(--k-key); font-size: 16px; line-height: 21px; }
+.ks-days-tiles > .is-set { background: var(--k-soft); color: var(--k-on-soft); }
+.ks-days-tiles.is-one > div { grid-column: 1 / -1; }
+.ks-days-tiles b { font-size: min(38px, 9.6vw); line-height: 1.2; font-weight: 700; letter-spacing: -0.05em; }
+.ks-days-gap { margin-top: 14px; }
+.ks-days-say { margin-bottom: 8px; }
+.ks-cal.is-days .ks-cal-grid button { justify-self: center; width: calc(100% - 4px); border-radius: 16px; }
+.ks-cal-grid button.is-own:not(.is-day) { box-shadow: inset 0 0 0 2px var(--k-violet-2); }
+.ks-cal-grid button.is-own.is-day { box-shadow: 0 0 0 2px var(--k-bg), 0 0 0 4px var(--k-violet-2); }
+.ks-days-who { margin-top: 14px; }
+.ks-days-when { padding: 16px 0; }
+.ks-days-time .ks-days-when { padding-top: 4px; }
+.ks-days-time .ks-step-row[aria-expanded="true"] > .icon { transform: rotate(90deg); }
+.ks-days-time .icon { transition: transform var(--dur-base); }
+.ks-days-pills, .ks-days-answer > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:is(.ks-days-pills, .ks-days-answer) button { min-width: 0; min-height: 48px; padding: 4px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color var(--dur-base); }
+.ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
+.ks-days-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ks-days-times .ks-box { width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
+@media (max-width: 360px) { .ks-days-times .ks-box { padding-left: 12px; padding-right: 8px; } .ks-days-times .ks-box::-webkit-calendar-picker-indicator { display: none; } }
+.ks-days-answer { display: grid; padding: 14px 0 18px; border-top: 1px solid var(--k-rule); font-size: 17px; line-height: 23px; }
+.ks-days-answer > div { margin-top: 10px; }
+:is(.ks-days-answer, .ks-days-option, .ks-days-best) b { font-size: 21px; line-height: 27px; font-weight: 700; letter-spacing: -0.03em; }
+.ks-days-answer .is-yes[aria-pressed="true"] { background: #1B6E66; color: #FFFFFF; }
+.ks-days-answer .is-maybe[aria-pressed="true"] { background: #5B45D9; color: #FFFFFF; }
+.ks-days-answer .is-no[aria-pressed="true"] { background: #3C4442; color: #FFFFFF; box-shadow: 0 0 0 1px var(--k-edge); }
+.ks-days-best { display: grid; margin: 14px 0 18px; padding: 16px 18px 18px; border-radius: 28px; background: var(--k-deep); color: #FFFFFF; font-size: 17px; line-height: 24px; }
+.ks-days-best button { min-height: 52px; margin-top: 14px; padding: 8px 20px; border: 0; border-radius: 26px; background: #FFFFFF; color: #0B3F3A; font: inherit; font-weight: 600; cursor: pointer; }
+.ks-days-option { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--k-rule); font-size: 16px; line-height: 23px; }
+.ks-days-option > div { flex: 1; min-width: 0; display: grid; }
+.ks-days-option > div > span:last-child { color: var(--k-mute); }
+.ks-days-option button { flex: none; min-width: 68px; min-height: 46px; padding: 6px 16px; border: 0; border-radius: 23px; background: var(--k-key); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+:is(.ks-days-option, .ks-days-best) strong { font-weight: 600; }
+.ks-days-bar { display: flex; gap: 3px; height: 10px; margin: 9px 0; border-radius: 5px; overflow: hidden; }
+.ks-days-bar i { flex: 1 1 0; }
+.ks-days-bar .is-yes { background: #1B6E66; } .ks-days-bar .is-maybe { background: var(--k-lilac); } .ks-days-bar .is-no { background: var(--k-rule); }
+.ks-days-best .ks-days-bar .is-yes { background: #FFFFFF; } .ks-days-best .ks-days-bar .is-no { background: rgba(255, 255, 255, 0.28); }
+.ks-days-foot { display: grid; gap: 10px; padding: 16px 0 calc(24px + env(safe-area-inset-bottom)); }

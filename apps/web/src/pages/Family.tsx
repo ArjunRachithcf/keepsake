@@ -6,8 +6,7 @@ import { api, type Celebration, type Home, type Person, type PersonPage } from '
 import { AddChild } from '../child';
 import { Icon } from '../icons';
 import { useGo } from '../router';
-import { Block, isOwnDay, Strip, turning, type Tone } from '../blocks';
-import { inDays, longDay } from '../format';
+import { Block, comingLine, isOwnDay, Strip, type Tone } from '../blocks';
 import { useHousehold } from '../household';
 import { usePageTitle } from '../ui';
 
@@ -55,7 +54,7 @@ export function Family() {
     const c = at(p);
     const n = wishes[p.id];
     return [
-      c ? `${turning(c, p.id) ? `Turns ${turning(c, p.id)}` : c.name} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}` : null,
+      c ? comingLine(c, p.id) : null,
       n === undefined ? null : n === 0 ? 'No\u00a0wishes\u00a0yet' : `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`,
       waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
     ].filter(Boolean).join('. ');

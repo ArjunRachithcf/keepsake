@@ -33,6 +33,20 @@ export function nextDate(date: string, recurrence: 'none' | 'yearly', from: stri
   return thisYear >= from ? thisYear : onYear(date, year + 1);
 }
 
+/** A celebration's days, and the one it is celebrated on instead, this once (celebrations/days.ts). */
+export interface Dated { date: string; recurrence: 'none' | 'yearly'; movedFor?: string | null; movedTo?: string | null }
+/** The next time it comes, from `from` on: `on`, its own day, and `day`, when it is celebrated (the same unless moved). */
+export function occurrence(c: Dated, from: string): { on: string; day: string } {
+  const n = nextDate(c.date, c.recurrence, from);
+  if (c.recurrence === 'none' || !c.movedFor || !c.movedTo || n < c.movedFor) return { on: n, day: n };
+  if (c.movedTo >= from) return { on: c.movedFor, day: c.movedTo };
+  // Celebrated early, and its own day is still to come: it has been, so the next is a year on.
+  const next = n === c.movedFor ? nextDate(c.date, 'yearly', addDays(n, 1)) : n;
+  return { on: next, day: next };
+}
+/** The day it is celebrated, the next time from `from` on. */
+export const nextDay = (c: Dated, from: string): string => occurrence(c, from).day;
+
 /** Whole days from `from` to `to` (both YYYY-MM-DD). */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);

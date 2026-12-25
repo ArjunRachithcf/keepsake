@@ -31,6 +31,8 @@ function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text
     case 'sessions_ended': return n.person && you(n.person.id) === 'You'
       ? { text: `${n.by?.name ?? 'An admin'} signed you out everywhere`, to: null }
       : { text: `${n.by?.name ?? 'Someone'} signed ${n.person?.name ?? 'someone'} out everywhere`, to: null };
+    case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: c ? `/celebrations/${c.id}` : null };
+    case 'day_set': return { text: c ? `The day for ${c.name} is chosen` : 'A day is chosen', to: c ? `/celebrations/${c.id}` : null };
     case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
   }
 }

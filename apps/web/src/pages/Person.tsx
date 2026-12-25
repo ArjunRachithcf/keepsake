@@ -8,8 +8,8 @@ import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
-import { turning, Large } from '../blocks';
-import { inDays, longDay, since } from '../format';
+import { comingLine, Large } from '../blocks';
+import { since } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -77,7 +77,7 @@ export function Person({ id }: { id: string }) {
   const wishes = [...page.wishes].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
   const count = `${page.wishes.length}\u00a0${page.wishes.length === 1 ? 'wish' : 'wishes'}`;
-  const line = [next ? `${turning(next, p.id) ? `${self ? 'Turning' : 'Turns'} ${turning(next, p.id)}` : next.name} ${next.daysUntil <= 31 ? inDays(next.daysUntil) : `on ${longDay(next.nextDate)}`}` : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
+  const line = [next ? comingLine(next, p.id, self) : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
 
   return (
     <>

@@ -81,6 +81,15 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput): Celebra
   return getCelebration(db, id)!;
 }
 
+/** Its own day changed: the day chosen or asked for no longer stands (days.ts). */
+export function clearDays(db: Db, id: string): void {
+  db.delete(t.dayPlan).where(eq(t.dayPlan.celebrationId, id)).run();
+  db.update(t.celebration).set({ movedFor: null, movedTo: null }).where(eq(t.celebration.id, id)).run();
+}
+/** Whether a change to a celebration gives it other days of its own. */
+export const changesDays = (c: Celebration, patch: { date?: string; recurrence?: 'none' | 'yearly' }) =>
+  (patch.date !== undefined && patch.date !== c.date) || (patch.recurrence !== undefined && patch.recurrence !== c.recurrence);
+
 export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>): Celebration {
   const c = mustGetCelebration(db, id);
   if (!canChange(me, c)) throw new Refused(403, 'only its host or an admin changes a celebration');
@@ -93,6 +102,7 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Partial<C
       poster: patch.poster ?? c.poster,
       recurrence: patch.recurrence ?? c.recurrence,
     }).where(eq(t.celebration.id, id)).run();
+    if (changesDays(c, patch)) clearDays(tx as unknown as Db, id);
     if (people) {
       tx.delete(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, id)).run();
       for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p }).run();
