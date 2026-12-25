@@ -48,7 +48,11 @@ const JOURNAL_TABLE = '__drizzle_migrations';
  * pictures, group gifts, shares and thank-yous with it. The `PRAGMA foreign_keys=OFF` that drizzle-kit writes into
  * such a migration does nothing inside a transaction, so it is switched off here, before the transaction begins.
  * Before the commit, `PRAGMA foreign_key_check` must find no row pointing at a missing parent; otherwise everything is
- * rolled back and the start fails. Foreign keys are on again afterwards, whatever happened.
+ * rolled back and the start fails. The same check runs first, before the migrations, so a row that was already
+ * dangling is reported as such (and still stops them) rather than blamed on a migration. Each statement is prepared
+ * on its own, as drizzle does, so a chunk with two statements (a missing `--> statement-breakpoint`) is refused.
+ * Foreign keys are on again afterwards, whatever happened. The bookkeeping copies drizzle's by hand: a newer drizzle
+ * that changes its migrations table has to be followed here.
  */
 export function migrate(client: Database.Database, migrationsFolder: string): void {
   const migrations = readMigrationFiles({ migrationsFolder });
@@ -59,21 +63,26 @@ export function migrate(client: Database.Database, migrationsFolder: string): vo
   client.pragma('foreign_keys = OFF');
   try {
     client.transaction(() => {
+      danglingRows(client, 'before');
       const record = client.prepare(`INSERT INTO "${JOURNAL_TABLE}" ("hash", "created_at") VALUES (?, ?)`);
       for (const m of pending) {
-        for (const statement of m.sql) client.exec(statement);
+        for (const statement of m.sql) client.prepare(statement).run();
         record.run(m.hash, m.folderMillis);
       }
-      const broken = client.pragma('foreign_key_check') as { table: string; rowid: number | null; parent: string; fkid: number }[];
-      if (broken.length > 0) {
-        const rows = broken.slice(0, 10).map((r) => `${r.table} row ${r.rowid ?? '?'} -> ${r.parent}`).join(', ');
-        throw new Error(`The database was not migrated: after the migrations, ${broken.length} row(s) point at a row that is not there `
-          + `(${rows}${broken.length > 10 ? ', ...' : ''}). Nothing was changed; keep the data file and report this.`);
-      }
+      danglingRows(client, 'after');
     })();
   } finally {
     client.pragma('foreign_keys = ON');
   }
+}
+
+/** Throws, naming up to 10 of them, if any row points at a row that is not there. */
+function danglingRows(client: Database.Database, when: 'before' | 'after'): void {
+  const broken = client.pragma('foreign_key_check') as { table: string; rowid: number | null; parent: string; fkid: number }[];
+  if (broken.length === 0) return;
+  const rows = broken.slice(0, 10).map((r) => `${r.table} row ${r.rowid ?? '?'} -> ${r.parent}`).join(', ');
+  throw new Error(`The database was not migrated: ${when} the migrations, ${broken.length} row(s) point at a row that is not there `
+    + `(${rows}${broken.length > 10 ? ', ...' : ''}). Nothing was changed; keep the data file and report this.`);
 }
 
 /**
