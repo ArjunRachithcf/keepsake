@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { api, message, type Person } from './api';
 import { birthdayText, MONTHS_LONG, today } from './format';
 import { useHousehold } from './household';
-import { Field, Notice, tabTitle, useBusy } from './ui';
+import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
 
 /** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not. */
@@ -87,6 +87,7 @@ export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {
   const lede = 'Everyone in the family has one here, so nobody’s day is missed. Only you can set or change yours.';
   return (
     <main className="ks-auth tone-deep has-orbs" id="main">
+      <Balls n={2} />
       <div className="ks-auth-inner">
         <div className="ks-auth-bar"><span className="ks-narrow"><Logo size="sm" /></span><span className="ks-wide" aria-hidden="true" /></div>
         <div className="ks-auth-split">

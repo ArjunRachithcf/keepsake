@@ -21,7 +21,6 @@ const calm = (r: { at: string[] }) => r.at.some((a) => /prefers-reduced-motion:\
 const app = animated.filter((r) => names(r.body).some((n) => /^ks-(orb|title)-/.test(n)));
 /** Every rule that sets any part of an animation on the app's page. */
 const onPage = all.filter((r) => /#main/.test(r.sel) && /(^|;)\s*animation[a-z-]*\s*:/.test(r.body) && !r.sel.includes('.ks-auth'));
-const ms = (v: string) => (v.endsWith('ms') ? parseFloat(v) : v.endsWith('s') ? parseFloat(v) * 1000 : NaN);
 
 describe('motion inside the app, in the stylesheet', () => {
   it('has orbs that come in and drift, and titles that rise', () => {
@@ -42,7 +41,7 @@ describe('motion inside the app, in the stylesheet', () => {
 
   it('moves only transform, scale, translate and opacity, entrances by their first frame only', () => {
     const used = [...new Set(app.flatMap((r) => names(r.body)))];
-    expect(used.sort()).toEqual(['ks-orb-a', 'ks-orb-b', 'ks-orb-in', 'ks-title-rise']);
+    expect(used.sort()).toEqual(['ks-orb-in', 'ks-title-rise']);
     for (const name of used) {
       expect(keyframes(name), name).toHaveLength(1);
       for (const p of moves(name)) expect(['transform', 'scale', 'translate', 'opacity'], `${name}: ${p}`).toContain(p);
@@ -50,26 +49,15 @@ describe('motion inside the app, in the stylesheet', () => {
     for (const name of ['ks-orb-in', 'ks-title-rise']) expect(keyframes(name)[0]!.body.trim(), name).toMatch(/^from\s*\{[^}]*\}$/);
   });
 
-  it('drifts slowly, a few pixels at most, each card on its own period', () => {
-    for (const name of ['ks-orb-a', 'ks-orb-b']) {
-      for (const [, x, y] of keyframes(name)[0]!.body.matchAll(/translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/g)) {
-        expect(Math.abs(Number(x)), name).toBeLessThanOrEqual(12);
-        expect(Math.abs(Number(y)), name).toBeLessThanOrEqual(12);
-      }
-    }
-    const periods = new Set<number>();
-    for (const r of onPage.filter((r) => r.sel.includes('.has-orbs'))) {
-      const shorthand = [...r.body.matchAll(/(?:^|;)\s*animation\s*:([^;]+)/g)].flatMap((m) => m[1]!.split(',')).filter((a) => /ks-orb-[ab]/.test(a)).map((a) => ms(a.trim().split(/\s+/)[1]!));
-      const longhand = [...r.body.matchAll(/(?:^|;)\s*animation-duration\s*:([^;]+)/g)].map((m) => ms(m[1]!.split(',')[1]!.trim()));
-      for (const p of [...shorthand, ...longhand]) { expect(p).toBeGreaterThanOrEqual(18000); expect(p).toBeLessThanOrEqual(30000); periods.add(p); }
-    }
-    expect(periods.size).toBeGreaterThanOrEqual(5);
+  it('drifts no orb by CSS (orbs.ts moves them), and grows the orbs of cards further down a little later', () => {
+    for (const r of onPage.filter((r) => r.sel.includes('.has-orbs'))) expect(names(r.body).filter((n) => n !== 'ks-orb-in'), r.sel).toEqual([]);
+    const delays = new Set(onPage.filter((r) => r.sel.includes('nth-child')).map((r) => r.body.match(/animation-delay:\s*([^;]+)/)?.[1]?.trim()));
+    expect(delays.size).toBeGreaterThanOrEqual(4);
   });
 
   it('keeps the orbs that came with the page when it comes back or folds, and its titles still but on the first page or a new tab', () => {
-    const settled = all.filter((r) => /animation-name\s*:\s*none,/.test(r.body)).flatMap((r) => selectors(r.sel));
-    expect(settled.some((s) => s.includes('[data-arrive="pop"]') && s.includes('[data-arrive="fold"]') && s.endsWith('::before'))).toBe(true);
-    expect(settled.some((s) => s.includes('[data-arrive="pop"]') && s.includes('[data-arrive="fold"]') && s.endsWith('::after'))).toBe(true);
+    const settled = all.filter((r) => /(^|;)\s*animation\s*:\s*none/.test(r.body)).flatMap((r) => selectors(r.sel));
+    for (const end of ['::before', '::after', '> .ks-ball']) expect(settled.some((s) => s.includes('[data-arrive="pop"]') && s.includes('[data-arrive="fold"]') && s.endsWith(end)), end).toBe(true);
     const titles = app.filter((r) => names(r.body).includes('ks-title-rise')).flatMap((r) => selectors(r.sel));
     for (const s of titles) expect(s, s).toContain('#main:is([data-arrive="first"], [data-arrive="fade"]) > ');
     // section titles stay: they sit among rows that glide by themselves

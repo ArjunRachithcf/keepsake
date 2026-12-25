@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, DEFAULT_EDGE_NAME, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
-import { Field, Notice, tabTitle, useBusy } from '../ui';
+import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
 import { Logo } from '../logo';
 
 export function takeToken(): string | null {
@@ -63,6 +63,7 @@ export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
 function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro: ReactNode; children: ReactNode; foot?: ReactNode }) {
   return (
     <main className="ks-auth tone-deep has-orbs" id="main">
+      <Balls n={2} />
       <div className="ks-auth-inner">
         <div className="ks-auth-bar">
           <span className="ks-narrow"><Logo size="sm" /></span>

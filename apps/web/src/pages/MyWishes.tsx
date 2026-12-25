@@ -11,7 +11,7 @@ import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
 import { TogetherAsks } from '../same-day';
-import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle } from '../ui';
+import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { WishRow } from '../wish';
 import { WishForm } from '../wish-form';
@@ -95,6 +95,7 @@ export function MyWishes({ list: open }: { list?: string }) {
       <>
         {back}
         <section className={`ks-open tone-${list.tone}${list.tone === 'soft' ? '' : ' has-orbs'}`}>
+          {list.tone !== 'soft' && <Balls />}
           <div className="ks-inner">
             <h1 ref={h1} tabIndex={-1} className="ks-block-title">{list.title}<span className="sr-only">: {n} {n === 1 ? 'wish' : 'wishes'}</span></h1>
             <div aria-hidden="true"><Large max={92} wide={136}>{n}</Large></div>
@@ -126,6 +127,7 @@ export function MyWishes({ list: open }: { list?: string }) {
       <>
         {back}
         <section className="ks-open tone-teal has-orbs">
+          <Balls />
           <div className="ks-inner">
             <h1 ref={h1} tabIndex={-1} className="ks-block-title">You received<span className="sr-only"> {home.thanks.length}</span></h1>
             <div aria-hidden="true"><Large max={150} wide={180}>{home.thanks.length}</Large></div>
@@ -147,6 +149,7 @@ export function MyWishes({ list: open }: { list?: string }) {
       <>
         {back}
         <section className="ks-open tone-deep has-orbs">
+          <Balls />
           <div className="ks-inner">
             <h1 ref={h1} tabIndex={-1} className="ks-block-title">Gifts you gave<span className="sr-only">: {home.gave.length}</span></h1>
             <div aria-hidden="true"><Large max={92} wide={136}>{home.gave.length}</Large></div>

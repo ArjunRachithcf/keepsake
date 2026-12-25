@@ -15,7 +15,7 @@ import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
 import { AskSheet } from '../questions';
 import type { Occasion } from '../when';
-import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle } from '../ui';
+import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
 import { Loading, Mark } from '../logo';
 
@@ -146,6 +146,7 @@ export function Guest() {
   return (
     <main className="ks-page is-guest" id="main" data-arrive="first">
       <header className="ks-hero tone-violet has-orbs">
+        <Balls />
         <div className="ks-inner">
           <p className="ks-block-title">{page.name ? `Hello, ${page.name}` : page.kind === 'share' ? 'A list shared with you' : 'You are in the draw'}</p>
           <GuestTitle title={who ?? c?.name ?? 'Your draw'} />

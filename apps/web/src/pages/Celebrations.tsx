@@ -14,7 +14,7 @@ import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
 import { SameDayCards, SplitDay } from '../same-day';
-import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm } from '../ui';
+import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, Balls } from '../ui';
 import { Loading } from '../logo';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
@@ -169,6 +169,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
     <>
       <TopLine back={back} />
       <header className={`ks-hero tone-${tone} has-orbs`}>
+        <Balls />
         <div className="ks-inner">
           <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{c.name}</Large></h1>
           <p className="ks-block-title">{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>

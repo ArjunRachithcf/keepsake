@@ -85,6 +85,11 @@ export function Group({ title, head, children, footer, label, lead }: {
 }
 
 /** An in-app link that keeps the page (History API), still a real <a href>. */
+/** The small orb's company in a card with orbs: smaller balls of its colour that move with it (orbs.ts). */
+export function Balls({ n = 1 }: { n?: 1 | 2 }) {
+  return <>{Array.from({ length: n }, (_, i) => <span key={i} className="ks-ball" aria-hidden="true" />)}</>;
+}
+
 export function Link({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode; 'aria-current'?: 'page' | undefined; 'aria-label'?: string }) {
   const go = useGo();
   return (

@@ -648,6 +648,25 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth.has-orbs::before { width: 300px; height: 300px; right: -130px; top: -90px; }
 .ks-auth.has-orbs::after { width: 84px; height: 84px; right: 26px; top: 150px; }
 .ks-auth .ks-auth-card { gap: 14px; }
+/* the small orb's company: one or two smaller balls of its colour on the pages before an account, and one on a hero, a
+   list's own page and the draw (not on blocks), each clear of the words and a little apart from the small orb, so they
+   have room to meet (orbs.ts) */
+.has-orbs > .ks-ball { position: absolute; z-index: 0; border-radius: 50%; background: var(--orb-b); pointer-events: none; }
+:is(.ks-open, .ks-hero) > .ks-ball { width: 34px; height: 34px; right: 12px; top: 84px; } /* over the big circle's lower edge, clear of the title */
+:is(.ks-open, .ks-hero).tone-violet > .ks-ball { width: 22px; height: 22px; right: 73px; top: 47px; }
+.ks-draw > .ks-ball { width: 30px; height: 30px; right: 81px; top: 113px; }
+.ks-auth > .ks-ball { width: 40px; height: 40px; right: 10px; top: 242px; }
+.ks-auth > .ks-ball + .ks-ball { width: 26px; height: 26px; right: 129px; top: 159px; }
+@media (min-width: 641px) {
+  :is(.ks-open, .ks-hero) > .ks-ball { width: 40px; height: 40px; right: 150px; top: 242px; }
+  :is(.ks-open, .ks-hero).tone-violet > .ks-ball { width: 22px; height: 22px; right: 305px; top: 103px; }
+  .ks-draw > .ks-ball { display: none; } /* the big circle fills the draw's corner on a wide screen */
+}
+@media (min-width: 901px) {
+  .ks-auth > .ks-ball { width: 54px; height: 54px; right: 183px; top: auto; bottom: 43px; }
+  .ks-auth > .ks-ball + .ks-ball { width: 32px; height: 32px; right: 64px; top: auto; bottom: 194px; }
+}
+@media (max-width: 360px) { .has-orbs > .ks-ball { display: none; } }
 .ks-auth .ks-auth-card::before, .ks-auth .ks-auth-card::after { display: none; }
 .ks-auth .ks-auth-title { font-size: 54px; line-height: 1; letter-spacing: -0.05em; max-width: 340px; }
 .ks-auth .ks-auth-lede { max-width: 340px; color: inherit; font-size: 18px; line-height: 25px; }
@@ -673,21 +692,21 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 @media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: left; } }
 @media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 40px; top: auto; bottom: 48px; } }
 
-/* a page before an account comes in: its orbs grow and settle once, then drift slowly, each on its own period (22 s and
-   15 s, so they never fall into step), the big one up and away from the card. The words rise into place with the
-   lockup, one line after another, done in under 1.2 s. Only transform, scale and opacity move, so nothing shifts the
+/* a page before an account comes in: its orbs grow and settle once, the small balls springing in after the big one,
+   then keep moving gently (orbs.ts, below). The words rise into place with the lockup, one line after another, done in
+   under 1.2 s. Only transform, scale and opacity move, so nothing shifts the
    layout, and the orbs stay inside the page's overflow. Entrances give only their first frame, so they end on the
    page's own values (the small orb stays hidden on the narrowest screens). Nothing here plays under reduced motion, the
    system's or data-motion="reduce", and the words are there from the start for a screen reader: only their opacity
    moves. The app's own orbs, titles and tabs move below. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes ks-auth-orb-in { from { opacity: 0; scale: 0.55; } }
-  @keyframes ks-auth-orb-a { 0% { transform: none; } 50% { transform: translate(3%, -3%) scale(1.03); } 100% { transform: translate(1%, -5%) scale(0.98); } }
-  @keyframes ks-auth-orb-b { 0% { transform: none; } 50% { transform: translate(-18%, -14%) scale(1.08); } 100% { transform: translate(10%, -24%) scale(0.95); } }
   @keyframes ks-auth-rise { from { opacity: 0; transform: translateY(12px); } }
   @keyframes ks-auth-fade { from { opacity: 0; } }
-  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::before { animation: ks-auth-orb-in 1100ms var(--ease-out) both, ks-auth-orb-a 22s var(--ease-in-out) 1100ms infinite alternate; }
-  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::after { animation: ks-auth-orb-in var(--dur-bouncy) var(--spring-bouncy) 380ms both, ks-auth-orb-b 15s var(--ease-in-out) 1067ms infinite alternate; }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::before { animation: ks-auth-orb-in 1100ms var(--ease-out) both; }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::after { animation: ks-auth-orb-in var(--dur-bouncy) var(--spring-bouncy) 380ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs > .ks-ball { animation: ks-auth-orb-in var(--dur-bouncy) var(--spring-bouncy) 500ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs > .ks-ball + .ks-ball { animation-delay: 620ms; }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro > :not(.ks-logo) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 80ms both; }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro .ks-soft { animation: ks-auth-fade var(--dur-smooth) var(--ease-out) 240ms both; }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro > :not(.ks-logo) ~ p { animation-delay: 340ms; }
@@ -696,13 +715,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card > :is(.btn, form, .group, .notice:not(.notice-error)) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 600ms both; }
 }
 
-/* inside the app: the orbs of blocks, heroes and the draw settle in and drift; a page's title rises as the page comes;
-   a tab on a desktop lifts and leans toward the mouse.
-   Orbs: as a page comes, the big orb grows and settles (1 s) and the small one springs in after it (the bouncy spring,
-   from 260 ms); cards further down the page start a little later. Then each drifts by a few pixels at most, very slowly
-   (19 to 28 s a sway, there and back again), on periods and phases that differ from card to card (every second and
-   third card) and the other way round on violet, so neighbours never move in step. A page that comes back (pop) or
-   that a person's block unfolds into or folds back into (fold) has its orbs there already: they only drift.
+/* inside the app: the orbs of blocks, heroes and the draw settle in and keep moving; a page's title rises as the page
+   comes; a tab on a desktop lifts and leans toward the mouse.
+   Orbs: as a page comes, the big orb grows and settles (1 s) and the small ones spring in after it (the bouncy spring,
+   from 260 ms); cards further down the page start a little later. Then they keep moving gently (orbs.ts, below). A page
+   that comes back (pop) or that a person's block unfolds into or folds back into (fold) has its orbs there already:
+   they only move.
    Titles: the first page shown and a change of tab (the screen cross-fades, the View Transition's new image is live, so
    the title rises inside it, once) bring the page's title and its line up 14 px into place, done in under 0.8 s. A
    push or a pop slides the whole screen, a person's page unfolds from their block: there the move is the screen's own
@@ -712,18 +730,17 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
    nothing plays under reduced motion, the system's or data-motion="reduce". */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes ks-orb-in { from { opacity: 0; scale: 0.6; } }
-  @keyframes ks-orb-a { 0% { transform: none; } 50% { transform: translate(-6px, 8px) scale(1.02); } 100% { transform: translate(5px, 12px) scale(0.99); } }
-  @keyframes ks-orb-b { 0% { transform: none; } 50% { transform: translate(7px, -6px) scale(1.04); } 100% { transform: translate(-4px, -10px) scale(0.98); } }
   @keyframes ks-title-rise { from { opacity: 0; transform: translateY(14px); } }
-  :root:not([data-motion="reduce"]) #main .has-orbs::before { animation: ks-orb-in 1000ms var(--ease-out) backwards, ks-orb-a 24s var(--ease-in-out) -3s infinite alternate; }
-  :root:not([data-motion="reduce"]) #main .has-orbs::after { animation: ks-orb-in var(--dur-bouncy) var(--spring-bouncy) 260ms backwards, ks-orb-b 19s var(--ease-in-out) -11s infinite alternate; }
-  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::before { animation-duration: 1000ms, 28s; animation-delay: 90ms, -14s; }
-  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::after { animation-duration: var(--dur-bouncy), 21s; animation-delay: 350ms, -5s; }
-  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::before { animation-duration: 1000ms, 20s; animation-delay: 160ms, -8s; }
-  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::after { animation-duration: var(--dur-bouncy), 26s; animation-delay: 420ms, -17s; }
-  :root:not([data-motion="reduce"]) #main .has-orbs.tone-violet::before, :root:not([data-motion="reduce"]) #main .has-orbs.tone-violet::after { animation-direction: normal, alternate-reverse; }
-  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::before { animation-name: none, ks-orb-a; }
-  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::after { animation-name: none, ks-orb-b; }
+  :root:not([data-motion="reduce"]) #main .has-orbs::before { animation: ks-orb-in 1000ms var(--ease-out) backwards; }
+  :root:not([data-motion="reduce"]) #main .has-orbs::after { animation: ks-orb-in var(--dur-bouncy) var(--spring-bouncy) 260ms backwards; }
+  :root:not([data-motion="reduce"]) #main .has-orbs > .ks-ball { animation: ks-orb-in var(--dur-bouncy) var(--spring-bouncy) 380ms backwards; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::before { animation-delay: 90ms; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::after { animation-delay: 350ms; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::before { animation-delay: 160ms; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::after { animation-delay: 420ms; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::before,
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::after,
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs > .ks-ball { animation: none; }
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-plain-head, .ks-year-head, .ks-head) h1,
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child,
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > .ks-next > div { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 60ms backwards; }
@@ -731,8 +748,21 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + :is(h1, .ks-block-title, [aria-hidden="true"]),
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > .ks-next > .ks-next-link { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 150ms backwards; }
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + * + .ks-block-title { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 230ms backwards; }
-  /* an orb hidden on the narrowest screens (opacity: 0 below) does not drift unseen */
+  /* an orb hidden on the narrowest screens (opacity: 0 above) plays nothing unseen; orbs.ts leaves it out too */
   @media (max-width: 360px) { :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(n)::after, :root:not([data-motion="reduce"]) .ks-auth.has-orbs::after { animation: none; } }
+}
+/* the orbs keep moving, gently (orbs.ts): the small balls drift, bounce off the big circle, off the card's edges and off
+   each other, and a soft spring pulls each back home; the big circle drifts slowly on its own. Every orb is drawn
+   where it rests, and orbs.ts only sets how far it is from there, once a frame, for the cards on screen (data-orbs=
+   "live" while it does). Under reduced motion, the system's or data-motion="reduce", nothing is set and nothing here
+   applies: every orb rests where it is drawn. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .has-orbs::before { translate: var(--orb-a-off, 0px); }
+  :root:not([data-motion="reduce"]) .has-orbs::after { translate: var(--orb-b-off, 0px); }
+  :root:not([data-motion="reduce"]) .has-orbs > .ks-ball { translate: var(--orb-off, 0px); }
+  :root:not([data-motion="reduce"]) .has-orbs[data-orbs="live"]::before,
+  :root:not([data-motion="reduce"]) .has-orbs[data-orbs="live"]::after,
+  :root:not([data-motion="reduce"]) .has-orbs[data-orbs="live"] > .ks-ball { will-change: translate; }
 }
 /* a tab under a mouse: a soft highlight; with motion it also lifts toward the pointer and leans with it, a few degrees
    (tilt.ts sets --tilt-x and --tilt-y, once a frame), and springs back when the pointer leaves. Keyboard focus lifts it

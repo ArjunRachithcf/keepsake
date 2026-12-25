@@ -16,7 +16,7 @@ import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
 import { rise } from '../fold';
 import { useGo } from '../router';
-import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
+import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { WishRow } from '../wish';
 import { WishForm } from '../wish-form';
@@ -183,6 +183,7 @@ function Hero({ h1, name, tone, line }: { h1: React.RefObject<HTMLHeadingElement
   };
   return (
     <header className={`ks-hero tone-${tone}${tone === 'soft' ? '' : ' has-orbs'} is-closing`} onClick={close}>
+      {tone !== 'soft' && <Balls />}
       <div className="ks-inner">
         <h1 ref={h1} tabIndex={-1}><button type="button" className="ks-hero-name"><Large max={88} wide={136}>{name}</Large><span className="sr-only">, back to the family</span></button></h1>
         <p className="ks-block-title">{line}</p>

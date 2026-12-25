@@ -15,7 +15,7 @@ import { Person } from './pages/Person';
 import { Enrol, SignIn, takeToken, Welcome } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
-import { ConfirmHost, Link, Notice } from './ui';
+import { ConfirmHost, Link, Notice, Balls } from './ui';
 import { hop, Loading, Logo, Mark } from './logo';
 import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
@@ -65,7 +65,7 @@ function Keepsake() {
   if (route.tab === 'guest') return <Guest />;
   // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
   if (route.tab === 'welcome') return <Welcome />;
-  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;
