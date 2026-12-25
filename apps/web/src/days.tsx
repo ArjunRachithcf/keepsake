@@ -66,8 +66,8 @@ export function DaySection({ c, onChanged }: { c: Celebration; onChanged: () => 
       ))}
       {!c.plans.length && (
         <section className="ks-days-card">
-          <h2>{c.birthdays.length ? 'Celebrating on another day?' : 'When suits everyone?'}</h2>
-          <p>{c.birthdays.length ? `The birthday stays on ${the(c.ownDate)}. Choose the day and time you get together, or ask the family.` : 'Pick the day and time, or ask the family. Everyone in it can answer.'}</p>
+          <h2>{c.birthdays.length ? 'Celebrating on another day?' : 'Not sure of the day?'}</h2>
+          <p>{c.birthdays.length ? `The birthday stays on ${the(c.ownDate)}. Choose the day and time you get together, or ask the family.` : 'Ask the family which day suits, or set another day and time.'}</p>
           <button type="button" className="ks-days-go" onClick={() => setOpen({ what: 'plan', plan: null })}>Choose the day and time</button>
         </section>
       )}

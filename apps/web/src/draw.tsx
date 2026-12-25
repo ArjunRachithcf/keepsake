@@ -325,7 +325,7 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
 }
 
 /** The draw's own sheet: a new draw for the celebration, or its options. */
-function DrawForm({ celebration, draw, onDone }: { celebration: Celebration; draw?: Draw; onDone: (d?: Draw) => void }) {
+export function DrawForm({ celebration, draw, onDone }: { celebration: Celebration; draw?: Draw; onDone: (d?: Draw) => void }) {
   const { household } = useHousehold();
   const ask = useConfirm();
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));

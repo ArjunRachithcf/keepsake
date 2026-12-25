@@ -1019,3 +1019,27 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-page .row.ks-wish > .row-main > .ks-wish-do, .ks-page .row.ks-wish > :is(.ks-wish-price, .ks-grip) { grid-column: 2; grid-row: auto; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { .ks-pic img, .ks-pic-big img { animation: none; } }
+
+/* ------------------------------------------------------------------ starting a celebration: the plus's question, the
+   year's own slot, the front page when nothing is planned, groups ticked in one tap, and where a new one lands */
+.ks-ask { display: grid; gap: 10px; }
+.ks-ask button { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 16px; line-height: 21px; text-align: left; cursor: pointer; }
+.ks-ask .icon { box-sizing: border-box; width: 48px; height: 48px; padding: 12px; border-radius: 50%; background: #1B6E66; color: #FFFFFF; stroke-width: 2.4; }
+.ks-ask .is-day .icon { background: #5B45D9; }
+.ks-ask b { display: block; font-size: 19px; line-height: 24px; letter-spacing: -0.02em; }
+.ks-ask button:active, .ks-year-add button:active { transform: scale(0.98); }
+.ks-year-add { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; padding-bottom: 6px; align-items: center; }
+.ks-year-add button { grid-column: 2; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 11px 14px; border: 2px dashed var(--k-mute); border-radius: 20px; background: none; color: var(--k-link); font: inherit; font-size: 17px; line-height: 21px; font-weight: 700; text-align: left; cursor: pointer; }
+.ks-year-add .icon { flex: none; width: 20px; height: 20px; stroke-width: 2.6; }
+.ks-year-add p { margin: 0; padding-left: 6px; font-size: 15px; line-height: 20px; color: var(--k-mute); }
+.ks-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-picks .chip { min-height: 44px; padding: 0 16px; font-size: 16px; }
+.ks-none-yet { display: grid; gap: 4px; justify-items: start; max-width: 720px; padding: 18px; border: 2px dashed var(--k-mute); border-radius: 24px; font-size: 17px; line-height: 23px; }
+.ks-none-yet h2 { font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.03em; }
+.ks-none-yet p { margin: 0; color: var(--k-mute); }
+.ks-landed > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ks-landed button { margin: 0; min-height: 52px; padding: 8px 20px; border-radius: 26px; }
+@media (max-width: 420px) { .ks-year-add button { gap: 6px; padding: 9px 10px; font-size: 16px; letter-spacing: -0.02em; } }
+@media (max-width: 360px) { .ks-year-add button { flex-direction: column; align-items: flex-start; gap: 2px; } }
+@media (min-width: 641px) { .ks-year-add { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; } }
+@media (max-width: 280px) { .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ks-year-add button { grid-column: 1; } .ks-ask button { grid-template-columns: minmax(0, 1fr); } }
