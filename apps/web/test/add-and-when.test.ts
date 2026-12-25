@@ -141,7 +141,7 @@ describe('adding from a link', () => {
 });
 
 describe('saving on an expired session (ADR 0014)', () => {
-  it('goes to the front door, where the edge signs them in again, instead of saying "Keepsake did not answer"', async () => {
+  it('stays, with what they typed, and says they were signed out, instead of leaving for the front door', async () => {
     const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
     answer = async () => ({ status: 201 });
     const done = vi.fn();
@@ -154,9 +154,10 @@ describe('saving on an expired session (ADR 0014)', () => {
     act(() => button(/^Add to Christmas/).click());
     await wait(10);
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/wishes' });
-    expect(assign).toHaveBeenCalledWith('/');
+    expect(assign).not.toHaveBeenCalled();
     expect(done).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('You’ve been signed out. Sign in again in a new tab, then try this again.');
+    expect(field(/^What it is/).value).toBe('A red kite');
     assign.mockRestore();
   });
 });

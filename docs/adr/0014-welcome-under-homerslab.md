@@ -24,11 +24,14 @@ edge's sign-in has to start as a whole page: it sets its own cookie and checks w
 - **Standalone has no welcome**: Keepsake signs people in itself, so `/welcome` goes to its sign-in.
 - **The card "Open Keepsake from HomersLab" gets no button**: it shows only to someone the edge already signed in but
   gave no role, and a sign-in there would come straight back.
-- **An expired session goes to the front door**: the app fetches its API with `redirect: 'manual'`. Keepsake's API
-  never redirects (the seam refuses a 3xx), so a redirect is the edge's, which a fetch cannot follow to another
-  origin. It is thrown as an `EdgeRedirect`: a screen that would say "Keepsake did not answer" goes to `/` instead,
-  while what must go on still does (signing out at the edge ends this device's notifications and reaches the edge's
-  sign-out). On the public paths (`/welcome`, `/guest…`) it is only a failure, never a navigation.
+- **An expired session on a read goes to the front door; on a write it stays**: the app fetches its API with
+  `redirect: 'manual'`. Keepsake's API never redirects (the seam refuses a 3xx), so a redirect is the edge's, which a
+  fetch cannot follow to another origin. It is thrown as an `EdgeRedirect`. On a read (GET or HEAD), a screen that
+  would say "Keepsake did not answer" goes to `/` instead: there is nothing on the page to lose. On a write (a save,
+  an answer, a gift) the page never leaves, so what the person typed stays: the screen says "You’ve been signed out.
+  Sign in again in a new tab, then try this again." Either way what must go on still does (signing out at the edge
+  ends this device's notifications and reaches the edge's sign-out). On the public paths (`/welcome`, `/guest…`) it
+  is only a failure, never a navigation.
 
 ## Consequences
 

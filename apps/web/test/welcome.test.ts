@@ -102,6 +102,24 @@ describe('an API call the edge redirects (an expired session)', () => {
     expect(assign).toHaveBeenCalledWith('/');
   });
 
+  it('a write is never taken away: the screen says they were signed out, and keeps the page and what they typed', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    network(() => redirected());
+    const e = await api('/wishes', { method: 'POST', body: { name: 'A kite' } }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(EdgeRedirect);
+    expect((e as EdgeRedirect).toFrontDoor).toBe(false);
+    expect(message(e)).toBe('You’ve been signed out. Sign in again in a new tab, then try this again.');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('a draw refused this way, after its celebration was made, says why instead of an empty notice (Celebrations)', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    network(() => redirected());
+    const e = await api('/celebrations/c_1/draw', { method: 'POST', body: {} }).catch((x: unknown) => x);
+    expect(message(e)).toBe('You’ve been signed out. Sign in again in a new tab, then try this again.');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('on a guest path it is only a failure: a guest is never taken to the household\'s front door', async () => {
     const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
     network(() => redirected());
