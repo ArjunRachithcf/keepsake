@@ -3,6 +3,23 @@
 
 const DAY = 86_400_000;
 
+const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/;
+
+/**
+ * A person's time zone (ADR 0017): an IANA name, checked by constructing Intl.DateTimeFormat with it, and kept as given
+ * (Intl would write "Asia/Kolkata" as "Asia/Calcutta"). Offsets ("+01:00", which newer runtimes take) are refused: a
+ * person's zone follows its summer time. Null when it is not a zone.
+ */
+export function ianaZone(name: unknown): string | null {
+  if (typeof name !== 'string' || !ZONE_NAME.test(name)) return null;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: name });
+    return name;
+  } catch {
+    return null;
+  }
+}
+
 /** Today in a time zone, as YYYY-MM-DD. */
 export function today(timeZone: string, now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);

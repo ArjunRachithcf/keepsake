@@ -8,6 +8,9 @@ export type Welcome = S['Welcome'];
 export type Role = S['Role'];
 export type Person = S['Person'];
 export type PersonRef = S['PersonRef'];
+export type Language = S['Language'];
+export type Settings = S['Settings'];
+export type SettingsPatch = S['SettingsPatch'];
 export type AuthSession = S['AuthSession'];
 export type EnrolStart = S['EnrolStart'];
 export type SignInStart = S['SignInStart'];
@@ -51,6 +54,13 @@ export type DrawPatch = S['DrawPatch'];
 
 export const MODES = ['homerslab', 'standalone'] as const satisfies readonly Health['mode'][];
 export const ROLES = ['admin', 'adult', 'kid'] as const satisfies readonly Role[];
+/**
+ * The languages Keepsake reads in (ADR 0015), in the picker's order: the whole list a language setting accepts. Adding
+ * one adds its code here, to `Language` in contracts/openapi.yaml, and a catalogue; the check below keeps the two lists equal.
+ */
+export const LANGUAGES = ['en', 'fr', 'de', 'hi', 'ml'] as const satisfies readonly Language[];
+const everyLanguage: Exclude<Language, (typeof LANGUAGES)[number]> extends never ? true : false = true;
+void everyLanguage;
 export const CLAIM_STATES = ['claimed', 'bought', 'given'] as const satisfies readonly ClaimState[];
 export const GROUP_STATES = ['open', 'bought', 'given'] as const satisfies readonly GroupState[];
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const satisfies readonly Poster[];

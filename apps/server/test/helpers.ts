@@ -89,7 +89,7 @@ export const isPublic = (o: { op: Op }) => security(o).length === 0;
 /** Path parameters naming something real in household() that the admin may act on. */
 const PARAMS: Record<string, Record<string, string>> = {
   getPerson: { personId: 'p_sam' }, editPerson: { personId: 'p_robin' }, removePerson: { personId: 'p_gone' },
-  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_alex' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
+  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_alex' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' }, editPersonSettings: { personId: 'p_leo' },
   setWishOrder: { personId: 'p_alex' },
   getPicture: { wishId: 'w_alex_tent' }, setPicture: { wishId: 'w_alex_tent' }, removePicture: { wishId: 'w_alex_tent' }, guestPicture: { wishId: 'w_sam_book' }, letOwnPhotos: { personId: 'p_leo' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
@@ -133,6 +133,7 @@ const BODIES: Record<string, unknown> = {
   mergeBirthdays: { with: 'c_b1' },
   askDays: { options: [{ date: '2026-12-05', from: '15:00', to: '18:00' }, { date: '2026-12-06', from: null, to: null }], hidden: true, replaces: null }, pickDay: { date: '2026-12-06', from: '18:00', to: '22:00' }, answerDays: { answers: [{ option: 'do_b1', answer: 'yes' }] },
   setProfile: { likes: ['Hiking'] },
+  editMySettings: { language: 'fr', timeZone: 'Europe/Paris', timeZoneAuto: false, currency: 'EUR', nightPush: true }, editPersonSettings: { language: 'ml', kidNotices: false },
   claimWish: { quantity: 1 },
   editClaim: { state: 'bought', giveOn: null },
   nameOnGift: { named: true },

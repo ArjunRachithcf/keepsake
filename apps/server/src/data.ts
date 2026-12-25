@@ -28,6 +28,7 @@ import {
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
+import { setSettings, type SettingsPatch } from './household/settings';
 import {
   auditMoves, beforePersonRemoved, veilCelebration, checkCelebrationMove, checkCelebrationRemoval, checkPeopleChange, createDraw, dropLeavers, editDraw, openDraw,
   drawsMoved, removeDraw, runDraw, type DrawInput,
@@ -309,6 +310,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       },
       /** On their new device, the person confirms the reset: their draws open to them again. */
       confirmReset: (r: Req) => { fresh(r); confirmReset(db, me(r).id); },
+    },
+    /** A person's own settings (household/settings.ts): their own, or a person they keep. Returns the person's id. */
+    settings: {
+      set: (r: Req, personId: string, patch: SettingsPatch) => setSettings(db, me(r), personId, patch),
     },
     people: {
       /** A name like a guest's the admin sees is refused until confirmed (review L-b). */

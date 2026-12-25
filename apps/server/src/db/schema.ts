@@ -27,6 +27,23 @@ export const person = sqliteTable('person', {
   adminSince: text('admin_since'),
   /** A kid whose parents let them add photos of their own to their wishes (wishes/pictures.ts); no matter for a grown-up. */
   ownPhotos: integer('own_photos').notNull().default(0),
+  // Their own settings (slice 0.2; spec §11–13, ADR 0015–0017). Each stays inert until the slice that uses it.
+  /** The language they read (ADR 0015): one of LANGUAGES (@keepsake/contracts), checked in TypeScript, no CHECK; null: not chosen yet. */
+  language: text('language'),
+  /** Their IANA time zone (ADR 0017); null: the household's (KEEPSAKE_TZ). */
+  timeZone: text('time_zone'),
+  /** Whether the web keeps time_zone in step with the device's (ADR 0017): on by default. */
+  timeZoneAuto: integer('time_zone_auto').notNull().default(1),
+  /** The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. */
+  currency: text('currency'),
+  /** Whether others see their age beside their birthday (ADR 0018, slice 4.3; set on "About you", 4.8): on by default. */
+  showAge: integer('show_age').notNull().default(1),
+  /** Whether immediate pushes reach them between 21:00 and 08:00 their time (ADR 0017, quiet nights): off by default. */
+  nightPush: integer('night_push').notNull().default(0),
+  /** A parent's switch for the notices about what their kids do (ADR 0018, slice 4.6): on by default. */
+  kidNotices: integer('kid_notices').notNull().default(1),
+  /** The name they go by in Keepsake, edited on "About you" and left alone by the edge's sync (slice 4.7); null: `name`. */
+  displayName: text('display_name'),
 }, (t) => [
   uniqueIndex('person_external_id').on(t.externalId),
   check('person_role', sql`${t.role} IN ('admin', 'adult', 'kid')`),
@@ -38,7 +55,11 @@ export const manager = sqliteTable('manager', {
   managerId: text('manager_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.kidId, t.managerId] }), check('manager_not_self', sql`${t.kidId} <> ${t.managerId}`)]);
 
-/** Household settings that are not security settings (those come from the environment only, spec §10). */
+/**
+ * Household settings that are not security settings (those come from the environment only, spec §10). Keys:
+ * `currency` (ISO 4217, people.ts), `place_name` (the name the admin types for the household's place, "15:30 in
+ * {place}", ADR 0017; slice 1.2), and the import's markers (import.ts).
+ */
 export const setting = sqliteTable('setting', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
@@ -509,6 +530,10 @@ export const guestLink = sqliteTable('guest_link', {
   opensUsed: integer('opens_used').notNull().default(0),
   /** The day its guest last asked for more (once a day); cleared when it is kept longer or gets a new address. */
   askedOn: text('asked_on'),
+  /** The language its page opens in (ADR 0015; from slice 7.1, its maker's by default); null: the device's. */
+  language: text('language'),
+  /** The currency its amounts are read in (ADR 0016); null: the household's. */
+  currency: text('currency'),
 }, (t) => [
   uniqueIndex('guest_link_token').on(t.tokenHash),
   index('guest_link_person').on(t.personId),

@@ -15,8 +15,9 @@ screens Keepsake does not draw.
 
 - **The first languages are English (`en`), French (`fr`), German (`de`), Hindi (`hi`) and Malayalam (`ml`).** These
   five codes are the whole list a language setting accepts (`/api/me/settings`, a kept person's settings, a guest
-  link, `PATCH /api/guest`); anything else is refused. Adding a language adds its code to that list and one catalogue
-  file. `en` formats as `en-GB` (day first, 24-hour).
+  link, `PATCH /api/guest`); anything else is refused. Adding a language adds its code to that list (`LANGUAGES` in
+  `@keepsake/contracts` and `Language` in `openapi.yaml`, which a type check keeps equal) and one catalogue file. `en` formats as `en-GB` (day first,
+  24-hour).
 - **Catalogues, not literals.** A workspace package `@keepsake/i18n` holds one catalogue per language
   (`locales/en.ts` is the typed source; the others must have the same keys and placeholders). Messages are whole
   sentences with named placeholders in an ICU subset: placeholders, `plural`, `selectordinal`, `select` and tags for
