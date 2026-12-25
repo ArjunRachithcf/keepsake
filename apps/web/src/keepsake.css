@@ -311,7 +311,10 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-remove { min-height: 60px; font-weight: 600; color: var(--red-text); }
 
 /* the price, as large as it fits */
-.ks-price { display: flex; align-items: baseline; gap: 0.22em; margin: 2px 0 0 -0.04em; font-size: min(80px, calc((min(100vw, 520px) - 44px) / var(--n) / 0.6)); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
+.ks-price { display: flex; align-items: baseline; gap: 0.22em; margin: 12px -10px 18px; padding: 0 10px; border-radius: 18px; font-size: min(80px, calc((min(100vw, 520px) - 44px) / var(--n) / 0.6)); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
+/* tapped, the line goes round the currency and the number together, clear of the words above and the box below */
+.ks-price:has(input:focus-visible) { outline: 3px solid var(--k-link); }
+.ks-full .ks-price input:focus-visible { outline: none; }
 .ks-price label { flex: none; }
 .ks-price input { flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
 
