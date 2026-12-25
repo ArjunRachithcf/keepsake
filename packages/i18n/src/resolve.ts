@@ -5,6 +5,9 @@
 //   then the browser's languages.
 // English is the last resort in every case. Where the first choice of a case is missing (a person who saved none, a
 // guest link without a language) the browser's languages come before English, as for anyone signed out.
+// A browser's preference picks only a language that is ready (`READY`: its catalogue complete, not beta); a beta one
+// is chosen only on purpose (the device's choice, `?l=`, a saved language, a link's), so a browser set to Hindi does not
+// get a page that is English text marked `lang="hi"` (read with a Hindi voice, hyphenated as Hindi) before slice 2.6.
 import { LANGUAGES, type Language } from '@keepsake/contracts';
 
 /**
@@ -26,17 +29,26 @@ export interface Sources {
   device: string | null | undefined;
   /** `navigator.languages`, in the browser's order. */
   browser: readonly string[];
+  /** The languages a browser's preference may pick; every one when left out. */
+  ready?: readonly Language[];
 }
+
+/** The languages whose catalogue is complete (not beta): the ones a browser's preference picks. Slice 2.6 adds DE, HI and ML as each is checked. */
+export const READY: readonly Language[] = ['en', 'fr'];
 
 /** The language a page is in, from who is reading and what this device and browser say. */
 export function resolveLanguage(s: Situation, src: Sources): Language {
-  const order: (string | null | undefined)[] =
-    s.as === 'signed-in' ? [s.saved, src.device, ...src.browser]
-      : s.as === 'guest' ? [src.device, s.link, ...src.browser]
-        : [src.device, s.query, ...src.browser];
-  for (const tag of order) {
+  const chosen: (string | null | undefined)[] =
+    s.as === 'signed-in' ? [s.saved, src.device]
+      : s.as === 'guest' ? [src.device, s.link]
+        : [src.device, s.query];
+  for (const tag of chosen) {
     const l = languageOfTag(tag);
     if (l) return l;
+  }
+  for (const tag of src.browser) {
+    const l = languageOfTag(tag);
+    if (l && (!src.ready || src.ready.includes(l))) return l;
   }
   return 'en';
 }

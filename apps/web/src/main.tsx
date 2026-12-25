@@ -19,7 +19,8 @@ setGlass(savedGlass(), false);
 if (savedMotion() === 'reduce') setMotion('reduce', false);
 
 // The page's language before anything is drawn (ADR 0015): its chunk loaded and <html lang dir> set, so nothing shows in
-// English first. Signed in, the person's saved language follows once the household is read (App.tsx).
+// English first: on a page that may be theirs, the language of the person last signed in here; their saved language is
+// checked once the household is read, and a page that finds nobody signed in goes back to the signed-out order (App.tsx).
 void setLocale(startingLanguage(location, navigator.languages ?? [])).finally(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 });

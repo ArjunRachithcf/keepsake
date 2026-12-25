@@ -193,6 +193,17 @@ describe('the service worker keeps the page\'s language chunk (ADR 0015, slice 0
     expect([...w.store.keys()].filter((k) => k.startsWith('/assets/'))).toEqual(['/assets/index-abc123.js']);
   });
 
+  it('two messages close together are kept in the order sent: English then French leaves French kept (review 0.4 #1)', async () => {
+    const w = worker(built(() => true));
+    await w.navigate('/');
+    await w.post({ type: 'keep-language', path: FR });
+    for (let i = 0; i < 5; i++) {
+      await Promise.all([w.post({ type: 'keep-language', path: null }), w.post({ type: 'keep-language', path: FR })]);
+      expect(w.store.has(FR), `round ${i}`).toBe(true);
+      expect(await (await w.store.get('/keepsake-kept.json') as unknown as Response).clone().json()).toEqual({ language: FR });
+    }
+  });
+
   it('keeps nothing but a build script of this origin, and nothing a foreign page posts', async () => {
     const w = worker(built(() => true));
     for (const path of ['/api/household', '/assets/../api/x.js', 'https://elsewhere.example/assets/x.js', '/assets/x.css', '/guest', 42]) await w.post({ type: 'keep-language', path });

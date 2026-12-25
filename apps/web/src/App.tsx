@@ -21,7 +21,7 @@ import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
 import { useTilt } from './tilt';
-import { applyPersonLanguage, LocaleProvider, t, useLocale, type MessageKey } from './i18n';
+import { applyPersonLanguage, LocaleProvider, signedOutLanguage, t, useLocale, type MessageKey } from './i18n';
 
 const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: MessageKey }[] = [
   { to: '/', tab: 'wishes', label: 'tab.wishes' },
@@ -58,6 +58,8 @@ function Keepsake() {
   const open = route.tab === 'guest' || route.tab === 'welcome';
   useEffect(() => { if (route.tab !== 'guest' && route.tab !== 'welcome') api<AuthSession>('/auth/session').then(setSession, (e) => setError(message(e))); }, [route.tab]);
   useEffect(() => { if (session?.signedIn) reload().catch((e) => setError(message(e))); }, [session, reload]);
+  // Nobody signed in (a sign-out, an ended session): the last person's language and kid register go with them.
+  useEffect(() => { if (session && !session.signedIn) void signedOutLanguage(); }, [session]);
   useKeepSubscription(session?.signedIn && !open ? household?.me.id ?? null : null);
 
   const signedIn = (s: AuthSession) => { setSession(s); go('/'); };

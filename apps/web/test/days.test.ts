@@ -28,4 +28,6 @@ it('nobody turns an age on a day that is not their birthday', () => {
   const c = { name: 'Robin’s birthday', nextDate: '2027-01-12', ownDate: '2027-01-12', daysUntil: 18, birthdays: [{ personId: 'r', turns: 42 }] } as unknown as Celebration;
   expect(comingLine(c, 'r')).toBe('Turns 42 in 18 days');
   expect(comingLine({ ...c, nextDate: '2027-01-16', daysUntil: 22 }, 'r')).toBe('Celebrating in 22 days');
+  // further than a month: a long date, written out in English as en-GB writes it (slice 0.4)
+  expect(comingLine({ ...c, nextDate: '2031-12-01', ownDate: '2031-12-01', daysUntil: 1800 }, 'r')).toBe('Turns 42 on 1 December 2031');
 });

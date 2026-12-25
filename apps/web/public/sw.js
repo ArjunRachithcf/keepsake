@@ -70,12 +70,16 @@ async function keepLanguage(path) {
   for (const old of before) if (old !== path && !named.has(old)) await cache.delete(old);
 }
 
+let languageQueue = Promise.resolve();
 self.addEventListener('message', (event) => {
   const d = event.data;
   if (!d || d.type !== 'keep-language') return;
   if (event.origin && event.origin !== self.location.origin) return;
   if (d.path !== null && !(typeof d.path === 'string' && LANGUAGE_CHUNK.test(d.path))) return;
-  event.waitUntil(keepLanguage(d.path));
+  // one after another, in the order the page sent them: two messages close together (English while the page starts,
+  // then the person's French) must not let the first one's delete land after the second one's put
+  languageQueue = languageQueue.then(() => keepLanguage(d.path), () => keepLanguage(d.path));
+  event.waitUntil(languageQueue);
 });
 
 self.addEventListener('install', (event) => {

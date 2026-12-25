@@ -21,7 +21,8 @@ export function turnsText(c: Pick<Celebration, 'birthdays'>, who: (id: string) =
 export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
   if (!isOwnDay(c)) return { title: 'Everyone’s lists', footer: 'Each list has their wishes for it and their any-time ones.', go: `See everyone’s lists for ${c.name}` };
   const mine = c.people.includes(meId);
-  const who = c.people.map((p) => (p === meId ? 'you' : name(p))).sort((a, b) => Number(b === 'you') - Number(a === 'you')).join(' and ');
+  // the reader first, decided by id (a person named "you" is not the reader)
+  const who = [...c.people].sort((a, b) => Number(b === meId) - Number(a === meId)).map((p) => (p === meId ? 'you' : name(p))).join(' and ');
   return {
     title: `What ${who} would like`,
     footer: mine && c.people.length === 1 ? 'Your wishes for the day and your any-time ones.' : 'Wishes for the day and any-time ones.',

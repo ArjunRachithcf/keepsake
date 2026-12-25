@@ -4,8 +4,9 @@
 // French opens offline in French. The language is known before React starts (main.tsx: `startLanguage`), and
 // `<html lang dir>` follows it, so nothing is drawn in English first.
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
-import { en, pseudo, resolveLanguage, translator, type BaseKey, type Catalogue, type Key, type Params, type Situation, type TagFn } from '@keepsake/i18n';
+import { en, pseudo, READY, resolveLanguage, translator, type BaseKey, type Catalogue, type Key, type Params, type Situation, type TagFn } from '@keepsake/i18n';
 import { LANGUAGES, type Language } from '@keepsake/contracts';
+import { parse } from '../router';
 
 /** A language the page can be in: one of the five, or the development pseudo-locale. */
 export type Lang = Language | 'pseudo';
@@ -46,6 +47,13 @@ export function setReader(r: { kid: boolean }) {
 const DEVICE = 'keepsake-language';
 /** Set when the choice was made signed out: it is saved to the person at their next sign-in. */
 const UNSAVED = 'keepsake-language-unsaved';
+/**
+ * The language the person signed in on this device last read in (their saved one, resolved): a page that may be theirs
+ * starts in it, so Robin, who saved French, never sees the Loading screen or "did not answer" in English, offline
+ * included, and the service worker is never told English in between (which would drop the kept French chunk). Forgotten
+ * once the page finds nobody signed in (`signedOutLanguage`).
+ */
+const PERSON = 'keepsake-language-person';
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* a browser that keeps nothing */ } },
@@ -62,13 +70,20 @@ export function chooseLanguage(code: Language, signedIn: boolean): Promise<void>
 }
 
 // ---------- which language, and switching ----------
-/** The language a page starts in, before anything is drawn: a guest's page, or anyone else's as if signed out (ADR 0015). */
-export function startingLanguage(loc: Pick<Location, 'pathname' | 'search'>, browser: readonly string[], dev = import.meta.env.DEV): Lang {
+/**
+ * The language a page starts in, before anything is drawn (ADR 0015): a guest's page by the guest's order; the welcome
+ * as signed out; any other page in the language of the person last signed in here, if any (the page is theirs until
+ * /auth/session says otherwise), else as signed out. `signed: false` asks for the signed-out order on any page.
+ */
+export function startingLanguage(loc: Pick<Location, 'pathname' | 'search'>, browser: readonly string[], dev = import.meta.env.DEV, signed = true): Lang {
   const query = new URLSearchParams(loc.search).get('l');
   if (dev && query === 'pseudo') return 'pseudo';
+  const tab = parse(loc.pathname).tab;
+  const person = store.get(PERSON);
+  if (signed && tab !== 'guest' && tab !== 'welcome' && isLanguage(person)) return person;
   // a guest link's own language arrives with slice 2.5 (`/guest#<token>.<lang>`); until then a guest's is the device's
-  const situation: Situation = loc.pathname === '/guest' ? { as: 'guest', link: null } : { as: 'signed-out', query };
-  return resolveLanguage(situation, { device: deviceLanguage(), browser });
+  const situation: Situation = tab === 'guest' ? { as: 'guest', link: null } : { as: 'signed-out', query };
+  return resolveLanguage(situation, { device: deviceLanguage(), browser, ready: READY });
 }
 
 /** The page's language, its chunk loaded first (English if it cannot be: offline without it kept, say). */
@@ -102,7 +117,20 @@ export async function applyPersonLanguage(me: { language?: Language | null; role
     saved = device;
     try { await save(device); store.set(UNSAVED, null); } catch { /* kept for the next sign-in */ }
   }
-  const want = resolveLanguage({ as: 'signed-in', saved }, { device, browser });
+  const want = resolveLanguage({ as: 'signed-in', saved }, { device, browser, ready: READY });
+  store.set(PERSON, want);
+  if (want !== language()) await setLocale(want);
+}
+
+/**
+ * Nobody is signed in (after a sign-out, or a session that ended): the person's language and the kid register are
+ * forgotten, and the page is in the signed-out order again (the device's choice, `?l=`, the browser, English).
+ */
+export async function signedOutLanguage(loc: Pick<Location, 'pathname' | 'search'> = location, browser: readonly string[] = navigator.languages ?? []): Promise<void> {
+  store.set(PERSON, null);
+  setReader({ kid: false });
+  if (language() === 'pseudo') return;
+  const want = startingLanguage(loc, browser, import.meta.env.DEV, false);
   if (want !== language()) await setLocale(want);
 }
 

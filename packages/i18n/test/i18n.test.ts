@@ -2,7 +2,7 @@
 // language a page uses (ADR 0015), and the parity every catalogue keeps with English.
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '@keepsake/contracts';
-import { en, languageOfTag, MessageError, parse, placeholders, pseudo, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
+import { en, languageOfTag, MessageError, parse, placeholders, pseudo, READY, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
 import { fr } from '../locales/fr';
 import { de } from '../locales/de';
 import { hi } from '../locales/hi';
@@ -128,6 +128,20 @@ describe('which language a page uses (ADR 0015)', () => {
     expect(resolveLanguage({ as: 'signed-out', query: null }, { device: 'klingon', browser: ['pt'] })).toBe('en');
     expect(resolveLanguage({ as: 'signed-out', query: null }, none)).toBe('en');
   });
+
+  it('a browser\'s preference picks only a ready language; a beta one only when chosen on purpose', () => {
+    const ready = READY;
+    // review 0.4 #2: a browser set to Malayalam or Hindi gets English (marked lang="en"), not English text marked ml
+    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: null, browser: ['ml-IN', 'en-US'], ready })).toBe('en');
+    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: null, browser: ['hi', 'de', 'fr-CH'], ready })).toBe('fr');
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-CH'], ready })).toBe('en');
+    expect(resolveLanguage({ as: 'guest', link: null }, { device: null, browser: ['de'], ready })).toBe('en');
+    // chosen on purpose: the device's choice, ?l=, a saved language, a link's
+    expect(resolveLanguage({ as: 'signed-out', query: 'hi' }, { device: null, browser: ['fr'], ready })).toBe('hi');
+    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: 'ml', browser: ['fr'], ready })).toBe('ml');
+    expect(resolveLanguage({ as: 'signed-in', saved: 'de' }, { device: null, browser: ['fr'], ready })).toBe('de');
+    expect(resolveLanguage({ as: 'guest', link: 'hi' }, { device: null, browser: ['fr'], ready })).toBe('hi');
+  });
 });
 
 describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)', () => {
@@ -143,6 +157,8 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     expect([hi.name, ml.name]).toEqual(['हिन्दी', 'മലയാളം']);
     // English and French ship; the others are beta until a native reader has checked them
     expect(Object.values(all).map((c) => c.beta)).toEqual([false, false, true, true, true]);
+    // a browser's preference picks exactly the catalogues that are not beta (a language leaving beta joins READY)
+    expect([...READY]).toEqual(Object.values(all).filter((c) => !c.beta).map((c) => c.code));
   });
 
   it('every English message parses', () => {
