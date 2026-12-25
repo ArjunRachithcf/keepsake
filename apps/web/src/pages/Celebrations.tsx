@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type CelebrationPage, type Celebrations as List } from '../api';
 import { usePlus } from '../adding';
-import { Large, isOwnDay, tones, turnsText, type Tone } from '../blocks';
+import { Large, isOwnDay, listsWords, tones, turnsText, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { DaySection } from '../days';
 import { celebrationLine, inDays, longDay, longWeekday, monthName, slotTime, today } from '../format';
@@ -147,6 +147,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const { name } = useHousehold();
   // On another day than their own nobody turns anything: the page's tile says it.
   const turns = c.nextDate === c.ownDate ? turnsText(c, name) : '';
+  const lists = listsWords(c, meId, name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
@@ -175,7 +176,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       <DaySection c={c} onChanged={load} />
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
-          <Group title="Everyone’s lists" footer="Each list has their wishes for it and their any-time ones.">
+          <Group title={lists.title} footer={lists.footer}>
             {page.lists.length === 0 && <li className="row"><span className="row-sub">Nobody’s list yet.</span></li>}
             {page.lists.map((l) => {
               const mine = l.person.id === meId;
