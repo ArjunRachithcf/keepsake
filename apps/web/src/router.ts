@@ -54,24 +54,34 @@ export const takeMoved = () => { const m = moved; moved = false; return m; };
 /** The page shown now (the last one moved to), to know how the next move goes. */
 let at = typeof location === 'undefined' ? '/' : location.pathname;
 
-/** Shows the next page the way it moves there. */
-function change(from: string, to: string, update: () => void): void {
+/**
+ * How a page came: the first one the app shows, by a screen change (push, pop, fade), or out of or back into a person's
+ * block (fold). It is set on the page (#main's data-arrive) and stays as long as the page does, so a page's entrance
+ * (its titles rising, its orbs settling) plays once, when it comes, and never again on a refresh of its data.
+ */
+export type Arrival = 'first' | ScreenMove | 'fold';
+
+/** Shows the next page the way it moves there; `update` is told how it came. */
+function change(from: string, to: string, update: (by: Arrival) => void): void {
   const how = move(from, to);
   const a = parse(from), b = parse(to);
-  if (how === 'push' && b.tab === 'family' && b.person && unfold(to, update)) return;
-  if (how === 'pop' && a.tab === 'family' && a.person && b.tab === 'family' && fold(from, update)) return;
-  screen(update, how);
+  const by = (k: Arrival) => () => update(k);
+  if (how === 'push' && b.tab === 'family' && b.person && unfold(to, by('fold'))) return;
+  if (how === 'pop' && a.tab === 'family' && a.person && b.tab === 'family' && fold(from, by('fold'))) return;
+  screen(by(how), how);
 }
 
 export function useRouter() {
-  const [path, setPath] = useState(() => location.pathname);
+  const [{ path, arrival }, setAt] = useState<{ path: string; arrival: Arrival }>(() => ({ path: location.pathname, arrival: 'first' }));
+  // the same page again keeps how it came (its entrance does not play twice)
+  const setPath = (to: string, by: Arrival) => setAt((was) => (was.path === to ? was : { path: to, arrival: by }));
   useEffect(() => {
     const pop = () => {
       const to = location.pathname;
       const from = at;
       at = to;
       moved = true;
-      change(from, to, () => setPath(to));
+      change(from, to, (by) => setPath(to, by));
     };
     addEventListener('popstate', pop);
     return () => removeEventListener('popstate', pop);
@@ -81,9 +91,9 @@ export function useRouter() {
     if (to !== from) history.pushState(null, '', to);
     at = to;
     moved = true;
-    change(from, to, () => { setPath(to); scrollTo({ top: 0 }); });
+    change(from, to, (by) => { setPath(to, by); scrollTo({ top: 0 }); });
   }, []);
-  return { route: parse(path), path, go };
+  return { route: parse(path), path, arrival, go };
 }
 
 export const Nav = createContext<(to: string) => void>(() => undefined);

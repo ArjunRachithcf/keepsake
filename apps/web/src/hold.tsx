@@ -1,6 +1,7 @@
 // The card of a draw, for the household and for a guest: held, its button grows the orb until the name springs out of
 // it; let go early, it closes again. A quick tap opens it too (and Enter, and a tap under reduced motion). Only the
 // button listens, so the page still scrolls.
+import { Balls } from './ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { still } from './motion';
 
@@ -10,6 +11,7 @@ const TAP_MS = 250;
 export function DrawStage({ open, sealed, revealing, children }: { open: boolean; /** It can be opened now: the orb waits in the middle. */ sealed: boolean; revealing: boolean; children: ReactNode }) {
   return (
     <section className={`ks-draw ${open ? 'tone-violet is-open' : 'tone-teal has-orbs'}${sealed ? ' is-sealed' : ''}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+      {!open && <Balls />}
       {(open || sealed) && <i className="ks-draw-orb" aria-hidden="true" />}
       {children}
     </section>

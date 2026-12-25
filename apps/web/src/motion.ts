@@ -101,3 +101,25 @@ export function setGlass(v: GlassLevel, keep = true): void {
   if (m) m.glass(v); else document.documentElement.dataset.glass = v;
   if (keep) { try { localStorage.setItem(KEY, v); } catch { /* private mode: the level holds until the page closes */ } }
 }
+
+// ---------- motion: per device, kept in this browser only ----------
+// Reduced stops every movement Keepsake makes on its own (the orbs, the stretch at an edge, a tab's lean, the screens'
+// slides), as the system's Reduce motion setting does: data-motion="reduce" on <html>, which every one of them watches.
+// The system's setting always wins; this only adds a way to ask for less on one device.
+export const MOTION_LEVELS = [{ id: 'full', label: 'Full' }, { id: 'reduce', label: 'Reduced' }] as const;
+export type MotionLevel = (typeof MOTION_LEVELS)[number]['id'];
+const MOTION_KEY = 'keepsake.motion';
+
+export function savedMotion(): MotionLevel {
+  try { return localStorage.getItem(MOTION_KEY) === 'reduce' ? 'reduce' : 'full'; } catch { return 'full'; }
+}
+
+/** The motion this page runs with now: reduced where this device asked for it or <html> already says so. */
+export const currentMotion = (): MotionLevel => (savedMotion() === 'reduce' || document.documentElement.dataset.motion === 'reduce' ? 'reduce' : 'full');
+
+/** Sets the motion on <html> (everything that moves stops or starts at once) and keeps it for this device. */
+export function setMotion(v: MotionLevel, keep = true): void {
+  if (v === 'reduce') document.documentElement.dataset.motion = 'reduce';
+  else delete document.documentElement.dataset.motion;
+  if (keep) { try { localStorage.setItem(MOTION_KEY, v); } catch { /* private mode: it holds until the page closes */ } }
+}

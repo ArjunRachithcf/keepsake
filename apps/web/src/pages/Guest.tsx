@@ -15,7 +15,7 @@ import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
 import { AskSheet } from '../questions';
 import type { Occasion } from '../when';
-import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle } from '../ui';
+import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
 import { Loading, Mark } from '../logo';
 
@@ -35,7 +35,7 @@ const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', {
 
 /** The guest's frame before there is a list to show. */
 function Frame({ children }: { children: ReactNode }) {
-  return <main className="ks-page is-plain is-guest" id="main"><span className="ks-mark"><Mark /></span>{children}</main>;
+  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}</main>;
 }
 
 export function Guest() {
@@ -144,8 +144,9 @@ export function Guest() {
   const taken = page.wishes.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   const wishes = [...taken, ...page.wishes.filter((w) => !taken.includes(w))];
   return (
-    <main className="ks-page is-guest" id="main">
+    <main className="ks-page is-guest" id="main" data-arrive="first">
       <header className="ks-hero tone-violet has-orbs">
+        <Balls />
         <div className="ks-inner">
           <p className="ks-block-title">{page.name ? `Hello, ${page.name}` : page.kind === 'share' ? 'A list shared with you' : 'You are in the draw'}</p>
           <GuestTitle title={who ?? c?.name ?? 'Your draw'} />

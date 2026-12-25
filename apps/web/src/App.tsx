@@ -15,11 +15,12 @@ import { Person } from './pages/Person';
 import { Enrol, SignIn, takeToken, Welcome } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
-import { ConfirmHost, Link, Notice } from './ui';
+import { ConfirmHost, Link, Notice, Balls } from './ui';
 import { hop, Loading, Logo, Mark } from './logo';
 import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
+import { useTilt } from './tilt';
 
 const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: string }[] = [
   { to: '/', tab: 'wishes', label: 'Wishes' },
@@ -34,7 +35,7 @@ export function App() {
 }
 
 function Keepsake() {
-  const { route, path, go } = useRouter();
+  const { route, path, arrival, go } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -64,7 +65,7 @@ function Keepsake() {
   if (route.tab === 'guest') return <Guest />;
   // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
   if (route.tab === 'welcome') return <Welcome />;
-  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;
@@ -82,7 +83,7 @@ function Keepsake() {
           <a className="skip" href="#main">Skip to the page</a>
           <AddingProvider>
             <Bar route={route} onAccount={() => setAccount(true)} />
-            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path}>
+            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path} data-arrive={arrival}>
               {route.tab === 'wishes' && <MyWishes list={route.list} />}
               {route.tab === 'family' && (route.person ? <Person key={route.person} id={route.person} /> : <Family />)}
               {route.tab === 'household' && (admin ? <HouseholdPage /> : <Family />)}
@@ -105,11 +106,12 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
   const { plus } = useAdding();
   const me = household.me;
   const deep = place(pathOf(route)).depth > 0;
+  const tabs = useTilt<HTMLElement>('a', '.ks-tab-face');
   return (
     <header className={`ks-bar${deep ? ' is-deep' : ''}`}>
       <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link></span>
-      <nav className="ks-tabbar vt-tabs" aria-label="Keepsake">
-        {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}>{t.label}</Link>)}
+      <nav ref={tabs} className="ks-tabbar vt-tabs" aria-label="Keepsake">
+        {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}><span className="ks-tab-face">{t.label}</span></Link>)}
       </nav>
       <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}><Icon name="plus" /><span className="ks-wide">{plus.label}</span></button>
       <button type="button" className="ks-me" onClick={onAccount} aria-label={`${me.name}, your account`}>{me.name.slice(0, 1).toUpperCase()}</button>
