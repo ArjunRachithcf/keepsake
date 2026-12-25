@@ -57,6 +57,19 @@ export function dateTime(iso: string): string {
   return `${weekdayDate(iso)}, ${two(p.h)}:${two(p.min)}`;
 }
 
+/** The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May, 18:30"). */
+export function until(iso: string, now = new Date()): string {
+  const p = parts(iso);
+  if (p.h === 0 && p.min === 0) return longDay(today(new Date(Date.parse(iso) - 1)), today(now));
+  if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return longDay(today(new Date(iso)), today(now));
+  return `${longDay(today(new Date(iso)), today(now))}, ${two(p.h)}:${two(p.min)}`;
+}
+/** "today", "yesterday", or "on 26 Nov". */
+export function ago(d: string, now = new Date()): string {
+  const on = d.length === 10 ? d : today(new Date(d));
+  return on === today(now) ? 'today' : on === addDays(today(now), -1) ? 'yesterday' : `on ${day(on, now)}`;
+}
+
 /** "24 December" (and its year when it is not this one or the next few months): a day written large. */
 export function longDay(d: string, now = today()): string {
   const p = parts(d);

@@ -211,6 +211,16 @@ export const wish = sqliteTable('wish', {
   check('wish_price', sql`${t.priceMinor} IS NULL OR ${t.priceMinor} >= 0`),
 ]);
 
+/**
+ * Someone born on the same day asked to make two birthdays one (birthdays.ts): from their birthday to the other, until
+ * the other says yes or no, it is taken back, or a day changes.
+ */
+export const birthdayAsk = sqliteTable('birthday_ask', {
+  fromId: text('from_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
+  toId: text('to_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
+  askedOn: text('asked_on').notNull(),
+}, (t) => [primaryKey({ columns: [t.fromId, t.toId] })]);
+
 /** A wish's picture (wishes/pictures.ts): a small JPEG its adder's device drew, apart from the wish so that lists stay light. */
 export const wishPicture = sqliteTable('wish_picture', {
   wishId: text('wish_id').primaryKey().references(() => wish.id, { onDelete: 'cascade' }),
@@ -244,6 +254,8 @@ export const AUDIT_ACTIONS = [
   'reset_approved', 'person_created',
   // The second re-attack (C2): someone ended another's sessions (the person is told who).
   'sessions_ended',
+  // A guest link kept longer by whoever may make it, and a guest's ask for that (ADR 0009, 2026-12-25).
+  'link_kept', 'link_asked',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
@@ -490,6 +502,13 @@ export const guestLink = sqliteTable('guest_link', {
   // The second device (ADR 0009, decided 2026-12-24: a phone and a computer): set once, as opened_at and opened_by are.
   secondAt: text('second_at'),
   secondBy: text('second_by'),
+  // How long it works (2026-12-25), whichever comes first: an instant, and how many visits it opens (null: no limit).
+  // A share link's only; a draw link ends with its draw's day.
+  endsAt: text('ends_at'),
+  maxOpens: integer('max_opens'),
+  opensUsed: integer('opens_used').notNull().default(0),
+  /** The day its guest last asked for more (once a day); cleared when it is kept longer or gets a new address. */
+  askedOn: text('asked_on'),
 }, (t) => [
   uniqueIndex('guest_link_token').on(t.tokenHash),
   index('guest_link_person').on(t.personId),
@@ -560,8 +579,10 @@ export const idea = sqliteTable('idea', {
  * The kinds of notice. The Gate's second re-attack added three: someone became an admin (everyone, at the batch: C1),
  * someone else ended your sessions (you, at once: C2), the target of a group gift you chipped in to went up (its
  * sharers, at the batch: Q3). `day_asked` and `day_set`: which day to celebrate on, and the day chosen (days.ts).
+ * `link_asked`: a guest asked for a new link (to whoever made it). `birthday_asked`, `birthday_joined`: someone born on
+ * the same day would like one celebration, and the yes to it (birthdays.ts).
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

@@ -9,7 +9,7 @@ import type { Db } from '../db/open';
 import { getPerson, syncHomersLabPerson, type Person } from '../household/people';
 import { resolveIdentity } from '../identity';
 import { SESSION_COOKIE, liveSession, type Session } from './sessions';
-import { GUEST_COOKIE, LINK_HEADER, endGuestSession, liveGuest, mayOpenAsGuest, type GuestLink } from '../guests/guests';
+import { GUEST_COOKIE, LINK_HEADER, endGuestSession, endedOn, liveGuest, mayOpenAsGuest, type GuestLink } from '../guests/guests';
 import type { Budget } from '../router';
 import { today } from '../celebrations/dates';
 
@@ -53,9 +53,10 @@ export function authHook(cfg: Config, db: Db) {
       const cookie = req.cookies?.[GUEST_COOKIE];
       const refuse = () => reply.code(401).send({ error: 'this link is unknown, used or expired' });
       const g = liveGuest(db, cookie, req.headers[LINK_HEADER], today(cfg.timezone));
-      if (!g) return refuse();
       const c = callerOf(cfg, db, req);
       const by = c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person;
+      // One that ended says so to a device that holds it (its page then offers to ask for a new one).
+      if (!g) return endedOn(db, cookie, req.headers[LINK_HEADER], today(cfg.timezone), by) ? reply.code(410).send({ error: 'this link has ended' }) : refuse();
       if (by && !mayOpenAsGuest(db, by, g)) {
         endGuestSession(db, cookie, g.id);
         return refuse();

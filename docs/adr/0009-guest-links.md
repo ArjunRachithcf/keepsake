@@ -147,3 +147,24 @@ a computer. A link now opens on two devices; a third is refused ("this link was 
 - **What this weakens**: whoever else sees the address before the second place is taken can use it, and nobody is
   refused, which is how the first owner used to notice. So it is shown instead: the guest's page says since when a
   second device has it (`secondDeviceOn`), and the link's maker sees both openings (`secondOpenedAt`).
+
+## Links that end (2026-12-25, decided by the user on mockups)
+
+A share link worked until someone revoked it. Now it ends by itself: **at a time, or after a number of opens**, whichever
+comes first. Its maker picks both; when nothing is said it is "Choosing a gift", until a week after the person's next
+celebration (30 days without one) and 20 opens. "A quick look" is 24 hours and 5 opens. A year is the longest.
+
+- **An open is a visit**: a tap on Open that starts a session. Looking at the first screen, reloading, a preview of the
+  message and a second tap during the visit cost nothing. On a link that counts, a visit ends after 12 hours unused
+  (`VISIT_HOURS`); without a count, after 30 days as before. The open is taken in one conditional statement, so two taps
+  at once never both take the last one.
+- **Time ends everything at once; the count only ends new visits.** Whoever is choosing on the last open is not cut off.
+- **After a visit** the page no longer has the token, so a device that holds the link names it by id. That opens nothing
+  on any other device.
+- **Ended is not revoked**: what the guest said they will get stays taken, so nobody buys it twice; the maker's list says
+  how many. Stop (revoke) frees what was only said.
+- **Keep longer** gives the same link a new time and all its opens again. **Ask for a new link** tells whoever may do
+  that, once a day a link, and says nothing about whether the link exists. A third device may ask as well.
+- Two devices at most still holds, and **draw links are unchanged**: they end with the draw's day and count nothing.
+- Links made before this got a year from the day of the update, and no count.
+- The guest's page says the first name of whoever shared it, after Open and never before.

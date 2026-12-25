@@ -1,36 +1,124 @@
 // Guest links (ADR 0009) on the household's side: a share link to someone else's wishes (another grown-up; a kid's:
-// a parent; never the person, since it shows what is taken), a personal draw link for a cousin (the celebration's
-// host), and the links you made with New address (the same link, a new token: the way back for a guest who used up
-// the two devices it opens on) and Revoke. A new link's address is shown to its maker once, right where it was made
-// (under the field that made it, or under its row for a new address): only its hash is kept.
+// a parent; never the person, since it shows what is taken), and a personal draw link for a cousin (the celebration's
+// host). A share link ends: at a time and after a number of opens, both picked when it is made (LinkSheet), and Keep
+// longer gives it both again on the same address. New address (the same link, a new token) is the way back for a guest
+// who lost it or used up the two devices it opens on; Stop ends it and frees what they only said they would get. A new
+// link's address is shown to its maker once: only its hash is kept.
 // Where the home server lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { api, message, type GuestLink, type GuestLinkMade, type GuestLinks } from './api';
-import { day, numericDate } from './format';
+import { api, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
+import { ago, day, longDay, numericDate, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
-import { Group, MadeLink, Notice, useConfirm } from './ui';
+import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
+
+/** "Works until 16 May, or 20 opens." */
+const works = (l: GuestLink) => [l.endsAt ? `until ${until(l.endsAt)}` : null, l.maxOpens ? `${l.maxOpens} ${l.maxOpens === 1 ? 'open' : 'opens'}` : null].filter(Boolean).join(', or ');
 
 /** What to tell the maker of a link they have just been shown. */
 function MadeWords({ made }: { made: GuestLinkMade }) {
   const l = made.link;
   return (
-    <MadeLink title={`The link for ${l.label}`} url={made.url}>
-      <p>Send it yourself. It opens on two devices, and it is shown only now: Keepsake keeps no copy (New address makes another).</p>
+    <MadeLink title={`The link for ${l.label}`} url={made.url} share>
+      {works(l) && <p><strong>Works {works(l)}.</strong></p>}
+      <p>Send it yourself: it is shown only now, and it opens on two devices.</p>
       {l.person
-        ? <p><strong>Don’t open it yourself, and never send it to {l.person.name}: it shows what has been taken, and once opened it opens nowhere else.</strong></p>
-        : <p><strong>Don’t open it yourself, and never send it to anyone in the draw: it shows whom {l.label} drew and what is taken. Once opened it opens nowhere else.</strong></p>}
+        ? <p>Don’t open it yourself, and never send it to {l.person.name}: it shows what is taken.</p>
+        : <p>Don’t open it yourself, and never send it to anyone in the draw: it shows whom {l.label} drew and what is taken.</p>}
     </MadeLink>
   );
 }
 
+type Choice = 'gift' | 'quick' | 'own';
+const TIMES = [{ id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: '1y', label: 'A year' }] as const;
+const OPENS = ['1', '3', '5', '10', '20', 'any'] as const;
+
+/** How long a link works and how often it opens: the usual, a quick look, or your own. */
+function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimitsInput) => void }) {
+  const id = useId();
+  const [choice, setChoice] = useState<Choice>('gift');
+  const [lasts, setLasts] = useState<(typeof TIMES)[number]['id']>('7d');
+  const [opens, setOpens] = useState<(typeof OPENS)[number]>('10');
+  const own = (l: typeof lasts, o: typeof opens): LinkLimitsInput => ({ lasts: l, opens: o === 'any' ? null : (Number(o) as 1 | 3 | 5 | 10 | 20) });
+  const pick = (c: Choice) => { setChoice(c); onChange(c === 'gift' ? { lasts: 'celebration', opens: 20 } : c === 'quick' ? { lasts: '24h', opens: 5 } : own(lasts, opens)); };
+  const option = (c: Choice, title: string, sub: string) => (
+    <label className="ks-choice">
+      <input type="radio" name={id} checked={choice === c} onChange={() => pick(c)} />
+      <span><b>{title}</b><span>{sub}</span></span>
+    </label>
+  );
+  return (
+    <fieldset className="ks-choices">
+      <legend>How long it works</legend>
+      {option('gift', 'Choosing a gift', `Until ${longDay(usual.day)}${usual.celebration ? `, a week after ${usual.celebration}` : ''}. Opens 20 times.`)}
+      {option('quick', 'A quick look', '24 hours. Opens 5 times.')}
+      {choice === 'quick' && <p className="ks-choice-note">After that they can’t come back to change what they said they’d get.</p>}
+      {option('own', 'Your own', 'Pick the time and the number.')}
+      {choice === 'own' && <div className="ks-choice-own">
+        <p>It works for</p>
+        <Chips label="How long it works" value={lasts} options={[...TIMES]} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
+        <p>It opens</p>
+        <Chips label="How often it opens" value={opens} options={OPENS.map((o) => ({ id: o, label: o === 'any' ? 'Any number' : o === '1' ? 'Once' : `${o} times` }))} onChange={(v) => { setOpens(v); onChange(own(lasts, v)); }} />
+      </div>}
+    </fieldset>
+  );
+}
+const USUAL: LinkLimitsInput = { lasts: 'celebration', opens: 20 };
+
+/** Making a share link, or keeping one longer: how long and how often, then (a new one) its address, once. */
+function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
+  open: boolean; onClose: () => void; name: string; personId: string; usual: ShareUntil; keep?: GuestLink; onDone: () => void;
+}) {
+  const id = useId();
+  const [label, setLabel] = useState('');
+  const [limits, setLimits] = useState(USUAL);
+  const [made, setMade] = useState<GuestLinkMade | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, guard] = useBusy();
+  useEffect(() => { if (open) { setLabel(''); setLimits(USUAL); setMade(null); setError(null); } }, [open]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guard.start()) return;
+    setError(null);
+    try {
+      if (keep) { await api(`/links/${keep.id}/keep`, { method: 'POST', body: limits }); onClose(); }
+      else setMade(await api<GuestLinkMade>(`/people/${personId}/links`, { method: 'POST', body: { label: label.trim(), ...limits } }));
+      onDone();
+    } catch (err) { setError(message(err)); } finally { guard.end(); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={made ? `The link for ${made.link.label}` : keep ? `Keep ${keep.label}’s link longer` : `A link to ${name}’s list`}
+      sub={made || !keep ? undefined : 'The same link works again, and they keep everything they did with it.'}>
+      {made ? <ul className="ks-made-only"><MadeWords made={made} /></ul> : (
+        <form className="ks-stack" onSubmit={(e) => void save(e)} noValidate>
+          {!keep && <Field label="Who it is for" id={`${id}-l`}><input className="input" id={`${id}-l`} maxLength={60} placeholder="Godmother, the neighbours" value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" /></Field>}
+          {open && <Limits usual={usual} onChange={setLimits} />}
+          {error && <Notice kind="error">{error}</Notice>}
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!keep && !label.trim())}>{keep ? 'Keep it longer' : 'Make the link'}</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
+/** Where a link stands, in a line: ended, asked for, or how much is left. */
+function stands(l: GuestLink): string {
+  if (l.askedOn) return `Asked for a new link ${ago(l.askedOn)}`;
+  if (l.ended) return [l.ended === 'time' ? `Ended ${ago(new Date(Date.parse(l.endsAt!) - 1).toISOString())}` : `All ${l.maxOpens} opens are used`, l.holds ? `${gifts(l.holds)} still taken` : null].filter(Boolean).join(' · ');
+  if (l.kind === 'draw') return `Until ${numericDate(l.lastDay ?? l.createdAt)}`;
+  return [l.endsAt ? `Until ${until(l.endsAt)}` : 'No end', l.maxOpens ? `${l.maxOpens - l.opensUsed} of ${l.maxOpens} opens left` : null].filter(Boolean).join(' · ');
+}
+
 /** The open links the caller manages, filtered (one person's, one celebration's, or all). */
-export function LinksList({ title, filter, make, footer, plain }: {
+export function LinksList({ title, filter, make, footer, plain, share }: {
   title: string; filter?: (l: GuestLink) => boolean; footer?: string;
   /** In a section that names it already: the list without its own heading. */
   plain?: boolean;
-  /** Making a link: its field's label and where it goes. */
-  make?: { label: string; field: 'label' | 'name'; url: string; button: string };
+  /** Making a draw link: its field's label and where it goes. */
+  make?: { label: string; url: string; button: string };
+  /** Making a share link: whose wishes, and until when it usually works. */
+  share?: { personId: string; name: string; usual: ShareUntil };
 }) {
   const id = useId();
   const ask = useConfirm();
@@ -41,6 +129,10 @@ export function LinksList({ title, filter, make, footer, plain }: {
   const [made, setMade] = useState<{ at: string; made: GuestLinkMade } | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  const [keeping, setKeeping] = useState<{ link: GuestLink; open: boolean } | null>(null);
+  /** The row whose actions show; one that ended or was asked for shows them by itself. */
+  const [at, setAt] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
       const next = (await api<GuestLinks>('/links')).links.filter(filter ?? (() => true));
@@ -50,41 +142,52 @@ export function LinksList({ title, filter, make, footer, plain }: {
   }, [filter]);
   useEffect(() => { void load(); }, [load]);
   const run = async (f: () => Promise<unknown>) => { setError(null); try { await f(); await load(); } catch (e) { setError(message(e)); } };
-  const what = (l: GuestLink) => [
-    l.kind === 'share' ? `${l.person?.name ?? 'Someone'}’s wishes` : `${l.celebration?.name ?? 'A celebration'}’s draw`,
-    l.openedAt ? `opened ${day(l.openedAt)}${l.guestName && l.guestName !== l.label ? ` as ${l.guestName}` : ''}` : 'not opened yet',
-    l.secondOpenedAt ? `on a second device ${day(l.secondOpenedAt)}` : null,
-    l.reissuedAt ? `new address ${day(l.reissuedAt)}${l.reissueCount > 1 ? ` (${l.reissueCount} so far)` : ''}` : null,
-    l.revokedAt ? `revoked ${day(l.revokedAt)}` : l.lastDay ? `until ${numericDate(l.lastDay)}` : `made ${day(l.createdAt)}`,
+  const more = (l: GuestLink) => [
+    share || make ? null : l.kind === 'share' ? `${l.person?.name ?? 'Someone'}’s wishes` : `${l.celebration?.name ?? 'A celebration'}’s draw`,
+    l.openedAt ? `opened ${ago(l.openedAt)}${l.guestName && l.guestName !== l.label ? ` as ${l.guestName}` : ''}` : 'not opened yet',
+    l.secondOpenedAt ? `on a second device ${ago(l.secondOpenedAt)}` : null,
+    l.reissuedAt ? `new address ${ago(l.reissuedAt)}${l.reissueCount > 1 ? ` (${l.reissueCount} so far)` : ''}` : null,
+    `made ${day(l.createdAt)}`,
   ].filter(Boolean).join(' · ');
   const address = async (l: GuestLink) => {
     if (!(await ask({ title: `A new address for ${l.label}?`, body: `The old one stops working at once, on every device. ${l.label} keeps everything done with it.`, confirm: 'Make a new address', dismiss: 'Not now' }))) return;
     void run(async () => setMade({ at: l.id, made: await api<GuestLinkMade>(`/links/${l.id}/address`, { method: 'POST' }) }));
   };
-  const revoke = async (l: GuestLink) => {
-    if (!(await ask({ title: `Revoke the link for ${l.label}?`, body: 'It stops working at once, on every device.', confirm: 'Revoke', dismiss: 'Keep it', destructive: true }))) return;
+  const stop = async (l: GuestLink) => {
+    const frees = l.kind === 'share' && l.holds ? ' What they only said they’d get is free for others again.' : '';
+    if (!(await ask({ title: `Stop the link for ${l.label}?`, body: `It stops working at once, on every device, for good.${frees}`, confirm: 'Stop it', dismiss: 'Keep it', destructive: true }))) return;
     void run(() => api(`/links/${l.id}`, { method: 'DELETE' }));
   };
   return (
     <>
       <Group title={plain ? undefined : title} label={plain ? title : undefined} footer={footer}>
-        {links?.length === 0 && !make && <li className="row"><span className="row-sub">No links yet.</span></li>}
-        {links?.map((l) => [
-          <li key={l.id} className="row row-wrap" data-row={l.id}>
-            <span className="row-main"><span className="row-title">{l.label}</span><span className="row-sub wrap">{what(l)}</span></span>
-            {!l.revokedAt && (
-              <span className="row-trail">
-                <button type="button" className="btn btn-sm" onClick={() => void address(l)}>New address<span className="sr-only"> for {l.label}</span></button>
-                <button type="button" className="btn btn-sm btn-destructive" onClick={() => void revoke(l)}>Revoke<span className="sr-only"> {l.label}</span></button>
-              </span>
-            )}
-          </li>,
-          made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
-        ])}
-        {make && off && <li className="row"><span className="row-sub wrap">Links for guests are off on this home server: nobody outside the household could open one. Whoever runs it can turn them on.</span></li>}
+        {links?.length === 0 && !make && !share && <li className="row"><span className="row-sub">No links yet.</span></li>}
+        {links?.map((l) => {
+          const calls = Boolean(l.ended || l.askedOn);
+          const open = calls || at === l.id;
+          return [
+            <li key={l.id} className="row ks-link" data-row={l.id}>
+              <button type="button" className="ks-link-row" aria-expanded={open} disabled={calls} onClick={() => setAt(open ? null : l.id)}>
+                <span className="row-title wrap">{l.label}</span>
+                <span className={`row-sub wrap${l.askedOn ? ' is-asked' : ''}`}>{stands(l)}</span>
+              </button>
+              {open && <>
+                <p className="row-sub wrap">{more(l)}</p>
+                <span className="ks-link-actions">
+                  {l.kind === 'share' && l.until && !off && <button type="button" className={`btn btn-sm${l.askedOn ? ' btn-primary' : ''}`} onClick={() => setKeeping({ link: l, open: true })}>Keep longer<span className="sr-only"> for {l.label}</span></button>}
+                  {!off && <button type="button" className="btn btn-sm" onClick={() => void address(l)}>New address<span className="sr-only"> for {l.label}</span></button>}
+                  <button type="button" className="btn btn-sm btn-destructive" onClick={() => void stop(l)}>Stop<span className="sr-only"> the link for {l.label}</span></button>
+                </span>
+              </>}
+            </li>,
+            made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
+          ];
+        })}
+        {(make || share) && off && <li className="row"><span className="row-sub wrap">Links for guests are off on this home server: nobody outside the household could open one. Whoever runs it can turn them on.</span></li>}
+        {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">
-            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { [make.field]: text.trim() } }) }); setText(''); }); }}>
+            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim() } }) }); setText(''); }); }}>
               <label className="sr-only" htmlFor={`${id}-l`}>{make.label}</label>
               <input className="input" id={`${id}-l`} maxLength={60} placeholder={make.label} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
               <button type="submit" className="btn btn-primary btn-sm" disabled={!text.trim()}>{make.button}</button>
@@ -94,17 +197,19 @@ export function LinksList({ title, filter, make, footer, plain }: {
         {made?.at === 'new' && <MadeWords made={made.made} />}
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
+      {share && <LinkSheet open={making} onClose={() => setMaking(false)} name={share.name} personId={share.personId} usual={share.usual} onDone={() => void load()} />}
+      {keeping && <LinkSheet open={keeping.open} onClose={() => setKeeping({ ...keeping, open: false })} name={keeping.link.person?.name ?? ''} personId={keeping.link.person?.id ?? ''} usual={keeping.link.until!} keep={keeping.link} onDone={() => void load()} />}
     </>
   );
 }
 
 /** Share links to someone else's wishes, on their page (another grown-up; for a kid, a parent): the ones you made. */
-export function ShareLinks({ personId, name }: { personId: string; name: string }) {
+export function ShareLinks({ personId, name, usual }: { personId: string; name: string; usual: ShareUntil | null }) {
   const filter = useCallback((l: GuestLink) => l.kind === 'share' && l.person?.id === personId, [personId]);
   return (
     <LinksList title="Shared by link" filter={filter}
       footer={`People outside the family see ${name}’s wishes by your link and can say they’ll get one, so nobody buys a thing twice. ${name} never sees the link or who.`}
-      make={{ label: 'Who it is for (Godmother, the neighbours)', field: 'label', url: `/people/${personId}/links`, button: 'Make a link' }} />
+      share={{ personId, name, usual: usual ?? { day: '', celebration: null } }} />
   );
 }
 
@@ -114,6 +219,6 @@ export function DrawGuests({ celebrationId }: { celebrationId: string }) {
   return (
     <LinksList title="Cousins by link" filter={filter}
       footer="Each guest draws with everyone, sees their own person’s list and can ask them a question. The link ends with the celebration’s day. Inviting after the draw draws the names again."
-      make={{ label: 'The guest’s name', field: 'name', url: `/celebrations/${celebrationId}/guests`, button: 'Invite' }} />
+      make={{ label: 'The guest’s name', url: `/celebrations/${celebrationId}/guests`, button: 'Invite' }} />
   );
 }

@@ -189,6 +189,11 @@ guest's page and its maker see the second one. Adding a wish starts with one box
 link is read at once, without a press, what someone typed is never replaced, and a shop that does not answer stops
 nobody. "I'll get it" asks for the day, with "I don't know the day yet".
 
+2026-12-25 (decided by the user on mockups; ADR 0007, 0009): a share link ends at a time or after a number of opens, both
+picked by its maker ("Choosing a gift": a week after the person's next celebration, 20 opens); what its guest took stays
+taken when it ends and is freed when it is stopped; its maker may keep it longer and its guest may ask for that; draw
+links stay as they were. Two birthdays on one day become one celebration only when both say yes (a kid's: a parent).
+
 2026-12-24, the look (approved by the user on mockups, teal with violet): three places named Wishes, Family and Year in
 one bar, at the bottom of a phone with a plus, on top of anything wider. Wishes says how long until the next celebration,
 then a block of colour per list with its number; each list is a page (`/wishes/<celebration>`, `/wishes/any`), as are
