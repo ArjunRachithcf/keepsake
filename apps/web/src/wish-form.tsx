@@ -2,14 +2,17 @@
 // is, already filled in. A pasted link is read at once (ADR 0011): its address gives a name on the spot, the shop's page
 // a better one and the price a moment later. Nobody waits for it, and nothing typed is ever replaced by it.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, message, type Celebration, type LinkPreview, type Wish, type WishInput, type WishPatch } from './api';
-import { host, money, parseMoney, toMoneyText } from './format';
-import { useHousehold } from './household';
+import { api, message, type Celebration, type LinkPreview, type Person, type Wish, type WishInput, type WishPatch } from './api';
+import { eitherOf, host, money, parseMoney, toMoneyText } from './format';
+import { useHousehold, type Who } from './household';
 import { Icon, PopStar } from './icons';
 import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
 import { linkIn, nameInLink } from './shop-link';
 import { Level, Notice, StepRow, Switch, useBusy, useConfirm, useSheetBack } from './ui';
+import { useGo } from './router';
+import { toast } from './toast';
+import { t } from './i18n';
 
 /** How long after the last key a link is read: a paste is read at once, as far as anyone can tell. */
 const READ_AFTER_MS = 350;
@@ -35,14 +38,36 @@ function useShopPage(link: string | null, on: boolean): Read | null {
   return read;
 }
 
+/**
+ * What a new wish's toast says, and where its See goes: where it went (your list for that celebration or for any time,
+ * a kid's list you keep), or, for a suggestion, who says yes or no: the person, and for a kid their parents (the admins
+ * while a kid has none), never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
+ * toast comes with slice 5.1).
+ */
+export function addedNote({ personId, me, owner, keeps, forId, forName, admins, who }: {
+  personId: string; me: Pick<Person, 'id' | 'role'>; owner: Pick<Person, 'role' | 'managers'> | undefined; keeps: boolean;
+  forId: string; forName: string; admins: string[]; who: (id: string) => Who;
+}): { text: string; to?: string } | null {
+  const mine = personId === me.id;
+  if (!keeps) {
+    const keepers = owner?.role === 'kid' ? (owner.managers.length ? owner.managers : admins) : [];
+    const names = [personId, ...keepers].filter((x, i, all) => x !== me.id && all.indexOf(x) === i).map((x) => who(x).name);
+    return { text: t('toast.suggested', { names: eitherOf(names) }) };
+  }
+  if (mine && me.role === 'kid') return null;
+  if (!mine) return { text: t('toast.addedFor', { name: who(personId).name }), to: `/family/${personId}` };
+  return { text: forId ? t('toast.added', { list: forName }) : t('toast.addedAnyTime'), to: `/wishes/${forId || 'any'}` };
+}
+
 /** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */
 export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering }: {
   personId: string; wish?: Wish; celebrations: Celebration[]; initialFor?: string | null; onDone: () => void;
   /** "Add a wish instead": the new wish answers this question. */
   answering?: string;
 }) {
-  const { household, me, person, name: nameOf } = useHousehold();
+  const { household, me, person, name: nameOf, who } = useHousehold();
   const ask = useConfirm();
+  const go = useGo();
   const id = useId();
   const currency = household.currency;
   const [step, setStep] = useState<1 | 2>(wish ? 2 : 1);
@@ -114,7 +139,13 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
       if (picture) await api(`/wishes/${savedId.current}/picture`, { method: 'PUT', body: picture });
       else if (picture === null && wish?.picture) await api(`/wishes/${wish.id}/picture`, { method: 'DELETE' });
       onDone();
+      if (!wish) added();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
+  };
+  const added = () => {
+    const admins = household.people.filter((p) => p.role === 'admin').map((p) => p.id);
+    const note = addedNote({ personId, me, owner, keeps, forId, forName, admins, who });
+    if (note) toast({ text: note.text, action: note.to && location.pathname !== note.to ? { label: t('toast.see'), run: () => go(note.to!) } : undefined });
   };
   const remove = async () => {
     if (!wish) return;

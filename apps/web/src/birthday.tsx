@@ -6,6 +6,8 @@ import { birthdayText, monthNames, today } from './format';
 import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
+import { toast } from './toast';
+import { t } from './i18n';
 
 /** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not. */
 export function readBirthday(day: string, month: string, year: string, now = today()): { birthday: string } | { error: string } {
@@ -60,7 +62,7 @@ export function BirthdayForm({ person, onDone, save: saveWord = 'Save' }: { pers
   const put = async (birthday: string) => {
     if (!guard.start()) return;
     setError(null);
-    try { await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); await reload(); onDone(); }
+    try { await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') }); }
     catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const save = (e: React.FormEvent) => {

@@ -13,6 +13,8 @@ import { ImportWizard } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
 import { AddRow, Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
+import { toast } from '../toast';
+import { t } from '../i18n';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -108,7 +110,7 @@ export function HouseholdPage() {
         <Sec title="Currency" sub="Every price in Keepsake is in it.">
           <ul className="group glass">
             <li className="row">
-              <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(() => api('/household', { method: 'PATCH', body: { currency: currency.trim().toUpperCase() || null } })); }}>
+              <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/household', { method: 'PATCH', body: { currency: currency.trim().toUpperCase() || null } }); toast({ text: t('toast.currencySaved') }); }); }}>
                 <label className="row-main" htmlFor={`${id}-cur`}><span className="row-title">Currency</span><span className="row-sub" id={`${id}-cur-hint`}>Three letters, like CHF, EUR or USD</span></label>
                 <input className="input" style={{ width: 96, flex: 'none' }} id={`${id}-cur`} value={currency} maxLength={3} autoCapitalize="characters" onChange={(e) => setCurrency(e.target.value)} aria-describedby={`${id}-cur-hint`} />
                 <button type="submit" className="btn btn-sm">Save</button>

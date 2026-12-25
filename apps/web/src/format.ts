@@ -157,6 +157,9 @@ export const slotTime = (s: { from: string | null; to: string | null }) => t('fo
 export const ordinal = (n: number) => t('format.ordinal', { n });
 /** "Alex, Robin and Sam", as the page's language lists names. */
 export const listOf = (xs: string[]) => conjunction().format(xs);
+const disjunction = perLocale((loc) => new Intl.ListFormat(loc, { type: 'disjunction' }));
+/** "Robin or Anne": one of them, in the page's language. */
+export const eitherOf = (xs: string[]) => disjunction().format(xs);
 
 /** "4, 8 and 9 January", "30 January and 2 February" */
 export function daysText(ds: string[]): string {

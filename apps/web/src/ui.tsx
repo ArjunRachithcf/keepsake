@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
+import { layer } from './toast';
 
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
 export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : `${title} · Keepsake`);
@@ -192,10 +193,12 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
         opener.current = document.activeElement;
         if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
       }
+      layer(d, 'open');
       const raf = requestAnimationFrame(() => setShown(true));
       return () => cancelAnimationFrame(raf);
     }
     setShown(false);
+    layer(d, 'leaving');
     const done = () => {
       if (d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
       setMounted(false);
@@ -207,6 +210,11 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
     const t = setTimeout(done, LEAVE_MS);
     return () => clearTimeout(t);
   }, [open, mounted]);
+  // The toast is drawn in the topmost open sheet (everything outside it is inert): it is told when this one is gone.
+  useLayoutEffect(() => {
+    const d = ref.current;
+    return d ? () => layer(d, 'gone') : undefined;
+  }, [mounted]);
 
   // Once it is shown (the kit's sheet is hidden until then, and hidden things take no focus): the first field, or the
   // sheet itself (never a destructive button by default).
@@ -223,12 +231,13 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (open) close.current(); return; }
     if (e.key !== 'Tab' || !panel.current) return;
-    const all = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    // a toast drawn in this sheet (its See or Undo) is in the round too
+    const all = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE), ...(ref.current?.querySelectorAll<HTMLElement>(':scope > .ks-toasts button') ?? [])];
     if (!all.length) { e.preventDefault(); panel.current.focus(); return; }
     const first = all[0]!, last = all[all.length - 1]!;
     const at = document.activeElement;
     if (e.shiftKey && (at === first || at === panel.current)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && (at === last || !panel.current.contains(at))) { e.preventDefault(); first.focus(); }
+    else if (!e.shiftKey && (at === last || (!panel.current.contains(at) && !all.includes(at as HTMLElement)))) { e.preventDefault(); first.focus(); }
   };
   const body = k.children !== undefined && k.children !== null && k.children !== false;
   // In <body>, outside the page's markup: a sheet may be opened from inside a row.

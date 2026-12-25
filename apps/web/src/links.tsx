@@ -11,6 +11,8 @@ import { ago, day, longDay, mediumDate, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
 import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
+import { toast } from './toast';
+import { t } from './i18n';
 
 /** "Works until 16 May, or 20 opens." */
 const works = (l: GuestLink) => [l.endsAt ? `until ${until(l.endsAt)}` : null, l.maxOpens ? `${l.maxOpens} ${l.maxOpens === 1 ? 'open' : 'opens'}` : null].filter(Boolean).join(', or ');
@@ -81,8 +83,8 @@ function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
     if (!guard.start()) return;
     setError(null);
     try {
-      if (keep) { await api(`/links/${keep.id}/keep`, { method: 'POST', body: limits }); onClose(); }
-      else setMade(await api<GuestLinkMade>(`/people/${personId}/links`, { method: 'POST', body: { label: label.trim(), ...limits } }));
+      if (keep) { await api(`/links/${keep.id}/keep`, { method: 'POST', body: limits }); onClose(); toast({ text: t('toast.linkKept', { label: keep.label }) }); }
+      else { const m = await api<GuestLinkMade>(`/people/${personId}/links`, { method: 'POST', body: { label: label.trim(), ...limits } }); setMade(m); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }
       onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
@@ -152,7 +154,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   ].filter(Boolean).join(' · ');
   const address = async (l: GuestLink) => {
     if (!(await ask({ title: `A new address for ${l.label}?`, body: `The old one stops working at once, on every device. ${l.label} keeps everything done with it.`, confirm: 'Make a new address', dismiss: 'Not now' }))) return;
-    void run(async () => setMade({ at: l.id, made: await api<GuestLinkMade>(`/links/${l.id}/address`, { method: 'POST' }) }));
+    void run(async () => { setMade({ at: l.id, made: await api<GuestLinkMade>(`/links/${l.id}/address`, { method: 'POST' }) }); toast({ text: t('toast.addressMade', { label: l.label }) }); });
   };
   const stop = async (l: GuestLink) => {
     const frees = l.kind === 'share' && l.holds ? ' What they only said they’d get is free for others again.' : '';
@@ -188,7 +190,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
         {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">
-            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim() } }) }); setText(''); }); }}>
+            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
               <label className="sr-only" htmlFor={`${id}-l`}>{make.label}</label>
               <input className="input" id={`${id}-l`} maxLength={60} placeholder={make.label} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
               <button type="submit" className="btn btn-primary btn-sm" disabled={!text.trim()}>{make.button}</button>
