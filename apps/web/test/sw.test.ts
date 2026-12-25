@@ -66,9 +66,10 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
 
 /** What a guest gets under HomersLab: guest paths from Keepsake, everything else bounced to the edge's sign-in. */
 const edgeForAGuest = (path: string) => {
-  const guestPath = path === '/guest' || path.startsWith('/assets/') || /^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/.test(path);
+  const page = path === '/guest' || path === '/welcome';
+  const guestPath = page || path === '/api/welcome' || path.startsWith('/assets/') || /^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/.test(path);
   if (!guestPath) return res(SIGN_IN, { redirected: true });
-  return path === '/guest' ? res(INDEX) : res('file', { ctype: 'image/png' });
+  return page ? res(INDEX) : res('file', { ctype: 'image/png' });
 };
 
 describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4)', () => {
@@ -96,6 +97,12 @@ describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4
     await w.navigate('/');
     expect(w.store.has('/')).toBe(false);
     await w.navigate('/guest');
+    expect(w.store.get('/')?.body).toBe(INDEX);
+  });
+
+  it('a signed-out visitor\'s navigation to /welcome (ADR 0014) keeps Keepsake\'s page, so it opens offline too', async () => {
+    const w = worker(edgeForAGuest);
+    await w.navigate('/welcome');
     expect(w.store.get('/')?.body).toBe(INDEX);
   });
 

@@ -4,9 +4,9 @@
 // longer gives it both again on the same address. New address (the same link, a new token) is the way back for a guest
 // who lost it or used up the two devices it opens on; Stop ends it and frees what they only said they would get. A new
 // link's address is shown to its maker once: only its hash is kept.
-// Where the home server lets no guest in (household.guestLinks), no link is made.
+// Where the edge lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { api, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
+import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
 import { ago, day, longDay, numericDate, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
@@ -122,7 +122,8 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
 }) {
   const id = useId();
   const ask = useConfirm();
-  const off = useContext(HouseholdContext)?.household.guestLinks === false;
+  const household = useContext(HouseholdContext)?.household;
+  const off = household?.guestLinks === false;
   const [links, setLinks] = useState<GuestLink[] | null>(null);
   const shown = useRef(false);
   /** The address just made, and where: under a link's row (a new address) or under the field ('new'). */
@@ -183,7 +184,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
             made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
           ];
         })}
-        {(make || share) && off && <li className="row"><span className="row-sub wrap">Links for guests are off on this home server: nobody outside the household could open one. Whoever runs it can turn them on.</span></li>}
+        {(make || share) && off && <li className="row"><span className="row-sub wrap">Links for guests work once {household?.edgeName ?? DEFAULT_EDGE_NAME} lets guests in. Until then nobody outside the household can open one.</span></li>}
         {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">

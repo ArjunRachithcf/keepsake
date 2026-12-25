@@ -12,7 +12,7 @@ import { Family } from './pages/Family';
 import { HouseholdPage } from './pages/HouseholdPage';
 import { MyWishes } from './pages/MyWishes';
 import { Person } from './pages/Person';
-import { Enrol, SignIn, takeToken } from './pages/SignIn';
+import { Enrol, SignIn, takeToken, Welcome } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
 import { ConfirmHost, Link, Notice } from './ui';
@@ -42,9 +42,12 @@ function Keepsake() {
   const [account, setAccount] = useState(false);
 
   const reload = useCallback(async () => { const h = await api<Household>('/household'); setTimeZone(h.timeZone); setHousehold(h); }, []);
-  useEffect(() => { if (route.tab !== 'guest') api<AuthSession>('/auth/session').then(setSession, (e) => setError(message(e))); }, [route.tab]);
+  // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and
+  // /auth/session would answer them with the edge's redirect. Every other tab asks again when it is opened.
+  const open = route.tab === 'guest' || route.tab === 'welcome';
+  useEffect(() => { if (route.tab !== 'guest' && route.tab !== 'welcome') api<AuthSession>('/auth/session').then(setSession, (e) => setError(message(e))); }, [route.tab]);
   useEffect(() => { if (session?.signedIn) reload().catch((e) => setError(message(e))); }, [session, reload]);
-  useKeepSubscription(session?.signedIn && route.tab !== 'guest' ? household?.me.id ?? null : null);
+  useKeepSubscription(session?.signedIn && !open ? household?.me.id ?? null : null);
 
   const signedIn = (s: AuthSession) => { setSession(s); go('/'); };
   const signOut = async () => {
@@ -59,6 +62,8 @@ function Keepsake() {
 
   // A guest has no account: their page needs no session (and the household's sign-in is never shown to them).
   if (route.tab === 'guest') return <Guest />;
+  // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
+  if (route.tab === 'welcome') return <Welcome />;
   if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;

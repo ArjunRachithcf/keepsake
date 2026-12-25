@@ -3,7 +3,7 @@
 // the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
 // their own page (Family › their name › Remove).
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
@@ -40,6 +40,8 @@ export function HouseholdPage() {
   const [links, setLinks] = useState<number | null>(null);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   const standalone = household.mode === 'standalone';
+  // What signs people in under HomersLab, by the name its household gives it (KEEPSAKE_EDGE_NAME).
+  const edge = household.edgeName ?? DEFAULT_EDGE_NAME;
   useEffect(() => { api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setCelebrations(c.upcoming), () => undefined); }, []);
   useEffect(() => { api<{ links: unknown[] }>('/links').then((l) => setLinks(l.links.length), () => undefined); }, []);
   const run = async (f: () => Promise<unknown>) => {
@@ -115,7 +117,7 @@ export function HouseholdPage() {
           </ul>
         </Sec>
 
-        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : 'People and roles come from your home server. Children can be added here, and kids’ parents are set here.'}>
+        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : `People and roles come from ${edge}. Children can be added here, and kids’ parents are set here.`}>
           {standalone && (
             <ul className="group glass">
               <li className="row">
@@ -132,7 +134,7 @@ export function HouseholdPage() {
             </ul>
           )}
           <ul className="group glass"><AddRow label="Add a child" onClick={() => setChild(true)} /></ul>
-          {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} />}
+          {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} edgeName={edge} />}
           <ul className="group glass lead-md">
             {household.people.map((p) => [
               <li className={`row row-wrap${p.role === 'kid' ? ' is-top' : ''}`} key={p.id} data-row={p.id}>
@@ -178,10 +180,10 @@ export function HouseholdPage() {
               ) : null,
             ])}
           </ul>
-          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : 'Someone leaves the household on your home server. A child added here is removed from their own page.'}</p>
+          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : `Someone leaves the household in ${edge}. A child added here is removed from their own page.`}</p>
         </Sec>
 
-        <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; revoking one stops it at once.">
+        <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; Stop ends one at once.">
           <LinksList plain title="Guest links" />
         </Sec>
 
@@ -198,13 +200,13 @@ export function HouseholdPage() {
 }
 
 /** HomersLab: people join at the edge (KEEPSAKE_INVITE_URL), another site, so it opens in a new tab. */
-export function InviteRow({ url }: { url: string }) {
+export function InviteRow({ url, edgeName = DEFAULT_EDGE_NAME }: { url: string; edgeName?: string }) {
   return (
     <ul className="group glass">
       <li>
         <a className="row row-link row-action" href={url} target="_blank" rel="noopener noreferrer">
           <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="plus" className="icon icon-md" /></span>
-          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">On your home server, in a new tab. They appear here once they open Keepsake.</span></span>
+          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">In {edgeName}, in a new tab. They appear here once they open Keepsake.</span></span>
           <Icon name="external" className="icon row-chev" />
         </a>
       </li>

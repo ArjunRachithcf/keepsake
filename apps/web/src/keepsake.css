@@ -243,6 +243,9 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
   --k-bg: #FFFFFF; --k-ink: #1D1D1F; --k-mute: #5C6462; --k-link: #1B6E66;
   --k-rule: rgba(11, 63, 58, 0.16); --k-key: rgba(11, 63, 58, 0.08); --k-box: linear-gradient(180deg, rgba(27, 110, 102, 0.07), rgba(27, 110, 102, 0.17));
   --k-edge: #6F8A85;
+  /* soft text on a page that is always deep (.ks-auth): the light mint in both schemes, since --k-soft turns dark teal
+     at night and all but vanishes on --k-deep (1.37:1); this is 9.4:1 on --k-deep, still well under the white headline */
+  --k-soft-on-deep: #CDEDE6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -648,15 +651,15 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .ks-center { justify-items: start; text-align: left; }
 .ks-auth .ks-auth-card .btn-primary { min-height: 60px; margin-top: 10px; border-radius: 30px; font-size: 19px; }
 .ks-auth .pill { height: auto; min-height: 32px; font-size: 14px; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; }
-.ks-auth .ks-auth-intro :is(.ks-soft, p:not(.ks-auth-display)) { color: var(--k-soft); }
+.ks-auth .ks-auth-intro :is(.ks-soft, p:not(.ks-auth-display)) { color: var(--k-soft-on-deep); }
 .ks-auth .ks-auth-card .group { background: none; border-radius: 0; }
 .ks-auth .ks-auth-card .ks-card-head { display: block; }
 .ks-auth .group .row { padding-inline: 0; border-top: 1px solid var(--line); }
 .ks-auth .group .row::before, .ks-auth .group .row::after { display: none; }
 .ks-auth .row-title { font-size: 18px; line-height: 24px; }
-.ks-auth :is(.row-sub, .hint, .footnote) { font-size: 16px; line-height: 21px; color: #CDEDE6; }
-.ks-auth .row-lead { color: #CDEDE6; }
-.ks-auth .subhead { font-size: 16px; line-height: 22px; color: #CDEDE6; }
+.ks-auth :is(.row-sub, .hint, .footnote) { font-size: 16px; line-height: 21px; color: var(--k-soft-on-deep); }
+.ks-auth .row-lead { color: var(--k-soft-on-deep); }
+.ks-auth .subhead { font-size: 16px; line-height: 22px; color: var(--k-soft-on-deep); }
 .ks-auth .field-label { font-size: 16px; }
 .ks-auth :is(.input, .select) { height: 48px; min-height: 48px; font-size: 17px; }
 .ks-auth .select, .ks-auth .select option { color: #1D1D1F; } /* its box is white here, where the text around it is too */

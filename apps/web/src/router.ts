@@ -1,5 +1,5 @@
 // A small router over the History API: /, /wishes/:list, /family, /family/:id, /household, /celebrations, /celebrations/:id, and the
-// one-time links /setup and /enrol, and the guest page /guest (ADR 0009). The server answers every one of them with
+// one-time links /setup and /enrol, the guest page /guest (ADR 0009), and the public welcome /welcome (ADR 0014). The server answers every one of them with
 // the page (apps/server/src/paths.ts). A move pushes deeper (a list to its detail), pops back, or fades between tabs,
 // on motion.js's screen transitions; a person's page unfolds from their block and folds back into it (fold.ts).
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ export type Route =
   | { tab: 'family'; person?: string }
   | { tab: 'household' }
   | { tab: 'celebrations'; celebration?: string }
-  | { tab: 'setup' | 'enrol' | 'guest' };
+  | { tab: 'setup' | 'enrol' | 'guest' | 'welcome' };
 
 const ID = /^[0-9A-Za-z_-]{1,40}$/;
 
@@ -21,7 +21,7 @@ export function parse(path: string): Route {
   if (a === 'celebrations') return b && ID.test(b) ? { tab: 'celebrations', celebration: b } : { tab: 'celebrations' };
   if (a === 'wishes') return b && ID.test(b) ? { tab: 'wishes', list: b } : { tab: 'wishes' };
   if (a === 'household') return { tab: 'household' };
-  if (a === 'setup' || a === 'enrol' || a === 'guest') return { tab: a };
+  if (a === 'setup' || a === 'enrol' || a === 'guest' || a === 'welcome') return { tab: a };
   return { tab: 'wishes' };
 }
 

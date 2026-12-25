@@ -9,12 +9,12 @@ export const MESSAGES = [
   'sign in required', 'not allowed', 'request from another origin refused', 'a JSON object is needed', 'unknown field',
   // sign-in
   'that passkey did not sign you in', 'the passkey could not be verified', 'this link is unknown, used or expired',
-  'this sign-in step expired; start again', 'sign in again to do this', 'your home server signs people in',
+  'this sign-in step expired; start again', 'sign in again to do this', 'sign-in comes from the household\'s account, not from Keepsake',
   'this passkey is already enrolled', 'your last passkey stays: add another first', 'no such passkey',
   'they already sign in; they add passkeys themselves', 'an admin recovers with keepsake recover',
   'a kid\'s parent or an admin only',
   // household
-  'admins only', 'no such person', 'people are managed on your home server', 'only kids have managers',
+  'admins only', 'no such person', 'people are managed where you sign in', 'only kids have managers',
   'only a grown-up adds a child', 'guardian: only a parent or legal guardian adds a child',
   'the household needs an admin who can sign in', 'you cannot remove yourself', 'managerIds: a kid cannot manage a kid',
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
@@ -77,9 +77,9 @@ export const MESSAGES = [
   // guest links (M4, ADR 0009)
   'a kid\'s parent shares their wishes', 'another grown-up shares someone\'s wishes, never they themselves',
   'at most 20 links for one person', 'at most 100 celebrations for one host', 'no such link', 'a draw holds at most 50 guests', 'tell us your name first',
-  'someone in the household has that name: add something to tell them apart', 'guest links are off on this home server',
+  'someone in the household has that name: add something to tell them apart', 'guest links are off until guests can reach Keepsake',
   // the calendar link
-  'calendar links are off on this home server', 'a grown-up makes a calendar link', 'no calendar link yet',
+  'calendar links are off until calendars can reach Keepsake', 'a grown-up makes a calendar link', 'no calendar link yet',
   'choose at least one thing to show',
   'admins release an imported reservation', 'no such reservation',
   'this link has ended', 'token or link: one of them', 'a draw link ends with its draw\'s day',

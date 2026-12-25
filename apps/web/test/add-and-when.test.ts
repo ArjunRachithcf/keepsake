@@ -140,6 +140,28 @@ describe('adding from a link', () => {
   });
 });
 
+describe('saving on an expired session (ADR 0014)', () => {
+  it('stays, with what they typed, and says they were signed out, instead of leaving for the front door', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    answer = async () => ({ status: 201 });
+    const done = vi.fn();
+    show(done); await wait(20);
+    type(field(/Paste a link/), 'A red kite');
+    await wait(400);
+    act(() => button(/^Next/).click());
+    // the edge's 302, as a fetch that never follows redirects sees it
+    vi.stubGlobal('fetch', async (url: string, init: { method: string }) => { calls.push({ method: init.method, url, body: undefined }); return { type: 'opaqueredirect', status: 0, ok: false, json: async () => ({}) }; });
+    act(() => button(/^Add to Christmas/).click());
+    await wait(10);
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/wishes' });
+    expect(assign).not.toHaveBeenCalled();
+    expect(done).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('You’ve been signed out. Sign in again in a new tab, then try this again.');
+    expect(field(/^What it is/).value).toBe('A red kite');
+    assign.mockRestore();
+  });
+});
+
 describe('When will you give it?', () => {
   const wish = (gift: object) => ({ id: 'w_kite', personId: 'p_robin', name: 'A kite', gift: { claims: [], mine: null, ...gift } }) as unknown as Wish;
   const open = (w: Wish, guest = false) => act(() => root.render(h(WhenSheet, { open: true, onClose: () => undefined, onDone: () => { calls.push({ method: 'done', url: '', body: null }); }, wish: w, to: 'Robin', occasion: { name: 'Christmas', date: addDays(today(), 3) }, guest })));

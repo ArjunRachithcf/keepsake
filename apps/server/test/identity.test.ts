@@ -108,7 +108,7 @@ describe('homerslab mode', () => {
     expect((await built.app.inject({ url: '/api/auth/session', headers: hl('hl-sam', 'Sam', 'adult'), remoteAddress: PROXY })).json())
       .toMatchObject({ mode: 'homerslab', signedIn: true, setupNeeded: false, person: { name: 'Sam' } });
     expect((await built.app.inject({ url: '/api/auth/session', headers: hl('hl-sam', 'Sam', 'adult'), remoteAddress: '10.1.1.1' })).json())
-      .toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false });
+      .toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Homeward' });
   });
   it('people are HomersLab\'s (409); a kid\'s managers stay Keepsake\'s', async () => {
     const admin = { ...hl('hl-alex', 'Alex', 'admin'), origin: ORIGIN };
@@ -133,7 +133,7 @@ describe('homerslab mode: the first admin is the edge\'s', () => {
     expect(existsSync(join(keys, SETUP_FILE))).toBe(false);
     const { app } = await buildApp(c, db);
     const session = await app.inject({ url: '/api/auth/session', remoteAddress: PROXY });
-    expect(session.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false });
+    expect(session.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Homeward' });
     const first = await app.inject({ url: '/api/household', headers: hl('hl-first', 'Kim', 'admin'), remoteAddress: PROXY });
     expect(first.statusCode, first.body).toBe(200);
     expect(first.json().me).toMatchObject({ name: 'Kim', role: 'admin', signsIn: null });

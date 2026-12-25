@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/welcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public welcome's settings: the mode (as /health says it) and the edge's sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone) and the edge's name people read for it (KEEPSAKE_EDGE_NAME, Homeward by default; null standalone). Operator settings only, never anything of the household */
+        get: operations["welcome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/session": {
         parameters: {
             query?: never;
@@ -1569,6 +1586,13 @@ export interface components {
             version: string;
             mode: components["schemas"]["Mode"];
         };
+        Welcome: {
+            mode: components["schemas"]["Mode"];
+            /** @description KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset */
+            signInUrl: string | null;
+            /** @description KEEPSAKE_EDGE_NAME: the name people read for what signs them in (default Homeward); null standalone */
+            edgeName: string | null;
+        };
         PersonRef: {
             id: components["schemas"]["Id"];
             name: string;
@@ -1608,6 +1632,8 @@ export interface components {
             signedIn: boolean;
             setupNeeded: boolean;
             person?: components["schemas"]["Person"];
+            /** @description homerslab only, signed out (signed in at the edge without a role): KEEPSAKE_EDGE_NAME, the name people read for what signs them in (default Homeward) */
+            edgeName?: string;
         };
         /** @description The link's token, or, on a device that opened it, its id (one of them) */
         EnrolOptionsInput: {
@@ -1660,6 +1686,8 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household's brand (default Homeward). null standalone */
+            edgeName: string | null;
             /** @description homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge's sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out) */
             signOutUrl: string | null;
             /** @description homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge's invitation); a path on this origin (/…) or an https:// address. null otherwise */
@@ -2724,6 +2752,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    welcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Welcome"];
                 };
             };
         };

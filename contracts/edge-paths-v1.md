@@ -14,6 +14,11 @@ value: Keepsake does not start.
 
 1. Exactly the `guest_paths` of `homerslab-app.yaml` pass without a sign-in, compared with the path that is forwarded.
    A query is allowed (`/guest?link=…`). `/*` at the end is everything below; a `*` between two slashes is one segment.
+   The list does not change with these settings: the edge lets the same paths through whichever of them is set.
+   `/welcome` and `/api/welcome` (ADR 0014) work whatever `KEEPSAKE_EDGE_GUESTS` says, since they hold only operator
+   settings. `/api/calendar/*/keepsake.ics` is always listed and answers 404 while `KEEPSAKE_EDGE_CALENDARS` is unset,
+   so turning calendars on needs no change at the edge, only the setting. Likewise the guest API refuses to open a
+   link (409) while `KEEPSAKE_EDGE_GUESTS` is unset.
 2. Every `X-HomersLab-*` header a client sends is deleted on every path, these included.
 3. Guests and calendars reach Keepsake at `KEEPSAKE_ORIGIN`, over HTTPS.
 4. Requests come from `KEEPSAKE_TRUSTED_PROXY`, and `X-Forwarded-For` ends in the address of the client the edge saw,

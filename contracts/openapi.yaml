@@ -41,6 +41,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
+  /welcome:
+    get:
+      tags: [system]
+      operationId: welcome
+      summary: 'The public welcome''s settings: the mode (as /health says it) and the edge''s sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone) and the edge''s name people read for it (KEEPSAKE_EDGE_NAME, Homeward by default; null standalone). Operator settings only, never anything of the household'
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Welcome' }
+
   /auth/session:
     get:
       tags: [sign-in]
@@ -1990,6 +2003,19 @@ components:
         version: { type: string }
         mode: { $ref: '#/components/schemas/Mode' }
 
+    Welcome:
+      type: object
+      additionalProperties: false
+      required: [mode, signInUrl, edgeName]
+      properties:
+        mode: { $ref: '#/components/schemas/Mode' }
+        signInUrl:
+          description: 'KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset'
+          type: [string, 'null']
+        edgeName:
+          description: 'KEEPSAKE_EDGE_NAME: the name people read for what signs them in (default Homeward); null standalone'
+          type: [string, 'null']
+
     PersonRef:
       type: object
       additionalProperties: false
@@ -2049,6 +2075,7 @@ components:
         signedIn: { type: boolean }
         setupNeeded: { type: boolean }
         person: { $ref: '#/components/schemas/Person' }
+        edgeName: { type: string, description: 'homerslab only, signed out (signed in at the edge without a role): KEEPSAKE_EDGE_NAME, the name people read for what signs them in (default Homeward)' }
 
     EnrolOptionsInput:
       type: object
@@ -2120,8 +2147,11 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, addFromLink, timeZone, guestLinks, calendarLinks, signOutUrl, inviteUrl]
+      required: [mode, me, people, currency, addFromLink, timeZone, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
       properties:
+        edgeName:
+          description: 'homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household''s brand (default Homeward). null standalone'
+          type: [string, 'null']
         signOutUrl:
           description: 'homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge''s sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out)'
           type: [string, 'null']

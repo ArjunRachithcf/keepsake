@@ -13,7 +13,7 @@
 // exactly an answer built here, and test/architecture.test.ts keeps routes away from the database.
 import type * as api from '@keepsake/contracts';
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialDescriptorJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
-import type { Config } from '../config';
+import { DEFAULT_EDGE_NAME, type Config } from '../config';
 import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
@@ -122,15 +122,24 @@ function requestOptions(o: PublicKeyCredentialRequestOptionsJSON): Record<string
   });
 }
 
-/** Answers that need no viewer: the server's health, the sign-in steps, and the person a passkey has just signed in. */
-export function publicViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, owner: object) {
+/**
+ * Answers that need no viewer: the server's health, the welcome's setting, the sign-in steps, and the person a passkey
+ * has just signed in.
+ */
+export function publicViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious' | 'signInUrl' | 'edgeName'>, owner: object) {
   const answer = marker(owner);
   return {
     health: (version: string): Viewed<api.Health> => answer({ ok: true, version, mode: cfg.mode }),
+    // Operator settings only (ADR 0014): the same bytes for every visitor, so the edge may serve it to anyone.
+    welcome: (): Viewed<api.Welcome> => answer({
+      mode: cfg.mode, signInUrl: cfg.mode === 'homerslab' ? cfg.signInUrl : null, edgeName: cfg.mode === 'homerslab' ? cfg.edgeName : null,
+    }),
     signInStart: (challengeId: string, o: PublicKeyCredentialRequestOptionsJSON): Viewed<api.SignInStart> => answer({ challengeId, options: requestOptions(o) }),
     enrolStart: (challengeId: string, o: PublicKeyCredentialCreationOptionsJSON): Viewed<api.EnrolStart> =>
       answer({ challengeId, options: creationOptions(o), person: { name: str(o.user.name) } }),
-    signedOut: (setupNeeded: boolean): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: false, setupNeeded }),
+    // Under HomersLab, signed out here is signed in at the edge without a role: the app says where to get one.
+    signedOut: (setupNeeded: boolean): Viewed<api.AuthSession> =>
+      answer(cfg.mode === 'homerslab' ? { mode: cfg.mode, signedIn: false, setupNeeded, edgeName: cfg.edgeName } : { mode: cfg.mode, signedIn: false, setupNeeded }),
     signedIn: (personId: string): Viewed<api.AuthSession> => viewFor(db, cfg, mustGetPerson(db, personId), owner).signedIn(),
   };
 }
@@ -168,7 +177,7 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
   return { image };
 };
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'origin'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -519,6 +528,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
       signOutUrl: cfg.mode === 'homerslab' ? cfg.signOutUrl ?? null : null,
       inviteUrl: cfg.mode === 'homerslab' && viewer.role === 'admin' ? cfg.inviteUrl ?? null : null,
+      // The name people read for what signs them in (KEEPSAKE_EDGE_NAME), homerslab only.
+      edgeName: cfg.mode === 'homerslab' ? cfg.edgeName ?? DEFAULT_EDGE_NAME : null,
     }),
     person: (id: string): Viewed<api.Person> => answer(person(mustGetPerson(db, id))),
     profile: (personId: string): Viewed<api.Profile> => answer(profile(getProfile(db, mustGetPerson(db, personId).id))),

@@ -1,8 +1,9 @@
-// Signing in (standalone: passkeys only) and the one-time links: the first admin's setup link (/setup#token) and an
-// invite (/enrol#token). The token is read from the #fragment, kept in memory only, and taken out of the address bar
-// and history at once. The logo kit's lockup leads each of them; on a desktop the words sit beside the card.
+// Signing in (standalone: passkeys only), the public welcome under HomersLab (/welcome, ADR 0014), and the one-time
+// links: the first admin's setup link (/setup#token) and an invite (/enrol#token). The token is read from the #fragment,
+// kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
+// on a desktop the words sit beside the card.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ApiError, message, type AuthSession } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy } from '../ui';
@@ -80,22 +81,69 @@ function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro:
 
 const Host = () => <span className="pill"><span className="dot dot-green dot-sm" aria-hidden="true" /><span className="mono">{location.host}</span></span>;
 
+/** What Keepsake is, beside the card of every page before an account. */
+const intro = (
+  <>
+    <h1>Wishes and celebrations for the family. <span className="ks-soft">The surprise stays a surprise.</span></h1>
+    <p>Every wish for a birthday, for Christmas or for any time; names drawn so only you know yours; questions asked anonymously. What others get you, Keepsake never tells you.</p>
+  </>
+);
+
+/** What the welcome and the card under HomersLab say: the name is the household's (KEEPSAKE_EDGE_NAME), else Homeward. */
+const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? DEFAULT_EDGE_NAME} signs you in; Keepsake has no sign-in of its own here.`;
+
+/**
+ * The public welcome (ADR 0014): where HomersLab's edge sends someone who opens Keepsake signed out, instead of
+ * straight to its sign-in. It asks the server one thing, `/api/welcome` (a guest path: operator settings, nothing of the
+ * household), and "Sign in" is a plain link to the edge's start of sign-in, never a fetch: the edge's flow needs the
+ * whole page. Without the setting there is no button; standalone signs people in itself, so it goes to its sign-in.
+ * Any failure, the edge's redirect of `/api/welcome` too, leaves the page where it is: going to the front door from here
+ * could only bring it back here.
+ */
+export function Welcome() {
+  const [answer, setAnswer] = useState<WelcomeAnswer | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { document.title = tabTitle('Keepsake'); }, []);
+  useEffect(() => {
+    api<WelcomeAnswer>('/welcome').then((a) => {
+      if (a.mode === 'standalone') location.replace('/');
+      else setAnswer(a);
+    }, () => setFailed(true));
+  }, []);
+  // The name of what signs people in comes with the answer (KEEPSAKE_EDGE_NAME). Until it comes the words are kept
+  // from view, so no other name shows first; offline, the page says it without a name.
+  const lede = answer ? signsYouIn(answer.edgeName) : 'Your household’s account signs you in; Keepsake has no sign-in of its own here.';
+  const waiting = !answer && !failed;
+  return (
+    <AuthFrame intro={intro}>
+      <section className="glass-thick ks-auth-card is-hero" aria-labelledby="wl-h">
+        <div className="ks-card-head">
+          <div>
+            <h1 className="ks-auth-title ks-narrow" id="wl-h">Wishes and celebrations for the family</h1>
+            <h2 className="title ks-wide">Welcome</h2>
+            <p className="subhead ks-wide" style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</p>
+          </div>
+        </div>
+        <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. <span style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</span></p>
+        {answer?.signInUrl && <a className="btn btn-primary btn-lg btn-block" href={answer.signInUrl}>Sign in</a>}
+        {/* Offline (the worker serves the kept page) or Keepsake not answering, which a page cannot tell apart reliably:
+            the page stays, without a way on, and says one thing for both. */}
+        {failed && <Notice>Keepsake can’t be reached right now. Check you’re online, then try again.</Notice>}
+      </section>
+    </AuthFrame>
+  );
+}
+
 export function SignIn({ session, onSignedIn }: { session: AuthSession; onSignedIn: (s: AuthSession) => void }) {
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { document.title = tabTitle('Keepsake'); }, []);
-  const intro = (
-    <>
-      <h1>Wishes and celebrations for the family. <span className="ks-soft">The surprise stays a surprise.</span></h1>
-      <p>Every wish for a birthday, for Christmas or for any time; names drawn so only you know yours; questions asked anonymously. What others get you, Keepsake never tells you.</p>
-    </>
-  );
   if (session.mode === 'homerslab') {
     return (
       <AuthFrame intro={intro}>
         <section className="glass-thick ks-auth-card" aria-labelledby="si-h">
-          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from your home server</h2></div>
-          <p className="ks-auth-lede">Your home server signs you in; Keepsake has no sign-in of its own here.</p>
+          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from {session.edgeName ?? DEFAULT_EDGE_NAME}</h2></div>
+          <p className="ks-auth-lede">{signsYouIn(session.edgeName)}</p>
         </section>
       </AuthFrame>
     );

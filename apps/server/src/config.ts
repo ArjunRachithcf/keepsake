@@ -76,6 +76,17 @@ export interface Config {
    */
   signOutUrl: string | null;
   inviteUrl: string | null;
+  /**
+   * homerslab only: where the public welcome's "Sign in" goes (KEEPSAKE_SIGN_IN_URL), the edge's start of sign-in
+   * (ADR 0014). Checked like the two above; it is the one address a signed-out visitor is shown. null: no button.
+   */
+  signInUrl: string | null;
+  /**
+   * homerslab only: the name people read for what signs them in (KEEPSAKE_EDGE_NAME), e.g. the household's own brand;
+   * default "Homeward" (Homeward ADR 0022). Words only, never a machine name: the headers, the contract and the mode
+   * keep HomersLab's. Checked strictly (`edgeNameOf`); in standalone it is the default and unused.
+   */
+  edgeName: string;
 }
 
 /** KEEPSAKE_SHOP_HOSTS=*: any public shop (standalone's default; homerslab's only when whoever runs it says so). */
@@ -104,6 +115,9 @@ function edgePromise(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_EDGE_GUE
 
 /** The VAPID subject when none is set: a reserved domain (RFC 2606), so it names no household (ADR 0010). */
 export const DEFAULT_VAPID_SUBJECT = 'mailto:keepsake@example.org';
+
+/** What signs people in under HomersLab, when KEEPSAKE_EDGE_NAME names nothing else (Homeward ADR 0022). */
+export const DEFAULT_EDGE_NAME = 'Homeward';
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const mode = env.KEEPSAKE_MODE ?? 'standalone';
@@ -137,6 +151,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
   const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
+  const signInUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_IN_URL');
+  const edgeName = edgeNameOf(env.KEEPSAKE_EDGE_NAME, mode);
   return {
     mode,
     dataDir,
@@ -162,7 +178,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     calendarLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_CALENDARS', EDGE_CALENDARS),
     signOutUrl,
     inviteUrl,
+    signInUrl,
+    edgeName,
   };
+}
+
+/**
+ * KEEPSAKE_EDGE_NAME (homerslab only, like the edge's addresses): trimmed, 1 to 40 letters, digits, spaces and . - '
+ * only, at least one of them a letter or digit, so it reads as a name wherever the app shows it and carries no markup
+ * or control characters. Unset or empty: "Homeward".
+ */
+function edgeNameOf(v: string | undefined, mode: Mode): string {
+  const name = (v ?? '').trim().normalize('NFC');
+  if (name === '') return DEFAULT_EDGE_NAME;
+  if (mode !== 'homerslab') throw new Error('KEEPSAKE_EDGE_NAME is for homerslab mode only (standalone signs people in itself)');
+  if (!/^[\p{L}\p{N} .'-]{1,40}$/u.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
+    throw new Error(`KEEPSAKE_EDGE_NAME must be 1 to 40 letters, digits, spaces and . - ' (a name people read), not ${JSON.stringify(v)}`);
+  }
+  return name;
 }
 
 /**
@@ -171,7 +204,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
  * absolute https:// address without credentials. Never a control character, a space or a backslash anywhere, never
  * another scheme (javascript:, data:, http:). Unset or empty: null.
  */
-function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL'): string | null {
+function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL' | 'KEEPSAKE_SIGN_IN_URL'): string | null {
   const v = env[key];
   if (v === undefined || v === '') return null;
   if (mode !== 'homerslab') throw new Error(`${key} is for homerslab mode only (standalone signs people in itself)`);

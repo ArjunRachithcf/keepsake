@@ -255,7 +255,7 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
 export interface Ask {
   title: string;
   body?: ReactNode;
-  /** The action's own name: "Remove", "Revoke", "Import". */
+  /** The action's own name: "Remove", "Stop", "Import". */
   confirm: string;
   /** What leaving it is called: "Keep it", "Not yet"; "Cancel" only where something is cancelled. */
   dismiss: string;
