@@ -43,9 +43,9 @@ function Keepsake() {
 
   const reload = useCallback(async () => { const h = await api<Household>('/household'); setTimeZone(h.timeZone); setHousehold(h); }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and
-  // /auth/session would answer them with the edge's redirect.
+  // /auth/session would answer them with the edge's redirect. Every other tab asks again when it is opened.
   const open = route.tab === 'guest' || route.tab === 'welcome';
-  useEffect(() => { if (!open) api<AuthSession>('/auth/session').then(setSession, (e) => setError(message(e))); }, [open]);
+  useEffect(() => { if (route.tab !== 'guest' && route.tab !== 'welcome') api<AuthSession>('/auth/session').then(setSession, (e) => setError(message(e))); }, [route.tab]);
   useEffect(() => { if (session?.signedIn) reload().catch((e) => setError(message(e))); }, [session, reload]);
   useKeepSubscription(session?.signedIn && !open ? household?.me.id ?? null : null);
 

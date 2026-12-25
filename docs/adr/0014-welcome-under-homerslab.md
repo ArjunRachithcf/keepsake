@@ -26,12 +26,14 @@ edge's sign-in has to start as a whole page: it sets its own cookie and checks w
   gave no role, and a sign-in there would come straight back.
 - **An expired session goes to the front door**: the app fetches its API with `redirect: 'manual'`. Keepsake's API
   never redirects (the seam refuses a 3xx), so a redirect is the edge's, which a fetch cannot follow to another
-  origin; the page goes to `/` instead of saying "Keepsake did not answer".
+  origin. It is thrown as an `EdgeRedirect`: a screen that would say "Keepsake did not answer" goes to `/` instead,
+  while what must go on still does (signing out at the edge ends this device's notifications and reaches the edge's
+  sign-out). On the public paths (`/welcome`, `/guest…`) it is only a failure, never a navigation.
 
 ## Consequences
 
 - Roll out Keepsake first: behind the old edge, `/welcome` sits behind the sign-in like any page. The new edge in front
   of an older Keepsake would show the wishes page at `/welcome`, failing its session.
-- Offline, the worker serves the kept page and the welcome says so, without a button.
+- Offline, the worker serves the kept page and the welcome says it cannot reach Keepsake, without a button.
 - A member who opens `/welcome` signed in (a bookmark, Back) sees it too; "Sign in" goes through and home at once.
 - Anyone can read the sign-in address; it is the edge's public start of sign-in and leads nowhere they could not go.

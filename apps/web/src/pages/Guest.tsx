@@ -5,7 +5,7 @@
 // record their browser, which can open its links again; the page's address then names the link (?link=), and every
 // guest request carries it. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since } from '../format';
@@ -41,7 +41,9 @@ export function Guest() {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const failed = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) setEnded('ended');
+    // The edge's redirect on a guest path is a failure of the edge, not of the link (ADR 0014).
+    if (e instanceof EdgeRedirect) setError(message(e));
+    else if (e instanceof ApiError && e.status === 401) setEnded('ended');
     else if (e instanceof ApiError && e.status === 409) setEnded('elsewhere');
     else setError(message(e));
   };

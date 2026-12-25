@@ -140,6 +140,27 @@ describe('adding from a link', () => {
   });
 });
 
+describe('saving on an expired session (ADR 0014)', () => {
+  it('goes to the front door, where the edge signs them in again, instead of saying "Keepsake did not answer"', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    answer = async () => ({ status: 201 });
+    const done = vi.fn();
+    show(done); await wait(20);
+    type(field(/Paste a link/), 'A red kite');
+    await wait(400);
+    act(() => button(/^Next/).click());
+    // the edge's 302, as a fetch that never follows redirects sees it
+    vi.stubGlobal('fetch', async (url: string, init: { method: string }) => { calls.push({ method: init.method, url, body: undefined }); return { type: 'opaqueredirect', status: 0, ok: false, json: async () => ({}) }; });
+    act(() => button(/^Add to Christmas/).click());
+    await wait(10);
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/wishes' });
+    expect(assign).toHaveBeenCalledWith('/');
+    expect(done).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    assign.mockRestore();
+  });
+});
+
 describe('When will you give it?', () => {
   const wish = (gift: object) => ({ id: 'w_kite', personId: 'p_robin', name: 'A kite', gift: { claims: [], mine: null, ...gift } }) as unknown as Wish;
   const open = (w: Wish, guest = false) => act(() => root.render(h(WhenSheet, { open: true, onClose: () => undefined, onDone: () => { calls.push({ method: 'done', url: '', body: null }); }, wish: w, to: 'Robin', occasion: { name: 'Christmas', date: addDays(today(), 3) }, guest })));

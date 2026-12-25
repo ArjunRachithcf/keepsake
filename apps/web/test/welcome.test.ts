@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 // The public welcome (ADR 0014): its only request is /api/welcome (a guest path; never /auth/session, which the edge
 // answers with a redirect), "Sign in" is a plain link to the address the server was given, no address means no button,
-// standalone goes to its own sign-in, and offline the page stays. And any API call the edge redirects (an expired
-// session) sends the page to the front door instead of failing.
+// standalone goes to its own sign-in, and offline (or the edge redirecting it) the page stays. And an API call the edge
+// redirects (an expired session) throws an EdgeRedirect: screens that would show it go to the front door instead, while
+// signing out at the edge still ends this device's notifications and reaches the edge's sign-out.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../src/api';
+import { leaveForSignOut } from '../src/account';
+import { api, ApiError, EdgeRedirect, message } from '../src/api';
 import { Welcome } from '../src/pages/SignIn';
 import { parse } from '../src/router';
 
@@ -20,6 +22,8 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.un
 /** The network: `answer` plays Keepsake (or the edge) for each request. */
 const network = (answer: (url: string) => Response | Promise<Response>) =>
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { fetched.push({ url, init }); return answer(url); }));
+/** The edge's 302 to its sign-in, as a fetch with redirect: 'manual' sees it. */
+const redirected = () => Object.defineProperty(new Response(null, { status: 200 }), 'type', { value: 'opaqueredirect' });
 const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
 const show = async () => { await act(async () => { root.render(h(Welcome)); }); await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 
@@ -55,27 +59,71 @@ describe('the welcome', () => {
     expect(host.querySelector('a.btn')).toBeNull();
   });
 
-  it('offline: the page stays, says so, and offers no button', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  it('offline or not answering: the page stays, says so, and offers no button', async () => {
     network(() => Promise.reject(new TypeError('Failed to fetch')));
     await show();
     expect(host.querySelector('a.btn')).toBeNull();
-    expect(host.textContent).toContain('You’re offline.');
+    expect(host.textContent).toContain('Keepsake can’t be reached right now. Check you’re online, then try again.');
     expect(host.querySelector('.ks-auth-intro')).not.toBeNull();
   });
 });
 
-describe('an API call the edge redirects (an expired session)', () => {
-  it('is never followed: the page goes to the front door, and the call does not settle with an error', async () => {
+describe('the edge redirects /api/welcome', () => {
+  it('is a failure: the notice shows, and the page never goes anywhere (the front door would bring it back here)', async () => {
     const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
-    const redirected = Object.defineProperty(new Response(null, { status: 200 }), 'type', { value: 'opaqueredirect' });
-    network(() => redirected);
-    let settled = false;
-    void api('/household').then(() => { settled = true; }, () => { settled = true; });
-    await new Promise((r) => setTimeout(r, 0));
+    const replace = vi.spyOn(location, 'replace').mockImplementation(() => undefined);
+    network(() => redirected());
+    await show();
+    expect(fetched.map((f) => f.url)).toEqual(['/api/welcome']);
+    expect(host.textContent).toContain('Keepsake can’t be reached right now.');
+    expect(host.querySelector('a.btn')).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('an API call the edge redirects (an expired session)', () => {
+  it('is never followed: it throws an EdgeRedirect, and goes nowhere by itself', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    network(() => redirected());
+    const e = await api('/household').catch((x: unknown) => x);
     expect(fetched[0]!.init?.redirect).toBe('manual');
+    expect(e).toBeInstanceOf(EdgeRedirect);
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as EdgeRedirect).status).toBe(401);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('a screen that would show it leaves for the front door instead, with nothing to show', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    network(() => redirected());
+    const e = await api('/household').catch((x: unknown) => x);
+    expect(message(e)).toBe('');
     expect(assign).toHaveBeenCalledWith('/');
-    expect(settled).toBe(false);
+  });
+
+  it('on a guest path it is only a failure: a guest is never taken to the household\'s front door', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    network(() => redirected());
+    const e = await api('/guest').catch((x: unknown) => x);
+    expect(message(e)).toBe('Keepsake did not answer. Try again in a moment.');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('signing out at the edge goes on: this device\'s notifications end, then the edge\'s sign-out, never the front door', async () => {
+    const assign = vi.spyOn(location, 'assign').mockImplementation(() => undefined);
+    const unsubscribe = vi.fn(async () => true);
+    vi.stubGlobal('PushManager', class {});
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push.example/1', unsubscribe }) } }),
+    } });
+    network(() => redirected());
+    const went: string[] = [];
+    try { await leaveForSignOut('/outpost.goauthentik.io/sign_out', undefined, (u) => went.push(u)); } finally { delete (navigator as { serviceWorker?: unknown }).serviceWorker; }
+    expect(fetched.map((f) => f.url)).toEqual(['/api/push/unsubscribe']);
+    expect(unsubscribe).toHaveBeenCalled();
+    expect(went).toEqual(['/outpost.goauthentik.io/sign_out']);
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('every other answer is read as before', async () => {

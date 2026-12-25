@@ -210,8 +210,10 @@ backstop, and rogue routes run behind the seam there.
   `/auth/session`, which the edge would redirect) and its "Sign in" is a plain top-level link to
   `KEEPSAKE_SIGN_IN_URL`, never a fetch, so the edge's own flow (its state cookie, its check of where it returns) runs
   as a whole. Without the setting there is no button. The app fetches the API with `redirect: 'manual'`: Keepsake's
-  API never redirects (the seam refuses a 3xx), so a redirect is the edge's for an expired session, and the page then
-  goes to `/` (and so to the welcome or the edge's sign-in) instead of showing "Keepsake did not answer".
+  API never redirects (the seam refuses a 3xx), so a redirect is the edge's for an expired session. The client throws
+  it as an `EdgeRedirect`; the screens that would show "Keepsake did not answer" go to `/` instead (and so to the
+  welcome or the edge's sign-in), while signing out at the edge still ends this device's push subscription and reaches
+  the edge's sign-out. On the public paths (`/welcome`, `/guest…`) a redirect is only a failure, never a navigation.
 - Under HomersLab there is no setup link and no Keepsake sign-in (the enrol and sign-in steps, and invites, are 404):
   the first admin is whoever the edge first names with `X-HomersLab-Role: admin` (`test/identity.test.ts`).
 - Signing out, inviting and signing in at the welcome are the edge's too: `KEEPSAKE_SIGN_OUT_URL`,

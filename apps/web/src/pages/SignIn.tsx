@@ -1,6 +1,7 @@
 // Signing in (standalone: passkeys only), the public welcome under HomersLab (/welcome, ADR 0014), and the one-time
-// links: the first admin's setup link (/setup#token) and an invite (/enrol#token). The token is read from the #fragment, kept in memory only, and taken out of the address bar
-// and history at once. The logo kit's lockup leads each of them; on a desktop the words sit beside the card.
+// links: the first admin's setup link (/setup#token) and an invite (/enrol#token). The token is read from the #fragment,
+// kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
+// on a desktop the words sit beside the card.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
@@ -93,6 +94,8 @@ const intro = (
  * straight to its sign-in. It asks the server one thing, `/api/welcome` (a guest path: operator settings, nothing of the
  * household), and "Sign in" is a plain link to the edge's start of sign-in, never a fetch: the edge's flow needs the
  * whole page. Without the setting there is no button; standalone signs people in itself, so it goes to its sign-in.
+ * Any failure, the edge's redirect of `/api/welcome` too, leaves the page where it is: going to the front door from here
+ * could only bring it back here.
  */
 export function Welcome() {
   const [answer, setAnswer] = useState<WelcomeAnswer | null>(null);
@@ -117,8 +120,9 @@ export function Welcome() {
         </div>
         <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. {lede}</p>
         {answer?.signInUrl && <a className="btn btn-primary btn-lg btn-block" href={answer.signInUrl}>Sign in</a>}
-        {/* Offline (the worker serves the kept page) or Keepsake not answering: the page stays, without a way on. */}
-        {failed && <Notice kind={navigator.onLine ? 'error' : undefined}>{navigator.onLine ? 'Keepsake did not answer. Try again in a moment.' : 'You’re offline. Sign in once you’re connected again.'}</Notice>}
+        {/* Offline (the worker serves the kept page) or Keepsake not answering, which a page cannot tell apart reliably:
+            the page stays, without a way on, and says one thing for both. */}
+        {failed && <Notice>Keepsake can’t be reached right now. Check you’re online, then try again.</Notice>}
       </section>
     </AuthFrame>
   );
