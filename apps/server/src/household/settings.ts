@@ -1,7 +1,8 @@
 // A person's own settings (slice 0.2; spec §11–13): the language they read (ADR 0015), their time zone (ADR 0017), the
 // currency they read amounts in (ADR 0016), night pushes (ADR 0017) and a parent's notices about their kids (ADR 0018).
 // Each is kept and read back here and used from the slice that needs it. The person sets their own; whoever keeps them
-// (a kid's parents, `keeps`) sets theirs; nobody else does, admins included.
+// sets theirs (`keeps`: a kid's parents, and the admins only for a kid with no parent set, `managesKid`); nobody else
+// does, so admins get a 403 for grown-ups and for kids who have a parent.
 import { eq } from 'drizzle-orm';
 import type { Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
@@ -32,8 +33,12 @@ export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
   const p = mustGetPerson(db, personId);
   if (!keeps(db, me, p)) throw new Refused(403, 'only the person (or whoever keeps them) changes their settings');
   const bit = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0);
+  // A zone chosen by hand ends automatic mode (ADR 0017) and clearing it (null) starts it again, unless the same change
+  // says otherwise (the device sending its own zone with timeZoneAuto: true), so the device never overwrites a choice a
+  // person or a parent made.
+  const auto = patch.timeZoneAuto ?? (patch.timeZone === undefined ? undefined : patch.timeZone === null);
   const set = {
-    language: patch.language, timeZone: patch.timeZone, timeZoneAuto: bit(patch.timeZoneAuto), currency: patch.currency,
+    language: patch.language, timeZone: patch.timeZone, timeZoneAuto: bit(auto), currency: patch.currency,
     nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices),
   };
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));

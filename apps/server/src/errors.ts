@@ -20,6 +20,7 @@ export const MESSAGES = [
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
   'sizes: up to 30 { label, value } of 1 to 40 characters', 'only the person (or a kid\'s manager) keeps their profile',
   'only the person (or whoever keeps them) changes their settings',
+  'only the person (or whoever keeps them) sees their settings',
   // wishes
   'no such wish', 'image: a small JPEG picture', 'no picture', 'the picture could not be read', 'a parent decides whether you add photos of your own',
   'a kid\'s parent decides about their photos', 'this wish is not yours to change', 'this wish is not yours to remove', 'this wish is not yours to approve',

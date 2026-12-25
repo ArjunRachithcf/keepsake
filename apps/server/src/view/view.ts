@@ -535,10 +535,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       edgeName: cfg.mode === 'homerslab' ? cfg.edgeName ?? DEFAULT_EDGE_NAME : null,
     }),
     person: (id: string): Viewed<api.Person> => answer(person(mustGetPerson(db, id))),
-    /** A person's settings (slice 0.2): the viewer's own, or those of someone they keep; nobody else's, admins included. */
+    /** A person's settings (slice 0.2): the viewer's own, or those of someone they keep (`keeps`: a kid's parents, admins
+     *  only for a kid with no parent set); nobody else's. */
     settings: (personId: string): Viewed<api.Settings> => {
       const p = mustGetPerson(db, personId);
-      if (!keeps(db, viewer, p)) throw new Refused(403, 'only the person (or whoever keeps them) changes their settings');
+      if (!keeps(db, viewer, p)) throw new Refused(403, 'only the person (or whoever keeps them) sees their settings');
       return answer(settingsOf(p));
     },
     profile: (personId: string): Viewed<api.Profile> => answer(profile(getProfile(db, mustGetPerson(db, personId).id))),

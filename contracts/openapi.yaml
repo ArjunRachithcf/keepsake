@@ -2279,7 +2279,7 @@ components:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
         timeZone:
-          description: 'An IANA name such as Europe/Zurich (checked by constructing Intl.DateTimeFormat; offsets refused; kept as given), or null'
+          description: 'An IANA name such as Europe/Zurich (checked by constructing Intl.DateTimeFormat; offsets refused; stored under one name per zone: the name Intl resolves it to, in its current IANA spelling, so europe/zurich is stored as Europe/Zurich and Asia/Kolkata stays Asia/Kolkata), or null. A time zone given without timeZoneAuto turns timeZoneAuto off; null without it turns it back on'
           type: [string, 'null']
           maxLength: 64
         timeZoneAuto: { type: boolean }
