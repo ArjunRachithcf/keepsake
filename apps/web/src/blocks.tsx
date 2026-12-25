@@ -15,7 +15,7 @@ export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => 
 export function turnsText(c: Pick<Celebration, 'birthdays'>, name: (id: string) => string): string {
   const known = c.birthdays.filter((b) => b.turns !== null);
   if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
-  return known.map((b, i) => `${name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+  return known.map((b, i) => `${i && name(b.personId) === 'You' ? 'you' : name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
 }
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
 export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
