@@ -3,7 +3,7 @@
 // each home, the energy stays bounded, nothing tunnels, and with the wander taken away everything settles home. The
 // stylesheet only lets orbs.ts move them where motion is welcome.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { energy, gapTo, IDLE, makeWorld, startOrbs, step, STEP, swayOf, TUNING, type World } from '../src/orbs';
+import { driftOf, energy, gapTo, IDLE, makeWorld, startOrbs, step, STEP, swayOf, TUNING, type World } from '../src/orbs';
 import { all, selectors } from './css-rules';
 
 const run = (w: World, seconds: number, drive = 1, each?: (w: World) => void) => {
@@ -220,22 +220,23 @@ describe('the orbs in the stylesheet', () => {
     }
     expect(touches / 4 / 4).toBeGreaterThanOrEqual(2); // two touches or more every 30 s, on average
   });
-  it('rests the wide welcome page\'s cluster against the big circle, as on a phone, so its balls meet it there too', () => {
+  it('rests the wide welcome page\'s cluster against the big circle, as on a phone, so its balls bounce off it there too', () => {
     for (const W of [901, 1024, 1280, 1440, 1920]) {
       const { circle, orb, b1, b2 } = wide(W);
       const w = makeWorld(W, 900, circle, [orb, b1, b2], 6);
       const gapOf = (b: { x: number; y: number; r: number }) => dist(b, circle) - b.r - circle.r;
       // the small orb half over the circle's edge (its centre on it, give or take a sway), as on a phone
       expect(Math.abs(dist(orb, circle) - circle.r), `${W}`).toBeLessThan(swayOf(orb.r));
-      // the ball above rests at the circle's edge: within its contact reach (sway and the circle's drift), not across the page
-      expect(gapOf(b2), `${W}`).toBeGreaterThan(0);
-      expect(gapOf(b2), `${W}`).toBeLessThan(swayOf(b2.r));
-      // the small orb and the ball above can come up against it (the one below rests on the small orb instead)
-      [0, 2].forEach((i) => {
+      // the two balls rest just off its edge, closer than a sway and the circle's drift, not across the page
+      for (const b of [b1, b2]) {
+        expect(gapOf(b), `${W}`).toBeGreaterThan(0);
+        expect(gapOf(b), `${W}`).toBeLessThan(swayOf(b.r) + w.circle!.amp);
+      }
+      // and they bounce off it when they touch it, give or take 3 px: not after sinking into it
+      [1, 2].forEach((i) => {
         const b = w.balls[i]!;
-        expect(w.withCircle[i], `${W} ${i}`).toBeGreaterThan(0);
-        const closing = dist(b, circle) - w.withCircle[i]!; // how far it must come to bounce off the circle
-        expect(closing, `${W} ${i}`).toBeLessThanOrEqual(TUNING.room * b.amp + w.circle!.amp);
+        expect(w.withCircle[i]! - b.r - circle.r, `${W} ${i}`).toBeGreaterThan(-3);
+        expect(w.withCircle[i]! - b.r - circle.r, `${W} ${i}`).toBeLessThanOrEqual(0);
       });
       // clear of the logo (left of W - 595 above 232 px) and the headline and the card (from 252 px down)
       for (const b of [orb, b1, b2]) {
@@ -243,13 +244,32 @@ describe('the orbs in the stylesheet', () => {
         expect(b.x - b.r, `${W}`).toBeGreaterThan(306 + 4);
       }
     }
-    // on the page (seed 6, the welcome page's), a ball comes up against the circle within seconds: a gap of nothing
+    // on the page (seed 6, the welcome page's), the circle's swing brings it up against both balls, which bounce off
+    // it, within 15 s for the small one; and on any seed both balls bounce off it every half minute or so
     const { circle, orb, b1, b2 } = wide(1440);
-    const w = makeWorld(1440, 900, circle, [orb, b1, b2], 6);
-    let when = -1;
-    run(w, 15, 1, (w) => { if (when < 0 && dist(w.balls[2]!, w.circle!) - w.balls[2]!.r - w.circle!.r <= 0) when = w.t; });
-    expect(when).toBeGreaterThan(0);
-    expect(when).toBeLessThan(15);
+    for (const seed of [6, 1, 2, 3]) {
+      const w = makeWorld(1440, 900, circle, [orb, b1, b2], seed);
+      const hits = [0, 0, 0], first = [-1, -1, -1], was = [false, false, false];
+      run(w, 120, 1, (w) => w.balls.forEach((b, i) => {
+        const d = dist(b, w.circle!);
+        const now = w.withCircle[i]! > 0 && d <= w.withCircle[i]! + 0.01;
+        if (now && !was[i]) { hits[i]!++; if (first[i]! < 0) first[i] = w.t; }
+        was[i] = now;
+      }));
+      if (seed === 6) { expect(first[2]).toBeGreaterThan(0); expect(first[2]).toBeLessThan(15); }
+      expect(hits[1]! + hits[2]!, `${seed}`).toBeGreaterThanOrEqual(8);
+      expect(Math.min(hits[1]!, hits[2]!), `${seed}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('counts all of a phone circle\'s drift in the slack, and only TUNING.drift of a bigger one', () => {
+    const ball = { x: 0, y: 0, r: 13 };
+    for (const r of [110, 150, 310]) {
+      const c = { x: r + 13 + 2, y: 0, r }; // the ball 2 px off its edge
+      const w = makeWorld(800, 800, c, [ball], 1);
+      const slack = dist(ball, c) - w.withCircle[0]!;
+      expect(slack).toBeCloseTo(TUNING.slack * swayOf(13) + Math.min(driftOf(r), TUNING.drift), 6);
+      if (r <= 150) expect(Math.min(driftOf(r), TUNING.drift)).toBe(driftOf(r));
+    }
   });
 });
 

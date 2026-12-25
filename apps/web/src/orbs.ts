@@ -37,6 +37,12 @@ export const TUNING = {
   ramp: 2,
   /** How far into something it rests against a ball may sway before it bounces, as a share of its sway. */
   slack: 0.65,
+  /**
+   * The most of the big circle's drift that counts in that slack, px: all of a phone circle's (12 px at most), but only
+   * half of the wide welcome page's 24 px, or a ball beside it would meet it only when both swing toward each other at
+   * once, and then sink far into it first; with half, the circle's swing brings it up against a ball, which bounces off.
+   */
+  drift: 12,
   /** The farthest a ball ever goes from home, as a share of its sway. */
   room: 1.45,
   /** How far its sway's centre moves away from what a ball rests against, as a share of its sway. */
@@ -123,8 +129,8 @@ export function makeWorld(w: number, h: number, circle: Disc | null, balls: Disc
     w, h, t: 0, balls: bs, circle: c,
     pair: bs.map((a) => bs.map((b) => (a === b ? 0 : contact(a.r + b.r, Math.hypot(a.x - b.x, a.y - b.y), S * Math.max(a.amp, b.amp))))),
     // a ball whose home is well inside the circle sits on it by design: it never collides with it; the circle's own
-    // drift counts in the slack, so its drift alone never shoves a ball
-    withCircle: bs.map((b) => (c && Math.hypot(b.x - c.x, b.y - c.y) > c.r * 0.5 ? contact(b.r + c.r, Math.hypot(b.x - c.x, b.y - c.y), S * b.amp + c.amp) : 0)),
+    // drift counts in the slack (up to TUNING.drift), so a small circle's drift alone never shoves a ball
+    withCircle: bs.map((b) => (c && Math.hypot(b.x - c.x, b.y - c.y) > c.r * 0.5 ? contact(b.r + c.r, Math.hypot(b.x - c.x, b.y - c.y), S * b.amp + Math.min(c.amp, TUNING.drift)) : 0)),
     box: bs.map((b) => {
       const s = S * b.amp;
       return {
