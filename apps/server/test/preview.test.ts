@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import * as t from '../src/db/schema';
 import { EgressError, createEgress, type Egress } from '../src/net/egress';
-import { minorUnits, plain, proposal, readPage } from '../src/wishes/preview';
+import { minorUnits, pageFor, plain, proposal, readPage } from '../src/wishes/preview';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
 
 describe('reading a page', () => {
@@ -163,6 +163,37 @@ describe('POST /api/link-preview', () => {
     expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 } });
     expect(asked).toEqual(['shop https://shop.test/kite?ref=1']);
     unchanged();
+  });
+
+  // As www.motelamiio.com writes it (2026-12-25): euros at the pasted address, francs at the shop's page for Switzerland.
+  const alt = (lang: string, href: string) => `<link rel="alternate" hreflang="${lang}" href="${href}">`;
+  const set = (price: string, currency: string, more = '') => `<html lang="de">${more}<script type="application/ld+json">${JSON.stringify({ '@context': 'http://schema.org/', '@id': '/products/set#product', '@type': 'Product', name: 'Azure set', offers: { '@type': 'Offer', price, priceCurrency: currency } })}</script>
+    <script type="application/ld+json">{"@type":"Product","@id":"/products/set#product","color":"azur"}</script>`;
+  const PASTED = 'https://shop.test/products/set?variant=46646558949689';
+  const euros = set('479.00', 'EUR', alt('de', 'https://shop.test/products/set') + alt('en-CH', 'https://shop.test/en-ch/products/set') + alt('de-CH', 'https://shop.test/de-ch/products/set'));
+  it('a shop that answers in another money is asked for its page where the household pays, once', async () => {
+    const swiss = 'https://shop.test/de-ch/products/set?variant=46646558949689';
+    const pages: Record<string, string> = { [PASTED]: euros, [swiss]: set('619.00', 'CHF') };
+    const seen: string[] = [];
+    const egress: Egress = { request: async (url) => { seen.push(url); if (!pages[url]) throw new EgressError('network', 'x'); return { status: 200, type: 'text/html', body: Buffer.from(pages[url]), url }; } };
+    const { post, unchanged } = await start(SHOP, egress);
+    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, pagePrice: { currency: 'CHF', amountMinor: 61900 } });
+    expect(seen).toEqual([PASTED, swiss]);
+    // Its page there cannot be read, or says no francs either: the euros it said stand, and nothing else is asked.
+    for (const there of [undefined, set('479.00', 'EUR', alt('de-CH', 'https://shop.test/another'))]) {
+      seen.length = 0;
+      if (there) pages[swiss] = there; else delete pages[swiss];
+      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 47900 } });
+      expect(seen).toEqual([PASTED, swiss]);
+    }
+    unchanged();
+  });
+  it('the page for a country: the page\'s language first, the same shop only', () => {
+    expect(pageFor(euros, PASTED, 'CHF')).toContain('/de-ch/');
+    expect(pageFor(euros.replace('lang="de"', 'lang="en"'), PASTED, 'CHF')).toContain('/en-ch/');
+    expect(pageFor(euros, PASTED, 'GBP')).toBeNull();
+    expect(pageFor(alt('de-CH', 'https://www.shop.ch/set'), 'https://shop.de/set', 'CHF')).toBe('https://www.shop.ch/set');
+    for (const bad of ['https://elsewhere.test/set', 'http://shop.test/set', 'https://192.168.1.1/', 'javascript:alert(1)', PASTED]) expect(pageFor(alt('de-CH', bad), PASTED, 'CHF'), bad).toBeNull();
   });
 
   it('turned off, or with egress off: nothing is fetched', async () => {

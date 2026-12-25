@@ -3,7 +3,7 @@
 // - Any public shop, or only those the household listed (KEEPSAKE_SHOP_HOSTS), https on 443, public addresses only,
 //   each redirect checked the same way, 2 MB, 10 s, no compression (net/egress.ts). Nothing at all when it is off.
 // - The page is read as text: nothing in it runs (no DOM, no scripts, no styles), nothing it names is fetched (no
-//   pictures, no links followed), so there is no decoder or renderer to attack. Only a few fields are taken from it:
+//   pictures, no links but the shop's own page for the household's country, `pageFor`), so there is no decoder or renderer to attack. Only a few fields are taken from it:
 //   the product's name and price from its JSON-LD (schema.org Product) or its meta tags (Open Graph), else its title.
 // - Nothing is stored: the answer is a proposal the person reads, changes and saves as any typed wish (POST /wishes),
 //   and the link they keep is the one they pasted.
@@ -285,11 +285,49 @@ export function proposal(link: string, f: Found, householdCurrency: string | nul
   return { link, name, priceMinor: pagePrice && pagePrice.currency === householdCurrency ? pagePrice.amountMinor : null, pagePrice };
 }
 
+/** Where a currency is paid with, as shops name countries in their pages' other versions (hreflang "de-CH"). */
+const PAID_IN: Record<string, readonly string[]> = {
+  CHF: ['CH', 'LI'], GBP: ['GB', 'UK'], USD: ['US'], SEK: ['SE'], NOK: ['NO'], DKK: ['DK'], PLN: ['PL'], CZK: ['CZ'], HUF: ['HU'], RON: ['RO'],
+  CAD: ['CA'], AUD: ['AU'], NZD: ['NZ'], JPY: ['JP'],
+  EUR: ['DE', 'AT', 'FR', 'IT', 'ES', 'NL', 'BE', 'IE', 'PT', 'FI', 'LU', 'GR', 'SK', 'SI', 'EE', 'LV', 'LT', 'CY', 'MT', 'HR', 'BG'],
+};
+/** A host without its ending: a shop's .de and .ch are one shop. */
+const shopName = (host: string) => host.replace(/^www\./, '').split('.').slice(0, -1).join('.');
+/**
+ * The same product's page for a country that pays in this currency, as the page itself names it (`<link rel="alternate"
+ * hreflang="de-CH">`), in the page's language when it has it: on the same shop only, with the variant the link names.
+ */
+export function pageFor(html: string, link: string, currency: string): string | null {
+  const places = PAID_IN[currency];
+  if (!places) return null;
+  const page = html.slice(0, 2 << 20);
+  const lower = page.toLowerCase();
+  const [root] = tagsOf(page, lower, 'html');
+  const language = (root ? attrs(root.tag).lang ?? '' : '').slice(0, 2).toLowerCase();
+  const found: { language: string; place: string; url: string }[] = [];
+  let here: URL;
+  try { here = new URL(link); } catch { return null; }
+  for (const { tag } of tagsOf(page, lower, 'link')) {
+    const a = attrs(tag);
+    const m = /^([a-z]{2})-([a-z]{2})$/i.exec(a.hreflang ?? '');
+    if (!m || !a.href || !places.includes(m[2]!.toUpperCase())) continue;
+    let u: URL;
+    try { u = new URL(plain(a.href), here); } catch { continue; }
+    if (u.protocol !== 'https:' || shopName(u.hostname) !== shopName(here.hostname)) continue;
+    for (const k of ['variant', 'sku', 'pid']) { const v = here.searchParams.get(k); if (v && !u.searchParams.has(k)) u.searchParams.set(k, v); }
+    if (u.href !== here.href) found.push({ language: m[1]!.toLowerCase(), place: m[2]!.toUpperCase(), url: u.href });
+  }
+  const order = (f: (typeof found)[number]) => (f.language === language ? 0 : 100) + places.indexOf(f.place);
+  return found.sort((a, b) => order(a) - order(b))[0]?.url ?? null;
+}
+
 /** Which pages this server reads: null when it reads none (no shops, or KEEPSAKE_EGRESS=off). */
 export function shopRules(cfg: Pick<Config, 'egress' | 'shopHosts' | 'rpId'>): Rules | null {
   if (!cfg.egress || !cfg.shopHosts.length) return null;
   return { name: 'shop', hosts: cfg.shopHosts.includes(ANY_SHOP) ? { own: cfg.rpId } : cfg.shopHosts };
 }
+
+const textOf = (body: Buffer) => new TextDecoder('utf-8', { fatal: false }).decode(body);
 
 /** Reads a shop's page for a wish. Every failure is one of two refusals, never the page's own words. */
 export async function previewLink(egress: Egress, rules: Rules | null, link: string, householdCurrency: string | null): Promise<Preview> {
@@ -310,5 +348,14 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
     }
     throw new Refused(409, 'the page could not be read: type the wish instead');
   }
-  return proposal(link, readPage(new TextDecoder('utf-8', { fatal: false }).decode(body), link), householdCurrency);
+  const html = textOf(body);
+  const p = proposal(link, readPage(html, link), householdCurrency);
+  // A shop that answered in another money, and has a page for where this household pays: its price there. One page more
+  // at most; when it cannot be read or says nothing better, the first answer stands.
+  const local = householdCurrency && p.pagePrice && p.priceMinor === null ? pageFor(html, link, householdCurrency) : null;
+  if (!local) return p;
+  try {
+    const there = proposal(link, readPage(textOf((await egress.request(local, rules, 'html')).body), local), householdCurrency);
+    return there.priceMinor === null ? p : { ...there, name: p.name ?? there.name };
+  } catch { return p; }
 }
