@@ -14,7 +14,7 @@ import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, checkBirthdayStays, clearBirthday, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, mergeBirthdays, splitBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { Refused } from './errors';
@@ -312,19 +312,16 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       }),
       setManagers: (r: Req, kidId: string, ids: string[]) => { admin(r); setManagers(db, kidId, ids); },
       /** A birthday, and with it its yearly celebration; in one with a drawn draw the day only moves later, as anywhere. */
-      setBirthday: (r: Req, personId: string, birthday: string | null) => {
+      setBirthday: (r: Req, personId: string, birthday: string) => {
         const by = me(r);
         const p = mustGetPerson(db, personId);
-        if (!maySetBirthday(db, by, p)) throw new Refused(403, 'only the person, a kid\'s parent or an admin sets a birthday');
+        if (!maySetBirthday(db, by, p)) throw new Refused(403, 'only they set their own birthdate');
         drawsTold(r, () => {
-          if (birthday === null) clearBirthday(db, p.id);
-          else {
-            const on = birthday.slice(-5);
-            const c = birthdayCelebration(db, p, on);
-            const moved = c && c.date.slice(5) !== on ? drawsMoved(db, c, { date: `2000-${on}` }, day()) : [];
-            setBirthday(db, by, p.id, birthday, day());
-            auditMoves(db, by, moved);
-          }
+          const on = birthday.slice(-5);
+          const c = birthdayCelebration(db, p, on);
+          const moved = c && c.date.slice(5) !== on ? drawsMoved(db, c, { date: `2000-${on}` }, day()) : [];
+          setBirthday(db, by, p.id, birthday, day());
+          auditMoves(db, by, moved);
           settled(0);
         });
       },
@@ -537,9 +534,13 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           settled(0);
         });
       },
+      /** Two birthdays on the same day as one celebration, and each their own again. */
+      merge: (r: Req, id: string, withId: string) => { mergeBirthdays(db, me(r), id, withId); return changed(undefined); },
+      split: (r: Req, id: string) => { splitBirthdays(db, me(r), id); return changed(undefined); },
       /** A drawn draw before its day goes only under the re-draw rules. */
       remove: (r: Req, id: string) => {
         checkCelebrationRemoval(db, me(r), id, day());
+        checkBirthdayKept(db, id);
         // Its draws go, but a veil of each secret one stays, so gifts made under it stay unnamed (ADR 0004).
         db.transaction((tx) => {
           veilCelebration(asDb(tx), id, day());

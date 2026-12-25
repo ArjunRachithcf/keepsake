@@ -24,20 +24,24 @@ describe('setting a birthday', () => {
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ id: 'p_robin', birthday: '1985-03-12' });
     expect(await celebration('p_robin')).toMatchObject({
-      name: 'Robin’s birthday', nextDate: '2027-03-12', recurrence: 'yearly', people: ['p_robin'], host: { id: 'p_robin' }, birthdayOf: 'p_robin', turns: 42,
+      name: 'Robin’s birthday', nextDate: '2027-03-12', recurrence: 'yearly', people: ['p_robin'], host: { id: 'p_robin' }, birthdays: [{ personId: 'p_robin', turns: 42 }],
     });
   });
 
-  it('without the year there is no age', async () => {
-    expect((await set('p_robin', 'p_robin', '03-12')).json().birthday).toBe('03-12');
-    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-03-12', turns: null });
+  it('one from before without its year has no age, until they set the whole date', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    db.update(t.celebration).set({ birthYear: null }).where(eq(t.celebration.birthdayOf, 'p_robin')).run();
+    expect(await birthday('p_robin')).toBe('03-12');
+    expect(await celebration('p_robin')).toMatchObject({ birthdays: [{ personId: 'p_robin', turns: null }] });
+    await set('p_robin', 'p_robin', '1985-03-12');
+    expect(await celebration('p_robin')).toMatchObject({ birthdays: [{ personId: 'p_robin', turns: 42 }] });
   });
 
   it('today counts, and 29 February comes on the 28th in other years', async () => {
     await set('p_robin', 'p_robin', '1985-11-26');
-    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2026-11-26', daysUntil: 0, turns: 41 });
+    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2026-11-26', daysUntil: 0, birthdays: [{ personId: 'p_robin', turns: 41 }] });
     await set('p_robin', 'p_robin', '1984-02-29');
-    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-02-28', turns: 43 });
+    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-02-28', birthdays: [{ personId: 'p_robin', turns: 43 }] });
     expect(await birthday('p_robin')).toBe('1984-02-29');
   });
 
@@ -51,15 +55,27 @@ describe('setting a birthday', () => {
     expect(db.select().from(t.wish).where(eq(t.wish.id, w.id)).get()!.celebrationId).toBe(id);
   });
 
-  it('is for the person, a kid’s parents and admins', async () => {
-    for (const [who, of, status] of [['p_sam', 'p_robin', 403], ['p_robin', 'p_mia', 403], ['p_mia', 'p_sam', 403], ['p_mia', 'p_mia', 200], ['p_sam', 'p_mia', 200], ['p_alex', 'p_robin', 200]] as const) {
+  it('is only for the person, whoever asks', async () => {
+    for (const [who, of, status] of [['p_robin', 'p_robin', 200], ['p_sam', 'p_robin', 403], ['p_alex', 'p_robin', 403], ['p_robin', 'p_alex', 403], ['p_mia', 'p_sam', 403], ['p_mia', 'p_mia', 200]] as const) {
       expect((await set(who, of, '2000-05-09')).statusCode, `${who} for ${of}`).toBe(status);
     }
-    expect((await set('p_alex', 'p_nobody', '05-09')).statusCode).toBe(404);
+    expect((await set('p_alex', 'p_nobody', '2000-05-09')).statusCode).toBe(404);
+  });
+
+  it('a kid who has never signed in: a parent, until the kid does', async () => {
+    const mia = async (who: string) => (await send(who, 'GET', '/people/p_mia')).json().person.setsBirthday;
+    const all = async () => [(await set('p_sam', 'p_mia', '2018-05-09')).statusCode, (await set('p_alex', 'p_mia', '2018-05-09')).statusCode, await mia('p_sam'), await mia('p_alex')];
+    db.update(t.person).set({ externalId: null }).where(eq(t.person.id, 'p_mia')).run();
+    expect(await all()).toEqual([200, 403, true, false]);
+    db.insert(t.passkey).values({ id: 'pk_mia', personId: 'p_mia', publicKey: Buffer.from([1]), label: 'Tablet', createdAt: '2026-11-01T10:00:00.000Z' }).run();
+    expect(await all()).toEqual([403, 403, false, false]);
+    db.delete(t.passkey).where(eq(t.passkey.id, 'pk_mia')).run();
+    db.update(t.person).set({ externalId: 'hl-mia' }).where(eq(t.person.id, 'p_mia')).run(); // known to HomersLab
+    expect(await all()).toEqual([403, 403, false, false]);
   });
 
   it('only days that exist and have come', async () => {
-    for (const b of ['1985-02-29', '02-30', '13-01', '2026-11-27', '1850-01-01', '85-03-12', '', 5, undefined]) expect((await set('p_robin', 'p_robin', b)).statusCode, String(b)).toBe(400);
+    for (const b of ['1985-02-29', '02-30', '13-01', '2026-11-27', '1850-01-01', '85-03-12', '03-12', '', 5, null, undefined]) expect((await set('p_robin', 'p_robin', b)).statusCode, String(b)).toBe(400);
     expect(rows('p_robin')).toEqual([]);
   });
 });
@@ -71,7 +87,7 @@ describe('one made by hand before', () => {
     const id = await byHand(name, date);
     await set('p_robin', 'p_robin', '1985-03-12');
     expect(rows('p_robin').map((c) => [c.id, c.name])).toEqual([[id, name]]);
-    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-03-12', turns: 42 });
+    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-03-12', birthdays: [{ personId: 'p_robin', turns: 42 }] });
   });
   it('with others ticked too: they leave it, and their own wishes for it are for any time', async () => {
     const id = await byHand('Robin’s birthday', '2027-03-12', ['p_robin', 'p_sam', 'p_alex']);
@@ -94,21 +110,18 @@ describe('what follows', () => {
   beforeEach(async () => { await set('p_robin', 'p_robin', '1985-03-12'); });
   const id = () => rows('p_robin')[0]!.id;
 
-  it('null, or removing the celebration, clears it; its wishes stay for any time', async () => {
-    const w = (await send('p_robin', 'POST', '/wishes', { personId: 'p_robin', name: 'A kite', celebrationId: id() })).json();
-    expect((await set('p_robin', 'p_robin', null)).json().birthday).toBeNull();
-    expect(rows('p_robin')).toEqual([]);
-    expect(db.select().from(t.wish).where(eq(t.wish.id, w.id)).get()!.celebrationId).toBeNull();
-    expect((await set('p_robin', 'p_robin', null)).statusCode).toBe(200); // nothing to clear
-    await set('p_robin', 'p_robin', '1985-03-12');
-    await send('p_robin', 'DELETE', `/celebrations/${id()}`);
-    expect(await birthday('p_robin')).toBeNull();
+  it('is never cleared, nor its celebration removed, by them or an admin', async () => {
+    expect((await set('p_robin', 'p_robin', null)).statusCode).toBe(400);
+    for (const who of ['p_robin', 'p_alex']) expect((await send(who, 'DELETE', `/celebrations/${id()}`)).statusCode, who).toBe(409);
+    expect(await birthday('p_robin')).toBe('1985-03-12');
   });
 
-  it('the celebration’s own day is the birthday; it stays yearly, and theirs', async () => {
-    await send('p_robin', 'PATCH', `/celebrations/${id()}`, { date: '2027-03-13', people: ['p_robin'] });
-    expect(await birthday('p_robin')).toBe('1985-03-13');
-    for (const body of [{ recurrence: 'none' }, { people: ['p_sam'] }, { people: ['p_robin', 'p_sam'] }]) expect((await send('p_robin', 'PATCH', `/celebrations/${id()}`, body)).statusCode).toBe(409);
+  it('its host or an admin changes its place, not its day; it stays yearly, and theirs', async () => {
+    for (const who of ['p_robin', 'p_alex']) {
+      expect((await send(who, 'PATCH', `/celebrations/${id()}`, { place: 'The garden' })).statusCode).toBe(200);
+      for (const body of [{ date: '2027-03-13' }, { recurrence: 'none' }, { people: ['p_sam'] }, { people: ['p_robin', 'p_sam'] }]) expect((await send(who, 'PATCH', `/celebrations/${id()}`, body)).statusCode).toBe(409);
+    }
+    expect(await birthday('p_robin')).toBe('1985-03-12');
   });
 
   it('a new name goes along, unless it was given one of its own', async () => {
@@ -139,11 +152,74 @@ describe('what follows', () => {
     expect((await send('p_robin', 'POST', `/celebrations/${id()}/draw`, { people: ['p_robin'], budgetMinor: null })).statusCode).toBe(409);
   });
 
-  it('one with a draw from before is not cleared in passing, and its drawn day only moves later', async () => {
+  it('in one with a draw from before, its drawn day only moves later', async () => {
     db.insert(t.draw).values({ id: 'd_bday', celebrationId: id(), year: 2027, drawnAt: '2026-11-26T09:00:00.000Z', rulesVersion: 1, createdAt: '2026-11-26T09:00:00.000Z', updatedAt: '2026-11-26T09:00:00.000Z' }).run();
-    expect((await set('p_robin', 'p_robin', null)).statusCode).toBe(409);
     expect((await set('p_robin', 'p_robin', '1985-03-11')).statusCode).toBe(409);
     expect(await birthday('p_robin')).toBe('1985-03-12');
     expect((await set('p_robin', 'p_robin', '1985-03-20')).statusCode).toBe(200);
+  });
+});
+
+describe('two on the same day', () => {
+  const id = (of: string) => rows(of)[0]!.id;
+  const list = async (who = 'p_alex') => (await send(who, 'GET', '/celebrations')).json().upcoming as { id: string; name: string; people: string[]; birthdays: { personId: string; turns: number }[]; sameDay: { id: string }[]; canSplit: boolean }[];
+  const theirs = async (who?: string) => (await list(who)).filter((c) => c.birthdays.length);
+  const wish = async (who: string) => (await send(who, 'POST', '/wishes', { personId: who, name: 'A kite', celebrationId: id(who) })).json().id as string;
+  const on = (w: string) => db.select().from(t.wish).where(eq(t.wish.id, w)).get()!.celebrationId;
+  const merge = (who = 'p_robin') => send(who, 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_sam') });
+  beforeEach(async () => { await set('p_robin', 'p_robin', '1985-03-12'); await set('p_sam', 'p_sam', '1987-03-12'); });
+
+  it('are two celebrations, each saying so to whoever may make them one', async () => {
+    expect((await theirs()).map((c) => c.people)).toEqual(expect.arrayContaining([['p_robin'], ['p_sam']]));
+    for (const [who, n] of [['p_robin', 1], ['p_sam', 1], ['p_alex', 1], ['p_mia', 0]] as const) expect((await theirs(who)).map((c) => c.sameDay.length), who).toEqual([n, n]);
+  });
+
+  it('become one with both people, ages and wishes, and split again with nothing lost', async () => {
+    const [r, s] = [await wish('p_robin'), await wish('p_sam')];
+    expect((await merge()).json()).toMatchObject({ name: 'Robin and Sam’s birthday', sameDay: [], canSplit: true, birthdays: [{ personId: 'p_robin', turns: 42 }, { personId: 'p_sam', turns: 40 }] });
+    expect((await theirs()).map((c) => [...c.people].sort())).toEqual([['p_robin', 'p_sam']]);
+    expect([on(r), on(s)]).toEqual([id('p_robin'), id('p_robin')]);
+    expect(await birthday('p_sam')).toBe('1987-03-12');
+    // the address of the one that went leads to the one it is in; it is no celebration of its own meanwhile
+    expect((await send('p_sam', 'GET', `/celebrations/${id('p_sam')}`)).json().celebration.id).toBe(id('p_robin'));
+    expect((await send('p_sam', 'PATCH', `/celebrations/${id('p_sam')}`, { place: 'Here' })).statusCode).toBe(404);
+    expect((await send('p_sam', 'POST', '/wishes', { personId: 'p_sam', name: 'More', celebrationId: id('p_robin') })).statusCode).toBe(201);
+    // nobody else joins, and neither is taken out
+    for (const people of [['p_robin', 'p_sam', 'p_alex'], ['p_robin']]) expect((await send('p_robin', 'PATCH', `/celebrations/${id('p_robin')}`, { people })).statusCode).toBe(409);
+    expect((await send('p_sam', 'DELETE', `/celebrations/${id('p_robin')}/merge`)).statusCode).toBe(200);
+    expect((await theirs()).map((c) => [c.name, c.people])).toEqual(expect.arrayContaining([['Robin’s birthday', ['p_robin']], ['Sam’s birthday', ['p_sam']]]));
+    expect([on(r), on(s)]).toEqual([id('p_robin'), id('p_sam')]);
+  });
+
+  it('only on the same day, only birthdays, and only by whoever hosts one or an admin', async () => {
+    expect((await merge('p_mia')).statusCode).toBe(403);
+    expect((await send('p_robin', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: 'c_xmas' })).statusCode).toBe(409);
+    expect((await send('p_robin', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_robin') })).statusCode).toBe(409);
+    await merge('p_alex');
+    expect((await send('p_mia', 'DELETE', `/celebrations/${id('p_robin')}/merge`)).statusCode).toBe(403);
+    await send('p_alex', 'DELETE', `/celebrations/${id('p_robin')}/merge`);
+    await set('p_sam', 'p_sam', '1987-03-13');
+    expect((await merge()).statusCode).toBe(409);
+  });
+
+  it.each(['p_robin', 'p_sam'])('%s’s day changed: each has their own again', async (who) => {
+    const w = await wish(who);
+    await merge();
+    await set(who, who, '1985-04-02');
+    expect((await theirs()).map((c) => c.people)).toEqual(expect.arrayContaining([['p_robin'], ['p_sam']]));
+    expect(await birthday(who)).toBe('1985-04-02');
+    expect(on(w)).toBe(id(who));
+  });
+
+  it('a third joins; a new name goes along; one leaving takes only theirs', async () => {
+    await set('p_alex', 'p_alex', '1980-03-12');
+    await merge();
+    expect((await send('p_alex', 'POST', `/celebrations/${id('p_alex')}/merge`, { with: id('p_robin') })).json().people).toHaveLength(3);
+    await send('p_alex', 'PATCH', '/people/p_sam', { name: 'Samira' });
+    expect((await theirs()).map((c) => c.name)).toEqual(['Alex, Robin and Samira’s birthday']);
+    expect((await send('p_alex', 'DELETE', '/people/p_robin')).statusCode).toBeLessThan(300);
+    expect((await theirs()).map((c) => [c.name, c.people.length])).toEqual([['Alex and Samira’s birthday', 2]]);
+    await send('p_alex', 'DELETE', `/celebrations/${id('p_alex')}/merge`);
+    expect((await theirs()).map((c) => c.name).sort()).toEqual(['Alex’s birthday', 'Samira’s birthday']);
   });
 });

@@ -1,6 +1,6 @@
 // Celebrations (spec §3, ADR 0007): household objects with a date, place, poster and people. Adults host them; the
 // host or an admin changes them. The draw (M3) is not here yet.
-import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -15,12 +15,13 @@ export interface CelebrationInput {
   name: string; date: string; place: string | null; poster: Poster; recurrence: 'none' | 'yearly'; people: string[];
 }
 
+/** Every celebration there is to see: a birthday merged into another is not one of its own (birthdays.ts). */
 export function allCelebrations(db: Db): Celebration[] {
-  return db.select().from(t.celebration).all();
+  return db.select().from(t.celebration).where(isNull(t.celebration.mergedInto)).all();
 }
 
 export function getCelebration(db: Db, id: string): Celebration | undefined {
-  return db.select().from(t.celebration).where(eq(t.celebration.id, id)).get();
+  return db.select().from(t.celebration).where(and(eq(t.celebration.id, id), isNull(t.celebration.mergedInto))).get();
 }
 
 export function mustGetCelebration(db: Db, id: string): Celebration {

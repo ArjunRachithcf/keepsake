@@ -15,11 +15,15 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
   for **any time** (decided 2026-11-25, PR #8 review): they stay on the person's list instead of dropping out of every
   chip. A yearly one rolls on to its next date and keeps its wishes.
 - **Birthdays** (2026-12-25): a person's birthday is a yearly celebration marked as theirs, and stored nowhere else, so
-  the two cannot disagree: setting it makes the celebration, a new day moves it, removing either removes both. One made
+  the two cannot disagree: setting it makes the celebration, and a new day moves it. **Only the person sets
+  theirs**, and everyone does: the app asks for the whole date before anything else, right after the passkey at sign-up
+  or at the next opening. A parent sets it for a kid who has never signed in. It is not cleared or removed. One made
   by hand before (yearly, called a birthday, named after them alone, or theirs alone on that day) becomes it. It stays
-  yearly and **theirs alone**: nobody else is in it, so nobody else's wishes are on it, and it has no draw. Others still
-  suggest a wish for it, which its person approves. The year of birth is optional, gives the
-  age they turn, and is shown to the household only, never to guests.
+  yearly and theirs: nobody can be added to it, so nobody else's wishes are on it, and it has no draw. Two people born on
+  the same day have one each and may **make them one** (`merged_into`; the host of either, or an admin): both people and
+  their wishes are in it, and it splits again when asked or when one of their days changes. Others still
+  suggest a wish for it, which its person approves. The year of birth gives the
+  age they turn and is shown to the household only, never to guests.
 - Someone taken out of a celebration, or a removed celebration, leaves their wishes for it as any-time wishes.
 - Filtering by celebration (the chips) is a view over wishes, computed after the surprise filter.
 - Moving a wish to another celebration or to "any time" keeps its claims.

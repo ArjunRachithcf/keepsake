@@ -652,7 +652,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .row-lead { color: #CDEDE6; }
 .ks-auth .subhead { font-size: 16px; line-height: 22px; color: #CDEDE6; }
 .ks-auth .field-label { font-size: 16px; }
-.ks-auth .input { min-height: 48px; font-size: 17px; }
+.ks-auth :is(.input, .select) { height: 48px; min-height: 48px; font-size: 17px; }
+.ks-auth .select, .ks-auth .select option { color: #1D1D1F; } /* its box is white here, where the text around it is too */
 .ks-auth .notice { font-size: 16px; line-height: 22px; }
 .ks-auth .notice:not(.notice-error) { background: rgba(255, 255, 255, 0.14); }
 .ks-auth .notice-error { background: #FFFFFF; color: #A3150F; }

@@ -1,0 +1,1 @@
+ALTER TABLE `celebration` ADD `merged_into` text REFERENCES celebration(id) ON DELETE set null;

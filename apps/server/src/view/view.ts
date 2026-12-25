@@ -18,7 +18,7 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { birthdays, turns } from '../celebrations/birthdays';
+import { birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns } from '../celebrations/birthdays';
 import { daysBetween, nextDate, today } from '../celebrations/dates';
 import { currency, hasPasskey, household, keeps, managersOf, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
@@ -184,6 +184,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
     birthday: birthdaysSet().get(p.id) ?? null,
+    setsBirthday: maySetBirthday(db, viewer, p),
   });
 
   /**
@@ -295,7 +296,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const days = daysBetween(now, next);
     return {
       id: c.id, name: c.name, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
-      poster: c.poster, recurrence: c.recurrence, birthdayOf: c.birthdayOf, turns: turns(c, next), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
+      poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, next) })),
+      sameDay: sameDay(db, viewer, c).map((o) => ({ id: o.id, name: o.name })), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
       canEdit: canChange(viewer, c),
       draw: drawSummary(c),
@@ -600,7 +602,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       pagePrice: p.pagePrice ? { currency: str(p.pagePrice.currency), amountMinor: p.pagePrice.amountMinor } : null,
     }),
     importDone: (d: { wishes: number; claims: number; skipped: number }): Viewed<api.ImportDone> => answer({ wishes: d.wishes, claims: d.claims, skipped: d.skipped }),
-    celebrationPage: (id: string): Viewed<api.CelebrationPage> => {
+    celebrationPage: (asked: string): Viewed<api.CelebrationPage> => {
+      const id = shownAs(db, asked); // an address from before two birthdays became one
       const view = celebration(mustGetCelebration(db, id));
       return answer({
         celebration: view,

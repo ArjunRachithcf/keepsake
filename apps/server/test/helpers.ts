@@ -76,7 +76,7 @@ export const isPublic = (o: { op: Op }) => security(o).length === 0;
 /** Path parameters naming something real in household() that the admin may act on. */
 const PARAMS: Record<string, Record<string, string>> = {
   getPerson: { personId: 'p_sam' }, editPerson: { personId: 'p_robin' }, removePerson: { personId: 'p_gone' },
-  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_mia' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
+  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_alex' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
   setWishOrder: { personId: 'p_alex' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
   approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' },
@@ -86,6 +86,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   startGroupGift: { wishId: 'w_mia_bike' }, editGroupGift: { wishId: 'w_mia_bike' }, endGroupGift: { wishId: 'w_mia_bike' },
   chipIn: { wishId: 'w_sam_pan' }, withdrawShare: { wishId: 'w_sam_pan' },
   getCelebration: { celebrationId: 'c_xmas' }, editCelebration: { celebrationId: 'c_xmas' }, removeCelebration: { celebrationId: 'c_old' },
+  mergeBirthdays: { celebrationId: 'c_b1' }, splitBirthdays: { celebrationId: 'c_b3' }, // withM4()
   // withDraws(): Christmas has a draw (Alex hosts it; Alex, Sam, Robin, Mia); the cousins' exchange has none yet
   getDraw: { celebrationId: 'c_xmas' }, createDraw: { celebrationId: 'c_cousins' }, editDraw: { celebrationId: 'c_xmas' },
   removeDraw: { celebrationId: 'c_cousins' }, runDraw: { celebrationId: 'c_xmas' }, openDraw: { celebrationId: 'c_xmas' },
@@ -110,6 +111,7 @@ const BODIES: Record<string, unknown> = {
   setWishOrder: { wishIds: ['w_alex_old', 'w_alex_tent'] }, // not the received mug: gone from Alex's list (Gate surprise L2)
   addCelebration: { name: 'Summer party', date: '2027-07-01', poster: 'gold', recurrence: 'none', people: ['p_alex'] },
   editCelebration: { place: 'The garden' },
+  mergeBirthdays: { with: 'c_b2' },
   setProfile: { likes: ['Hiking'] },
   claimWish: { quantity: 1 },
   editClaim: { state: 'bought', giveOn: null },
@@ -248,6 +250,10 @@ export function withM4(db: Db): Db {
   db.insert(t.guestLink).values([link('l_robin', 'p_robin', 'p_sam', 'a'.repeat(43)), link('l_sam', 'p_sam', 'p_alex', GUEST_TOKEN, 'Ada'), link('l_leo', 'p_leo', 'p_alex', 'b'.repeat(43))]).run();
   db.insert(t.wish).values({ id: 'w_robin_lamp', personId: 'p_robin', name: 'A reading lamp', state: 'listed', position: 5, addedBy: 'p_robin', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.claim).values({ id: 'cl_lamp', wishId: 'w_robin_lamp', giverId: null, imported: 1, quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW }).run();
+  // Birthdays on the same day: Robin's and Mia's apart, Sam's and Leo's one.
+  const b = (id: string, of: string, date: string, mergedInto: string | null = null) => ({ id, name: `${of}’s birthday`, date, poster: 'berry' as const, recurrence: 'yearly' as const, hostId: 'p_alex', createdAt: NOW, birthdayOf: of, birthYear: 1985, mergedInto });
+  db.insert(t.celebration).values([b('c_b1', 'p_robin', '2025-12-01'), b('c_b2', 'p_mia', '2025-12-01'), b('c_b3', 'p_sam', '2025-12-02'), b('c_b4', 'p_leo', '2025-12-02', 'c_b3')]).run();
+  db.insert(t.celebrationPerson).values([['c_b1', 'p_robin'], ['c_b2', 'p_mia'], ['c_b3', 'p_sam'], ['c_b3', 'p_leo']].map(([celebrationId, personId]) => ({ celebrationId: celebrationId!, personId: personId! }))).run();
   // M5: a mug Sam gave Alex last Christmas (received: Alex writes its thank-you).
   db.insert(t.wish).values({ id: 'w_alex_mug', personId: 'p_alex', name: 'A blue mug', state: 'listed', position: 6, addedBy: 'p_alex', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.claim).values({ id: 'cl_mug', wishId: 'w_alex_mug', giverId: 'p_sam', quantity: 1, state: 'given', givenOn: '2025-12-24', createdAt: NOW, updatedAt: NOW }).run();

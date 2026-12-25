@@ -6,9 +6,10 @@ import { tones } from '../src/blocks';
 import { shortMoney } from '../src/format';
 import { nextOf } from '../src/pages/Family';
 import { andMore, listsOf } from '../src/pages/MyWishes';
+import { turnsText } from '../src/blocks';
 import { move, parse, pathOf } from '../src/router';
 
-const cel = (id: string, people: string[]) => ({ id, name: id, people, nextDate: '2026-12-31', daysUntil: 5 }) as unknown as Celebration;
+const cel = (id: string, people: string[]) => ({ id, name: id, people, birthdays: [], nextDate: '2026-12-31', daysUntil: 5 }) as unknown as Celebration;
 const wish = (id: string, celebrationId: string | null) => ({ id, name: id, celebrationId }) as unknown as Wish;
 
 describe('my lists', () => {
@@ -27,6 +28,12 @@ describe('my lists', () => {
 describe('colours and order', () => {
   it('own days are violet, shared ones deep and teal in turn', () => {
     expect([...tones([cel('a', ['x', 'y']), cel('b', ['x']), cel('c', ['x', 'y']), cel('d', ['x', 'y'])]).values()]).toEqual(['deep', 'violet', 'teal', 'deep']);
+  });
+  it('a shared birthday is an own day too, and says each age it knows', () => {
+    const shared = (...turns: (number | null)[]) => ({ ...cel('b', ['p', 'q']), birthdays: turns.map((n, i) => ({ personId: ['p', 'q'][i]!, turns: n })) });
+    const name = (id: string) => (id === 'p' ? 'You' : 'Sam');
+    expect([...tones([shared(42, 40)]).values()]).toEqual(['violet']);
+    expect([shared(42, 40), shared(null, 40), shared(42), shared(null), shared()].map((c) => turnsText(c, name))).toEqual(['You turn 42, Sam 40', 'Sam turns 40', 'Turns 42', '', '']);
   });
   it('someone\'s next day is their own before a shared one that is sooner', () => {
     const all = [cel('xmas', ['x', 'y']), cel('bday', ['x'])];
