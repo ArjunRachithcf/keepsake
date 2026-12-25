@@ -837,6 +837,20 @@ describe('guests\' names (review M2)', () => {
     expect((await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/guests', { name: 'sam' })).json().error).toBe('someone in the household has that name: add something to tell them apart');
     expect(db.select().from(t.guestLink).all()).toEqual([]);
   });
+
+  it('never "Someone" in any language while a person nobody named reads so, a member neither; once all are named it is free', async () => {
+    const h = await home();
+    h.db.update(t.person).set({ name: '' }).where(eq(t.person.id, 'p_leo')).run();
+    expect((await ok(as(h, 'alex').get('/api/household'))).json().people.find((p: { id: string }) => p.id === 'p_leo').name).toBe('Someone');
+    for (const name of ['Someone', 'someone', 'Quelqu’un', 'Jemand', 'कोई', 'ഒരാൾ']) {
+      const r = await as(h, 'gR').send('PUT', '/api/guest/name', { name });
+      expect([name, r.statusCode, r.json()]).toEqual([name, 409, refusal('guest_name_household')]);
+    }
+    const r = await as(h, 'alex').send('POST', '/api/people', { name: 'Jemand', role: 'adult' });
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('member_name_like')]);
+    h.db.update(t.person).set({ name: 'Leo' }).where(eq(t.person.id, 'p_leo')).run();
+    expect((await ok(as(h, 'gR').send('PUT', '/api/guest/name', { name: 'Someone' }))).json().name).toBe('Someone');
+  });
 });
 
 describe('names that show nothing, and members named like guests (review L-b)', () => {

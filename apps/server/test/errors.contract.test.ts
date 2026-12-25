@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { englishOf, FIELD_PROBLEMS, FIELDS, isRefusal, Refused, refusal, REFUSALS, type Code } from '../src/errors';
-import { ajv, household, ORIGIN, pointer, sessionCookie, standalone } from './helpers';
+import { ajv, household, ORIGIN, pointer, sessionCookie, standalone, withM4 } from './helpers';
 
 const errorSchema = () => ajv.getSchema(pointer('components', 'schemas', 'Error'))!;
 const codes = Object.keys(REFUSALS) as Code[];
@@ -40,6 +40,13 @@ describe('the catalogue', () => {
       expect(validate(body), `${p}: ${JSON.stringify(validate.errors)}`).toBe(true);
       expect(isRefusal(body), p).toBe(true);
     }
+  });
+
+  it('a field\'s problem is built only with its params: the constructor takes plain codes (slice 0.5 review)', () => {
+    // @ts-expect-error a field's code without its params would be a refusal the seam turns into a 500
+    expect(() => new Refused(400, 'field_required')).not.toThrow();
+    // @ts-expect-error params come only from Refused.field and Refused.unknownField
+    expect(new Refused(400, 'not_found', { field: 'name' }).body()).toEqual(refusal('not_found'));
   });
 
   it('an unknown field is named only in letters', () => {
@@ -92,6 +99,22 @@ describe('the API sends codes', () => {
     expect((await send('GET', '/api/household', undefined, {})).json()).toEqual(refusal('signed_out'));
     expect((await send('POST', '/api/wishes', {}, { cookie: as.cookie, origin: 'https://elsewhere.example' })).json()).toEqual(refusal('other_origin'));
     expect((await send('GET', '/api/nothing')).json()).toEqual(refusal('not_found'));
+    await app.close();
+  });
+
+  it('a wrong type for a day\'s hidden or kids is the field\'s problem, not a 500 (slice 0.5 review)', async () => {
+    const db = withM4(household());
+    const { app } = await buildApp(standalone(), db);
+    const send = (method: 'POST' | 'PUT', url: string, payload: object) => app.inject({ method, url, payload, headers: { cookie: sessionCookie(db, 'p_sam'), origin: ORIGIN } });
+    const boolean = (field: string) => ({ error: `${field}: true or false`, code: 'field_boolean', params: { field } });
+    for (const [method, url, payload, field] of [
+      ['POST', '/api/celebrations/c_b3/day', { options: [{ date: '2026-12-05' }], hidden: 'yes' }, 'hidden'],
+      ['POST', '/api/celebrations/c_b3/day', { options: [{ date: '2026-12-05' }], kids: 1 }, 'kids'],
+      ['PUT', '/api/celebrations/c_b2/day', { date: '2026-12-05', hidden: 'x' }, 'hidden'],
+    ] as const) {
+      const r = await send(method, url, payload);
+      expect([r.statusCode, r.json()], `${method} ${url} ${field}`).toEqual([400, boolean(field)]);
+    }
     await app.close();
   });
 });

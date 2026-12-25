@@ -25,6 +25,7 @@
 //   only on the one person or draw their link reaches. Revoking a link ends its sessions at once.
 import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
+import { LANGUAGES } from '@keepsake/contracts';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -33,6 +34,7 @@ import { celebrationsOfPerson, getCelebration, type Celebration } from '../celeb
 import { addDays, atHour, nextDay, today as todayIn } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
 import { Refused } from '../errors';
+import { WORDS } from '../words';
 import { getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
@@ -133,9 +135,16 @@ export function nameSkeleton(s: string): string {
 }
 /** A name as compared with the household's: the same letters as nameSkeleton shows them. */
 export const sameName = (a: string, b: string) => nameSkeleton(a) === nameSkeleton(b);
+/**
+ * Whether a name reads as one of these people's: a person nobody named reads as "Someone" in every language
+ * (words.ts), so while one is there each of those words is theirs too.
+ */
+function likeAPerson(people: readonly { name: string }[], name: string): boolean {
+  return people.some((p) => (p.name === '' ? LANGUAGES.some((l) => sameName(WORDS[l].someone, name)) : sameName(p.name, name)));
+}
 /** A guest's name never passes for someone of the household (review M2): their claims would read as that person's. */
 function checkGuestName(db: Db, name: string): void {
-  if (db.select({ name: t.person.name }).from(t.person).all().some((p) => p.name !== '' && sameName(p.name, name))) {
+  if (likeAPerson(db.select({ name: t.person.name }).from(t.person).all(), name)) {
     throw new Refused(409, 'guest_name_household');
   }
 }
@@ -146,12 +155,12 @@ function checkGuestName(db: Db, name: string): void {
  */
 export function checkMemberName(db: Db, me: Person, name: string, self?: string): void {
   // A member named like another (case, accents and characters that show nothing aside) reads as them (Gate routes L6).
-  if (db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().some((p) => p.id !== self && p.name !== '' && sameName(p.name, name))) {
-    throw new Refused(409, 'guest_name_household_like');
+  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => p.id !== self), name)) {
+    throw new Refused(409, 'member_name_like');
   }
   const guests = db.select().from(t.guestLink).where(isNull(t.guestLink.revokedAt)).all().filter((l) => managesLink(db, me, l));
   if (guests.some((l) => [l.guestName, l.kind === 'draw' ? l.label : null].some((g) => g && sameName(g, name)))) {
-    throw new Refused(409, 'guest_name_guest_like');
+    throw new Refused(409, 'member_name_guest_like');
   }
 }
 

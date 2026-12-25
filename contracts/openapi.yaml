@@ -2049,8 +2049,9 @@ components:
       description: >-
         A refusal (ADR 0015, slice 0.5). `code` is its stable name (apps/server/src/errors.ts): the page decides by it and
         writes it from its catalogue in the reader's language. `error` is the same refusal in English, for logs and older
-        pages. `params` comes with a field's problem (`field_*`) and a named unknown field only: the field's name, whole
-        numbers and lists of the code's own words, never anything a person typed. Codes are not an enum here: a new
+        pages. `params` comes with a field's problem (`field_*`) and a named unknown field only: a request field's name,
+        an unknown key the request sent (letters only, up to 30), whole numbers and lists of the code's own words,
+        never a value a person typed or the data holds. Codes are not an enum here: a new
         refusal adds a code, and a page that does not know one shows the English.
       type: object
       additionalProperties: false

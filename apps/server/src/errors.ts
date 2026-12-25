@@ -2,8 +2,9 @@
 // Every refusal Keepsake sends is `{ error, code }`, or `{ error, code, params }` for a field's problem:
 // - `code` is the refusal's stable name, the key the page's catalogue writes it from in the reader's language;
 // - `error` is its English, from this file only, kept for logs, tests and older shells (they show it as it is);
-// - `params` (field problems and an unknown field only) holds a known field name, whole numbers and lists of the code's
-//   own words, never anything a person typed or the data holds.
+// - `params` (field problems and an unknown field only) holds a known field name (or the unknown key the
+//   request sent, letters only), whole numbers and lists of the code's own words, never a value a person typed or the
+//   data holds.
 // A refusal is one of REFUSALS, or a field's problem built from a known field name and a fixed template (FIELD_PROBLEMS,
 // Refused.field), or an unknown field named in letters only. The seam (src/seam.ts) checks every /api error body with
 // isRefusal: the code is known, the params are of the code's shape, and the English is exactly what they give; anything
@@ -205,8 +206,8 @@ export const REFUSALS = {
   token_or_link: 'token or link: one of them',
   draw_link_ends: 'a draw link ends with its draw\'s day',
   link_two_devices: 'this link was opened on two devices: ask whoever sent it for a new address',
-  guest_name_guest_like: 'a guest by link has that name: add something to tell them apart, or confirm',
-  guest_name_household_like: 'someone in the household has a name like that: add something to tell them apart, or confirm',
+  member_name_guest_like: 'a guest by link has that name: add something to tell them apart, or confirm',
+  member_name_like: 'someone in the household has a name like that: add something to tell them apart, or confirm',
   // the sheet import (M4, ADR 0005)
   csv_unreadable: 'the file is not a CSV the importer reads',
   csv_too_long: 'the file has more than 2000 rows',
@@ -240,6 +241,7 @@ export const FIELDS = [
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url',
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices',
+  'hidden', 'kids',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -321,12 +323,23 @@ export function isRefusal(v: unknown): boolean {
 /** A refusal's body, for the few places that answer without throwing (the auth hook, the 404, the rate limit). */
 export const refusal = (code: Code): RefusalBody => ({ error: REFUSALS[code], code });
 
+type Status = 400 | 401 | 403 | 404 | 409 | 410;
+/** Only this file passes params: a refusal with params is built by Refused.field or Refused.unknownField. */
+const OWN: unique symbol = Symbol('Refused');
+
 /** A refusal a domain module or route raises; the API sends it as `{ error, code, params? }` with its status. */
 export class Refused extends Error {
+  readonly status: Status;
+  readonly code: Code | `field_${Problem}`;
   readonly params: Params | undefined;
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 410, readonly code: Code | `field_${Problem}`, params?: Params) {
+  /** A plain refusal; one with params comes from Refused.field or Refused.unknownField (the seam would refuse others). */
+  constructor(status: Status, code: Code);
+  constructor(status: Status, code: `field_${Problem}` | 'unknown_field', params: Params, own: typeof OWN);
+  constructor(status: Status, code: Code | `field_${Problem}`, params?: Params, own?: typeof OWN) {
     super(has(REFUSALS, code) ? REFUSALS[code] : code);
-    this.params = params;
+    this.status = status;
+    this.code = code;
+    this.params = own === OWN ? params : undefined;
   }
 
   /** "<field>: <problem>", the problem's # and @ filled in order with `fill` (numbers, then lists of the code's own words). */
@@ -334,14 +347,14 @@ export class Refused extends Error {
     const [, ...names] = FIELD_PROBLEMS[problem] as readonly [string, ...string[]];
     const params: Params = { field };
     names.forEach((n, i) => { const v = fill[i]; params[n] = typeof v === 'number' ? Math.trunc(v) : [...(v ?? [])]; });
-    const r = new Refused(400, `field_${problem}`, params);
+    const r = new Refused(400, `field_${problem}`, params, OWN);
     r.message = englishOf(r.code, params) ?? REFUSALS.request_not_valid;
     return r;
   }
 
   static unknownField(name: string): Refused {
     if (!LETTERS.test(name)) return new Refused(400, 'unknown_field');
-    const r = new Refused(400, 'unknown_field', { name });
+    const r = new Refused(400, 'unknown_field', { name }, OWN);
     r.message = `unknown field ${name}`;
     return r;
   }

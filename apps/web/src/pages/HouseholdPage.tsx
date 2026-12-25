@@ -56,7 +56,7 @@ export function HouseholdPage() {
     try {
       await api('/people', { method: 'POST', body: { name: n, role } });
     } catch (e) {
-      if (!refused(e, 409, 'guest_name_guest_like')) throw e;
+      if (!refused(e, 409, 'member_name_guest_like')) throw e;
       if (!(await ask({ title: `Add ${n} anyway?`, body: `A guest by link is called ${n} too, so their claims would read alike.`, confirm: `Add ${n}`, dismiss: 'Change the name' }))) return;
       await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
     }

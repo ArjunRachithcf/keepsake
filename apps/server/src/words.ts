@@ -3,7 +3,7 @@
 // a person reads is the page's, from its catalogue (refusals go as codes: errors.ts). Data stays in English codes; what
 // people type is never translated.
 //
-// A name is never inflected (docs/i18n.md): French elides "de" before a vowel ("d'Anne"), the only filter there is;
+// A name is never inflected (docs/i18n.md): French elides "de" before a vowel ("d'Anne"), the only filter there is (before a vowel or an h);
 // German, Hindi and Malayalam keep the name plain ("Geburtstag von Anne", "Anne का जन्मदिन", "പിറന്നാൾ: Anne"). None of
 // these sentences addresses the reader, so the adult and kid forms are the same. The Hindi and Malayalam words, and the
 // German ones, are proposals waiting for a native reader's check (docs/i18n.md); French and English ship.
@@ -15,8 +15,11 @@ export const languageOf = (code: string | null | undefined): Language => (LANGUA
 /** The locale `Intl` formats a language in (`en` is British English: day first, ADR 0015). */
 const LOCALE: Record<Language, string> = { en: 'en-GB', fr: 'fr', de: 'de', hi: 'hi', ml: 'ml' };
 
-/** "de Léo", "d'Anne": French "de" before a name (docs/i18n.md, the `{name, de}` filter). */
-const deFr = (name: string) => (/^[aeiouyàâäæéèêëîïôöœùûü]/iu.test(name) ? `d’${name}` : `de ${name}`);
+/**
+ * "de Léo", "d'Anne", "d'Hélène": French "de" before a name (docs/i18n.md, the `{name, de}` filter). A name with an h
+ * elides too, as most do ("d'Henri"); the few names with an aspirated h are a known limit (docs/i18n.md).
+ */
+const deFr = (name: string) => (/^[aeiouyhàâäæéèêëîïôöœùûü]/iu.test(name) ? `d’${name}` : `de ${name}`);
 
 interface Words {
   /** A birthday's name for whoever was born that day: one name, or several already joined as a list. */
@@ -42,6 +45,14 @@ const NAME_MAX = 60;
 const cut = (name: string) => [...name].slice(0, 40).join('').trim();
 
 /**
+ * Names joined as a list: `Intl` for the other languages, and for English the join Keepsake always stored ("Robin, Sam
+ * and Alex"), since the stored English name marks a birthday Keepsake names (birthdays.ts): a Node with less ICU data
+ * would add a comma before "and" and leave every such birthday frozen.
+ */
+const listOf = (lang: Language, names: readonly string[]) =>
+  lang === 'en' ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : new Intl.ListFormat(LOCALE[lang], { type: 'conjunction' }).format(names);
+
+/**
  * The name Keepsake gives a birthday, in a language: "Robin’s birthday", "L’anniversaire de Robin et Sam"; for names that
  * do not fit in 60 characters, "Our shared birthday". A person nobody named is "Someone" in that language.
  */
@@ -49,7 +60,7 @@ export function birthdayName(lang: Language, names: readonly string[]): string {
   const w = WORDS[lang];
   const shown = names.map((n) => n || w.someone);
   if (shown.length < 2) return w.birthday(cut(shown[0] ?? w.someone));
-  const all = w.birthday(new Intl.ListFormat(LOCALE[lang], { type: 'conjunction' }).format(shown));
+  const all = w.birthday(listOf(lang, shown));
   return [...all].length <= NAME_MAX ? all : w.sharedBirthday;
 }
 

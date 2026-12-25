@@ -14,9 +14,9 @@ export function object(body: unknown, allowed: readonly string[]): Body {
   return body as Body;
 }
 
-const bad = (field: string, what: Problem, ...fill: (number | readonly string[])[]): never => { throw Refused.field(field as Field, what, ...fill); };
+const bad = (field: Field, what: Problem, ...fill: (number | readonly string[])[]): never => { throw Refused.field(field, what, ...fill); };
 
-export function text(b: Body, field: string, max: number, o: { required?: boolean } = {}): string | undefined {
+export function text(b: Body, field: Field, max: number, o: { required?: boolean } = {}): string | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
   if (typeof v !== 'string' || !v.trim() || v.length > max) return bad(field, 'chars', max);
@@ -32,45 +32,45 @@ export function text(b: Body, field: string, max: number, o: { required?: boolea
  */
 const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0\u{1D159}]|\u17B4|\u17B5/u;
 /** A name or label shown to others (a guest's, a link's): text without control, format or invisible characters. */
-export function plainText(b: Body, field: string, max: number, o: { required?: boolean } = {}): string | undefined {
+export function plainText(b: Body, field: Field, max: number, o: { required?: boolean } = {}): string | undefined {
   const v = text(b, field, max, o);
   if (v !== undefined && CONTROL.test(v)) return bad(field, 'plain_chars', max);
   return v;
 }
 
 /** A place or other optional text shown to others: as plainText, or null (Gate routes L6). */
-export function nullablePlainText(b: Body, field: string, max: number): string | null | undefined {
+export function nullablePlainText(b: Body, field: Field, max: number): string | null | undefined {
   const v = nullableText(b, field, max);
   if (typeof v === 'string' && CONTROL.test(v)) return bad(field, 'plain_chars_or_null', max);
   return v;
 }
 
-export function nullableText(b: Body, field: string, max: number): string | null | undefined {
+export function nullableText(b: Body, field: Field, max: number): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
   if (typeof v !== 'string' || v.length > max) return bad(field, 'chars_or_null', max);
   return v.trim() ? v : null;
 }
 
-export function oneOf<T extends string>(b: Body, field: string, values: readonly T[], o: { required?: boolean } = {}): T | undefined {
+export function oneOf<T extends string>(b: Body, field: Field, values: readonly T[], o: { required?: boolean } = {}): T | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
   if (typeof v !== 'string' || !values.includes(v as T)) return bad(field, 'one_of', values);
   return v as T;
 }
 
-export function int(b: Body, field: string, min: number, max: number): number | undefined {
+export function int(b: Body, field: Field, min: number, max: number): number | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
   if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) return bad(field, 'whole_number', min, max);
   return v as number;
 }
 
-export function nullableInt(b: Body, field: string, min: number, max: number): number | null | undefined {
+export function nullableInt(b: Body, field: Field, min: number, max: number): number | null | undefined {
   return b[field] === null ? null : int(b, field, min, max);
 }
 
-export function bool(b: Body, field: string): boolean | undefined {
+export function bool(b: Body, field: Field): boolean | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
   if (typeof v !== 'boolean') return bad(field, 'boolean');
@@ -80,27 +80,27 @@ export function bool(b: Body, field: string): boolean | undefined {
 export const ID = /^[0-9A-Za-z_-]{1,40}$/;
 export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
 
-export function id(b: Body, field: string, o: { required?: boolean } = {}): string | undefined {
+export function id(b: Body, field: Field, o: { required?: boolean } = {}): string | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
   return isId(v) ? v : bad(field, 'id');
 }
 
-export function nullableId(b: Body, field: string, o: { required?: boolean } = {}): string | null | undefined {
+export function nullableId(b: Body, field: Field, o: { required?: boolean } = {}): string | null | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required_id') : undefined;
   if (v === null) return null;
   return isId(v) ? v : bad(field, 'id_or_null');
 }
 
-export function ids(b: Body, field: string, o: { min?: number; max: number }): string[] | undefined {
+export function ids(b: Body, field: Field, o: { min?: number; max: number }): string[] | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length < (o.min ?? 0) || v.length > o.max || !v.every(isId)) return bad(field, 'ids', o.min ?? 0, o.max);
   return v as string[];
 }
 
-export function strings(b: Body, field: string, o: { maxItems: number; maxLength: number; plain?: boolean }): string[] | undefined {
+export function strings(b: Body, field: Field, o: { maxItems: number; maxLength: number; plain?: boolean }): string[] | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length > o.maxItems || !v.every((s) => typeof s === 'string' && s.trim() && s.length <= o.maxLength)) {
@@ -115,7 +115,7 @@ export function strings(b: Body, field: string, o: { maxItems: number; maxLength
  * A link as typed: http or https, no user name or password, at most 2000 characters. Stored as given (normalised by
  * URL) and never fetched: the server opens no connection (test/architecture.test.ts).
  */
-export function link(b: Body, field: string): string | null | undefined {
+export function link(b: Body, field: Field): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
   if (typeof v !== 'string' || v.length > 2000) return bad(field, 'url_up_to', 2000);
@@ -141,14 +141,14 @@ import { isDate } from './celebrations/dates';
 export { isDate };
 
 /** An instant with its time zone (ISO 8601, e.g. 2026-12-24T18:00:00.000Z or +01:00), or null. Returned in UTC. */
-export function nullableDateTime(b: Body, field: string): string | null | undefined {
+export function nullableDateTime(b: Body, field: Field): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
   const ok = typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(v) && !Number.isNaN(Date.parse(v));
   return ok ? new Date(v).toISOString() : bad(field, 'instant_or_null');
 }
 
-export function nullableDay(b: Body, field: string): string | null | undefined {
+export function nullableDay(b: Body, field: Field): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
   return isDay(v) ? v : bad(field, 'day_or_null');
@@ -164,7 +164,7 @@ export function claimPatch(body: unknown): ClaimPatch {
 export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: string | null }
 
 /** Pairs of two ids ([[a, b], …]). */
-export function idPairs(b: Body, field: string, max: number): [string, string][] | undefined {
+export function idPairs(b: Body, field: Field, max: number): [string, string][] | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length > max || !v.every((p) => Array.isArray(p) && p.length === 2 && p.every(isId))) return bad(field, 'pairs', max);

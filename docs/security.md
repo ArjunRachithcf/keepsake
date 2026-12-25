@@ -180,8 +180,8 @@ a 204). The viewer is always the request's (`data.view(req)`); each view helper 
 body must be byte for byte what the seam itself serialized from a view answer built for this very request (a string, a
 Buffer, a stream, a copy, a changed object or an answer built for another request, say a cached one, is a 500); a 3xx
 is a 500; an answer of 400 and above is `{ error, code }` (and `params` for a field's problem) from the fixed
-catalogue (`apps/server/src/errors.ts`): a known code, params of its shape (a known field name, whole numbers, lists of
-the code's own words, never what a person typed) and exactly the English they give; only known header names leave, and no cookie but the two sessions' (`__Host-keepsake_session`, `__Host-keepsake_guest`). At start-up it
+catalogue (`apps/server/src/errors.ts`): a known code, params of its shape (a known field name, an unknown key the request
+sent in letters only, whole numbers, lists of the code's own words, never a value a person typed or the data holds) and exactly the English they give; only known header names leave, and no cookie but the two sessions' (`__Host-keepsake_session`, `__Host-keepsake_guest`). At start-up it
 refuses any `/api` route the router did not make and any route-level hook, serializer or error handler, and puts its
 own recording and guard on each route, so they run after every hook a scope adds. Admin-only operations check the role
 in the data facade as well as in the route. Wishes carry no stored position: a list's order is its array's order, so no

@@ -140,7 +140,7 @@ describe('sign-in and one-time links say what went wrong (Arjun\'s click-through
     expect(linkWords('setup', new ApiError(400, 'name: required', 'field_required', { field: 'name' }))).toBe('Name: required');
   });
   it('the codes the page decides by are the server\'s', () => {
-    for (const code of ['passkey_no_match', 'link_gone', 'fresh_sign_in', 'guest_name_guest_like', 'reveal_on_after']) expect(Object.keys(REFUSALS)).toContain(code);
+    for (const code of ['passkey_no_match', 'link_gone', 'fresh_sign_in', 'member_name_guest_like', 'member_name_like', 'reveal_on_after']) expect(Object.keys(REFUSALS)).toContain(code);
   });
 });
 

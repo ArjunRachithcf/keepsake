@@ -255,7 +255,7 @@ describe('names and entries shown to others (Gate routes L6)', () => {
   it('a new member named like another (case, accents and characters that show nothing aside) waits for a confirmation', async () => {
     const add = (name: string, confirmName?: boolean) => as('alex').send('POST', '/api/people', { name, role: 'adult', ...(confirmName ? { confirmName } : {}) });
     const r = await add('SÀM');
-    expect([r.statusCode, r.json()]).toEqual([409, refusal('guest_name_household_like')]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('member_name_like')]);
     expect((await as('alex').send('PATCH', '/api/people/p_robin', { name: 'sam' })).statusCode).toBe(409);
     expect((await add('Sam K.')).statusCode).toBe(201);
     expect((await add('Sàm', true)).statusCode).toBe(201);

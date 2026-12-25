@@ -2,7 +2,7 @@
 // it (made when read, never stored in another language), the calendar feed in its owner's language, and "Someone" for a
 // person the edge gave no name. Refusals go as codes (errors.contract.test.ts).
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
@@ -18,7 +18,9 @@ describe('the words', () => {
     ]);
     expect(birthdayName('fr', ['Anne'])).toBe('L’anniversaire d’Anne');
     expect(birthdayName('fr', ['Élodie'])).toBe('L’anniversaire d’Élodie');
-    expect(birthdayName('fr', ['Hugo'])).toBe('L’anniversaire de Hugo');
+    expect(birthdayName('fr', ['Hugo'])).toBe('L’anniversaire d’Hugo');
+    expect(birthdayName('fr', ['Hélène'])).toBe('L’anniversaire d’Hélène');
+    expect(birthdayName('fr', ['Léo'])).toBe('L’anniversaire de Léo');
   });
 
   it('several people as a list in that language; too long for 60 characters, the shared name', () => {
@@ -29,6 +31,17 @@ describe('the words', () => {
     expect(['en', 'fr', 'de', 'hi', 'ml'].map((l) => birthdayName(languageOf(l), long))).toEqual([
       'Our shared birthday', 'Notre anniversaire commun', 'Unser gemeinsamer Geburtstag', 'हमारा साझा जन्मदिन', 'നമ്മുടെ പിറന്നാൾ',
     ]);
+  });
+
+  it('the English list is Keepsake\'s own join, the mark of a birthday it names, whatever ICU data Node has (slice 0.5 review)', () => {
+    const real = Intl.ListFormat;
+    // A small-icu Node: en-GB falls back to en, with a comma before "and".
+    vi.stubGlobal('Intl', { ...Intl, ListFormat: class { format(l: string[]) { return `${l.slice(0, -1).join(', ')}, and ${l.at(-1)}`; } } });
+    try {
+      expect(birthdayName('en', ['Alex', 'Robin', 'Samira'])).toBe('Alex, Robin and Samira’s birthday');
+      expect(birthdayName('en', ['Alex', 'Robin'])).toBe('Alex and Robin’s birthday');
+    } finally { vi.unstubAllGlobals(); }
+    expect(Intl.ListFormat).toBe(real);
   });
 
   it('a person nobody named is "Someone"; any other language than the five is English', () => {

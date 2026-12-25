@@ -1,7 +1,7 @@
 // Adding a child (docs/security.md, POST /children): any grown-up, who says they are the parent or legal guardian. The
 // child has a birthday and parents from the start; their own sign-in is a one-time link, now or later from their page.
 import { useId, useState } from 'react';
-import { api, ApiError, message, type OneTimeLink, type Person } from './api';
+import { api, message, refused, type OneTimeLink, type Person } from './api';
 import { BirthdayBoxes, readBirthday, type Boxes } from './birthday';
 import { useFreshSignIn } from './fresh';
 import { weekdayDate } from './format';
@@ -33,7 +33,7 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
   const add = async (birthday: string): Promise<Person | null> => {
     const body = { name: n, birthday, guardian, managerIds: others };
     try { return await api<Person>('/children', { method: 'POST', body }); } catch (e) {
-      if (!(e instanceof ApiError && e.status === 409 && e.message.endsWith('or confirm'))) throw e;
+      if (!(refused(e, 409, 'member_name_like') || refused(e, 409, 'member_name_guest_like'))) throw e;
       if (!(await ask({ title: `Add ${n} anyway?`, body: `Someone here has a name like ${n} already, so the two would read alike.`, confirm: `Add ${n}`, dismiss: 'Change the name' }))) return null;
       return api<Person>('/children', { method: 'POST', body: { ...body, confirmName: true } });
     }
