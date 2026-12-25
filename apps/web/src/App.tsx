@@ -6,6 +6,7 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { AddingProvider, useAdding } from './adding';
 import { api, message, type AuthSession, type Household } from './api';
 import { HouseholdContext } from './household';
+import { AskBirthday, needsBirthday } from './birthday';
 import { Celebrations, CelebrationView } from './pages/Celebrations';
 import { Family } from './pages/Family';
 import { HouseholdPage } from './pages/HouseholdPage';
@@ -62,6 +63,10 @@ function Keepsake() {
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;
   if (!household) return <main className="ks-auth" id="main"><Loading /></main>;
+
+  if (needsBirthday(household.me)) {
+    return <HouseholdContext.Provider value={{ household, reload }}><AskBirthday onSignOut={household.mode === 'standalone' ? () => void signOut() : undefined} /></HouseholdContext.Provider>;
+  }
 
   const admin = household.me.role === 'admin';
   return (

@@ -1,17 +1,17 @@
 // Birthdays (ADR 0007): a person's birthday is a yearly celebration marked as theirs (`birthday_of`), and nothing else
-// is stored, so the two cannot disagree. It is a day, YYYY-MM-DD, or MM-DD when they would rather not say the year; the
-// year gives the age they turn, and is kept on that celebration (`birth_year`), so it goes when the birthday does.
-import { eq } from 'drizzle-orm';
+// is stored, so the two cannot disagree. Everyone has one and sets their own (the app asks before anything else); it is a
+// whole date, and its year gives the age they turn (`birth_year`). One from before may lack its year: MM-DD until they say.
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { keeps, managersOf, mustGetPerson, type Person } from '../household/people';
-import { celebrationsOfPerson, getCelebration, peopleOf, type Celebration } from './celebrations';
+import { hasPasskey, household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
+import { canChange, celebrationsOfPerson, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 
-/** YYYY-MM-DD, or MM-DD: a day some year has (29 February too). Whether it has come yet is setBirthday's to say. */
-export const isBirthday = (v: unknown): v is string => typeof v === 'string' && isDate(v.length === 5 ? `2000-${v}` : v);
+/** YYYY-MM-DD: a day that year has. Whether it has come yet is setBirthday's to say. */
+export const isBirthday = (v: unknown): v is string => typeof v === 'string' && isDate(v);
 
 /** The day a yearly celebration comes back on, MM-DD. */
 export const dayOfYear = (c: Pick<Celebration, 'date'>) => c.date.slice(5);
@@ -35,8 +35,9 @@ export function birthdayOf(db: Db, personId: string): Celebration | undefined {
   return db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get();
 }
 
-/** The person, a kid's managers, and any admin (they set the household up). */
-export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role'>) => me.role === 'admin' || keeps(db, me, p);
+/** Only the person, whoever else asks; for a kid who has never signed in here, a manager, since nobody else could. */
+export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'externalId'>) =>
+  me.id === p.id || (managesKid(db, me, p) && !p.externalId && !hasPasskey(db, p.id));
 
 /** "Robin’s birthday", in the 60 characters a celebration's name has. */
 export const birthdayName = (name: string) => `${[...name].slice(0, 40).join('').trim()}’s birthday`;
@@ -49,13 +50,24 @@ function lastTime(day: string, today: string): string {
 }
 
 /**
- * A birthday celebration someone made by hand before: yearly, of this person alone, called a birthday, and either on
- * that very day, named after them, or "My birthday" that they host. It becomes their birthday instead of standing beside a second one.
+ * A birthday celebration someone made by hand before: yearly, called a birthday, without a draw, and named after this
+ * person and nobody else here (or "My birthday" that they host), or theirs alone on that very day. It becomes their
+ * birthday instead of standing beside a second one.
  */
 function madeByHand(db: Db, p: Person, day: string): Celebration | undefined {
   const words = (s: string) => ` ${s.toLowerCase().replace(/[’']s\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const found = celebrationsOfPerson(db, p.id).filter((c) => !c.birthdayOf && c.recurrence === 'yearly' && /birthday/i.test(c.name) && peopleOf(db, c.id).length === 1);
-  return found.find((c) => dayOfYear(c) === day) ?? found.find((c) => words(c.name).includes(words(p.name)) || (c.hostId === p.id && /^\s*my birthday/i.test(c.name)));
+  const others = household(db).filter((o) => o.id !== p.id).map((o) => words(o.name)).filter((n) => n !== words(p.name));
+  const theirs = (c: Celebration) => (words(c.name).includes(words(p.name)) && !others.some((n) => words(c.name).includes(n)))
+    || (c.hostId === p.id && /^\s*my birthday/i.test(c.name));
+  const alone = (c: Celebration) => peopleOf(db, c.id).length === 1;
+  const found = celebrationsOfPerson(db, p.id).filter((c) => !c.birthdayOf && c.recurrence === 'yearly' && /birthday/i.test(c.name) && !hasDraw(db, c.id));
+  return found.find((c) => alone(c) && dayOfYear(c) === day) ?? found.find((c) => alone(c) && theirs(c)) ?? found.find(theirs);
+}
+
+/** A birthday is for one person's gifts: anyone else in it leaves, and keeps their wishes for it, now for any time. */
+function onlyTheirs(db: Db, c: Celebration, personId: string): void {
+  db.delete(t.celebrationPerson).where(and(eq(t.celebrationPerson.celebrationId, c.id), ne(t.celebrationPerson.personId, personId))).run();
+  db.update(t.wish).set({ celebrationId: null }).where(and(eq(t.wish.celebrationId, c.id), ne(t.wish.personId, personId))).run();
 }
 
 /** The celebration a new birthday would be: theirs already, or one made by hand. */
@@ -64,11 +76,13 @@ export const birthdayCelebration = (db: Db, p: Person, day: string) => birthdayO
 /** Sets a birthday: its celebration is made, or moved to that day. Everything else about it stays as it is. */
 export function setBirthday(db: Db, me: Person, personId: string, birthday: string, today: string): void {
   const day = birthday.slice(-5);
-  const birthYear = birthday.length === 10 ? Number(birthday.slice(0, 4)) : null;
-  if (birthYear && birthday > today) throw new Refused(400, 'birthday: a day that has come');
+  const birthYear = Number(birthday.slice(0, 4));
+  if (birthday > today) throw new Refused(400, 'birthday: a day that has come');
   const p = mustGetPerson(db, personId);
   const c = birthdayCelebration(db, p, day);
   if (c) {
+    if (!c.birthdayOf) onlyTheirs(db, c, p.id);
+    else if (dayOfYear(c) !== day) splitBirthday(db, c); // another day: no longer a shared one
     db.update(t.celebration).set({ birthdayOf: p.id, birthYear, ...(dayOfYear(c) === day ? {} : { date: lastTime(day, today) }) }).where(eq(t.celebration.id, c.id)).run();
     return;
   }
@@ -81,30 +95,118 @@ export function setBirthday(db: Db, me: Person, personId: string, birthday: stri
   });
 }
 
-/** Clears a birthday: its celebration goes, its wishes stay for any time. One names were drawn for is not this small a step. */
-export function clearBirthday(db: Db, personId: string): void {
-  const c = birthdayOf(db, personId);
-  if (!c) return;
-  if (hasDraw(db, c.id)) throw new Refused(409, 'their birthday has a draw: remove it on its own page');
-  db.delete(t.celebration).where(eq(t.celebration.id, c.id)).run();
+/** A birthday is not removed: everyone has one. It goes when the person leaves. */
+export function checkBirthdayKept(db: Db, id: string): void {
+  if (getCelebration(db, id)?.birthdayOf) throw new Refused(409, 'a birthday is not removed: it goes when they leave the household');
 }
 
 const hasDraw = (db: Db, celebrationId: string) => Boolean(db.select({ id: t.draw.id }).from(t.draw).where(eq(t.draw.celebrationId, celebrationId)).get());
 
-/** Someone's new name: their birthday follows it, unless it was given a name of its own. */
-export function renameBirthday(db: Db, personId: string, was: string, name: string): void {
-  const c = birthdayOf(db, personId);
-  if (c && c.name === birthdayName(was)) db.update(t.celebration).set({ name: birthdayName(name) }).where(eq(t.celebration.id, c.id)).run();
+/*
+ * Shared birthdays: two people born on the same day have a birthday each, and may make them one celebration. Each keeps
+ * their own row (their birthdate is only there); the merged one points at the other (`merged_into`), is not shown, and
+ * its person and wishes are in the other meanwhile. So it is undone at any time, and by itself when a day changes.
+ */
+const mergedIn = (db: Db, id: string) => db.select().from(t.celebration).where(eq(t.celebration.mergedInto, id)).all();
+/** The birthdays a celebration is: its own, and any merged into it. */
+export const birthdaysIn = (db: Db, c: Celebration): Celebration[] => (c.birthdayOf ? [c, ...mergedIn(db, c.id)] : []);
+/** The celebration a birthday is shown as. */
+export const shownAs = (db: Db, id: string): string => db.select({ into: t.celebration.mergedInto }).from(t.celebration).where(eq(t.celebration.id, id)).get()?.into ?? id;
+
+/** "Robin and Sam’s birthday": the name Keepsake gives it (`was`: a person's name before it changed). */
+function givenName(db: Db, c: Celebration, was?: { id: string; name: string }): string {
+  const names = birthdaysIn(db, c).map((b) => (was?.id === b.birthdayOf ? was.name : mustGetPerson(db, b.birthdayOf!).name));
+  if (names.length < 2) return birthdayName(names[0] ?? '');
+  const all = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}’s birthday`;
+  return [...all].length <= 60 ? all : 'Our shared birthday';
+}
+/** Runs `f`, and lets the name follow what changed unless it was given one of its own. */
+function named(db: Db, c: Celebration, f: () => void, was?: { id: string; name: string }): void {
+  const own = c.name !== givenName(db, c, was);
+  f();
+  if (!own) db.update(t.celebration).set({ name: givenName(db, c) }).where(eq(t.celebration.id, c.id)).run();
+}
+/** A person and their wishes for it, from one birthday to another. */
+function carry(db: Db, personId: string, from: string, to: string): void {
+  db.delete(t.celebrationPerson).where(and(eq(t.celebrationPerson.celebrationId, from), eq(t.celebrationPerson.personId, personId))).run();
+  db.insert(t.celebrationPerson).values({ celebrationId: to, personId }).onConflictDoNothing().run();
+  db.update(t.wish).set({ celebrationId: to }).where(and(eq(t.wish.celebrationId, from), eq(t.wish.personId, personId))).run();
+}
+
+/** The birthdays on the same day that could be one with it, for someone who changes either. */
+export function sameDay(db: Db, me: Person, c: Celebration): Celebration[] {
+  if (!c.birthdayOf || c.mergedInto || hasDraw(db, c.id)) return [];
+  return db.select().from(t.celebration).where(and(isNotNull(t.celebration.birthdayOf), isNull(t.celebration.mergedInto), ne(t.celebration.id, c.id))).all()
+    .filter((o) => dayOfYear(o) === dayOfYear(c) && (canChange(me, c) || canChange(me, o)) && !hasDraw(db, o.id));
+}
+export const maySplit = (db: Db, me: Person, c: Celebration) => { const all = birthdaysIn(db, c); return all.length > 1 && all.some((b) => canChange(me, b)); };
+
+/** Makes two birthdays on the same day one celebration: `withId` goes into `id`. */
+export function mergeBirthdays(db: Db, me: Person, id: string, withId: string): void {
+  const c = mustGetCelebration(db, id);
+  const o = mustGetCelebration(db, withId);
+  if (!canChange(me, c) && !canChange(me, o)) throw new Refused(403, 'only its host or an admin changes a celebration');
+  if (!sameDay(db, me, c).some((x) => x.id === o.id)) throw new Refused(409, 'only birthdays on the same day become one');
+  db.transaction((x) => {
+    const tx = x as unknown as Db;
+    named(tx, c, () => {
+      for (const b of birthdaysIn(tx, o)) {
+        carry(tx, b.birthdayOf!, o.id, c.id);
+        tx.update(t.celebration).set({ mergedInto: c.id }).where(eq(t.celebration.id, b.id)).run();
+      }
+    });
+  });
+}
+
+/** Each their own again. */
+export function splitBirthdays(db: Db, me: Person, id: string): void {
+  const c = mustGetCelebration(db, id);
+  if (!birthdaysIn(db, c).some((b) => canChange(me, b))) throw new Refused(403, 'only its host or an admin changes a celebration');
+  splitBirthday(db, c);
+}
+
+/** One merged into another leaves it; one others are merged into lets them go. Alone already: nothing. */
+function splitBirthday(db: Db, b: Celebration): void {
+  const c = b.mergedInto ? getCelebration(db, b.mergedInto) : b;
+  if (!c) return;
+  db.transaction((x) => {
+    const tx = x as unknown as Db;
+    named(tx, c, () => {
+      for (const m of b.mergedInto ? [b] : mergedIn(tx, b.id)) {
+        carry(tx, m.birthdayOf!, c.id, m.id);
+        tx.update(t.celebration).set({ mergedInto: null }).where(eq(t.celebration.id, m.id)).run();
+      }
+    });
+  });
+}
+
+/** Someone's new name (theirs already): their birthday follows it, and the one it is part of. */
+export function renameBirthday(db: Db, personId: string, was: string): void {
+  const b = birthdayOf(db, personId);
+  if (!b) return;
+  const before = { id: personId, name: was };
+  named(db, b, () => undefined, before);
+  const c = b.mergedInto ? getCelebration(db, b.mergedInto) : undefined;
+  if (c) named(db, c, () => undefined, before);
 }
 
 /** Before someone leaves the household: a birthday that was theirs alone goes with them (one with others or a draw stays). */
 export function dropBirthday(db: Db, personId: string): void {
-  const c = birthdayOf(db, personId);
-  if (c && peopleOf(db, c.id).every((id) => id === personId) && !hasDraw(db, c.id)) db.delete(t.celebration).where(eq(t.celebration.id, c.id)).run();
+  const b = birthdayOf(db, personId);
+  if (!b) return;
+  splitBirthday(db, b);
+  if (peopleOf(db, b.id).every((id) => id === personId) && !hasDraw(db, b.id)) db.delete(t.celebration).where(eq(t.celebration.id, b.id)).run();
 }
 
-/** A change to a celebration that is someone's birthday: it stays yearly and theirs. */
-export function checkBirthdayStays(db: Db, id: string, patch: { recurrence?: string; people?: string[] }): void {
-  const of = getCelebration(db, id)?.birthdayOf;
-  if (of && (patch.recurrence === 'none' || (patch.people && !patch.people.includes(of)))) throw new Refused(409, 'it is their birthday: it stays every year, and theirs');
+/**
+ * A change to a celebration that is someone's birthday: it stays yearly, nobody else joins it (their own wishes would),
+ * and its day is their birthdate, which its host or an admin does not change here.
+ */
+export function checkBirthdayStays(db: Db, id: string, patch: { date?: string; recurrence?: string; people?: string[] }): void {
+  const c = getCelebration(db, id);
+  const of = c?.birthdayOf;
+  if (!of) return;
+  if (patch.date && patch.date.slice(5) !== dayOfYear(c)) throw new Refused(409, 'its day is their birthdate, which only they change');
+  const now = peopleOf(db, id);
+  if (patch.recurrence === 'none' || (patch.people && (birthdaysIn(db, c).some((b) => !patch.people!.includes(b.birthdayOf!)) || patch.people.some((p) => !now.includes(p))))) throw new Refused(409, 'it is their birthday: it stays every year, for whoever was born that day');
 }

@@ -203,6 +203,7 @@ const settings = (i: DrawInput) => ({
 /** A new draw for the celebration's next day (by its host). Returns the celebration's id. */
 export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInput, today: string): string {
   const c = managing(db, me, celebrationId);
+  if (c.birthdayOf) throw new Refused(409, 'a birthday has no draw: its gifts are for whoever was born that day');
   const year = drawYear(c, today);
   const d0 = { year, occasionOn: null };
   if (today >= occasionOf(c, d0)) throw new Refused(409, 'its day has come: the draw stays as it is');

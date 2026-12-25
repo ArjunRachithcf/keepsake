@@ -335,8 +335,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Someone's birthday (the person, a kid's parents, any admin; both modes)
-         * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it); null removes the celebration, and its wishes stay for any time (ADR 0007).
+         * Your birthdate (only the person; a parent for a kid who has never signed in; both modes)
+         * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it). It is not cleared again, and the celebration is not removed (ADR 0007).
          */
         put: operations["setBirthday"];
         post?: never;
@@ -636,6 +636,26 @@ export interface paths {
         head?: never;
         /** Changes a celebration (its host or an admin); someone taken out keeps their wishes for any time */
         patch: operations["editCelebration"];
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes another birthday on the same day one with this (the host of either, or an admin); nothing is lost, and it can be split */
+        post: operations["mergeBirthdays"];
+        /** Splits a shared birthday into each person's own again, with their wishes (the host of any of them, or an admin) */
+        delete: operations["splitBirthdays"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/celebrations/{celebrationId}/draw": {
@@ -1259,12 +1279,14 @@ export interface components {
                 createdAt: components["schemas"]["DateTime"];
                 expiresAt: components["schemas"]["DateTime"];
             } | null;
-            /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD when the year is not said; null when not set */
+            /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD for one from before without its year; null until they set it */
             birthday: string | null;
+            /** @description Whether the viewer sets it (their own */
+            setsBirthday: boolean;
         };
         BirthdayInput: {
-            /** @description A day that has come, YYYY-MM-DD, or MM-DD without the year; null clears it */
-            birthday: string | null;
+            /** @description A day that has come, YYYY-MM-DD */
+            birthday: string;
         };
         AuthSession: {
             mode: components["schemas"]["Mode"];
@@ -1840,10 +1862,16 @@ export interface components {
             place: string | null;
             poster: components["schemas"]["Poster"];
             recurrence: components["schemas"]["Recurrence"];
-            /** @description Whose birthday it is (it stays yearly, and theirs), or null */
-            birthdayOf: components["schemas"]["Id"] | null;
-            /** @description A birthday: the age they turn on nextDate, when the year is known */
-            turns: number | null;
+            /** @description Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration */
+            birthdays: {
+                personId: components["schemas"]["Id"];
+                /** @description The age they turn on nextDate, when the year is known */
+                turns: number | null;
+            }[];
+            /** @description A birthday: the others on the same day the caller may make one with it */
+            sameDay: components["schemas"]["CelebrationRef"][];
+            /** @description A shared birthday the caller may split again */
+            canSplit: boolean;
             host: components["schemas"]["PersonRef"] | null;
             people: components["schemas"]["Id"][];
             /** @description Wishes for it waiting for the caller's yes */
@@ -1851,6 +1879,10 @@ export interface components {
             canEdit: boolean;
             /** @description Its latest draw, in short (no pairs), or none */
             draw?: components["schemas"]["DrawSummary"] | null;
+        };
+        MergeInput: {
+            /** @description The other birthday */
+            with: components["schemas"]["Id"];
         };
         DrawSummary: {
             year: number;
@@ -3335,6 +3367,62 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    mergeBirthdays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    splitBirthdays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

@@ -62,7 +62,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   api.put('/people/:personId/birthday', (r) => {
     const b = object(r.body, ['birthday']);
     if (b.birthday === undefined) throw Refused.field('birthday', 'required');
-    if (b.birthday !== null && !isBirthday(b.birthday)) throw new Refused(400, 'birthday: a day (YYYY-MM-DD, or MM-DD without the year), or null');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday: a whole date, YYYY-MM-DD');
     data.people.setBirthday(r, r.params.personId, b.birthday);
     return data.view(r).person(r.params.personId);
   });

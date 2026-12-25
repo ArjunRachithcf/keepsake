@@ -138,7 +138,7 @@ export function HouseholdPage() {
                   <span className="row-title">{p.id === me.id ? `${p.name} (you)` : p.name}</span>
                   <span className="row-sub">{roleLabel(p)}{standalone ? (p.signsIn === false ? ' · no passkey yet' : ' · signs in with a passkey') : ''}</span>
                   {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
-                  {p.birthday && <span className="row-sub">Birthday {birthdayText(p.birthday)}</span>}
+                  <span className="row-sub wrap">{p.birthday ? `Birthday ${birthdayText(p.birthday)}` : p.setsBirthday ? 'No birthday yet: add it for them' : 'Sets their birthday when they next open Keepsake'}</span>
                   {p.role === 'kid' && (
                     <fieldset className="ks-checks" style={{ marginTop: 10 }}>
                       <legend className="row-sub wrap">Parents approve {p.name}’s wishes (none ticked: the admins)</legend>
@@ -153,7 +153,7 @@ export function HouseholdPage() {
                   )}
                 </span>
                 <span className="row-trail">
-                  <button type="button" className="btn btn-sm" onClick={() => setBirthday(p)}>{p.birthday ? 'Change birthday' : 'Add birthday'}<span className="sr-only"> ({p.name})</span></button>
+                  {p.setsBirthday && <button type="button" className={`btn btn-sm${p.birthday ? '' : ' btn-primary'}`} onClick={() => setBirthday(p)}>{p.birthday ? 'Change birthday' : 'Add birthday'}<span className="sr-only"> ({p.name})</span></button>}
                   {standalone && <>
                     {p.signsIn === false && (
                       <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>

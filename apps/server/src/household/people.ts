@@ -92,7 +92,7 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
   const id = p.id;
   db.transaction((tx) => {
     tx.update(t.person).set({ name, role }).where(eq(t.person.id, id)).run();
-    if (name !== p.name) renameBirthday(asDb(tx), id, p.name, name);
+    if (name !== p.name) renameBirthday(asDb(tx), id, p.name);
     // Since when they are an admin (Gate re-attack B1): a second admin's yes to a reset counts after a week only.
     if (role === 'admin' && p.role !== 'admin') tx.update(t.person).set({ adminSince: new Date().toISOString() }).where(eq(t.person.id, id)).run();
     if (role !== 'admin') tx.update(t.person).set({ adminSince: null }).where(eq(t.person.id, id)).run();

@@ -3,7 +3,7 @@ import { POSTERS } from '@keepsake/contracts';
 import type { CelebrationInput, Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { ids, isDate, nullablePlainText, object, oneOf, plainText, type Body } from '../validate';
+import { ids, isDate, isId, nullablePlainText, object, oneOf, plainText, type Body } from '../validate';
 
 const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people'];
 const RECURRENCES = ['none', 'yearly'] as const;
@@ -38,6 +38,18 @@ export function celebrationRoutes(api: Router, data: Data) {
 
   api.patch('/celebrations/:celebrationId', (r) => {
     data.celebrations.edit(r, r.params.celebrationId, fields(object(r.body, FIELDS), false));
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.post('/celebrations/:celebrationId/merge', (r) => {
+    const b = object(r.body, ['with']);
+    if (!isId(b.with)) throw Refused.field('with', 'required');
+    data.celebrations.merge(r, r.params.celebrationId, b.with);
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  api.delete('/celebrations/:celebrationId/merge', (r) => {
+    data.celebrations.split(r, r.params.celebrationId);
     return data.view(r).celebration(r.params.celebrationId);
   });
 

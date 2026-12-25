@@ -119,6 +119,8 @@ export const celebration = sqliteTable('celebration', {
   birthdayOf: text('birthday_of').references(() => person.id, { onDelete: 'set null' }),
   /** The year they were born, for the age they turn; null when not said. */
   birthYear: integer('birth_year'),
+  /** A birthday shown as part of another's on the same day (its people and wishes are there meanwhile), or null. */
+  mergedInto: text('merged_into').references((): AnySQLiteColumn => celebration.id, { onDelete: 'set null' }),
 }, (t) => [
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),

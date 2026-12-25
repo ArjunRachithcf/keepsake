@@ -28,8 +28,9 @@ export const MESSAGES = [
   'no such celebration', 'grown-ups host celebrations', 'only its host or an admin changes a celebration',
   'only its host or an admin removes a celebration', 'date: a day, YYYY-MM-DD', 'people: at least one person',
   'people: someone is not in the household',
-  'only the person, a kid\'s parent or an admin sets a birthday', 'birthday: a day (YYYY-MM-DD, or MM-DD without the year), or null', 'birthday: a day that has come',
-  'their birthday has a draw: remove it on its own page', 'it is their birthday: it stays every year, and theirs',
+  'only they set their own birthdate', 'birthday: a whole date, YYYY-MM-DD', 'birthday: a day that has come',
+  'its day is their birthdate, which only they change', 'a birthday is not removed: it goes when they leave the household', 'it is their birthday: it stays every year, for whoever was born that day', 'a birthday has no draw: its gifts are for whoever was born that day',
+  'only birthdays on the same day become one',
   // gifts (M2): only ever said to a giver, or to the person and kids before any gift is read
   'your own wishes are for others to give', 'grown-ups claim gifts and chip in', 'only a wish on the list can be given',
   'it is not a group gift', 'it is a group gift: chip in instead', 'you have given it already',
@@ -89,7 +90,7 @@ export type Message = (typeof MESSAGES)[number];
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
-  'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'birthday', 'token', 'label',
+  'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'token', 'label',
   'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

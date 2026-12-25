@@ -6,10 +6,18 @@ import { longDay } from './format';
 import { Link } from './ui';
 
 export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
-/** Someone's own day (a birthday): a celebration of one person. */
-export const isOwnDay = (c: Pick<Celebration, 'people'>) => c.people.length === 1;
+/** Someone's own day: a birthday (a shared one too), or a celebration of one person. */
+export const isOwnDay = (c: Pick<Celebration, 'people' | 'birthdays'>) => c.birthdays.length > 0 || c.people.length === 1;
+/** The age this person turns on it, if it is their birthday and the year is known. */
+export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.find((b) => b.personId === personId)?.turns ?? null;
+/** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */
+export function turnsText(c: Pick<Celebration, 'birthdays'>, name: (id: string) => string): string {
+  const known = c.birthdays.filter((b) => b.turns !== null);
+  if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
+  return known.map((b, i) => `${name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+}
 /** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
-export function tones(list: Pick<Celebration, 'id' | 'people'>[]): Map<string, Tone> {
+export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]): Map<string, Tone> {
   let n = 0;
   return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
 }

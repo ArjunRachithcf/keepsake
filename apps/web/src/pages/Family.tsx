@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAdding } from '../adding';
 import { api, type Celebration, type Home, type Person, type PersonPage } from '../api';
-import { Block, isOwnDay, Strip, type Tone } from '../blocks';
+import { Block, isOwnDay, Strip, turning, type Tone } from '../blocks';
 import { inDays, longDay } from '../format';
 import { useHousehold } from '../household';
 import { usePageTitle } from '../ui';
@@ -50,7 +50,7 @@ export function Family() {
     const c = at(p);
     const n = wishes[p.id];
     return [
-      c ? `${c.birthdayOf === p.id && c.turns ? `Turns ${c.turns}` : c.name} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}` : null,
+      c ? `${turning(c, p.id) ? `Turns ${turning(c, p.id)}` : c.name} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}` : null,
       n === undefined ? null : n === 0 ? 'No\u00a0wishes\u00a0yet' : `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`,
       waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
     ].filter(Boolean).join('. ');

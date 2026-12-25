@@ -1,0 +1,4 @@
+-- A birthday is for one person's gifts. Anyone else in one (it could be ticked before) leaves it, and keeps their wishes
+-- for it, now for any time. One with a draw keeps its people: the draw's own rules say who leaves it.
+UPDATE `wish` SET `celebration_id` = NULL WHERE EXISTS (SELECT 1 FROM `celebration` c WHERE c.`id` = `wish`.`celebration_id` AND c.`birthday_of` IS NOT NULL AND c.`birthday_of` <> `wish`.`person_id` AND NOT EXISTS (SELECT 1 FROM `draw` d WHERE d.`celebration_id` = c.`id`));--> statement-breakpoint
+DELETE FROM `celebration_person` WHERE EXISTS (SELECT 1 FROM `celebration` c WHERE c.`id` = `celebration_person`.`celebration_id` AND c.`birthday_of` IS NOT NULL AND c.`birthday_of` <> `celebration_person`.`person_id` AND NOT EXISTS (SELECT 1 FROM `draw` d WHERE d.`celebration_id` = c.`id`));
