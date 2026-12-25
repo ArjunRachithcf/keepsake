@@ -121,7 +121,7 @@ describe('the seam at run time', () => {
         const who = typeof req.headers['x-who'] === 'string' ? req.headers['x-who'] : 'p_alex';
         req.caller = { person: getPerson(db, who)!, via: 'session' };
       });
-      const r = routerFor(api, {});
+      const r = routerFor(api, () => ({}));
       r.get('/capture', (q) => { captured = q; });
       // A cache of answers by page (a plausible shortcut): the first viewer's answer handed to the next one.
       const cache = new Map<string, unknown>();
@@ -148,28 +148,28 @@ describe('the seam at run time', () => {
       // body outside the catalogue.
       await api.register(async (sub) => {
         sub.addHook('preHandler', async (_req, reply) => { void reply.header('set-cookie', `other=${LEAK}`); });
-        routerFor(sub, {}).get('/cookie', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/cookie', (q) => data.view(q).household());
       });
       await api.register(async (sub) => {
         sub.addHook('preHandler', async (_req, reply) => { void reply.header('x-wish', LEAK); });
-        routerFor(sub, {}).get('/header', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/header', (q) => data.view(q).household());
       });
       await api.register(async (sub) => {
         sub.addHook('preHandler', async (_req, reply) => reply.redirect(`/elsewhere?w=${LEAK}`));
-        routerFor(sub, {}).get('/redirect', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/redirect', (q) => data.view(q).household());
       });
       await api.register(async (sub) => {
         sub.addHook('preHandler', async (_req, reply) => reply.code(404).send({ error: LEAK }));
-        routerFor(sub, {}).get('/error', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/error', (q) => data.view(q).household());
       });
       await api.register(async (sub) => {
         sub.addHook('preHandler', async (_req, reply) => reply.code(404).send({ error: 'not found', rows: rows() }));
-        routerFor(sub, {}).get('/error-with-rows', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/error-with-rows', (q) => data.view(q).household());
       });
       // An onSend added after the seam (an envelope, an ETag, compression): the guard still runs last.
       await api.register(async (sub) => {
         sub.addHook('onSend', async (_req, _reply, payload) => (typeof payload === 'string' ? payload.replace(/}$/, `,"x":"${LEAK}"}`) : payload));
-        routerFor(sub, {}).get('/late-onsend', (q) => data.view(q).household());
+        routerFor(sub, () => ({})).get('/late-onsend', (q) => data.view(q).household());
       });
     }, { prefix: '/api' });
     await app.ready();

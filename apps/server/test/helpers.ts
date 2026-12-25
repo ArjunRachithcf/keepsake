@@ -101,7 +101,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   chipIn: { wishId: 'w_sam_pan' }, withdrawShare: { wishId: 'w_sam_pan' },
   readCalendar: { token: CALENDAR_TOKEN }, celebrationFile: { celebrationId: 'c_xmas' },
   getCelebration: { celebrationId: 'c_xmas' }, editCelebration: { celebrationId: 'c_xmas' }, removeCelebration: { celebrationId: 'c_old' },
-  mergeBirthdays: { celebrationId: 'c_b1' }, splitBirthdays: { celebrationId: 'c_b3' }, // withM4()
+  mergeBirthdays: { celebrationId: 'c_b2' }, dropBirthdayAsk: { celebrationId: 'c_b2', otherId: 'c_b1' }, splitBirthdays: { celebrationId: 'c_b3' }, // withM4()
   askDays: { celebrationId: 'c_b3' }, pickDay: { celebrationId: 'c_b2' }, answerDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, remindDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, dropDay: { celebrationId: 'c_b1', planId: 'dp_b1' },
   // withDraws(): Christmas has a draw (Alex hosts it; Alex, Sam, Robin, Mia); the cousins' exchange has none yet
   getDraw: { celebrationId: 'c_xmas' }, createDraw: { celebrationId: 'c_cousins' }, editDraw: { celebrationId: 'c_xmas' },
@@ -110,7 +110,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   askQuestion: { personId: 'p_sam' }, removeQuestion: { questionId: 'q_robin' }, answerQuestion: { questionId: 'q_answer' },
   declineQuestion: { questionId: 'q_decline' }, answerWithWish: { questionId: 'q_wish' },
   addIdea: { personId: 'p_sam' }, removeIdea: { ideaId: 'i_sam' },
-  revokeLink: { linkId: 'l_robin' }, reissueLink: { linkId: 'l_leo' }, shareLink: { personId: 'p_sam' }, inviteGuest: { celebrationId: 'c_xmas' },
+  revokeLink: { linkId: 'l_robin' }, reissueLink: { linkId: 'l_leo' }, keepLink: { linkId: 'l_leo' }, shareLink: { personId: 'p_sam' }, inviteGuest: { celebrationId: 'c_xmas' },
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
   guestClaim: { wishId: 'w_sam_book' }, guestEditClaim: { wishId: 'w_sam_book' }, guestUnclaim: { wishId: 'w_sam_book' },
@@ -130,7 +130,7 @@ const BODIES: Record<string, unknown> = {
   setWishOrder: { wishIds: ['w_alex_old', 'w_alex_tent'] }, // not the received mug: gone from Alex's list (Gate surprise L2)
   addCelebration: { name: 'Summer party', date: '2027-07-01', poster: 'gold', recurrence: 'none', people: ['p_alex'] },
   editCelebration: { place: 'The garden' },
-  mergeBirthdays: { with: 'c_b2' },
+  mergeBirthdays: { with: 'c_b1' },
   askDays: { options: [{ date: '2026-12-05', from: '15:00', to: '18:00' }, { date: '2026-12-06', from: null, to: null }], hidden: true, replaces: null }, pickDay: { date: '2026-12-06', from: '18:00', to: '22:00' }, answerDays: { answers: [{ option: 'do_b1', answer: 'yes' }] },
   setProfile: { likes: ['Hiking'] },
   claimWish: { quantity: 1 },
@@ -149,7 +149,7 @@ const BODIES: Record<string, unknown> = {
   inviteGuest: { name: 'Cousin Ada' },
   importDryRun: { csv: 'Person,Item,Occasion\nAlex,A kite,Christmas\n' },
   importSheet: { csv: 'Person,Item,Occasion\nAlex,A kite,Christmas\n' },
-  startGuest: { token: GUEST_TOKEN },
+  startGuest: { token: GUEST_TOKEN }, askForLink: { token: GUEST_TOKEN }, keepLink: { lasts: '24h', opens: 5 },
   setGuestName: { name: 'Ada' },
   guestClaim: { quantity: 1 },
   guestEditClaim: { giveOn: null },
@@ -270,10 +270,10 @@ export function withM4(db: Db): Db {
   db.insert(t.guestLink).values([link('l_robin', 'p_robin', 'p_sam', 'a'.repeat(43)), link('l_sam', 'p_sam', 'p_alex', GUEST_TOKEN, 'Ada'), link('l_leo', 'p_leo', 'p_alex', 'b'.repeat(43))]).run();
   db.insert(t.wish).values({ id: 'w_robin_lamp', personId: 'p_robin', name: 'A reading lamp', state: 'listed', position: 5, addedBy: 'p_robin', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.claim).values({ id: 'cl_lamp', wishId: 'w_robin_lamp', giverId: null, imported: 1, quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW }).run();
-  // Birthdays on the same day: Robin's and Mia's apart, Sam's and Leo's one.
+  // Birthdays on the same day: Robin's and Leo's apart (Alex answers for Leo), Sam's and Mia's one.
   const b = (id: string, of: string, date: string, mergedInto: string | null = null) => ({ id, name: `${of}’s birthday`, date, poster: 'berry' as const, recurrence: 'yearly' as const, hostId: 'p_alex', createdAt: NOW, birthdayOf: of, birthYear: 1985, mergedInto });
-  db.insert(t.celebration).values([b('c_b1', 'p_robin', '2025-12-01'), b('c_b2', 'p_mia', '2025-12-01'), b('c_b3', 'p_sam', '2025-12-02'), b('c_b4', 'p_leo', '2025-12-02', 'c_b3')]).run();
-  db.insert(t.celebrationPerson).values([['c_b1', 'p_robin'], ['c_b2', 'p_mia'], ['c_b3', 'p_sam'], ['c_b3', 'p_leo']].map(([celebrationId, personId]) => ({ celebrationId: celebrationId!, personId: personId! }))).run();
+  db.insert(t.celebration).values([b('c_b1', 'p_robin', '2025-12-01'), b('c_b2', 'p_leo', '2025-12-01'), b('c_b3', 'p_sam', '2025-12-02'), b('c_b4', 'p_mia', '2025-12-02', 'c_b3')]).run();
+  db.insert(t.celebrationPerson).values([['c_b1', 'p_robin'], ['c_b2', 'p_leo'], ['c_b3', 'p_sam'], ['c_b3', 'p_mia']].map(([celebrationId, personId]) => ({ celebrationId: celebrationId!, personId: personId! }))).run();
   // Robin's is asked about, by Alex, without Robin.
   db.insert(t.dayPlan).values({ id: 'dp_b1', celebrationId: 'c_b1', forDate: '2026-12-01', was: '2026-12-01', hidden: 1, open: 1, askedBy: 'p_alex', createdAt: NOW }).run();
   db.insert(t.dayOption).values({ id: 'do_b1', planId: 'dp_b1', date: '2026-12-05' }).run();

@@ -4,12 +4,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { Block, Large, Strip, titled, tones, type Tone } from '../blocks';
+import { Block, isOwnDay, Large, listsWords, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, Orbs } from '../countdown';
 import { day, shortMoney } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
+import { TogetherAsks } from '../same-day';
 import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle } from '../ui';
 import { Loading } from '../logo';
 import { WishRow } from '../wish';
@@ -40,8 +41,8 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>): List[] {
 }
 
 export function MyWishes({ list: open }: { list?: string }) {
-  const { me } = useHousehold();
-  const { add, added } = useAdding();
+  const { household, me, name } = useHousehold();
+  const { add, added, celebrate } = useAdding();
   const [home, setHome, setHomeNow] = useRows<Home>();
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Wish | null>(null);
@@ -198,12 +199,20 @@ export function MyWishes({ list: open }: { list?: string }) {
           </> : <p className="ks-step-title">What would you like?</p>}
         </div>
         {next && <Link to={`/celebrations/${next.id}`} className={`ks-next-link${draw === 'ready' ? ' is-draw' : ''}`}>
-          <span>{draw === 'ready' ? 'The names are drawn. See yours' : draw === 'opened' ? 'See who you give to' : `See everyone’s lists for ${next.name}`}</span><Icon name="chevronRight" />
+          <span>{draw === 'ready' ? 'The names are drawn. See yours' : draw === 'opened' ? 'See who you give to' : listsWords(next, me.id, name).go}</span><Icon name="chevronRight" />
         </Link>}
       </header>
       <div className="ks-first">
+        {me.role !== 'kid' && household.people.length > 1 && !home.celebrations.some((c) => !isOwnDay(c)) && (
+          <section className="ks-none-yet">
+            <h2>Nothing planned together yet</h2>
+            <p>Christmas, a get-together, or drawing names for Secret Santa.</p>
+            <button type="button" className="ks-days-go" onClick={celebrate}>Plan a celebration</button>
+          </section>
+        )}
         {problem}
         <NoticesGroup refresh={loaded} />
+        <TogetherAsks asks={home.together} onChanged={load} />
         <HomeQuestions questions={home.questions} meId={me.id} celebrations={home.celebrations} onChanged={load} />
         {home.suggestions.length > 0 && (
           <Group title="Suggested for you" footer="Say yes and it joins your list.">

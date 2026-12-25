@@ -15,7 +15,18 @@ export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => 
 export function turnsText(c: Pick<Celebration, 'birthdays'>, name: (id: string) => string): string {
   const known = c.birthdays.filter((b) => b.turns !== null);
   if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
-  return known.map((b, i) => `${name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+  return known.map((b, i) => `${i && name(b.personId) === 'You' ? 'you' : name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+}
+/** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
+export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
+  if (!isOwnDay(c)) return { title: 'Everyone’s lists', footer: 'Each list has their wishes for it and their any-time ones.', go: `See everyone’s lists for ${c.name}` };
+  const mine = c.people.includes(meId);
+  const who = c.people.map((p) => (p === meId ? 'you' : name(p))).sort((a, b) => Number(b === 'you') - Number(a === 'you')).join(' and ');
+  return {
+    title: `What ${who} would like`,
+    footer: mine && c.people.length === 1 ? 'Your wishes for the day and your any-time ones.' : 'Wishes for the day and any-time ones.',
+    go: mine ? `See ${c.name}` : `See what ${who} would like`,
+  };
 }
 /** "Turns 42 in 9 days"; celebrated on another day, "Celebrating in 13 days": they turn 42 on their own day. */
 export function comingLine(c: Celebration, personId: string, self = false): string {

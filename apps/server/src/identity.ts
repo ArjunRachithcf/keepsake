@@ -64,8 +64,12 @@ export function prefix64(ip: string): string {
 /** An address as a rate-limit key: IPv4 as it is, IPv6 by its /64. */
 const keyOf = (ip: string) => (ip.includes(':') ? prefix64(ip) : ip);
 
+/** homerslab: whether the request came through the edge with the address of the client it saw (standalone: nothing to ask). */
+export const clientSeen = (cfg: Pick<Config, 'mode' | 'rateLimitProxy'>, remoteAddress: string | undefined, headers: Headers): boolean =>
+  cfg.mode === 'standalone' || clientKey(cfg, remoteAddress, headers).startsWith('via-proxy:');
+
 /**
- * The sign-in rate limit's key: the socket's address, or, from the configured proxy, the last address it put in
+ * The rate limits' key: the socket's address, or, from the configured proxy, the last address it put in
  * X-Forwarded-For (the client it saw). IPv6 counts by /64, so one client cannot spread its tries over its own
  * addresses. Used for nothing else.
  */

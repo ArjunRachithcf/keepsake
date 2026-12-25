@@ -52,13 +52,18 @@ guest_paths:
   - /icon-512.png
   - /maskable-512.png
   - /sw.js
+  # A calendar following someone's link (ADR 0012): it sends no cookie, only the 256-bit token in the path (`*`: exactly
+  # one segment), so no log may keep this path. 404 unless KEEPSAKE_EDGE_CALENDARS says the edge lets it in.
+  - /api/calendar/*/keepsake.ics
 secrets:
   - { key: KEEPSAKE_SEALING_KEY, file: true, description: 'Key that seals the draw assignments (32 bytes, base64; outside the database and its backup, ADR 0004). Without it Keepsake runs but makes and opens no draw' }
   - { key: KEEPSAKE_VAPID_KEY, file: true, description: 'Web Push key (a P-256 private scalar, 32 bytes, base64 or base64url; outside the database and its backup, ADR 0010). Without it Keepsake sends no push (the news still shows in the app)' }
 config:
   - { key: KEEPSAKE_TZ, optional: true, description: "The household's time zone (IANA, e.g. Europe/Berlin; default UTC): celebrations' days, the morning batch" }
   - { key: KEEPSAKE_ORIGIN, description: "The app's address (https://…), set by HomersLab: WebAuthn's origin and the Origin every change must carry" }
-  - { key: KEEPSAKE_SHOP_HOSTS, optional: true, description: 'Shops whose pages "Add from a link" may read (exact host names, comma separated; none by default: the feature is off, and "*" is refused here). Each is egress (ADR 0011)' }
+  - { key: KEEPSAKE_SHOP_HOSTS, optional: true, description: 'Shops whose pages "Add from a link" may read (exact host names, comma separated; none by default: the feature is off), or "*" for any public shop (https on 443, public IPv4 addresses, never this household''s own domain). Each is egress (ADR 0011)' }
+  - { key: KEEPSAKE_EDGE_GUESTS, optional: true, description: 'homerslab-guests-v1 once the edge lets guest_paths through as contracts/edge-paths-v1.md says: guest links work. Unset: off; anything else refuses to start' }
+  - { key: KEEPSAKE_EDGE_CALENDARS, optional: true, description: 'homerslab-calendars-v1 once the edge lets the calendar path through as well: calendar links work. Unset: off; anything else refuses to start' }
   - { key: KEEPSAKE_VAPID_SUBJECT, optional: true, description: 'Who runs this Keepsake, for the push services (mailto: or https:; default mailto:keepsake@example.org, which names no household)' }
   - { key: KEEPSAKE_EGRESS, optional: true, description: 'off: nothing leaves Keepsake (no push, no shop page); default on' }
   - { key: KEEPSAKE_SIGN_OUT_URL, optional: true, description: "The edge's sign-out, which the account's Sign out opens (a path on this origin such as /outpost.goauthentik.io/sign_out, or an https:// address; anything else refused at start). Unset: no Sign out in Keepsake" }

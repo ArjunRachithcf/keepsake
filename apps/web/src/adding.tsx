@@ -1,14 +1,19 @@
-// The one plus (the tab bar's, "Add a wish" on a wide screen): a new wish for you, on the page's own list. A page about
-// someone else gives it its own meaning ("Suggest a wish for Robin") with usePlus.
+// The one plus (the tab bar's): on the front pages it asks a grown-up "a wish or a celebration?", and is a new wish for a
+// kid, who makes no celebrations. A page gives it its own meaning with usePlus: a wish on this list, "Suggest a wish for
+// Robin", a new celebration on the year.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type Celebration } from './api';
+import { CelebrationForm } from './celebration-form';
 import { useHousehold } from './household';
+import { Icon } from './icons';
 import { useGo } from './router';
 import { Sheet } from './ui';
 import { WishForm } from './wish-form';
 
 interface Plus { label: string; run: () => void }
-interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number }
+interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number;
+  /** Opens a new celebration's form; it lands on its page, where `made` is its id until the page has `landed`. */
+  celebrate: () => void; made: string | null; landed: () => void }
 const AddingContext = createContext<Adding | null>(null);
 export const useAdding = () => useContext(AddingContext)!;
 
@@ -26,6 +31,12 @@ export function AddingProvider({ children }: { children: ReactNode }) {
   const [plus, own] = useState<Plus | null>(null);
   const [sheet, setSheet] = useState<{ celebrations: Celebration[]; for: string | null } | null>(null);
   const [added, setAdded] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
+  const celebrate = useCallback(() => setCelebrating(true), []);
+  const landed = useCallback(() => setMade(null), []);
+  const kid = me.role === 'kid';
   // `forId`: the list it starts on (null: any time); not given, the next celebration's
   const add = useCallback((forId?: string | null) => {
     void api<{ upcoming: Celebration[] }>('/celebrations').then((c) => c.upcoming, () => []).then((all) => {
@@ -33,10 +44,19 @@ export function AddingProvider({ children }: { children: ReactNode }) {
       setSheet({ celebrations: mine, for: forId !== undefined ? forId : mine[0]?.id ?? null });
     });
   }, [me.id]);
-  const value = useMemo(() => ({ plus: plus ?? { label: 'Add a wish', run: () => add() }, own, add, added }), [plus, add, added]);
+  const value = useMemo(() => ({ plus: plus ?? (kid ? { label: 'Add a wish', run: () => add() } : { label: 'Add', run: () => setAsking(true) }), own, add, added, celebrate, made, landed }), [plus, kid, add, added, celebrate, made, landed]);
   return (
     <AddingContext.Provider value={value}>
       {children}
+      <Sheet title="Add" open={asking} onClose={() => setAsking(false)}>
+        <div className="ks-ask">
+          <button type="button" onClick={() => { setAsking(false); add(); }}><Icon name="plus" /><span><b>A wish</b>Something you would like</span></button>
+          <button type="button" className="is-day" onClick={() => { setAsking(false); celebrate(); }}><Icon name="plus" /><span><b>A celebration</b>A day for the family, with or without drawing names</span></button>
+        </div>
+      </Sheet>
+      <Sheet title="New celebration" open={celebrating} onClose={() => setCelebrating(false)}>
+        {celebrating && <CelebrationForm onDone={(c) => { setCelebrating(false); if (c) { setMade(c.id); go(`/celebrations/${c.id}`); } }} />}
+      </Sheet>
       <Sheet full title="New wish" open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && <WishForm personId={me.id} celebrations={sheet.celebrations} initialFor={sheet.for}
           onDone={() => { setSheet(null); setAdded((n) => n + 1); if (!/^\/(wishes\/.*)?$/.test(location.pathname)) go('/'); }} />}

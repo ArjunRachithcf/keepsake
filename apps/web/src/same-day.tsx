@@ -1,0 +1,79 @@
+// Two birthdays on one day (ADR 0007): one side asks for one celebration, the other says yes; for a kid, a parent does.
+// Asked on the birthday's page, answered there or on the front page. Nothing changes until the yes, and it can be split.
+import { useState } from 'react';
+import { api, message, type Celebration, type SameDay } from './api';
+import { listOf, longDay } from './format';
+import { useHousehold } from './household';
+import { useGo } from './router';
+import { Notice, useBusy, useConfirm } from './ui';
+
+/** One other birthday on the same day: ask, take it back, or answer. */
+export function SameDayCard({ s, onChanged, go }: { s: SameDay; onChanged: () => void | Promise<void>; go?: (id: string) => void }) {
+  const { me, name, person } = useHousehold();
+  const [busy, guard] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const them = listOf(s.theirs.map(name));
+  const mine = s.ours.includes(me.id);
+  const kids = s.theirs.every((id) => person(id)?.role === 'kid');
+  const yes = kids ? `A parent of ${them} has to say yes` : `${them} ${s.theirs.length > 1 ? 'have' : 'has'} to say yes`;
+  const run = async (f: () => Promise<unknown>) => {
+    if (!guard.start()) return;
+    setError(null);
+    try { await f(); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  const together = () => void run(async () => {
+    const c = await api<Celebration>(`/celebrations/${s.mine}/merge`, { method: 'POST', body: { with: s.id } });
+    if (s.ask === 'received') go?.(c.id);
+  });
+  const drop = () => void run(() => api(`/celebrations/${s.mine}/merge/${s.id}`, { method: 'DELETE' }));
+  const with_ = mine ? '' : ` with ${listOf(s.ours.map(name))}`;
+  return (
+    <section className="ks-days-card" aria-label={s.name}>
+      {s.ask === 'received' && !s.both ? <>
+        <h2>{them} would like to celebrate together{with_}</h2>
+        <p>One celebration on {longDay(s.date)}, with both {mine ? 'your ' : ''}lists. You can split it again any time.</p>
+        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>Yes, together</button>
+        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>Not this time</button>
+      </> : s.ask === 'sent' && !s.both ? <>
+        <h2>{mine ? `You asked ${them} to celebrate together` : `${them} was asked to celebrate together${with_}`}</h2>
+        <p>Nothing changes until {kids ? `a parent of ${them}` : them} {!kids && s.theirs.length > 1 ? 'say' : 'says'} yes.</p>
+        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>Take it back</button>
+      </> : <>
+        <h2>{s.name} is the same day</h2>
+        <p>One celebration for both? {s.both ? 'You can split it again any time.' : `${yes}.`}</p>
+        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>{s.both ? 'Celebrate together' : kids ? `Ask ${them}’s parents` : `Ask ${them}`}</button>
+      </>}
+      {error && <Notice kind="error">{error}</Notice>}
+    </section>
+  );
+}
+
+/** On the front page: whoever would like to celebrate together, waiting for your yes. */
+export function TogetherAsks({ asks, onChanged }: { asks: SameDay[]; onChanged: () => void | Promise<void> }) {
+  const go = useGo();
+  return <>{asks.map((s) => <SameDayCard key={`${s.mine}-${s.id}`} s={s} onChanged={onChanged} go={(id) => go(`/celebrations/${id}`)} />)}</>;
+}
+
+/** On a birthday's page: the others on the same day. */
+export function SameDayCards({ c, onChanged }: { c: Celebration; onChanged: () => Promise<void> }) {
+  const go = useGo();
+  return <>{c.sameDay.map((s) => <SameDayCard key={s.id === c.id ? s.mine : s.id} s={s} onChanged={onChanged} go={(id) => { if (id !== c.id) go(`/celebrations/${id}`); }} />)}</>;
+}
+
+/** A shared birthday, split again. */
+export function SplitDay({ c, onChanged }: { c: Celebration; onChanged: () => Promise<void> }) {
+  const ask = useConfirm();
+  const [busy, guard] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const split = async () => {
+    if (!(await ask({ title: 'Split into separate birthdays?', body: 'Each person gets their own again, with their wishes.', confirm: 'Split it', dismiss: 'Keep it together' })) || !guard.start()) return;
+    setError(null);
+    try { await api(`/celebrations/${c.id}/merge`, { method: 'DELETE' }); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <section className="ks-stack" aria-label="Split the birthday">
+      {error && <Notice kind="error">{error}</Notice>}
+      <button type="button" className="btn btn-block" disabled={busy} onClick={() => void split()}>Split into separate birthdays</button>
+    </section>
+  );
+}

@@ -167,16 +167,21 @@ describe('two on the same day', () => {
   const wish = async (who: string) => (await send(who, 'POST', '/wishes', { personId: who, name: 'A kite', celebrationId: id(who) })).json().id as string;
   const on = (w: string) => db.select().from(t.wish).where(eq(t.wish.id, w)).get()!.celebrationId;
   const merge = (who = 'p_robin') => send(who, 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_sam') });
+  const drop = (who: string) => send(who, 'DELETE', `/celebrations/${id('p_robin')}/merge/${id('p_sam')}`);
+  /** Robin asks, Sam says yes. */
+  const both = async () => { expect((await merge()).statusCode).toBe(200); return merge('p_sam'); };
+  const news = async (who: string) => { await built.pusher.idle(); return ((await send(who, 'GET', '/notices')).json().notices as { kind: string }[]).map((n) => n.kind).filter((k) => k.startsWith('birthday_')); };
+  const waiting = async (who: string) => (await send(who, 'GET', '/home')).json().together as { mine: string; id: string; ours: string[]; theirs: string[] }[];
   beforeEach(async () => { await set('p_robin', 'p_robin', '1985-03-12'); await set('p_sam', 'p_sam', '1987-03-12'); });
 
-  it('are two celebrations, each saying so to whoever may make them one', async () => {
+  it('are two celebrations, each saying so to the two of them, and nobody else', async () => {
     expect((await theirs()).map((c) => c.people)).toEqual(expect.arrayContaining([['p_robin'], ['p_sam']]));
-    for (const [who, n] of [['p_robin', 1], ['p_sam', 1], ['p_alex', 1], ['p_mia', 0]] as const) expect((await theirs(who)).map((c) => c.sameDay.length), who).toEqual([n, n]);
+    for (const [who, n] of [['p_robin', 1], ['p_sam', 1], ['p_alex', 0], ['p_mia', 0]] as const) expect((await theirs(who)).map((c) => c.sameDay.length), who).toEqual([n, n]);
   });
 
   it('become one with both people, ages and wishes, and split again with nothing lost', async () => {
     const [r, s] = [await wish('p_robin'), await wish('p_sam')];
-    expect((await merge()).json()).toMatchObject({ name: 'Robin and Sam’s birthday', sameDay: [], canSplit: true, birthdays: [{ personId: 'p_robin', turns: 42 }, { personId: 'p_sam', turns: 40 }] });
+    expect((await both()).json()).toMatchObject({ name: 'Robin and Sam’s birthday', sameDay: [], canSplit: true, birthdays: [{ personId: 'p_robin', turns: 42 }, { personId: 'p_sam', turns: 40 }] });
     expect((await theirs()).map((c) => [...c.people].sort())).toEqual([['p_robin', 'p_sam']]);
     expect([on(r), on(s)]).toEqual([id('p_robin'), id('p_robin')]);
     expect(await birthday('p_sam')).toBe('1987-03-12');
@@ -191,11 +196,13 @@ describe('two on the same day', () => {
     expect([on(r), on(s)]).toEqual([id('p_robin'), id('p_sam')]);
   });
 
-  it('only on the same day, only birthdays, and only by whoever hosts one or an admin', async () => {
+  it('only on the same day, only birthdays, and only by the two of them: no kid, no admin', async () => {
     expect((await merge('p_mia')).statusCode).toBe(403);
     expect((await send('p_robin', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: 'c_xmas' })).statusCode).toBe(409);
     expect((await send('p_robin', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_robin') })).statusCode).toBe(409);
-    await merge('p_alex');
+    expect((await merge('p_alex')).statusCode).toBe(403);
+    expect((await drop('p_alex')).statusCode).toBe(403);
+    await both();
     expect((await send('p_mia', 'DELETE', `/celebrations/${id('p_robin')}/merge`)).statusCode).toBe(403);
     await send('p_alex', 'DELETE', `/celebrations/${id('p_robin')}/merge`);
     await set('p_sam', 'p_sam', '1987-03-13');
@@ -204,7 +211,7 @@ describe('two on the same day', () => {
 
   it.each(['p_robin', 'p_sam'])('%s’s day changed: each has their own again', async (who) => {
     const w = await wish(who);
-    await merge();
+    await both();
     await set(who, who, '1985-04-02');
     expect((await theirs()).map((c) => c.people)).toEqual(expect.arrayContaining([['p_robin'], ['p_sam']]));
     expect(await birthday(who)).toBe('1985-04-02');
@@ -213,13 +220,68 @@ describe('two on the same day', () => {
 
   it('a third joins; a new name goes along; one leaving takes only theirs', async () => {
     await set('p_alex', 'p_alex', '1980-03-12');
-    await merge();
-    expect((await send('p_alex', 'POST', `/celebrations/${id('p_alex')}/merge`, { with: id('p_robin') })).json().people).toHaveLength(3);
+    await both();
+    await send('p_alex', 'POST', `/celebrations/${id('p_alex')}/merge`, { with: id('p_robin') });
+    // the yes of either of the two who share it
+    expect((await send('p_sam', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_alex') })).json().people).toHaveLength(3);
     await send('p_alex', 'PATCH', '/people/p_sam', { name: 'Samira' });
     expect((await theirs()).map((c) => c.name)).toEqual(['Alex, Robin and Samira’s birthday']);
     expect((await send('p_alex', 'DELETE', '/people/p_robin')).statusCode).toBeLessThan(300);
     expect((await theirs()).map((c) => [c.name, c.people.length])).toEqual([['Alex and Samira’s birthday', 2]]);
     await send('p_alex', 'DELETE', `/celebrations/${id('p_alex')}/merge`);
     expect((await theirs()).map((c) => c.name).sort()).toEqual(['Alex’s birthday', 'Samira’s birthday']);
+  });
+
+  it('one asks and nothing changes until the other says yes; both are told', async () => {
+    const asked = await merge();
+    expect(asked.json()).toMatchObject({ name: 'Robin’s birthday', people: ['p_robin'], sameDay: [{ mine: id('p_robin'), id: id('p_sam'), ask: 'sent', both: false, ours: ['p_robin'], theirs: ['p_sam'], date: '2027-03-12' }] });
+    expect(await theirs()).toHaveLength(2);
+    expect(await waiting('p_sam')).toMatchObject([{ mine: id('p_sam'), id: id('p_robin'), theirs: ['p_robin'], ask: 'received' }]);
+    for (const who of ['p_robin', 'p_alex', 'p_mia']) expect(await waiting(who), who).toEqual([]);
+    expect([await news('p_sam'), await news('p_robin'), await news('p_alex')]).toEqual([['birthday_asked'], [], []]);
+    // asking again is no yes, and tells nobody again
+    await merge();
+    expect(await theirs()).toHaveLength(2);
+    expect(await news('p_sam')).toEqual(['birthday_asked']);
+    // said yes from Sam's own side: Robin's is the one that stays
+    expect((await send('p_sam', 'POST', `/celebrations/${id('p_sam')}/merge`, { with: id('p_robin') })).json()).toMatchObject({ id: id('p_robin'), name: 'Robin and Sam’s birthday' });
+    expect([await news('p_sam'), await news('p_robin')]).toEqual([[], ['birthday_joined']]);
+    expect(db.select().from(t.birthdayAsk).all()).toEqual([]);
+  });
+
+  it.each([['taken back', 'p_robin'], ['not this time', 'p_sam']])('%s: the ask is gone, and a yes is an ask of its own', async (_what, who) => {
+    await merge();
+    expect((await drop(who)).statusCode).toBe(200);
+    expect(await waiting('p_sam')).toEqual([]);
+    expect(await news('p_sam')).toEqual([]);
+    await merge('p_sam');
+    expect(await theirs()).toHaveLength(2);
+    expect(await waiting('p_robin')).toHaveLength(1);
+  });
+
+  it('either of the two may split it again, whoever hosts it', async () => {
+    db.update(t.celebration).set({ hostId: 'p_alex' }).where(eq(t.celebration.birthdayOf, 'p_sam')).run();
+    await both(); // Robin hosts it now, and Alex hosts what was Sam's
+    expect((await theirs('p_sam')).map((c) => c.canSplit)).toEqual([true]);
+    expect((await send('p_sam', 'DELETE', `/celebrations/${id('p_robin')}/merge`)).statusCode).toBe(200);
+    expect(await theirs()).toHaveLength(2);
+  });
+
+  it('a day changed meanwhile ends the ask', async () => {
+    await merge();
+    await set('p_sam', 'p_sam', '1987-03-13');
+    await set('p_sam', 'p_sam', '1987-03-12');
+    expect(await waiting('p_sam')).toEqual([]);
+  });
+
+  it('a kid\'s parent answers for them, never the kid; a parent born on their kid\'s day needs nobody\'s yes', async () => {
+    await set('p_mia', 'p_mia', '2018-03-12'); // Sam's kid
+    const mia = (who: string) => send(who, 'POST', `/celebrations/${id('p_mia')}/merge`, { with: id('p_robin') });
+    await send('p_robin', 'POST', `/celebrations/${id('p_robin')}/merge`, { with: id('p_mia') });
+    expect((await mia('p_mia')).statusCode).toBe(403);
+    expect(await waiting('p_mia')).toEqual([]);
+    expect(await waiting('p_sam')).toMatchObject([{ ours: ['p_mia'], theirs: ['p_robin'] }]);
+    await send('p_sam', 'DELETE', `/celebrations/${id('p_mia')}/merge/${id('p_robin')}`);
+    expect((await send('p_sam', 'POST', `/celebrations/${id('p_sam')}/merge`, { with: id('p_mia') })).json().people).toHaveLength(2);
   });
 });

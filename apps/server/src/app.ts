@@ -27,7 +27,7 @@ import { noticeRoutes } from './routes/notices';
 import { createEgress, type Egress } from './net/egress';
 import { Pusher, webPushTransport, type Transport } from './push/push';
 import { usableVapid } from './push/keys';
-import { routerFor } from './router';
+import { routerFor, type Budget } from './router';
 import { installSeam } from './seam';
 import { SECURITY_HEADERS } from './security-headers';
 
@@ -84,29 +84,38 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
   const data = dataFor(cfg, db, { pusher, egress });
   pusher.start();
   app.addHook('onClose', async () => pusher.stop());
-  // The sign-in steps: 20 a minute per client over the five steps together (its socket address or the address a
-  // configured proxy saw; IPv6 by /64; Gate routes L3: the plugin's limit is per route, so it is kept only as a
-  // backstop), and 300 a minute for everyone together, counting only the tries a client's own limit let through: one
-  // client's flood uses up its own budget and nobody else's (docs/security.md).
+  // What a stranger may try, a minute: 20 per client over a budget's routes together (its socket address or the address
+  // a configured proxy saw; IPv6 by /64; Gate routes L3: the plugin's limit is per route, so it is kept only as a
+  // backstop), and 300 for everyone together, counting only the tries a client's own limit let through: one client's
+  // flood uses up its own budget and nobody else's (docs/security.md). Each budget is its own: a flood of guest links
+  // keeps nobody of the family from signing in. Calendars read often and from few addresses, so theirs is wider.
   const keyOf = (req: FastifyRequest) => clientKey(cfg, req.socket.remoteAddress, req.headers);
-  const signInLimit = { max: 20, timeWindow: '1 minute', keyGenerator: keyOf };
-  const signInWindow = { start: 0, n: 0, clients: new Map<string, number>() };
+  const BUDGETS: Record<Budget, { each: number; all: number }> = { 'sign-in': { each: 20, all: 300 }, guest: { each: 20, all: 300 }, calendar: { each: 60, all: 600 } };
+  const limitOf = (b: Budget) => ({ max: BUDGETS[b].each, timeWindow: '1 minute', keyGenerator: keyOf });
+  const tries = new Map<string, { start: number; n: number; clients: Map<string, number> }>();
+  /** One more try of `client` in this minute of `name`: whether both limits allow it. */
+  const allowed = (name: string, client: string, each: number, all: number): boolean => {
+    const now = Date.now();
+    let w = tries.get(name);
+    if (!w || now - w.start > 60_000) tries.set(name, w = { start: now, n: 0, clients: new Map() });
+    const mine = (w.clients.get(client) ?? 0) + 1;
+    w.clients.set(client, mine);
+    return mine <= each && ++w.n <= all;
+  };
+  /** What one guest changes in a minute (claims, their name, questions). */
+  const GUEST_CHANGES = 60;
   await app.register(async (api) => {
     installSeam(api);
     api.addHook('onRequest', async () => data.newDay());
     api.addHook('onRequest', authHook(cfg, db));
-    // preHandler: after the per-client limit (an onRequest hook on each sign-in route), so refused tries do not count.
+    // preHandler: after the per-client limit (an onRequest hook on each of these routes), so refused tries do not count.
     api.addHook('preHandler', async (req, reply) => {
-      if (!req.routeOptions.config.signIn) return;
-      const now = Date.now();
-      if (now - signInWindow.start > 60_000) { signInWindow.start = now; signInWindow.n = 0; signInWindow.clients.clear(); }
-      const client = keyOf(req);
-      const mine = (signInWindow.clients.get(client) ?? 0) + 1;
-      signInWindow.clients.set(client, mine);
-      if (mine > 20) return reply.code(429).send({ error: 'too many tries; wait a minute' });
-      if (++signInWindow.n > 300) return reply.code(429).send({ error: 'too many tries; wait a minute' });
+      const { budget, auth } = req.routeOptions.config;
+      const ok = budget ? allowed(budget, keyOf(req), BUDGETS[budget].each, BUDGETS[budget].all)
+        : auth === 'guest' && req.method !== 'GET' && req.guest ? allowed('guest changes', req.guest.id, GUEST_CHANGES, Infinity) : true;
+      if (!ok) return reply.code(429).send({ error: 'too many tries; wait a minute' });
     });
-    const router = routerFor(api, signInLimit);
+    const router = routerFor(api, limitOf);
     systemRoutes(router, data);
     authRoutes(router, cfg, data, webauthn, challenges);
     householdRoutes(router, cfg, data);

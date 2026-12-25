@@ -87,6 +87,12 @@ export function celebrationRoutes(api: Router, data: Data) {
     return data.view(r).celebration(r.params.celebrationId);
   });
 
+  // "Take it back", or "Not this time".
+  api.delete('/celebrations/:celebrationId/merge/:otherId', (r) => {
+    data.celebrations.dropAsk(r, r.params.celebrationId, r.params.otherId);
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
   api.delete('/celebrations/:celebrationId/merge', (r) => {
     data.celebrations.split(r, r.params.celebrationId);
     return data.view(r).celebration(r.params.celebrationId);

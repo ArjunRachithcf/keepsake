@@ -1,6 +1,7 @@
 // The three boxes of a birthday (birthday.tsx), and how one is written.
 import { describe, expect, it } from 'vitest';
 import { needsBirthday, readBirthday } from '../src/birthday';
+import { listsWords } from '../src/blocks';
 import { birthdayText } from '../src/format';
 
 describe('a birthday', () => {
@@ -24,5 +25,20 @@ describe('a birthday', () => {
   });
   it('is written with its year only when it is known', () => {
     expect([birthdayText('1985-03-12'), birthdayText('03-12')]).toEqual(['12 March 1985', '12 March']);
+  });
+});
+
+describe('whose lists a celebration has', () => {
+  const name = (id: string) => ({ a: 'Alex', r: 'Robin', s: 'Sam' })[id] ?? 'Someone';
+  const words = (label: string, people: string[], birthday = true) => { const w = listsWords({ name: label, people, birthdays: birthday ? people.map((personId) => ({ personId, turns: null })) : [] }, 'a', name); return [w.title, w.go]; };
+  it('a birthday is theirs, never everyone’s', () => {
+    expect(words('Robin’s birthday', ['r'])).toEqual(['What Robin would like', 'See what Robin would like']);
+    expect(words('Alex’s birthday', ['a'])).toEqual(['What you would like', 'See Alex’s birthday']);
+    expect(words('Robin and Sam’s birthday', ['r', 's'])).toEqual(['What Robin and Sam would like', 'See what Robin and Sam would like']);
+    expect(words('Alex and Robin’s birthday', ['r', 'a'])[0]).toBe('What you and Robin would like');
+  });
+  it('any other day with more than one person is everyone’s', () => {
+    expect(words('Christmas', ['a', 'r'], false)).toEqual(['Everyone’s lists', 'See everyone’s lists for Christmas']);
+    expect(words('Name day', ['r'], false)[0]).toBe('What Robin would like');
   });
 });

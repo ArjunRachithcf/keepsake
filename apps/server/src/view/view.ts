@@ -18,11 +18,11 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns } from '../celebrations/birthdays';
+import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns, type SameDay } from '../celebrations/birthdays';
 import { daysBetween, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
-import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
+import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
@@ -35,7 +35,7 @@ import { Refused } from '../errors';
 import * as t from '../db/schema';
 import { answersFor, getQuestion, givesTo, isAsker, isDelivered, questionsFor, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
-import { getLink, lastDayOf, linksFor, managesLink, reachOf, reaches, type GuestLink } from '../guests/guests';
+import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reaches, sharesFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq } from 'drizzle-orm';
@@ -177,7 +177,7 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
   return { image };
 };
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -334,6 +334,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       answersFor: sees ? asked.filter((id) => id === viewer.id || managesKid(db, viewer, people().get(id)!)) : [],
     };
   };
+  /** Another birthday on the same day, as one that could be celebrated together: whose each is, and who asked. */
+  const together = (s: SameDay): api.SameDay => ({
+    mine: s.mine.id, id: s.other.id, name: s.other.name, date: occurrence(asSeenBy(db, s.mine, viewer.id), now).on, ask: s.ask, both: s.both,
+    ours: birthdaysIn(db, s.mine).map((b) => b.birthdayOf!), theirs: birthdaysIn(db, s.other).map((b) => b.birthdayOf!),
+  });
   const celebration = (c: Celebration, approvals = waiting()): api.Celebration => {
     const { on, day: next } = occurrence(asSeenBy(db, c, viewer.id), now);
     const days = daysBetween(now, next);
@@ -344,7 +349,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       canPlan: mayPlan(db, viewer, c) && days >= 0, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, name: c.name, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
       poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
-      sameDay: sameDay(db, viewer, c).map((o) => ({ id: o.id, name: o.name })), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
+      sameDay: sameDay(db, viewer, c).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
       canEdit: canChange(viewer, c),
       draw: drawSummary(c),
@@ -373,11 +378,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     .map((i) => ({ i, on: dayOfInstant(cfg.timezone, i.createdAt) }))
     .sort((a, b) => b.on.localeCompare(a.on) || a.i.id.localeCompare(b.i.id))
     .map(({ i, on }) => ({ id: i.id, text: i.text, by: unnamed(personId, i.authorId, i.createdAt) ? null : ref(i.authorId), mine: i.authorId === viewer.id && !sealedFor(personId), on }));
+  /** Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. */
+  const shareUntil = (personId: string): api.ShareUntil => {
+    const { day, celebration: c } = usualEnd(db, personId, now);
+    return { day, celebration: c ? c.name : null };
+  };
   const link = (l: GuestLink): api.GuestLink => ({
     id: l.id, kind: l.kind, label: l.label, guestName: l.guestName,
     person: l.personId ? ref(l.personId) : null, celebration: celebrationRef(l.celebrationId),
     lastDay: lastDayOf(db, l), createdAt: l.createdAt, openedAt: l.openedAt, revokedAt: l.revokedAt,
     secondOpenedAt: l.secondAt, reissuedAt: l.reissuedAt, reissueCount: l.reissueCount,
+    endsAt: l.endsAt, maxOpens: l.maxOpens, opensUsed: l.opensUsed, ended: endedBy(l, instant), askedOn: l.askedOn,
+    until: l.kind === 'share' && l.personId ? shareUntil(l.personId) : null,
+    // Its manager gives to the person, so sees what is taken anyway; how many is this guest's.
+    holds: l.personId && sealedFor(l.personId) ? 0 : takenBy(db, l.id),
   });
   const mustLink = (id: string) => {
     const l = getLink(db, id);
@@ -413,7 +427,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * gone, a thank-you for a gift no longer theirs: dropped).
    */
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null, celebration: null, person: null, question: null, by: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null, celebration: null, person: null, question: null, by: null, guest: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -439,6 +453,21 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const c = getCelebration(db, n.subjectId);
         const ps = c ? plansFor(db, viewer, c, now) : [];
         return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: c.name } }] : [];
+      }
+      // While the ask waits for the viewer's yes; once they are one celebration with whoever they asked.
+      case 'birthday_asked': {
+        const s = asksFor(db, viewer).find((x) => x.other.id === n.subjectId);
+        return s ? [{ ...base, celebration: { id: s.mine.id, name: s.mine.name }, person: ref(s.other.birthdayOf) }] : [];
+      }
+      case 'birthday_joined': {
+        const c = getCelebration(db, n.subjectId);
+        return c && birthdaysIn(db, c).length > 1 ? [{ ...base, celebration: { id: c.id, name: c.name } }] : [];
+      }
+      // Still waiting: a link kept longer, or with a new address, is answered.
+      case 'link_asked': {
+        const l = getLink(db, n.subjectId);
+        return l && !l.revokedAt && l.askedOn && managesLink(db, viewer, l)
+          ? [{ ...base, person: l.personId ? ref(l.personId) : null, celebration: celebrationRef(l.celebrationId), guest: l.label }] : [];
       }
       case 'say_thanks': return [{ ...base, celebration: n.subjectId === 'any' ? null : celebrationRef(n.subjectId) }];
       // Whose sign-in, and who asked to reset it (Gate routes M1): to the person, the other admins, the people of their draws.
@@ -495,6 +524,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone,
+      guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
       signOutUrl: cfg.mode === 'homerslab' ? cfg.signOutUrl ?? null : null,
       inviteUrl: cfg.mode === 'homerslab' && viewer.role === 'admin' ? cfg.inviteUrl ?? null : null,
@@ -518,6 +548,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         next: mine[0] ?? null,
         celebrations: mine,
         wishes: listOf(viewer.id, f),
+        together: asksFor(db, viewer).map(together),
         suggestions: approvals.filter(({ w }) => w.personId === viewer.id).sort(byPosition).map(wish),
         toApprove: approvals.filter(({ w }) => w.personId !== viewer.id).sort(byPosition).map(wish),
         suggested: wishes(wishesAddedBy(db, viewer.id, 'suggested')).filter((w) => w.personId !== viewer.id && !sealedFor(w.personId)),
@@ -547,6 +578,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         celebrations: upcoming(celebrationsOf(p.id)),
         wishes: listOf(p.id, f),
         keeps: keeps(db, viewer, p),
+        shareUntil: cfg.guestLinks && sharesFor(db, viewer, p) ? shareUntil(p.id) : null,
         // The viewer's own "Remind me" about them (never anyone else's; null on one's own page).
         reminder: reminderFor(p.id),
         // Only for someone giving to them: absent (never read) for the person and for kids.
@@ -561,7 +593,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         past: all.filter((c) => !c.upcoming).sort((a, b) => b.nextDate.localeCompare(a.nextDate)),
       });
     },
-    celebration: (id: string): Viewed<api.Celebration> => answer(celebration(mustGetCelebration(db, id))),
+    celebration: (id: string): Viewed<api.Celebration> => answer(celebration(mustGetCelebration(db, shownAs(db, id)))),
     /**
      * A celebration's draw as the viewer may see it: who is in it, its settings, "4 of 6 opened"; the exclusions for
      * its host only; the viewer's own receiver once they opened theirs; every pair, for the participants and the host,
@@ -767,6 +799,9 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         wishes: wishes(reach),
         questions: questions(reach),
         lastDay: lastDayOf(db, l),
+        endsAt: l.endsAt, opensLeft: l.maxOpens === null ? null : Math.max(0, l.maxOpens - l.opensUsed),
+        // Only the name they are called by, of whoever made it: their guest knows them.
+        sharedBy: l.kind === 'share' ? (l.createdBy ? getPerson(db, l.createdBy)?.name.split(' ')[0] : undefined) ?? null : null,
         // Open on a second device: the guest is told since when, so someone else opening it shows (ADR 0009).
         secondDeviceOn: l.secondAt ? dayOfInstant(cfg.timezone, l.secondAt) : null,
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by

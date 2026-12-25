@@ -164,7 +164,8 @@ a share link is made by another grown-up (a kid's: a parent), never by the perso
 its maker, once; the person's pages list no link for them; a household session a link is not for cannot open it; a
 guest's only-made claims go when they can no longer manage them; guests are marked as guests and never carry a
 household member's name; a Reserved row with an unknown buyer is an imported reservation an admin can release; ideas
-show only their day; no guest link under HomersLab until Homeward #317.
+show only their day; under a home server's edge, no guest link until
+that edge promises to let guests in (`contracts/edge-paths-v1.md`).
 After its second review: a link opens on one device (the first exchange spends it, the session lasts as long as the
 link, another device is told it was opened elsewhere, its maker sees "opened"); a guest session left in a browser
 never opens with a household session it is not for.
@@ -186,10 +187,15 @@ the PWA's service worker keeps the offline shell and never touches `/api`.
 
 2026-12-24 (decided by the user; ADR 0003, 0009, 0011): a giver may say the day they give a gift and change it up to
 and on that day; from the next day its person has it, for good. "Add from a link" reads any public shop unless
-`KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under HomersLab: the listed ones). A link opens on two devices; the
+`KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under a home server's edge: the listed ones, or `*` for any). A link opens on two devices; the
 guest's page and its maker see the second one. Adding a wish starts with one box for a link or plain words: a pasted
 link is read at once, without a press, what someone typed is never replaced, and a shop that does not answer stops
 nobody. "I'll get it" asks for the day, with "I don't know the day yet".
+
+2026-12-25 (decided by the user on mockups; ADR 0007, 0009): a share link ends at a time or after a number of opens, both
+picked by its maker ("Choosing a gift": a week after the person's next celebration, 20 opens); what its guest took stays
+taken when it ends and is freed when it is stopped; its maker may keep it longer and its guest may ask for that; draw
+links stay as they were. Two birthdays on one day become one celebration only when both say yes (a kid's: a parent).
 
 2026-12-24, the look (approved by the user on mockups, teal with violet): three places named Wishes, Family and Year in
 one bar, at the bottom of a phone with a plus, on top of anything wider. Wishes says how long until the next celebration,
@@ -234,3 +240,10 @@ its draw too. ADR 0012.
 or add a photo of their own instead. Lists show it small beside the wish, or the wish's first letter when there is none.
 Keepsake keeps its own small copy without a photo's hidden details; whoever sees the wish sees it. A kid adds photos of
 their own only when a parent lets them. ADR 0013.
+
+**Starting a celebration** (approved by the user on mockups, 2026-12-25). It has a place where it will appear: a slot
+under "Together" on the Year, beside "Birthdays come by themselves". The plus makes a celebration there; on the front
+page and the family's it asks "a wish or a celebration?"; on a list, a person or a celebration it stays the page's own
+wish, in one tap. Kids make none, and their plus adds a wish. With nothing planned together the front page offers it to
+grown-ups. A new one starts with only whoever makes it; one tap ticks everyone, the adults or the kids. It lands on its
+page with what comes next (wishes, the draw); "Not sure of the day?" comes after the lists.

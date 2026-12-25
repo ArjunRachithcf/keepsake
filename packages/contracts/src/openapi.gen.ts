@@ -803,10 +803,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes another birthday on the same day one with this (the host of either, or an admin); nothing is lost, and it can be split */
+        /** One celebration for two birthdays on the same day: asks the other side, or says yes when it asked. By the people themselves (a kid's: a parent); whoever speaks for both does it at once. Nothing is lost, and it can be split */
         post: operations["mergeBirthdays"];
         /** Splits a shared birthday into each person's own again, with their wishes (the host of any of them, or an admin) */
         delete: operations["splitBirthdays"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/celebrations/{celebrationId}/merge/{otherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                otherId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Ends the ask for one celebration between two birthdays: taken back by whoever asked, or not this time by whoever was asked. Nobody is told */
+        delete: operations["dropBirthdayAsk"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1016,7 +1036,7 @@ export interface paths {
         get: operations["getCalendarLink"];
         /** What the caller's calendar link shows; its address stays */
         put: operations["changeCalendarLink"];
-        /** A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode until its edge lets calendars in */
+        /** A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode unless its edge lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
         post: operations["makeCalendarLink"];
         /** Ends the caller's calendar link at once (also when there is none) */
         delete: operations["endCalendarLink"];
@@ -1102,6 +1122,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/links/{linkId}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                linkId: components["parameters"]["linkId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keeps a share link longer (whoever may make it now): a new time and all its opens again, on the same address and devices, with everything its guest did. Refused for a draw link, which ends with its day */
+        post: operations["keepLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/links/{linkId}/address": {
         parameters: {
             query?: never;
@@ -1113,7 +1152,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused under HomersLab until its edge lets guests in (Homeward #317) */
+        /** A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS) */
         post: operations["reissueLink"];
         delete?: never;
         options?: never;
@@ -1132,7 +1171,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode until guests can reach Keepsake (Homeward #317) */
+        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS) */
         post: operations["shareLink"];
         delete?: never;
         options?: never;
@@ -1151,7 +1190,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A personal draw link for one named guest (the host; refused in homerslab mode until guests can reach Keepsake): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
+        /** A personal draw link for one named guest (the host; refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS)): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
         post: operations["inviteGuest"];
         delete?: never;
         options?: never;
@@ -1204,6 +1243,23 @@ export interface paths {
         put?: never;
         /** A guest's link token (from the link's #fragment) for a session cookie (__Host-keepsake_guest) on up to two devices: the second exchange spends the token, and a session lasts as long as the link (at most 400 days); a browser that opened it may exchange again, a third gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in */
         post: operations["startGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guest asks for a new link, for one that ended or that two other devices opened: whoever may give one is told, once a day a link. The answer is the same for every link, known or not */
+        post: operations["askForLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1579,8 +1635,10 @@ export interface components {
             /** @description homerslab only, signed out (signed in at the edge without a role): KEEPSAKE_EDGE_NAME, the name people read for what signs them in (default Homeward) */
             edgeName?: string;
         };
+        /** @description The link's token, or, on a device that opened it, its id (one of them) */
         EnrolOptionsInput: {
-            token: string;
+            token?: string;
+            link?: components["schemas"]["Id"];
             /** @description The first admin's name (setup link only) */
             name?: string;
         };
@@ -1634,6 +1692,10 @@ export interface components {
             signOutUrl: string | null;
             /** @description homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge's invitation); a path on this origin (/…) or an https:// address. null otherwise */
             inviteUrl: string | null;
+            /** @description Whether people outside the household can open a link here (ADR 0009): standalone, or an edge that lets guests in (KEEPSAKE_EDGE_GUESTS) */
+            guestLinks: boolean;
+            /** @description Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
+            calendarLinks: boolean;
             /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
             timeZone: string;
             /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on) */
@@ -1819,12 +1881,14 @@ export interface components {
         };
         /** @description A pointer to something new (ADR 0010): question, its person's question reached them (a kid's: their parents); answered, the caller's question was answered; draw, names drawn (or drawn again, or cleared); remind, a celebration coming (person: whose, for "Remind me"); reveal, a draw's pairs show; say_thanks, gifts reached the caller; thanked, someone thanked the caller (person: whose gift) */
         Notice: {
+            /** @description link_asked: whom the link is for, as its maker wrote it */
+            guest: string | null;
             id: string;
             /**
-             * @description reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen
+             * @description link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined";
             on: components["schemas"]["Day"];
             read: boolean;
             celebration: components["schemas"]["CelebrationRef"] | null;
@@ -2017,6 +2081,22 @@ export interface components {
             on: components["schemas"]["Day"];
         };
         GuestLink: {
+            /** @description A share link: when it ends (null: no limit of its own) */
+            endsAt: components["schemas"]["DateTime"] | null;
+            /** @description How many visits it opens (null: any number) */
+            maxOpens: number | null;
+            opensUsed: number;
+            /**
+             * @description Why it opens nothing new: its time is up, or its opens are. What its guest took stays taken
+             * @enum {unknown}
+             */
+            ended: "time" | "opens" | null;
+            /** @description The day its guest asked for a new link, until it is kept longer or gets a new address */
+            askedOn: components["schemas"]["Day"] | null;
+            /** @description A share link: until when it would work if kept now for choosing a gift */
+            until: components["schemas"]["ShareUntil"] | null;
+            /** @description How many gifts its guest said they will get and has not given yet */
+            holds: number;
             id: components["schemas"]["Id"];
             /** @enum {unknown} */
             kind: "share" | "draw";
@@ -2041,6 +2121,26 @@ export interface components {
             /** @description How many new addresses it got */
             reissueCount: number;
         };
+        ShareUntil: {
+            /** @description The last day */
+            day: components["schemas"]["Day"];
+            /** @description The celebration it is a week after (null: none coming, so 30 days) */
+            celebration: string | null;
+        };
+        LinkLimitsInput: {
+            lasts?: components["schemas"]["LinkLasts"];
+            opens?: components["schemas"]["LinkOpens"];
+        };
+        /**
+         * @description How long the link works; celebration (when not said): until a week after the person's next one
+         * @enum {unknown}
+         */
+        LinkLasts: "24h" | "7d" | "30d" | "celebration" | "1y";
+        /**
+         * @description How many visits it opens; 20 when not said, null for any number
+         * @enum {unknown}
+         */
+        LinkOpens: 1 | 3 | 5 | 10 | 20 | null;
         GuestLinks: {
             links: components["schemas"]["GuestLink"][];
         };
@@ -2076,6 +2176,8 @@ export interface components {
         ShareLinkInput: {
             /** @description Who it is for (Godmother, the neighbours) */
             label: string;
+            lasts?: components["schemas"]["LinkLasts"];
+            opens?: components["schemas"]["LinkOpens"];
         };
         DrawLinkInput: {
             /** @description The guest's name */
@@ -2088,6 +2190,12 @@ export interface components {
             name: string;
         };
         GuestPage: {
+            /** @description When a share link ends (null: no limit of its own) */
+            endsAt: components["schemas"]["DateTime"] | null;
+            /** @description How many more visits it opens after this one (null: any number) */
+            opensLeft: number | null;
+            /** @description A share link: the first name of whoever made it */
+            sharedBy: string | null;
             /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
             timeZone: string;
             /** @description The link's id: the guest page names it in X-Keepsake-Link */
@@ -2220,8 +2328,8 @@ export interface components {
                 /** @description The age they turn on nextDate, when the year is known */
                 turns: number | null;
             }[];
-            /** @description A birthday: the others on the same day the caller may make one with it */
-            sameDay: components["schemas"]["CelebrationRef"][];
+            /** @description A birthday: the others on the same day, for whoever speaks for either (the person; a kid's parent) */
+            sameDay: components["schemas"]["SameDay"][];
             /** @description A shared birthday the caller may split again */
             canSplit: boolean;
             host: components["schemas"]["PersonRef"] | null;
@@ -2303,6 +2411,27 @@ export interface components {
             reminded: boolean;
             /** @description Whom the caller answers for: themselves when asked, and their kids */
             answersFor: components["schemas"]["Id"][];
+        };
+        SameDay: {
+            /** @description The birthday the caller speaks for */
+            mine: components["schemas"]["Id"];
+            /** @description The other one */
+            id: components["schemas"]["Id"];
+            /** @description The other one's name */
+            name: string;
+            /** @description The day they share, when it next comes */
+            date: components["schemas"]["Day"];
+            /**
+             * @description Whether the caller's side asked for one celebration, or was asked
+             * @enum {unknown}
+             */
+            ask: "none" | "sent" | "received";
+            /** @description The caller speaks for both: no asking */
+            both: boolean;
+            /** @description Whose birthday the caller's is */
+            ours: components["schemas"]["Id"][];
+            /** @description Whose the other is */
+            theirs: components["schemas"]["Id"][];
         };
         MergeInput: {
             /** @description The other birthday */
@@ -2426,6 +2555,8 @@ export interface components {
             lists: components["schemas"]["PersonList"][];
         };
         PersonPage: {
+            /** @description For whoever may share their wishes by link: until when one for choosing a gift works; else null */
+            shareUntil: components["schemas"]["ShareUntil"] | null;
             /** @description The caller's own "Remind me" about them (days before each of their celebrations), or null; always null on one's own page */
             reminder: number | null;
             /** @description Only for someone giving to them (a grown-up who is not the person): their questions once delivered, without askers; the caller's own from the moment they asked, marked mine. Absent for the person and kids */
@@ -2442,6 +2573,8 @@ export interface components {
             keeps: boolean;
         };
         Home: {
+            /** @description Someone born on the same day would like one celebration, waiting for the caller's yes (their own, or their kid's) */
+            together: components["schemas"]["SameDay"][];
             /** @description Thank-yous for gifts the caller gave (always empty for kids) */
             thanked: components["schemas"]["ThankedYou"][];
             /** @description Questions for the caller (and, for a kid's parent, the kid's) delivered and waiting for an answer; never who asked. Always empty for kids */
@@ -2562,6 +2695,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Wish"];
+            };
+        };
+        /** @description The guest's link has ended; what they said they will get stays taken */
+        Ended: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Too many tries; wait a minute */
@@ -4157,6 +4299,33 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    dropBirthdayAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+                otherId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     getDraw: {
         parameters: {
             query?: never;
@@ -4585,6 +4754,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooMany"];
         };
     };
     celebrationFile: {
@@ -4658,6 +4828,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    keepLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                linkId: components["parameters"]["linkId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkLimitsInput"];
+            };
+        };
+        responses: {
+            /** @description The link as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     reissueLink: {
@@ -4805,6 +5006,33 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
+        };
+    };
+    askForLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Asked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooMany"];
         };
     };
@@ -4823,6 +5051,7 @@ export interface operations {
             200: components["responses"]["GuestAnswer"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            410: components["responses"]["Ended"];
         };
     };
     guestCelebrationFile: {
@@ -4849,6 +5078,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            410: components["responses"]["Ended"];
         };
     };
     setGuestName: {
@@ -4871,6 +5101,8 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     openGuestDraw: {
@@ -4890,6 +5122,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestPicture: {
@@ -4915,6 +5149,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            410: components["responses"]["Ended"];
         };
     };
     guestClaim: {
@@ -4941,6 +5176,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestUnclaim: {
@@ -4968,6 +5205,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestEditClaim: {
@@ -4994,6 +5233,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestAsk: {
@@ -5018,6 +5259,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     endGuest: {
@@ -5041,6 +5284,8 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            410: components["responses"]["Ended"];
+            429: components["responses"]["TooMany"];
         };
     };
     listNotices: {

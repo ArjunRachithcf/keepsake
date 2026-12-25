@@ -142,6 +142,9 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0009_birthdays_theirs_alone': { sha256: 'f3e0938937a84736506c18b105894cdc3e1a66744ea9b4e7f7761539ee7ff563', when: 1798163699495 },
   '0010_shared_birthdays': { sha256: 'c47b28a2e196a520093c4f785dfc23ce372d19437358ef99fa7b6b96498e35cd', when: 1798164476548 },
   '0011_day_plans': { sha256: '43b8e46fe7d8402784d9c8c794e5ecf530f88dde438c9c6182a10a38bc0e2bdd', when: 1798165969476 },
+  '0012_calendar_feed': { sha256: '4b2b8c62ac1ceb6f3c6d1ac8fb8cabe6b5a4f022d451beb18adb90418639b4ae', when: 1798182641013 },
+  '0013_wish_pictures': { sha256: '70e3f7063c4e4dc53a78e8fa14ac260d44a20887fd2131f26cb91490c4162f7e', when: 1798183781877 },
+  '0014_link_ends': { sha256: '63909f43a2d537b49f1240090d1ff361bf54e656d1febc837be4db768c833d07', when: 1798191594292 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

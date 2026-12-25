@@ -334,10 +334,10 @@ describe('share links', () => {
     expect(db.select().from(t.guestSession).all()).toHaveLength(1);
   });
 
-  it('a guest session ends after 30 days unused, and goes on while used (review L-2)', async () => {
+  it('a guest session of a link without a count ends after 30 days unused, and goes on while used (review L-2)', async () => {
     const db = household();
     const s = await start(db);
-    const made = (await ok(s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' }))).json();
+    const made = (await ok(s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother', lasts: '1y', opens: null }))).json();
     const t0 = Date.now();
     pin(new Date(t0));
     try {
@@ -389,7 +389,9 @@ describe('share links', () => {
     // The scarf was given last Christmas: gone for givers. Quinn's claim on the kite names nobody.
     expect(page.wishes.map((w: { id: string }) => w.id).sort()).toEqual([lantern, kite].sort());
     expect(page.wishes.find((w: { id: string }) => w.id === kite).gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: false }]);
-    const body = JSON.stringify(page);
+    // The one name on it, on purpose: the first name of whoever shared it (2026-12-25).
+    expect(page.sharedBy).toBe('Alex');
+    const body = JSON.stringify({ ...page, sharedBy: null });
     for (const leak of ['Quinn', 'p_quinn', 'Alex', 'p_alex', 'ideas']) expect(body, leak).not.toContain(leak);
     expect((await as(h, 'gR').send('PUT', '/api/guest/wishes/w_sam_book/claim', { quantity: 1 })).statusCode).toBe(404);
     expect((await as(h, 'gR').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 })).statusCode).toBe(404);
@@ -907,7 +909,7 @@ describe('under HomersLab, guest links wait for the edge (Gate routes L5)', () =
     const send = (url: string, headers: Record<string, string>, payload?: object) => built.app.inject({ method: 'POST', url, headers, payload, remoteAddress: '127.0.0.1' });
     expect((await send('/api/people/p_robin/links', alex, { label: 'Friends' })).statusCode).toBe(409);
     const reissue = await send('/api/links/l_leo/address', alex);
-    expect([reissue.statusCode, reissue.json()]).toEqual([409, { error: 'guest links work once guests can reach Keepsake' }]);
+    expect([reissue.statusCode, reissue.json()]).toEqual([409, { error: 'guest links are off on this home server' }]);
     expect((await send('/api/guest/session', { origin: ORIGIN }, { token: 'b'.repeat(43) })).statusCode).toBe(409);
   });
 });

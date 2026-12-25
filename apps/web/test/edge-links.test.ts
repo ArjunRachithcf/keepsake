@@ -87,7 +87,7 @@ describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'
   it('the list of guest links says the household\'s edge lets guests in, and names no product', async () => {
     vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links: [] }) }));
     const make = { label: 'Who it is for', field: 'label' as const, url: '/people/p_sam/links', button: 'Make a link' };
-    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: household('Rachith'), reload: async () => undefined } }, h(LinksList, { title: 'Shared by link', make }))); });
+    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: { ...household('Rachith'), guestLinks: false }, reload: async () => undefined } }, h(LinksList, { title: 'Shared by link', make }))); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const text = host.textContent ?? '';
     expect(text).toContain('Rachith lets guests in');

@@ -1,7 +1,7 @@
 // Birthdays (ADR 0007): a person's birthday is a yearly celebration marked as theirs (`birthday_of`), and nothing else
 // is stored, so the two cannot disagree. Everyone has one and sets their own (the app asks before anything else); it is a
 // whole date, and its year gives the age they turn (`birth_year`). One from before may lack its year: MM-DD until they say.
-import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -83,7 +83,7 @@ export function setBirthday(db: Db, me: Person, personId: string, birthday: stri
   if (c) {
     if (!c.birthdayOf) onlyTheirs(db, c, p.id);
     else if (dayOfYear(c) !== day) splitBirthday(db, c); // another day: no longer a shared one
-    if (dayOfYear(c) !== day) clearDays(db, c.id);
+    if (dayOfYear(c) !== day) { clearDays(db, c.id); clearAsks(db, c.id); }
     db.update(t.celebration).set({ birthdayOf: p.id, birthYear, ...(dayOfYear(c) === day ? {} : { date: lastTime(day, today) }) }).where(eq(t.celebration.id, c.id)).run();
     return;
   }
@@ -107,6 +107,9 @@ const hasDraw = (db: Db, celebrationId: string) => Boolean(db.select({ id: t.dra
  * Shared birthdays: two people born on the same day have a birthday each, and may make them one celebration. Each keeps
  * their own row (their birthdate is only there); the merged one points at the other (`merged_into`), is not shown, and
  * its person and wishes are in the other meanwhile. So it is undone at any time, and by itself when a day changes.
+ * It takes a yes from both (2026-12-25): one asks (`birthday_ask`), the other says yes. Only the people themselves, and
+ * for a kid a parent; no admin decides it for them. Whoever speaks for both does it at once. In one that is shared
+ * already, the yes of anyone in it counts, as any of them may split it.
  */
 const mergedIn = (db: Db, id: string) => db.select().from(t.celebration).where(eq(t.celebration.mergedInto, id)).all();
 /** The birthdays a celebration is: its own, and any merged into it. */
@@ -134,23 +137,79 @@ function carry(db: Db, personId: string, from: string, to: string): void {
   db.update(t.wish).set({ celebrationId: to }).where(and(eq(t.wish.celebrationId, from), eq(t.wish.personId, personId))).run();
 }
 
-/** The birthdays on the same day that could be one with it, for someone who changes either. */
-export function sameDay(db: Db, me: Person, c: Celebration): Celebration[] {
+/** Whether someone's yes counts for a birthday: a grown-up's own (or one they share), or a kid's they are a parent of. */
+const speaksFor = (db: Db, me: Person, c: Celebration) => me.role !== 'kid'
+  && birthdaysIn(db, c).some((b) => b.birthdayOf === me.id || managesKid(db, me, mustGetPerson(db, b.birthdayOf!)));
+/** Whoever's yes counts for a birthday. */
+export const askedFor = (db: Db, c: Celebration): string[] => household(db).filter((p) => speaksFor(db, p, c)).map((p) => p.id);
+
+/** Two birthdays on one day, as someone who speaks for one sees them: theirs, the other, and who asked whom so far. */
+export interface SameDay { mine: Celebration; other: Celebration; ask: 'none' | 'sent' | 'received'; both: boolean }
+const asked = (db: Db, from: string, to: string) => Boolean(db.select().from(t.birthdayAsk).where(and(eq(t.birthdayAsk.fromId, from), eq(t.birthdayAsk.toId, to))).get());
+/** Every ask from or to a birthday goes: its day changed, or it is with others now. */
+const clearAsks = (db: Db, id: string) => db.delete(t.birthdayAsk).where(or(eq(t.birthdayAsk.fromId, id), eq(t.birthdayAsk.toId, id))).run();
+
+/** The birthdays on the same day that could be one with it, for someone who speaks for either. */
+export function sameDay(db: Db, me: Person, c: Celebration): SameDay[] {
+  const here = speaksFor(db, me, c);
+  return onSameDay(db, c).flatMap((o): SameDay[] => {
+    const there = speaksFor(db, me, o);
+    if (!here && !there) return [];
+    const [mine, other] = here ? [c, o] : [o, c];
+    return [{ mine, other, both: here && there, ask: asked(db, mine.id, other.id) ? 'sent' : asked(db, other.id, mine.id) ? 'received' : 'none' }];
+  });
+}
+/** Asks waiting for someone's yes, for their own birthday and their kids'. */
+export const asksFor = (db: Db, me: Person): SameDay[] => db.select().from(t.birthdayAsk).all().flatMap((a) => {
+  const c = getCelebration(db, a.toId);
+  return c && speaksFor(db, me, c) ? sameDay(db, me, c).filter((s) => s.mine.id === c.id && s.other.id === a.fromId && s.ask === 'received' && !s.both) : [];
+});
+function onSameDay(db: Db, c: Celebration): Celebration[] {
   if (!c.birthdayOf || c.mergedInto || hasDraw(db, c.id)) return [];
   return db.select().from(t.celebration).where(and(isNotNull(t.celebration.birthdayOf), isNull(t.celebration.mergedInto), ne(t.celebration.id, c.id))).all()
-    .filter((o) => dayOfYear(o) === dayOfYear(c) && (canChange(me, c) || canChange(me, o)) && !hasDraw(db, o.id));
+    .filter((o) => dayOfYear(o) === dayOfYear(c) && !hasDraw(db, o.id));
 }
-export const maySplit = (db: Db, me: Person, c: Celebration) => { const all = birthdaysIn(db, c); return all.length > 1 && all.some((b) => canChange(me, b)); };
+/** Anyone whose birthday it is (a kid's parent), whoever hosts it; and whoever may change either. */
+const splits = (db: Db, me: Person, c: Celebration) => speaksFor(db, me, c) || birthdaysIn(db, c).some((b) => canChange(me, b));
+export const maySplit = (db: Db, me: Person, c: Celebration) => birthdaysIn(db, c).length > 1 && splits(db, me, c);
 
-/** Makes two birthdays on the same day one celebration: `withId` goes into `id`. */
-export function mergeBirthdays(db: Db, me: Person, id: string, withId: string): void {
+/** What someone who speaks for either has between two birthdays; refuses everyone else, and other days. */
+function between(db: Db, me: Person, id: string, withId: string): SameDay {
   const c = mustGetCelebration(db, id);
   const o = mustGetCelebration(db, withId);
-  if (!canChange(me, c) && !canChange(me, o)) throw new Refused(403, 'only its host or an admin changes a celebration');
-  if (!sameDay(db, me, c).some((x) => x.id === o.id)) throw new Refused(409, 'only birthdays on the same day become one');
+  if (!speaksFor(db, me, c) && !speaksFor(db, me, o)) throw new Refused(403, 'only whoever was born that day, or a kid\'s parent, asks for one celebration');
+  const s = c.id === o.id ? undefined : sameDay(db, me, c).find((x) => x.mine.id === o.id || x.other.id === o.id);
+  if (!s) throw new Refused(409, 'only birthdays on the same day become one');
+  return s;
+}
+
+/**
+ * One celebration for two birthdays: asked for, or, when the other side asked already, agreed to. Returns what became of
+ * it and who is told, if anyone.
+ */
+export function togetherBirthdays(db: Db, me: Person, id: string, withId: string, today: string): { kind: 'birthday_asked' | 'birthday_joined'; id: string; people: string[] } | null {
+  const s = between(db, me, id, withId);
+  if (s.both) { merge(db, s.mine, s.other); return null; }
+  if (s.ask === 'received') {
+    const people = askedFor(db, s.other);
+    merge(db, s.other, s.mine);
+    return { kind: 'birthday_joined', id: s.other.id, people };
+  }
+  if (s.ask === 'sent') return null;
+  db.insert(t.birthdayAsk).values({ fromId: s.mine.id, toId: s.other.id, askedOn: today }).run();
+  return { kind: 'birthday_asked', id: s.mine.id, people: askedFor(db, s.other) };
+}
+/** Taken back by whoever asked, or "Not this time": the ask is gone, and nobody is told. */
+export function dropBirthdayAsk(db: Db, me: Person, id: string, withId: string): void {
+  const { mine, other } = between(db, me, id, withId);
+  for (const [from, to] of [[mine.id, other.id], [other.id, mine.id]] as const) db.delete(t.birthdayAsk).where(and(eq(t.birthdayAsk.fromId, from), eq(t.birthdayAsk.toId, to))).run();
+}
+
+/** Two birthdays on the same day as one celebration: `o` goes into `c`. */
+function merge(db: Db, c: Celebration, o: Celebration): void {
   db.transaction((x) => {
     const tx = x as unknown as Db;
-    for (const x of [c, o]) clearDays(tx, x.id); // chosen for one of them, not for both
+    for (const x of [c, o]) { clearDays(tx, x.id); clearAsks(tx, x.id); } // chosen for one of them, not for both
     named(tx, c, () => {
       for (const b of birthdaysIn(tx, o)) {
         carry(tx, b.birthdayOf!, o.id, c.id);
@@ -163,7 +222,7 @@ export function mergeBirthdays(db: Db, me: Person, id: string, withId: string): 
 /** Each their own again. */
 export function splitBirthdays(db: Db, me: Person, id: string): void {
   const c = mustGetCelebration(db, id);
-  if (!birthdaysIn(db, c).some((b) => canChange(me, b))) throw new Refused(403, 'only its host or an admin changes a celebration');
+  if (!splits(db, me, c)) throw new Refused(403, 'only its host or an admin changes a celebration');
   splitBirthday(db, c);
 }
 
@@ -171,6 +230,7 @@ export function splitBirthdays(db: Db, me: Person, id: string): void {
 function splitBirthday(db: Db, b: Celebration): void {
   const c = b.mergedInto ? getCelebration(db, b.mergedInto) : b;
   if (!c) return;
+  clearAsks(db, c.id); // asked of all of them together
   db.transaction((x) => {
     const tx = x as unknown as Db;
     named(tx, c, () => {

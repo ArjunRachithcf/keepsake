@@ -374,11 +374,13 @@ describe('sign-in', () => {
     expect(other.every((c) => c === 200)).toBe(true);
   });
 
-  it('the five sign-in steps share one budget of 20 a minute per client (Gate routes L3)', async () => {
-    const routes = ['/api/auth/sign-in/options', '/api/auth/sign-in/verify', '/api/auth/enrol/options', '/api/auth/enrol/verify', '/api/guest/session'];
+  it('the four sign-in steps share one budget of 20 a minute per client (Gate routes L3), and guests opening a link have their own', async () => {
+    const routes = ['/api/auth/sign-in/options', '/api/auth/sign-in/verify', '/api/auth/enrol/options', '/api/auth/enrol/verify'];
     const codes: number[] = [];
-    for (let i = 0; i < 25; i++) codes.push((await app.inject({ method: 'POST', url: routes[i % 5]!, headers: H, payload: {}, remoteAddress: '192.0.2.44' })).statusCode);
+    for (let i = 0; i < 25; i++) codes.push((await app.inject({ method: 'POST', url: routes[i % 4]!, headers: H, payload: {}, remoteAddress: '192.0.2.44' })).statusCode);
     expect([codes.slice(0, 20).includes(429), codes.slice(20)]).toEqual([false, [429, 429, 429, 429, 429]]);
+    // Used up for the family's steps, not for a guest's (2026-12-25; test/edge-paths.test.ts has the other way round).
+    expect((await app.inject({ method: 'POST', url: '/api/guest/session', headers: H, payload: {}, remoteAddress: '192.0.2.44' })).statusCode).toBe(401);
   });
 
   it('IPv6 counts by /64: one host cannot spread its tries over its addresses', async () => {

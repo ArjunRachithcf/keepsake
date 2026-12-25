@@ -63,6 +63,13 @@ export interface Config {
    */
   shopHosts: readonly string[];
   /**
+   * Whether people outside the household may use a guest link (ADR 0009), and calendars a calendar link (ADR 0012).
+   * Standalone: always. homerslab: once the edge promises it lets exactly those paths through
+   * (contracts/edge-paths-v1.md: KEEPSAKE_EDGE_GUESTS, KEEPSAKE_EDGE_CALENDARS); until then none is made or opened.
+   */
+  guestLinks: boolean;
+  calendarLinks: boolean;
+  /**
    * homerslab only: where "Sign out" goes (KEEPSAKE_SIGN_OUT_URL), and where an admin invites someone
    * (KEEPSAKE_INVITE_URL). The edge signs people in, so these are its addresses: a path on this origin ("/…", not
    * "//…") or an absolute https:// address (`edgeUrl`). null: not shown.
@@ -82,7 +89,7 @@ export interface Config {
   edgeName: string;
 }
 
-/** KEEPSAKE_SHOP_HOSTS=*: any public shop (standalone only). */
+/** KEEPSAKE_SHOP_HOSTS=*: any public shop (standalone's default; homerslab's only when whoever runs it says so). */
 export const ANY_SHOP = '*';
 
 export type SealingKeySource = { value: string } | { file: string; create: boolean };
@@ -93,6 +100,18 @@ export type SealingKeySource = { value: string } | { file: string; create: boole
  * KEEPSAKE_EDGE_IDENTITY to this value once its edge does that; until then homerslab mode does not start.
  */
 export const EDGE_IDENTITY = 'homerslab-v1';
+
+/** What the edge must promise before guests and calendars reach Keepsake under homerslab (contracts/edge-paths-v1.md). */
+export const EDGE_GUESTS = 'homerslab-guests-v1';
+export const EDGE_CALENDARS = 'homerslab-calendars-v1';
+/** Standalone: on. homerslab: only the exact promise; unset or empty is off, anything else refuses to start. */
+function edgePromise(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_EDGE_GUESTS' | 'KEEPSAKE_EDGE_CALENDARS', promise: string): boolean {
+  const v = env[key];
+  if (!v) return mode === 'standalone';
+  if (mode !== 'homerslab') throw new Error(`${key} is for homerslab mode only (standalone has no edge to promise it)`);
+  if (v !== promise) throw new Error(`${key} must be ${promise} or unset, not ${JSON.stringify(v)}`);
+  return true;
+}
 
 /** The VAPID subject when none is set: a reserved domain (RFC 2606), so it names no household (ADR 0010). */
 export const DEFAULT_VAPID_SUBJECT = 'mailto:keepsake@example.org';
@@ -155,6 +174,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     vapidSubject,
     egress,
     shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS, mode)),
+    guestLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_GUESTS', EDGE_GUESTS),
+    calendarLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_CALENDARS', EDGE_CALENDARS),
     signOutUrl,
     inviteUrl,
     signInUrl,
@@ -212,10 +233,7 @@ function shopHostsOf(v: string | undefined, mode: Mode): string[] {
   // Unset or empty (compose passes an empty one): the mode's default.
   const set = v?.trim().toLowerCase() || (mode === 'standalone' ? ANY_SHOP : 'off');
   if (set === 'off') return [];
-  if (set === ANY_SHOP) {
-    if (mode !== 'standalone') throw new Error('KEEPSAKE_SHOP_HOSTS: * is for standalone mode only (HomersLab lists each host Keepsake may reach)');
-    return [ANY_SHOP];
-  }
+  if (set === ANY_SHOP) return [ANY_SHOP];
   const hosts = set.split(',').map((h) => h.trim()).filter(Boolean);
   for (const h of hosts) if (!HOST.test(h) || isIP(h)) throw new Error(`KEEPSAKE_SHOP_HOSTS: host names only (no scheme, port, path or IP address), not ${h}`);
   if (hosts.length > 100) throw new Error('KEEPSAKE_SHOP_HOSTS: at most 100 shops');
