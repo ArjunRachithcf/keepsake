@@ -1,8 +1,9 @@
+// @vitest-environment happy-dom
 // The orbs' gentle physics (orbs.ts): balls collide with the big circle, the card's edges and each other, a spring pulls
 // each home, the energy stays bounded, nothing tunnels, and with the wander taken away everything settles home. The
 // stylesheet only lets orbs.ts move them where motion is welcome.
-import { describe, expect, it } from 'vitest';
-import { energy, makeWorld, step, STEP, TUNING, type World } from '../src/orbs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { energy, gapTo, IDLE, makeWorld, startOrbs, step, STEP, TUNING, type World } from '../src/orbs';
 import { all, selectors } from './css-rules';
 
 const run = (w: World, seconds: number, drive = 1, each?: (w: World) => void) => {
@@ -12,6 +13,8 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 
 /** The phone's Christmas hero: the big circle, the small orb hanging over the right edge, and its smaller company. */
 const hero = (seed = 1) => makeWorld(390, 282, { x: 372, y: 36, r: 110 }, [{ x: 370, y: 174, r: 46 }, { x: 361, y: 101, r: 17 }], seed);
+/** A block on Wishes (phone): the small orb's home hangs past the right and bottom edges and touches the big circle. */
+const block = (seed = 1) => makeWorld(390, 177, { x: 372, y: 36, r: 110 }, [{ x: 370, y: 174, r: 46 }], seed, [{ x: 20, y: 24, w: 290, h: 30 }, { x: 20, y: 62, w: 270, h: 22 }]);
 /** The welcome page on a phone: the lilac orb half over the teal circle, and two balls beside it. */
 const welcome = (seed = 2) => makeWorld(390, 844, { x: 370, y: 60, r: 150 }, [{ x: 322, y: 192, r: 42 }, { x: 360, y: 262, r: 20 }, { x: 248, y: 172, r: 13 }], seed);
 
@@ -29,11 +32,11 @@ describe('the orbs moving', () => {
       run(w, 120, 1, (w) => {
         for (const b of w.balls) {
           expect(Math.hypot(b.vx, b.vy)).toBeLessThanOrEqual(TUNING.vmax + 1e-9);
-          expect(dist(b, { x: b.hx, y: b.hy })).toBeLessThan(b.amp * 2 + 30);
+          expect(dist(b, { x: b.hx, y: b.hy })).toBeLessThanOrEqual(b.amp * TUNING.room + 1e-6);
           moved = Math.max(moved, dist(b, { x: b.hx, y: b.hy }));
         }
       });
-      expect(moved).toBeGreaterThan(5);
+      expect(moved).toBeGreaterThan(4);
       // still moving after two minutes
       const before = w.balls.map((b) => [b.x, b.y]);
       run(w, 1);
@@ -81,24 +84,72 @@ describe('the orbs moving', () => {
     expect(back).toBe(true);
   });
 
-  it('keeps an overlap the design draws (a ball half over the circle) and only stops it going deeper', () => {
+  it('keeps an overlap the design draws (a ball half over the circle): it sways into it only by its slack, then bounces', () => {
     const w = welcome();
     const rest = dist(w.balls[0]!, w.circle!);
     expect(rest).toBeLessThan(42 + 150);
-    run(w, 60, 1, (w) => expect(dist(w.balls[0]!, w.circle!)).toBeGreaterThanOrEqual(rest - 1e-6));
+    const slack = TUNING.slack * w.balls[0]!.amp + w.circle!.amp;
+    let deepest = Infinity;
+    run(w, 120, 1, (w) => { const d = dist(w.balls[0]!, w.circle!); deepest = Math.min(deepest, d); expect(d).toBeGreaterThanOrEqual(rest - slack - 1e-6); });
+    expect(deepest).toBeLessThan(rest); // it does meet it now and then
   });
 
-  it('keeps a ball inside the card, or no further out than its home hangs over the edge', () => {
+  it('keeps a ball inside the card, or no further out than a little past where its home hangs over the edge', () => {
     const w = hero();
     w.balls[1]!.vx = TUNING.vmax; w.balls[1]!.vy = -TUNING.vmax;
     run(w, 60, 1, (w) => {
       for (const b of w.balls) {
-        expect(b.x).toBeLessThanOrEqual(Math.max(390 - b.r, b.hx) + 1e-6);
-        expect(b.x).toBeGreaterThanOrEqual(Math.min(b.r, b.hx) - 1e-6);
-        expect(b.y).toBeLessThanOrEqual(Math.max(282 - b.r, b.hy) + 1e-6);
-        expect(b.y).toBeGreaterThanOrEqual(Math.min(b.r, b.hy) - 1e-6);
+        const s = TUNING.slack * b.amp + 1e-6;
+        expect(b.x).toBeLessThanOrEqual(Math.max(390 - b.r, b.hx + s));
+        expect(b.x).toBeGreaterThanOrEqual(Math.min(b.r, b.hx - s));
+        expect(b.y).toBeLessThanOrEqual(Math.max(282 - b.r, b.hy + s));
+        expect(b.y).toBeGreaterThanOrEqual(Math.min(b.r, b.hy - s));
       }
     });
+  });
+
+  it('bounces now and then instead of pressing: a ball boxed in on three sides is against something under a fifth of the time', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const w = block(seed), b = w.balls[0]!, c = w.circle!, box = w.box[0]!;
+      let frames = 0, against = 0, touches = 0, was = false;
+      run(w, 5);
+      run(w, 120, 1, () => {
+        frames++;
+        const now = dist(b, c) < w.withCircle[0]! + 0.3 || b.x > box.maxX - 0.3 || b.y > box.maxY - 0.3 || b.x < box.minX + 0.3 || b.y < box.minY + 0.3;
+        if (now) against++;
+        if (now && !was) touches++;
+        was = now;
+      });
+      expect(against / frames, `seed ${seed}`).toBeLessThan(0.2);
+      expect(touches, `seed ${seed}`).toBeGreaterThanOrEqual(4); // at least one touch every 30 s
+      // and it never presses along an edge: nowhere near the 54 px slides it once made, for its sway of 18
+      expect(Math.abs(b.x - b.hx)).toBeLessThanOrEqual(b.amp * TUNING.room);
+    }
+  });
+
+  it('never crosses the words: a ball comes no closer to a line of text than it rests', () => {
+    // a ball resting just below a title, swaying toward it
+    const w = makeWorld(390, 300, null, [{ x: 200, y: 110, r: 30 }], 3, [{ x: 40, y: 40, w: 300, h: 34 }]);
+    const rest = gapTo({ x: 200, y: 110, r: 30 }, w.walls[0]!)!;
+    expect(rest).toBeGreaterThan(0);
+    let nearest = Infinity;
+    run(w, 120, 1, (w) => { const g = gapTo(w.balls[0]!, w.walls[0]!)!; nearest = Math.min(nearest, g); expect(g).toBeGreaterThanOrEqual(-1e-6); });
+    expect(nearest).toBeLessThan(1); // it does reach the line, and stops there
+    // one already over a line at rest goes no deeper
+    const v = makeWorld(390, 300, null, [{ x: 200, y: 90, r: 30 }], 4, [{ x: 40, y: 40, w: 300, h: 34 }]);
+    const over = gapTo({ x: 200, y: 90, r: 30 }, v.walls[0]!)!;
+    expect(over).toBeLessThan(0);
+    run(v, 120, 1, (v) => expect(gapTo(v.balls[0]!, v.walls[0]!)!).toBeGreaterThanOrEqual(over - 1e-6));
+  });
+
+  it('strays from home no more than its sway in open space, give or take the spring', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const w = makeWorld(1000, 1000, null, [{ x: 500, y: 500, r: 46 }], seed);
+      let most = 0;
+      run(w, 120, 1, (w) => { most = Math.max(most, dist(w.balls[0]!, { x: 500, y: 500 })); });
+      expect(most).toBeLessThanOrEqual(w.balls[0]!.amp * 1.3);
+      expect(w.balls[0]!.amp).toBeLessThanOrEqual(18);
+    }
   });
 
   it('moves less than a radius a step, so nothing can tunnel', () => {
@@ -131,5 +182,110 @@ describe('the orbs in the stylesheet', () => {
     expect(ball.body).toMatch(/background:\s*var\(--orb-b\)/);
     expect(ball.body).toMatch(/pointer-events:\s*none/);
     expect(ball.body).toMatch(/z-index:\s*0/);
+  });
+  it('rests the welcome page\'s balls on a wide screen close enough to the small orb that they meet it now and then', () => {
+    // the wide welcome page (1440 by 900): its small orb and the two balls, as the stylesheet places them
+    const wide = (sel: string) => {
+      const r = all.find((x) => x.sel === sel && x.at.some((a) => /min-width:\s*901px/.test(a)) && /bottom:/.test(x.body))!;
+      const n = (p: string) => parseFloat(new RegExp(`(?:^|;|\\s)${p}:\\s*(-?[\\d.]+)px`).exec(r.body)![1]!);
+      return { size: n('width'), right: n('right'), bottom: n('bottom') };
+    };
+    const W = 1440, H = 900;
+    const disc = (d: { size: number; right: number; bottom: number }) => ({ x: W - d.right - d.size / 2, y: H - d.bottom - d.size / 2, r: d.size / 2 });
+    const orb = disc(wide('.ks-auth.has-orbs::after')), b1 = disc(wide('.ks-auth > .ks-ball')), b2 = disc(wide('.ks-auth > .ks-ball + .ks-ball'));
+    for (const b of [b1, b2]) {
+      const gap = dist(b, orb) - b.r - orb.r;
+      expect(gap).toBeGreaterThan(0); // clear of it at rest
+      expect(gap).toBeLessThan(18); // and within a sway of it
+    }
+    let touches = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const w = makeWorld(W, H, { x: 1290, y: 50, r: 310 }, [orb, b1, b2], seed);
+      const was = [false, false];
+      run(w, 120, 1, (w) => [1, 2].forEach((j, k) => {
+        const now = dist(w.balls[0]!, w.balls[j]!) < w.pair[0]![j]! + 0.3;
+        if (now && !was[k]) touches++;
+        was[k] = now;
+      }));
+    }
+    expect(touches / 4 / 4).toBeGreaterThanOrEqual(2); // two touches or more every 30 s, on average
+  });
+});
+
+describe('the orbs in the page', () => {
+  // a fake frame clock, observers that report every card on screen, and a card with one ball
+  let frames: Map<number, FrameRequestCallback>, nextId: number, now: number;
+  const flush = (ms = 16) => { now += ms; const f = [...frames.values()]; frames.clear(); for (const cb of f) cb(now); };
+  const media = (reduced: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduced-motion') ? reduced : false, media: q, addEventListener() {}, removeEventListener() {} }));
+  beforeEach(() => {
+    frames = new Map(); nextId = 1; now = 1000;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { const id = nextId++; frames.set(id, cb); return id; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.stubGlobal('IntersectionObserver', class { constructor(private cb: IntersectionObserverCallback) {} observe(el: Element) { this.cb([{ target: el, isIntersecting: true } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver); } unobserve() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    document.body.innerHTML = '<main id="main" class="ks-auth has-orbs" style="width:390px;height:844px;position:relative"><span class="ks-ball" style="position:absolute;width:40px;height:40px;left:200px;top:200px"></span></main>';
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete document.documentElement.dataset.motion; document.body.innerHTML = ''; });
+  const ball = () => document.querySelector<HTMLElement>('.ks-ball')!;
+  const settle = async () => { await new Promise((r) => setTimeout(r, 0)); };
+
+  it('moves the balls where motion is welcome', () => {
+    media(false);
+    const stop = startOrbs();
+    for (let i = 0; i < 200; i++) flush();
+    expect(ball().style.getPropertyValue('--orb-off')).toMatch(/px/);
+    expect(frames.size).toBe(1);
+    stop();
+    expect(frames.size).toBe(0);
+    expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+  });
+
+  it('asks for no frame at all and sets no offset under reduced motion, the system\'s or data-motion="reduce"', () => {
+    for (const [sys, attr] of [[true, false], [false, true]] as const) {
+      media(sys);
+      if (attr) document.documentElement.dataset.motion = 'reduce';
+      const stop = startOrbs();
+      expect(frames.size, `${sys} ${attr}`).toBe(0);
+      flush();
+      expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+      expect(document.querySelector('#main')!.hasAttribute('data-orbs')).toBe(false);
+      stop();
+      delete document.documentElement.dataset.motion;
+    }
+  });
+
+  it('stops at once and clears every offset when data-motion="reduce" is set while moving', async () => {
+    media(false);
+    const stop = startOrbs();
+    for (let i = 0; i < 200; i++) flush();
+    expect(ball().style.getPropertyValue('--orb-off')).toMatch(/px/);
+    document.documentElement.dataset.motion = 'reduce';
+    await settle();
+    expect(frames.size).toBe(0);
+    expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+    stop();
+  });
+
+  it('does not start where the person asked to save data', () => {
+    media(false);
+    vi.stubGlobal('navigator', { ...navigator, connection: { saveData: true } });
+    const stop = startOrbs();
+    expect(frames.size).toBe(0);
+    stop();
+  });
+
+  it('left alone, settles home and stops asking for frames; the next touch brings it back', () => {
+    media(false);
+    const stop = startOrbs();
+    for (let i = 0; i < 200; i++) flush();
+    // two minutes and more without a pointer, a key or a scroll, frame by frame
+    let n = 0;
+    while (frames.size && n < (IDLE + 60_000) / 16) { flush(); n++; }
+    expect(frames.size).toBe(0);
+    expect(ball().style.getPropertyValue('--orb-off')).toBe('0px 0px');
+    dispatchEvent(new Event('pointerdown'));
+    expect(frames.size).toBe(1);
+    stop();
   });
 });
