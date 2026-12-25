@@ -19,12 +19,28 @@ export function nextOf(id: string, upcoming: Celebration[]): Celebration | undef
   return theirs.find(isOwnDay) ?? theirs[0];
 }
 
+/** What the page last showed, for whoever is signed in: it is there at once on the way back, and a person's page starts with it. */
+interface Seen { me: string; upcoming: Celebration[] | null; waiting: Record<string, number>; wishes: Record<string, number> }
+let seen: Seen | null = null;
+export const familySeen = (me: string) => (seen?.me === me ? seen : null);
+
+/** Whoever celebrates next first: own days by how soon, then the rest in the household's order. */
+export function inOrder(people: Person[], upcoming: Celebration[]): Person[] {
+  const rank = (p: Person) => { const c = nextOf(p.id, upcoming); return c && isOwnDay(c) ? c.daysUntil : 10_000; };
+  return [...people].sort((a, b) => rank(a) - rank(b));
+}
+/** The colour of someone's block, and so of their page: soft for yourself. */
+export function toneOf(id: string, me: string, people: Person[], upcoming: Celebration[]): Tone {
+  const i = inOrder(people.filter((p) => p.id !== me), upcoming).findIndex((p) => p.id === id);
+  return i < 0 ? 'soft' : TONES[i % 4]!;
+}
+
 export function Family() {
   const { household, me } = useHousehold();
   const { added } = useAdding();
-  const [upcoming, setUpcoming] = useState<Celebration[] | null>(null);
-  const [waiting, setWaiting] = useState<Record<string, number>>({});
-  const [wishes, setWishes] = useState<Record<string, number>>({});
+  const [upcoming, setUpcoming] = useState<Celebration[] | null>(() => familySeen(me.id)?.upcoming ?? null);
+  const [waiting, setWaiting] = useState<Record<string, number>>(() => familySeen(me.id)?.waiting ?? {});
+  const [wishes, setWishes] = useState<Record<string, number>>(() => familySeen(me.id)?.wishes ?? {});
   const [adding, setAdding] = useState(false);
   const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -43,13 +59,10 @@ export function Family() {
     return () => { live = false; };
   }, [ids, added]);
 
+  useEffect(() => { seen = { me: me.id, upcoming, waiting, wishes }; }, [me.id, upcoming, waiting, wishes]);
+
   const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
-  const order = [...others].sort((a, b) => {
-    const x = at(a), y = at(b);
-    // own days first, by how soon; then the rest in the household's order
-    const rank = (c?: Celebration) => (c && isOwnDay(c) ? c.daysUntil : 10_000);
-    return rank(x) - rank(y);
-  });
+  const order = inOrder(others, upcoming ?? []);
   const sub = (p: Person) => {
     const c = at(p);
     const n = wishes[p.id];

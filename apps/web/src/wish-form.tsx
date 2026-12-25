@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, type Celebration, type LinkPreview, type Wish, type WishInput, type WishPatch } from './api';
 import { host, money, parseMoney, toMoneyText } from './format';
 import { useHousehold } from './household';
-import { Icon } from './icons';
+import { Icon, PopStar } from './icons';
+import { CountUp, Typed } from './typed';
 import { linkIn, nameInLink } from './shop-link';
 import { Level, Notice, StepRow, Switch, useBusy, useConfirm, useSheetBack } from './ui';
 
@@ -120,10 +121,10 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             {pasted && (found || !reading ? (
               <div className="ks-found">
                 <p className={`ks-found-mark${found ? '' : ' is-none'}`}><span aria-hidden="true"><Icon name={found ? 'check' : 'link'} /></span>{found ? 'Found it' : 'The link is kept'}</p>
-                {found && <p className="ks-found-name">{found}</p>}
+                {found && <p className="ks-found-name"><Typed text={found} /></p>}
                 {currency && found && household.addFromLink && (
                   <StepRow label="Price" sub={reading ? `Still looking at ${host(pasted)}` : pagePrice !== null ? `From ${host(pasted)}` : elsewhere ? `${elsewhere} at ${host(pasted)}` : `${host(pasted)} did not say`}>
-                    <span className={`ks-step-price${pagePrice === null ? ' is-none' : ''}`}>{pagePrice !== null ? money(pagePrice, currency) : reading ? `${currency} …` : ''}</span>
+                    <span className={`ks-step-price${pagePrice === null ? ' is-none' : ''}`}>{pagePrice !== null ? <CountUp to={pagePrice} show={(n) => money(n, currency)} /> : reading ? `${currency} …` : ''}</span>
                   </StepRow>
                 )}
                 <p className="ks-step-hint">{found ? 'You can change all of it on the next page.' : 'Its page did not say what it is: you do that on the next page.'}</p>
@@ -165,7 +166,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             <button type="button" aria-label="More" disabled={quantity >= 99} onClick={() => setQuantity(quantity + 1)}><Icon name="plus" /></button>
           </span>
         </StepRow>
-        <div className="ks-step-row is-switch"><Switch label="Most wanted" hint="Shown with a star" checked={mostWanted} onChange={setMostWanted} /></div>
+        <div className="ks-step-row is-switch"><PopStar on={mostWanted} /><Switch label="Most wanted" hint="Shown with a star" checked={mostWanted} onChange={setMostWanted} /></div>
         <More label="Add a note" set="Note" sub="Size, colour, anything that helps" value={note}>
           <textarea className="ks-box" id={`${id}-note`} aria-label="Note" rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </More>

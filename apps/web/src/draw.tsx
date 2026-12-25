@@ -5,7 +5,7 @@
 //
 // The server sends a giver's person only to that giver, once they opened theirs. Hiding it again is this page's: the
 // name is then not in the page at all, and after a reload the card starts hidden.
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
 import { dateTime, day, fractionDigits, numericDate, parseMoney, shortMoney, toMoneyText } from './format';
@@ -14,6 +14,7 @@ import { useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
+import { DrawStage, HoldToOpen } from './hold';
 
 /** An instant as the datetime-local field shows it (the browser's own time zone). */
 const toLocalInput = (iso: string | null) => {
@@ -24,7 +25,7 @@ const toLocalInput = (iso: string | null) => {
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-/** How long the reveal plays (the card's bouncy spring and the name's focus). */
+/** How long the reveal plays (the orb that fills the card, and the name that springs out of it). */
 const REVEAL_MS = 900;
 
 /** "On: Mia draws a name as well." / "Off: only grown-ups draw names.": the line under "Kids draw too", as it is now. */
@@ -63,6 +64,8 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const [revealing, setRevealing] = useState(false);
   const [ask, setAsk] = useState(false);
   const [busy, guard] = useBusy();
+  const shownAt = useRef(0);
+  const show = () => { shownAt.current = performance.now(); setShown(true); setRevealing(true); };
   useEffect(() => { if (!revealing) return; const t = setTimeout(() => setRevealing(false), REVEAL_MS); return () => clearTimeout(t); }, [revealing]);
   if (!d || d === 'none' || !d.mine) return null;
   const cur = household.currency;
@@ -71,18 +74,18 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
   const open = async () => {
     if (!guard.start()) return; setError(null);
-    try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); setShown(true); setRevealing(true); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+    try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); show(); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const isOpen = shown && Boolean(receiver);
   const say = (title: string, sub: string, action?: ReactNode) => <><p className="ks-block-title">Your draw</p><p className="ks-draw-title">{title}</p><p className="ks-draw-sub">{sub}</p>{action}</>;
   return (
-    <section className={`ks-draw ${isOpen ? 'tone-deep is-open' : 'tone-teal has-orbs'}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+    <DrawStage open={isOpen} sealed={!isOpen && d.drawn && (mine.opened ? Boolean(receiver) : mine.canOpen)} revealing={revealing}>
       <div className="ks-inner">
         {d.redrawnAt && !mine.opened && <p className="ks-draw-sub"><b>The names were drawn again.</b> Your person may have changed.</p>}
         {!d.drawn && say('Not drawn yet', celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.')}
         {d.drawn && !mine.opened && !mine.canOpen && say('Opens together', d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.')}
-        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <button type="button" className="ks-cta" disabled={busy} onClick={() => void open()}><span>Open your draw</span></button>)}
-        {mine.opened && receiver && !shown && say('Sealed again', 'Only you know who it is.', <button type="button" className="ks-cta" onClick={() => { setShown(true); setRevealing(true); }}><span>Show your draw</span></button>)}
+        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>Hold to open your draw</HoldToOpen>)}
+        {mine.opened && receiver && !shown && say('Sealed again', 'Only you know who it is.', <HoldToOpen onOpen={show}>Hold to show your draw</HoldToOpen>)}
         {isOpen && receiver && <>
           <p className="ks-draw-lead">For {celebration.name} you give to</p>
           <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{receiver.name}</Large></div>
@@ -91,7 +94,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
             {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>See {receiver.name}’s wishes</span><Icon name="chevronRight" /></Link>}
             <div>
               {!mine.receiverGuest && <button type="button" onClick={() => setAsk(true)}>Ask {receiver.name} something</button>}
-              <button type="button" onClick={() => setShown(false)}>Hide the name</button>
+              <button type="button" onClick={() => { if (performance.now() - shownAt.current > 500) setShown(false); }}>Hide the name</button>
             </div>
           </div>
         </>}
@@ -99,7 +102,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
         {mine.opened && !receiver && !mine.unreadable && say('They have left', 'The person you drew is no longer in the household.')}
       </div>
       {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
-    </section>
+    </DrawStage>
   );
 }
 

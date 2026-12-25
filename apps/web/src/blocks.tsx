@@ -1,6 +1,7 @@
 // The new look's blocks: a full-width field of colour with one thing said large (a number, a name). The colour says what
 // it is: violet is someone's own day, deep teal and teal are shared celebrations, soft teal is any time.
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { play, SPRING } from './motion';
 import type { Celebration } from './api';
 import { inDays, longDay } from './format';
 import { Link } from './ui';
@@ -32,7 +33,19 @@ export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
 
 /** Words as large as they fit one line of the screen, at most `max` px. */
 export function Large({ children, max, as: As = 'span', wide = max }: { children: string | number; max: number; wide?: number; as?: 'span' | 'p' }) {
-  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max}px`, '--wide': `${wide}px` } as React.CSSProperties}>{children}</As>;
+  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max}px`, '--wide': `${wide}px` } as React.CSSProperties}>{typeof children === 'number' ? <Rolling n={children} /> : children}</As>;
+}
+
+/** A number that counts: when it changes, the new one rolls in from the side it comes from. */
+function Rolling({ n }: { n: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const was = useRef(n);
+  useLayoutEffect(() => {
+    if (was.current === n) return;
+    play(ref.current, [{ transform: `translateY(${n > was.current ? 45 : -45}%) scale(.8)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 560, { easing: SPRING });
+    was.current = n;
+  }, [n]);
+  return <span ref={ref} className="ks-rolling">{n}</span>;
 }
 
 export function Block({ to, tone, title, large, sub, children, orbs = true, max = 92, wide = 136, className = '' }: {

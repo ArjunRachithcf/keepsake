@@ -44,16 +44,17 @@ export function rows(update: () => void, tries = 8): void {
 
 /**
  * State whose later changes are a list's (a reload after a claim, a removal): the first value is simply there, every
- * one after it goes through rows(), so the rows that came or went glide.
+ * one after it goes through rows(), so the rows that came or went glide. The third sets it as it is, for a change that
+ * moves its rows itself.
  */
-export function useRows<T>(): [T | null, (next: T) => void] {
+export function useRows<T>(): [T | null, (next: T) => void, (next: T) => void] {
   const [v, set] = useState<T | null>(null);
   const had = useRef(false);
   const put = useCallback((next: T) => {
     if (had.current) rows(() => set(next)); else set(next);
     had.current = true;
   }, []);
-  return [v, put];
+  return [v, put, set];
 }
 
 /** The tab bar's lens, slid to the current tab. */
@@ -61,6 +62,26 @@ export const lens = (bar: Element | null) => hl()?.lens(bar);
 
 /** Whether motion is reduced (the system setting). */
 export const still = () => hl()?.still() ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+// ---------- small movements of one element (the Web Animations API) ----------
+export const SPRING = 'cubic-bezier(.3,1.5,.5,1)';
+const OUT = 'cubic-bezier(.2,.8,.2,1)';
+
+/** Plays an element from the first frame to how it is; nothing under reduced motion or where the browser cannot. */
+export function play(el: Element | null | undefined, frames: Keyframe[], ms: number, o: KeyframeAnimationOptions = {}): Animation | null {
+  if (!el || still() || typeof el.animate !== 'function') return null;
+  return el.animate(frames, { duration: ms, easing: OUT, fill: 'backwards', ...o });
+}
+
+/** Elements that change places: each glides from where it was to where `change` puts it. */
+export function glide(els: Iterable<HTMLElement>, change: () => void): void {
+  const was = [...els].map((e) => [e, e.getBoundingClientRect().top] as const);
+  flushSync(change);
+  for (const [e, top] of was) {
+    const by = top - e.getBoundingClientRect().top;
+    if (by) play(e, [{ transform: `translateY(${by}px)` }, { transform: 'none' }], 480, { easing: 'cubic-bezier(.3,1.2,.5,1)' });
+  }
+}
 
 // ---------- the glass level: per device, kept in this browser only ----------
 export const GLASS_LEVELS = [

@@ -7,7 +7,6 @@ import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
-import lockupWhite from './assets/horizontal-white.svg';
 
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
 export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : `${title} · Keepsake`);
@@ -31,11 +30,6 @@ export function TopLine({ back, end }: { back?: { to: string; label: string }; e
       {end && <div className="ks-top-end ks-narrow">{end}</div>}
     </div>
   );
-}
-
-/** The Kept Orb alone: the K in the theme's teal, holding its orb. */
-export function Mark() {
-  return <svg viewBox="0 0 256 256" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M44 28H92V88.5L138 28H200L152.6 90.4A46 46 0 0 0 152.6 165.6L200 228H138L92 167.5V228H44Z" /><circle className="ks-mark-orb" cx="180" cy="128" r="32" /></svg>;
 }
 
 /** A row that adds something ("Add a wish for Christmas", "Ask Leo something"): the list's last row. */
@@ -344,15 +338,6 @@ export function Check({ label, checked, onChange, disabled }: { label: string; c
   );
 }
 
-export function Loading() {
-  return <p className="loading" role="status">Loading…</p>;
-}
-
-/** The lockup for the deep pages before an account: the Kept Orb and the kit's own wordmark, both white. */
-export function Logo({ size }: { size: 'sm' | 'lg' }) {
-  return <span className={`ks-logo ks-logo-${size}`}><img src={lockupWhite} alt="Keepsake" width="290" height="80" /></span>;
-}
-
 /** A person's avatar: their initial on their own hue (an identity, never data). */
 export function Avatar({ id, name, size }: { id: string; name: string; size?: 'sm' | 'xl' }) {
   let h = 0;
@@ -374,7 +359,7 @@ export function MadeLink({ title, url, children, indented }: { title: string; ur
       <div className="cmd">
         <code>{url}</code>
         {canCopy && (
-          <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}>
+          <button type="button" className={`btn btn-sm ks-copy${copied ? ' is-copied' : ''}`} onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}>
             <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}<span className="sr-only"> the address</span>
           </button>
         )}

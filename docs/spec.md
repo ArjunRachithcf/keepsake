@@ -60,8 +60,8 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   them, their sizes and likes, celebration chips, claim / chip in / mark bought, their answers, ideas for them,
   "Ask" and "Remind me".
 - **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day
-  (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Open your
-  draw", hide again), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,
+  (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Hold to open
+  your draw", hide again), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,
   place, draw names, budget, draw together, who shouldn't draw whom, reveal date, kids draw too, people, invite a
   cousin by link. A celebration keeps its poster in the API; the screens no longer show one.
 - **Guest page** (browser): a share link or a draw link, with the guest's name before any claim.
@@ -69,6 +69,23 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
 Look: iOS 26 on phones: ground `#F2F2F7`, inset grouped lists, large titles 34 px, rows 17 px, secondary 15/13 px,
 glass tab bar and buttons, spring animations, reduced motion honoured. The 17/34 phone sizes become HomersLab's
 design tokens for all its apps (decision 2026-11-24). Installable (PWA). Logo: the Kept Orb (decision 2026-12-24).
+
+Motion (decision 2026-12-25). Every movement has a plain way beside it (a tap, a button, the arrow keys), none plays
+under reduced motion, and none stops the page from scrolling: only the two lines of a row take the finger for themselves.
+- The logo: on the pages before an account the K catches its orb and the name rises; the orb slips out and back in while
+  something loads; the small mark's orb hops when tapped.
+- The draw opens on a hold (the orb grows, the name springs out of it) or a tap; let go early, it stays closed.
+- A wish slid to the right is "I'll get it": it asks for the day, as the button does, and claims nothing before.
+- A person's block unfolds into their page in its own colour; Back, their name or a tap anywhere on that colour folds it
+  back, also halfway.
+- What a link says writes itself and counts up; it never replaces what was typed.
+- A sideways stroke over the calendar chooses (or clears) every day it crosses, at most 12.
+- While answering which days suit, each day shows its answers and the best one climbs, half a second after a press.
+- The countdown rolls once a day; on the day itself it is deep teal and orbs go up.
+- What you received in the last two weeks comes wrapped until you open it or say thank you. **Which gifts are unwrapped
+  is kept on that device only**, never on the server.
+- Your own wishes are put in order by their two lines, beside the up and down buttons.
+- "Most wanted" pops a star, read news folds away, and a copied link draws its tick.
 
 ## 5. Import
 

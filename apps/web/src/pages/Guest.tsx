@@ -12,7 +12,9 @@ import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { AskSheet } from '../questions';
 import type { Occasion } from '../when';
-import { Field, Loading, Mark, Notice, PageHead, tabTitle, useConfirm, usePageTitle } from '../ui';
+import { Field, Notice, PageHead, tabTitle, useConfirm, usePageTitle } from '../ui';
+import { DrawStage, HoldToOpen } from '../hold';
+import { Loading, Mark } from '../logo';
 
 /** The link's token, still in the fragment until Open; null without one. */
 const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
@@ -182,7 +184,7 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const budget = d.budgetMinor !== null && page.currency ? `About ${shortMoney(d.budgetMinor, page.currency)}. ` : '';
   const to = page.person?.name ?? d.receiverGuest ?? 'someone';
   return (
-    <section className={`ks-draw ${d.opened ? 'tone-deep is-open' : 'tone-teal has-orbs'}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+    <DrawStage open={d.opened} sealed={!d.opened && d.drawn && d.canOpen} revealing={revealing}>
       <div className="ks-inner">
         {d.opened ? <>
           <p className="ks-draw-lead">For {c.name} you give to</p>
@@ -195,11 +197,11 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
             {d.drawn && !d.canOpen && d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}. ` : ''}
             {budget}{d.drawn ? `${d.openedCount} of ${d.total} opened theirs.` : `${d.total} drawing names.`}{c.place ? ` At ${c.place}.` : ''}
           </p>
-          {d.drawn && d.canOpen && <button type="button" className="ks-cta" onClick={() => void open()}><span>Open your draw</span></button>}
+          {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>Hold to open your draw</HoldToOpen>}
         </>}
         {error && <Notice kind="error">{error}</Notice>}
       </div>
-    </section>
+    </DrawStage>
   );
 }
 
