@@ -9,6 +9,7 @@ import './keepsake.css';
 import { App } from './App';
 import { savedGlass, setGlass } from './motion';
 import { startOrbs } from './orbs';
+import { startElastic } from './elastic';
 
 // This device's glass level (the account sheet sets it): there at once, before the first paint glides anywhere.
 setGlass(savedGlass(), false);
@@ -17,6 +18,8 @@ createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictM
 
 // The orbs of every card keep moving gently, wherever motion is welcome (orbs.ts).
 startOrbs();
+// On a touch screen, a drag past the start or the end of anything that scrolls stretches its blocks (elastic.ts).
+startElastic();
 
 // The offline shell and the push handler (public/sw.js): never in development (Vite serves the sources), and only in a
 // secure context (https, or localhost).

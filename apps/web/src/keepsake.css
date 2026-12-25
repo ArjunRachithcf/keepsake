@@ -764,6 +764,14 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:not([data-motion="reduce"]) .has-orbs[data-orbs="live"]::after,
   :root:not([data-motion="reduce"]) .has-orbs[data-orbs="live"] > .ks-ball { will-change: translate; }
 }
+/* a drag past the start or the end of what scrolls stretches its blocks on a touch screen (elastic.ts, which sets
+   html.ks-elastic while it runs): the browser's own overscroll would bounce the same drag a second time, so the page
+   and the lists give it up (elastic.ts does the same for any other list it stretches). Under reduced motion, the
+   system's or data-motion="reduce", elastic.ts does not run and the browser's own overscroll is back. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.ks-elastic:not([data-motion="reduce"]), :root.ks-elastic:not([data-motion="reduce"]) body { overscroll-behavior-y: none; }
+  :root.ks-elastic:not([data-motion="reduce"]) .sheet-body { overscroll-behavior: none; }
+}
 /* a tab under a mouse: a soft highlight; with motion it also lifts toward the pointer and leans with it, a few degrees
    (tilt.ts sets --tilt-x and --tilt-y, once a frame), and springs back when the pointer leaves. Keyboard focus lifts it
    the same way without the lean. Only where a fine pointer hovers; the current tab keeps its colour, a press its give.
