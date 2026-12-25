@@ -6,6 +6,7 @@ import { api, message, type Celebration, type LinkPreview, type Wish, type WishI
 import { host, money, parseMoney, toMoneyText } from './format';
 import { useHousehold } from './household';
 import { Icon, PopStar } from './icons';
+import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
 import { linkIn, nameInLink } from './shop-link';
 import { Level, Notice, StepRow, Switch, useBusy, useConfirm, useSheetBack } from './ui';
@@ -54,6 +55,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const [forId, setForId] = useState<string>(wish ? wish.celebrationId ?? '' : initialFor ?? '');
   const [mostWanted, setMostWanted] = useState(wish?.mostWanted ?? false);
   const [note, setNote] = useState(wish?.note ?? '');
+  const [picture, setPicture] = useState<Chosen>(undefined);
+  // added already, when only its picture was refused: saving again changes it instead of adding another
+  const savedId = useRef<string | null>(wish?.id ?? null);
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -61,6 +65,17 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
 
   const pasted = wish ? null : linkIn(said);
   const read = useShopPage(pasted, household.addFromLink);
+  // The shop's picture, once its page is read: nobody waits for it, and nothing chosen here is replaced by it.
+  const ticket = read?.page?.picture ?? null;
+  const [looking, setLooking] = useState(false);
+  useEffect(() => {
+    setPicture((p) => (p?.ticket ? undefined : p));
+    if (!ticket) { setLooking(false); return; }
+    let live = true;
+    setLooking(true);
+    shopPicture(ticket).then((x) => { if (live) setPicture((p) => (p === undefined ? x : p)); }, () => undefined).finally(() => { if (live) setLooking(false); });
+    return () => { live = false; };
+  }, [ticket]);
   const fromAddress = pasted ? nameInLink(pasted) : null;
   const found = read?.page?.name ?? fromAddress;
   const pagePrice = read?.page?.priceMinor ?? null;
@@ -93,9 +108,11 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     } satisfies WishPatch;
     if (!guard.start()) return; setError(null);
     try {
-      if (wish) await api(`/wishes/${wish.id}`, { method: 'PATCH', body: fields });
-      else if (answering) await api(`/questions/${answering}/wish`, { method: 'POST', body: fields });
-      else await api('/wishes', { method: 'POST', body: { ...fields, personId } satisfies WishInput });
+      if (savedId.current) await api(`/wishes/${savedId.current}`, { method: 'PATCH', body: fields });
+      else if (answering) savedId.current = (await api<Wish>(`/questions/${answering}/wish`, { method: 'POST', body: fields })).id;
+      else savedId.current = (await api<Wish>('/wishes', { method: 'POST', body: { ...fields, personId } satisfies WishInput })).id;
+      if (picture) await api(`/wishes/${savedId.current}/picture`, { method: 'PUT', body: picture });
+      else if (picture === null && wish?.picture) await api(`/wishes/${wish.id}/picture`, { method: 'DELETE' });
       onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
@@ -121,6 +138,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             {pasted && (found || !reading ? (
               <div className="ks-found">
                 <p className={`ks-found-mark${found ? '' : ' is-none'}`}><span aria-hidden="true"><Icon name={found ? 'check' : 'link'} /></span>{found ? 'Found it' : 'The link is kept'}</p>
+                {picture ? <OpeningPicture image={picture.image} onDrop={() => setPicture(null)} /> : looking && <p className="ks-pic-big is-waiting">Looking for its picture…</p>}
                 {found && <p className="ks-found-name"><Typed text={found} /></p>}
                 {currency && found && household.addFromLink && (
                   <StepRow label="Price" sub={reading ? `Still looking at ${host(pasted)}` : pagePrice !== null ? `From ${host(pasted)}` : elsewhere ? `${elsewhere} at ${host(pasted)}` : `${host(pasted)} did not say`}>
@@ -149,6 +167,12 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
               aria-label={`Price in ${currency}, if you know it`} aria-describedby={elsewhere ? `${id}-else` : undefined} onChange={(e) => setPrice(e.target.value)} />
           </div>
         )}
+        <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}
+          fromShop={household.addFromLink && !pasted && /^https:/i.test(ownLink) ? async () => {
+            const t = (await api<LinkPreview>('/link-preview', { method: 'POST', body: { url: ownLink.trim() } })).picture;
+            if (!t) throw new Error(`${host(ownLink)} gives no picture.`);
+            return shopPicture(t);
+          } : undefined} />
         {elsewhere && !price && <p className="ks-step-hint" id={`${id}-else`}>{elsewhere} at {host(link)}.</p>}
         <label className="sr-only" htmlFor={`${id}-name`}>What it is</label>
         <textarea className="ks-box is-name" id={`${id}-name`} rows={2} value={name} maxLength={120} placeholder="What it is" autoComplete="off"

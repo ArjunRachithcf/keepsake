@@ -11,6 +11,7 @@ import { hashToken } from '../src/auth/tokens';
 import type { WebAuthn } from '../src/auth/webauthn';
 import { loadConfig } from '../src/config';
 import { openDb, type Db } from '../src/db/open';
+import { eq } from 'drizzle-orm';
 import * as t from '../src/db/schema';
 import { nextDate } from '../src/celebrations/dates';
 
@@ -19,6 +20,16 @@ export const ORIGIN = 'http://localhost:8080';
 export const GUEST_TOKEN = 'G'.repeat(43);
 /** Sam's calendar link (withM4). */
 export const CALENDAR_TOKEN = 'C'.repeat(43);
+
+/** A JPEG by its parts: enough for a server that never decodes one. `extra` goes in before its frame. */
+export function jpeg(o: { w?: number; h?: number; extra?: Buffer; after?: string; fill?: number } = {}): Buffer {
+  const part = (kind: number, body: Buffer) => { const h = Buffer.alloc(4); h.writeUInt16BE(0xff00 | kind); h.writeUInt16BE(body.length + 2, 2); return Buffer.concat([h, body]); };
+  const frame = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]);
+  frame.writeUInt16BE(o.h ?? 480, 1); frame.writeUInt16BE(o.w ?? 640, 3);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), part(0xe0, Buffer.from('JFIF\0rest')), o.extra ?? Buffer.alloc(0), part(0xdb, Buffer.alloc(65)), part(0xc0, frame),
+    part(0xda, Buffer.alloc(6)), Buffer.from([1, 2, 0xff, 0, 3, 0xff, 0xd0, 4]), Buffer.alloc(o.fill ?? 0, 7), Buffer.from([0xff, 0xd9]), Buffer.from(o.after ?? '')]);
+}
+export const asImage = (b: Buffer) => `data:image/jpeg;base64,${b.toString('base64')}`;
 
 /** The tests' sealing key (made up for them; never a real one). */
 export const TEST_KEY = Buffer.alloc(32, 7).toString('base64');
@@ -80,6 +91,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   getPerson: { personId: 'p_sam' }, editPerson: { personId: 'p_robin' }, removePerson: { personId: 'p_gone' },
   setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_alex' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
   setWishOrder: { personId: 'p_alex' },
+  getPicture: { wishId: 'w_alex_tent' }, setPicture: { wishId: 'w_alex_tent' }, removePicture: { wishId: 'w_alex_tent' }, guestPicture: { wishId: 'w_sam_book' }, letOwnPhotos: { personId: 'p_leo' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
   approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' },
   removePasskey: { passkeyId: 'pk2' }, endSessions: { personId: 'p_mia' }, resetPasskeys: { personId: 'p_leo' }, cancelPasskeyReset: { personId: 'p_leo' },
@@ -114,6 +126,7 @@ const BODIES: Record<string, unknown> = {
   setBirthday: { birthday: '2018-05-09' },
   addWish: { personId: 'p_alex', name: 'A rain jacket', celebrationId: 'c_xmas' },
   editWish: { note: 'Size M' },
+  setPicture: { image: asImage(jpeg()) }, letOwnPhotos: { allowed: true },
   setWishOrder: { wishIds: ['w_alex_old', 'w_alex_tent'] }, // not the received mug: gone from Alex's list (Gate surprise L2)
   addCelebration: { name: 'Summer party', date: '2027-07-01', poster: 'gold', recurrence: 'none', people: ['p_alex'] },
   editCelebration: { place: 'The garden' },
@@ -265,6 +278,10 @@ export function withM4(db: Db): Db {
   db.insert(t.dayPlan).values({ id: 'dp_b1', celebrationId: 'c_b1', forDate: '2026-12-01', was: '2026-12-01', hidden: 1, open: 1, askedBy: 'p_alex', createdAt: NOW }).run();
   db.insert(t.dayOption).values({ id: 'do_b1', planId: 'dp_b1', date: '2026-12-05' }).run();
   db.insert(t.calendarFeed).values([['p_sam', CALENDAR_TOKEN], ['p_alex', 'c'.repeat(43)]].map(([personId, token]) => ({ personId: personId!, tokenHash: hashToken(token!), celebrations: 1, birthdays: 1, giftDays: 0, createdAt: NOW }))).run();
+  for (const wishId of ['w_alex_tent', 'w_sam_book']) {
+    db.insert(t.wishPicture).values({ wishId, jpeg: jpeg() }).run();
+    db.update(t.wish).set({ pictureId: `pic_${wishId}` }).where(eq(t.wish.id, wishId)).run();
+  }
   // M5: a mug Sam gave Alex last Christmas (received: Alex writes its thank-you).
   db.insert(t.wish).values({ id: 'w_alex_mug', personId: 'p_alex', name: 'A blue mug', state: 'listed', position: 6, addedBy: 'p_alex', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.claim).values({ id: 'cl_mug', wishId: 'w_alex_mug', giverId: 'p_sam', quantity: 1, state: 'given', givenOn: '2025-12-24', createdAt: NOW, updatedAt: NOW }).run();

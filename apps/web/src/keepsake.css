@@ -973,3 +973,49 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-copy { transition: background-color 250ms, color 250ms; }
   .ks-days-letters i { animation: ks-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1); }
 }
+
+/* ======================================================================== pictures on wishes */
+.ks-pic { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 68px; height: 68px; overflow: hidden; border-radius: 18px; background: var(--k-key); }
+.ks-pic img { display: block; width: 100%; height: 100%; object-fit: cover; animation: ks-pic-in var(--dur-smooth) ease-out both; }
+.ks-pic.is-blank { background: var(--k-soft); color: var(--k-on-soft); font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
+/* on a list's own colour, and on what you are getting: a tint of the words' colour */
+:is([class*="tone-"], .is-mine) .ks-pic, .is-mine > .ks-pic { background: color-mix(in srgb, currentColor 13%, transparent); color: inherit; }
+@keyframes ks-pic-in { from { opacity: 0; } }
+.ks-page .row.ks-wish { grid-template-columns: 68px minmax(0, 1fr) auto; }
+.ks-wish > .ks-pic { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+.ks-page .row.ks-wish > .ks-pic + .row-main > * { grid-column: 2; }
+.ks-page .row.ks-wish > .row-main > .ks-wish-do, .ks-page .row.ks-wish > .ks-wish-price { grid-column: 3; }
+.ks-page .row.ks-wish > .row-main > :is(.ks-wish-actions, .row-error) { grid-column: 2 / -1; }
+.ks-page .row.ks-wish.is-mine > .row-main > .row-title { grid-column: 2 / -1; }
+.ks-page .row.ks-wish:has(> .ks-grip) { grid-template-columns: 68px minmax(0, 1fr) auto auto; }
+.ks-page .row.ks-wish > .ks-grip { grid-column: 4; }
+.ks-pic-big { position: relative; height: 232px; margin: 14px 0; overflow: hidden; border-radius: 26px; background: var(--k-key); }
+.ks-pic-big img { display: block; width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; animation: ks-pic-open 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ks-pic-open { from { clip-path: circle(0 at 50% 60%); } to { clip-path: circle(100% at 50% 60%); } }
+.ks-pic-big button { position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #FFFFFF; box-shadow: 0 2px 10px rgba(11, 63, 58, 0.25); color: #08322E; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.ks-pic-big.is-waiting { display: grid; place-items: center; color: var(--k-mute); }
+.ks-pic-field { margin: 14px 0; }
+.ks-pic-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@media (max-width: 640px) {
+  /* what you are getting: what to do next goes under the words, as wide as they are */
+  .ks-page .row.ks-wish.is-mine > .ks-pic { align-self: start; }
+  .ks-page .row.ks-wish.is-mine > .row-main > * { grid-column: 2 / -1; }
+  .ks-page .row.ks-wish.is-mine > .row-main > .ks-wish-do { grid-row: auto; justify-self: start; margin-top: 8px; }
+  /* putting them in order needs the room */
+  .ks-page .row.ks-wish:has(> .ks-grip) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .ks-page .row.ks-wish:has(> .ks-grip) > .ks-pic { display: none; }
+  .ks-page .row.ks-wish:has(> .ks-grip) > .row-main > * { grid-column: 1; }
+  .ks-page .row.ks-wish:has(> .ks-grip) > .ks-wish-price { grid-column: 2; }
+  .ks-page .row.ks-wish > .ks-grip { grid-column: 3; }
+}
+@media (max-width: 360px) {
+  .ks-page .row.ks-wish { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 10px; }
+  .ks-wish > .ks-pic { width: 48px; height: 48px; border-radius: 14px; font-size: 20px; }
+}
+@media (max-width: 280px) {
+  .ks-page .row.ks-wish, .ks-page .row.ks-wish:has(> .ks-grip) { grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; }
+  .ks-page .row.ks-wish a { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .ks-wish > .ks-pic { width: 44px; height: 44px; border-radius: 12px; align-self: start; }
+  .ks-page .row.ks-wish > .row-main > .ks-wish-do, .ks-page .row.ks-wish > :is(.ks-wish-price, .ks-grip) { grid-column: 2; grid-row: auto; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) { .ks-pic img, .ks-pic-big img { animation: none; } }

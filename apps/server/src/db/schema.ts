@@ -25,6 +25,8 @@ export const person = sqliteTable('person', {
    * someone who was an admin a week before it was asked: one made for the occasion is nobody's second.
    */
   adminSince: text('admin_since'),
+  /** A kid whose parents let them add photos of their own to their wishes (wishes/pictures.ts); no matter for a grown-up. */
+  ownPhotos: integer('own_photos').notNull().default(0),
 }, (t) => [
   uniqueIndex('person_external_id').on(t.externalId),
   check('person_role', sql`${t.role} IN ('admin', 'adult', 'kid')`),
@@ -199,6 +201,8 @@ export const wish = sqliteTable('wish', {
    * moved. Never sent: a late gift for that day still counts for it (ADR 0003).
    */
   wasFor: text('was_for').references(() => celebration.id, { onDelete: 'set null' }),
+  /** Its picture's name, a new one with each picture (wish_picture); null without one. */
+  pictureId: text('picture_id'),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
@@ -206,6 +210,12 @@ export const wish = sqliteTable('wish', {
   check('wish_quantity', sql`${t.quantity} BETWEEN 1 AND 99`),
   check('wish_price', sql`${t.priceMinor} IS NULL OR ${t.priceMinor} >= 0`),
 ]);
+
+/** A wish's picture (wishes/pictures.ts): a small JPEG its adder's device drew, apart from the wish so that lists stay light. */
+export const wishPicture = sqliteTable('wish_picture', {
+  wishId: text('wish_id').primaryKey().references(() => wish.id, { onDelete: 'cascade' }),
+  jpeg: blob('jpeg', { mode: 'buffer' }).notNull(),
+});
 
 /** Sizes, likes and "please no" (spec §3), kept by the person (or a kid's manager), each part dated. */
 export const profile = sqliteTable('profile', {

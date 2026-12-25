@@ -16,7 +16,7 @@ import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
 import { rise } from '../fold';
 import { useGo } from '../router';
-import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
+import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
 import { Loading } from '../logo';
 import { WishRow } from '../wish';
 import { WishForm } from '../wish-form';
@@ -132,6 +132,7 @@ export function Person({ id }: { id: string }) {
           {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} onChanged={load} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
           {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} /> : null}
+          {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
@@ -150,6 +151,23 @@ export function Person({ id }: { id: string }) {
         {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
+  );
+}
+
+/** Whether a kid adds photos of their own: their parents decide. The shop's pictures come either way. */
+function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: () => Promise<unknown> }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, guard] = useBusy();
+  const set = async (allowed: boolean) => {
+    if (!guard.start()) return;
+    setError(null);
+    try { await api(`/people/${kid.id}/own-photos`, { method: 'PUT', body: { allowed } }); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <Group title="Photos">
+      <Switch row label={`${kid.name} may add their own photos`} hint={kid.ownPhotos ? 'You still say yes to each wish, with its photo.' : 'Pictures from shops come either way.'} checked={kid.ownPhotos} disabled={busy} onChange={(v) => void set(v)} />
+      {error && <li className="row"><span className="row-error" role="alert">{error}</span></li>}
+    </Group>
   );
 }
 

@@ -160,7 +160,7 @@ describe('POST /api/link-preview', () => {
     const { post, unchanged } = await start(SHOP, pageOf('<meta property="og:title" content="A dragon kite"><meta property="og:price:amount" content="34.90"><meta property="og:price:currency" content="CHF">'));
     const r = await post('https://shop.test/kite?ref=1');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 } });
+    expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 }, picture: null });
     expect(asked).toEqual(['shop https://shop.test/kite?ref=1']);
     unchanged();
   });
@@ -177,13 +177,13 @@ describe('POST /api/link-preview', () => {
     const seen: string[] = [];
     const egress: Egress = { request: async (url) => { seen.push(url); if (!pages[url]) throw new EgressError('network', 'x'); return { status: 200, type: 'text/html', body: Buffer.from(pages[url]), url }; } };
     const { post, unchanged } = await start(SHOP, egress);
-    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, pagePrice: { currency: 'CHF', amountMinor: 61900 } });
+    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, pagePrice: { currency: 'CHF', amountMinor: 61900 }, picture: null });
     expect(seen).toEqual([PASTED, swiss]);
     // Its page there cannot be read, or says no francs either: the euros it said stand, and nothing else is asked.
     for (const there of [undefined, set('479.00', 'EUR', alt('de-CH', 'https://shop.test/another'))]) {
       seen.length = 0;
       if (there) pages[swiss] = there; else delete pages[swiss];
-      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 47900 } });
+      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 47900 }, picture: null });
       expect(seen).toEqual([PASTED, swiss]);
     }
     unchanged();

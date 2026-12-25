@@ -25,13 +25,13 @@ export type Host = string | RegExp;
 export interface Anywhere { own: string }
 export interface Rules { name: string; hosts: readonly Host[] | Anywhere }
 
-/** What the caller expects back: a shop's page (HTML), a service's JSON (or one event of it), or a push service's answer (only its status is read). */
-export type Want = 'html' | 'json' | 'push';
-export const LIMITS: Record<Want, number> = { html: 2 << 20, json: 512 << 10, push: 4 << 10 };
+/** What the caller expects back: a shop's page (HTML), its picture, a service's JSON (or one event of it), or a push service's answer (only its status is read). */
+export type Want = 'html' | 'image' | 'json' | 'push';
+export const LIMITS: Record<Want, number> = { html: 2 << 20, image: 6 << 20, json: 512 << 10, push: 4 << 10 };
 export const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
-const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, json: /^(?:application\/json|text\/event-stream)$/, push: /^.*$/ };
-const ACCEPT: Record<Want, string> = { html: 'text/html', json: 'application/json, text/event-stream', push: '*/*' };
+const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, image: /^image\/(?:jpeg|jpg|png|webp|avif)$/, json: /^(?:application\/json|text\/event-stream)$/, push: /^.*$/ };
+const ACCEPT: Record<Want, string> = { html: 'text/html', image: 'image/jpeg, image/webp, image/png', json: 'application/json, text/event-stream', push: '*/*' };
 /** A session a service gives its caller (MCP), as it may be sent back: a short plain token. */
 const SESSION = /^[\w.~+/=-]{1,200}$/;
 export const USER_AGENT = `Keepsake/${VERSION} (self-hosted household gift app; https://github.com/ArjunRachithcf/keepsake)`;
@@ -49,7 +49,7 @@ export interface Response { status: number; type: string; body: Buffer; url: str
 
 /** Why a request did not happen or was cut off. `status` is the answer's when there was one. */
 export class EgressError extends Error {
-  constructor(readonly reason: 'off' | 'not-allowed' | 'private-address' | 'redirect' | 'timeout' | 'type' | 'encoding' | 'status' | 'network', message: string, readonly status?: number) {
+  constructor(readonly reason: 'off' | 'not-allowed' | 'private-address' | 'redirect' | 'timeout' | 'type' | 'encoding' | 'size' | 'status' | 'network', message: string, readonly status?: number) {
     super(message);
     this.name = 'EgressError';
   }
@@ -184,7 +184,7 @@ export function createEgress(o: EgressOptions = {}): Egress {
             if (status < 200 || status >= 300) throw new EgressError('status', `${u.hostname} answered ${status}`, status);
             return { status, type: '', body: Buffer.alloc(0), url: u.toString() };
           }
-          if (status >= 300 && status < 400 && res.headers.location && want === 'html') {
+          if (status >= 300 && status < 400 && res.headers.location && (want === 'html' || want === 'image')) {
             // Never read a body nobody wants: the connection is closed, not drained.
             res.destroy();
             if (hop >= MAX_REDIRECTS) throw new EgressError('redirect', `more than ${MAX_REDIRECTS} redirects`);
@@ -208,11 +208,13 @@ export function createEgress(o: EgressOptions = {}): Egress {
               chunks.push(c.subarray(0, limit - size));
               size += c.length;
               // Leaving the loop closes the connection.
-              if (size >= limit) break;
+              if (want === 'image' ? size > limit : size >= limit) break;
             }
           } catch {
             throw ctl.signal.aborted ? timeout(u.hostname) : new EgressError('network', `${u.hostname}: the answer broke off`);
           }
+          // Half a picture is none.
+          if (want === 'image' && size > limit) throw new EgressError('size', `${u.hostname} sent a picture over ${limit} bytes`);
           const session = want === 'json' ? res.headers['mcp-session-id'] : undefined;
           return { status, type, body: Buffer.concat(chunks), url: u.toString(), ...(typeof session === 'string' && SESSION.test(session) ? { session } : {}) };
         }

@@ -27,8 +27,8 @@ to either is checked against the other.
   product is near its start, and big shops' pages are long), 10 s for the whole exchange (the lookups and
   redirects included), an honest User-Agent (`Keepsake/<version>`), no cookies, no Referer.
 - **Read as text**, by plain scanning (no regular expression runs over the page, at most 2000 tags of a kind, a tag of
-  at most 3000 characters, a JSON-LD block of at most 100 KB): no DOM, no script, no style, nothing the page names is fetched (no pictures, so no image decoder and
-  no media worker are needed). A few fields only: the product's name and price from its JSON-LD (schema.org
+  at most 3000 characters, a JSON-LD block of at most 100 KB): no DOM, no script, no style, nothing the page names is fetched
+  but its product's picture, never decoded here (ADR 0013; so no image decoder and no media worker are needed). A few fields only: the product's name and price from its JSON-LD (schema.org
   `Product`) or its Open Graph and product meta tags, else its `<title>`; entities decoded, control and format
   characters dropped, the name cut to 120 characters, the price kept only in the household's currency (otherwise it is
   shown as the page states it).
@@ -103,3 +103,5 @@ household in francs cannot use, and names its page for Switzerland (`hreflang="d
 CHF. So when a page's price is in another currency, the page it names for a country that pays in the household's is read
 too: one more page at most, on the same shop only (its name under any ending: `shop.de`, `shop.ch`), through the same
 client with every check of the first, and only its price is taken. Never a converted price: shops set their own.
+
+**Its picture** (2026-12-25): the picture a page names is fetched too, for the reader's device to draw anew: ADR 0013.

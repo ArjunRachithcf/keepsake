@@ -42,6 +42,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { noticesOf, type Notice } from '../notices/notices';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
+import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
 
 /** Each answer with the request it was built for (the seam lets it out on that request only). */
@@ -161,6 +162,12 @@ const byMorning = (a: Question, b: Question) => b.deliverAt.localeCompare(a.deli
 /** A one-time link, from what createInvite returned (data.ts hands it over; routes never get one to pass). */
 export const linkAnswer = (owner: object, i: { url: string; expiresAt: Date }): Viewed<api.OneTimeLink> => mark(owner, { url: str(i.url), expiresAt: i.expiresAt.toISOString() });
 
+const pictureAnswer = (db: Db, wishId: string): api.Picture => {
+  const image = pictureOf(db, wishId);
+  if (!image) throw new Refused(404, 'no picture');
+  return { image };
+};
+
 export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'signOutUrl' | 'inviteUrl' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
@@ -188,6 +195,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     invite: inviteOf(p),
     birthday: birthdaysSet().get(p.id) ?? null,
     setsBirthday: maySetBirthday(db, viewer, p),
+    ownPhotos: mayAddPhotos(p),
+    letsPhotos: managesKid(db, viewer, p),
     canInvite: handsLinks(p) && !hasPasskey(db, p.id),
     canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
   });
@@ -266,7 +275,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
 
   const wishOf = (w: Wish): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, state: w.state,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state,
     addedBy: w.addedBy && w.addedBy !== w.personId ? ref(w.addedBy) : null,
     createdAt: w.createdAt, updatedAt: w.updatedAt,
     canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
@@ -487,6 +496,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     passkeys: (): Viewed<api.Passkeys> => answer({ passkeys: passkeysOf(db, viewer.id).map((k) => ({ ...k })) }),
     /** One wish the viewer may see (404 otherwise, the same answer whether it exists or is hidden). */
     wish: (id: string): Viewed<api.Wish> => answer(wish(seen([seeWish(db, viewer, id)])[0]!)),
+    /** The picture of a wish the viewer sees. */
+    picture: (id: string): Viewed<api.Picture> => answer(pictureAnswer(db, seeWish(db, viewer, id).id)),
+    /** A shop's picture on its way to the viewer's device, which draws it anew. */
+    shopPicture: (image: string): Viewed<api.Picture> => answer({ image }),
     home: (f: ListFor): Viewed<api.Home> => {
       const mine = upcoming(celebrationsOf(viewer.id));
       const approvals = waiting();
@@ -640,7 +653,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       return answer(x);
     },
     /** A shop page's proposal for a wish (ADR 0011): nothing stored, the person's to change and save. */
-    preview: (p: Preview): Viewed<api.LinkPreview> => answer({
+    preview: (p: Preview, ticket: string | null): Viewed<api.LinkPreview> => answer({
+      picture: ticket,
       link: str(p.link), name: p.name === null ? null : str(p.name), priceMinor: p.priceMinor,
       pagePrice: p.pagePrice ? { currency: str(p.pagePrice.currency), amountMinor: p.pagePrice.amountMinor } : null,
     }),
@@ -698,7 +712,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   };
   const wishOf = (w: Wish, g: Gifts): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, state: w.state, addedBy: null,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state, addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
   const wishes = (reach: ReturnType<typeof reachNow>) => {
@@ -755,6 +769,12 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       const w = getWish(db, id);
       if (!w || !reaches(reach, w)) throw new Refused(404, 'no such wish');
       return answer(wishOf(w, giftsOf(db, [w.id]).get(w.id) ?? NO_GIFTS));
+    },
+    /** The picture of a wish the guest reaches. */
+    picture: (id: string): Viewed<api.Picture> => {
+      const w = getWish(db, id);
+      if (!w || !reaches(reachNow(), w)) throw new Refused(404, 'no such wish');
+      return answer(pictureAnswer(db, w.id));
     },
     question: (id: string): Viewed<api.AskedQuestion> => answer(one(getQuestion(db, id), reachNow())),
     /** A draw link's celebration for the guest's calendar: what their page says of it, on the draw's day. */

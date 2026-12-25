@@ -33,6 +33,8 @@ export function guestRoutes(api: Router, data: Data) {
     return data.guest.view(r).page();
   });
 
+  api.get('/guest/wishes/:wishId/picture', { guest: true }, (r) => data.guest.view(r).picture(r.params.wishId));
+
   api.put('/guest/wishes/:wishId/claim', { guest: true }, (r) => {
     const quantity = required(int(object(r.body, ['quantity']), 'quantity', 1, 99), 'quantity');
     return data.guest.view(r).wish(data.guest.claim(r, r.params.wishId, quantity));

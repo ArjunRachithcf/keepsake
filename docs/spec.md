@@ -226,3 +226,8 @@ whom). It shows each day as that person knows it, so a day kept from whoever's b
 moved day moves by itself. Never a wish, a claim, a draw or an age. The link works without signing in: it is shown once,
 and its maker replaces or stops it. One celebration may also be added once, as a file or in Google Calendar, by guests of
 its draw too. ADR 0012.
+
+**Pictures** (2026-12-25). A pasted link brings the shop's picture along with the name and price; anyone may take it off,
+or add a photo of their own instead. Lists show it small beside the wish, or the wish's first letter when there is none.
+Keepsake keeps its own small copy without a photo's hidden details; whoever sees the wish sees it. A kid adds photos of
+their own only when a parent lets them. ADR 0013.

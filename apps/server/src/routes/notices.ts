@@ -28,4 +28,6 @@ export function noticeRoutes(api: Router, data: Data) {
   });
 
   api.post('/link-preview', (r) => data.preview(r, shopLink(r.body)));
+
+  api.post('/link-preview/picture', (r) => data.pictures.fromShop(r, text(object(r.body, ['ticket']), 'ticket', 40, { required: true })!));
 }

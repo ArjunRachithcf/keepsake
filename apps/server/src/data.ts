@@ -53,6 +53,7 @@ import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
 import { thankRecipients, writeThanks } from './thanks/thanks';
+import { dropPicture, fetchPicture, letPhotos, setPicture, shopPictures } from './wishes/pictures';
 import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
 import { and, eq } from 'drizzle-orm';
@@ -184,7 +185,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     }
     settled(0);
   });
-  const previews = { inFlight: new Set<string>(), all: 0, recent: new Map<string, number[]>() };
+  const pictures = shopPictures();
+  const previews = { inFlight: new Set<string>(), all: 0, pictures: 0, recent: new Map<string, number[]>() };
 
   return {
     /**
@@ -566,11 +568,27 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       previews.all++;
       try {
         // KEEPSAKE_EGRESS=off turns it off here too, whatever client is in hand.
-        return viewOf(r).preview(await previewLink(egress, shopRules(cfg), link, currency(db)));
+        const found = await previewLink(egress, shopRules(cfg), link, currency(db));
+        return viewOf(r).preview(found, found.picture ? pictures.issue(p.id, found.picture) : null);
       } finally {
         previews.inFlight.delete(p.id);
         previews.all--;
       }
+    },
+    /** A wish's picture (wishes/pictures.ts, ADR 0013). */
+    pictures: {
+      /** The shop's picture a page just read names, for this person's device to draw: at most four at once in all. */
+      fromShop: async (r: Req, ticket: string) => {
+        if (previews.pictures >= PREVIEWS_AT_ONCE) throw new Refused(409, 'too many pages read: wait a few minutes');
+        previews.pictures++;
+        try { return viewOf(r).shopPicture(await fetchPicture(egress, shopRules(cfg), pictures.take(me(r).id, ticket))); } finally { previews.pictures--; }
+      },
+      set: (r: Req, wishId: string, image: string, ticket: string | null) => {
+        setPicture(db, me(r), wishId, image, ticket !== null && pictures.was(me(r).id, ticket));
+        changed(0);
+      },
+      drop: (r: Req, wishId: string) => { dropPicture(db, me(r), wishId); changed(0); },
+      letKid: (r: Req, personId: string, allowed: boolean) => letPhotos(db, me(r), personId, allowed),
     },
     celebrations: {
       add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i).id),
