@@ -8,6 +8,7 @@ import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex
 export const person = sqliteTable('person', {
   id: text('id').primaryKey(),
   externalId: text('external_id'),
+  /** Empty when nobody gave one (the edge sent none): read as "Someone" in the reader's language (ADR 0015). */
   name: text('name').notNull(),
   role: text('role', { enum: ['admin', 'adult', 'kid'] }).notNull(),
   createdAt: text('created_at').notNull(),

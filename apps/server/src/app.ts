@@ -9,6 +9,7 @@ import { Challenges, simpleWebAuthn, type WebAuthn } from './auth/webauthn';
 import type { Config } from './config';
 import type { Db } from './db/open';
 import { dataFor } from './data';
+import { refusal } from './errors';
 import { clientKey, dropUntrustedIdentity } from './identity';
 import { isApi, servesPage } from './paths';
 import { authRoutes } from './routes/auth';
@@ -114,7 +115,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
       const { budget, auth } = req.routeOptions.config;
       const ok = budget ? allowed(budget, keyOf(req), BUDGETS[budget].each, BUDGETS[budget].all)
         : auth === 'guest' && req.method !== 'GET' && req.guest ? allowed('guest changes', req.guest.id, GUEST_CHANGES, Infinity) : true;
-      if (!ok) return reply.code(429).send({ error: 'too many tries; wait a minute' });
+      if (!ok) return reply.code(429).send(refusal('too_many_tries'));
     });
     const router = routerFor(api, limitOf);
     systemRoutes(router, data);
@@ -132,7 +133,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
     noticeRoutes(router, data);
     calendarRoutes(router, data);
   }, { prefix: '/api' });
-  const notFound = { error: 'not found' };
+  const notFound = refusal('not_found');
   const webDir = cfg.webDir && existsSync(cfg.webDir) ? cfg.webDir : null;
   if (webDir) {
     // Routes for the build's files only (no wildcard): anything else reaches the handler below, which serves the page

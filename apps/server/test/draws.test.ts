@@ -20,6 +20,7 @@ import { RUNS_A_DAY, sealAssignments } from '../src/draws/draws';
 import { openReceiver, sealingKey } from '../src/draws/sealed';
 import { isInside, loadConfig } from '../src/config';
 import { ORIGIN, TEST_KEY, homerslab, household, inDays, sessionCookie, standalone, withDraws } from './helpers';
+import { refusal } from '../src/errors';
 
 const NOW = '2026-11-01T10:00:00.000Z';
 const KEY = Buffer.from(TEST_KEY, 'base64');
@@ -74,7 +75,7 @@ describe('setting up a draw', () => {
     const ok = await as('alex').send('POST', '/api/celebrations/c_cousins/draw', body);
     expect(ok.statusCode, ok.body).toBe(201);
     expect(ok.json()).toMatchObject({ drawn: false, opened: 0, total: 3, canManage: true, revealOn: null, exclusions: [], mine: { opened: false, canOpen: false, receiver: null, unreadable: false, sealed: false } });
-    expect((await as('alex').send('POST', '/api/celebrations/c_cousins/draw', body)).json()).toEqual({ error: 'this celebration has a draw already' });
+    expect((await as('alex').send('POST', '/api/celebrations/c_cousins/draw', body)).json()).toEqual(refusal('draw_exists'));
     // a celebration whose host left: the admins run it
     db.update(t.celebration).set({ hostId: null }).where(eq(t.celebration.id, 'c_cousins')).run();
     expect((await as('alex').send('PATCH', '/api/celebrations/c_cousins/draw', { budgetMinor: 3000 })).statusCode).toBe(200);
@@ -86,26 +87,26 @@ describe('setting up a draw', () => {
     const db = home();
     const as = await start(db);
     const post = (b: object) => as('alex').send('POST', '/api/celebrations/c_cousins/draw', b);
-    expect((await post({ people: ['p_alex', 'p_uma'] })).json()).toEqual({ error: 'people: someone is not in the celebration' });
+    expect((await post({ people: ['p_alex', 'p_uma'] })).json()).toEqual(refusal('draw_people_in_celebration'));
     db.insert(t.celebrationPerson).values({ celebrationId: 'c_cousins', personId: 'p_mia' }).run();
-    expect((await post({ people: ['p_alex', 'p_mia'] })).json()).toEqual({ error: 'people: a kid draws only when kids draw too' });
-    expect((await post({ people: ['p_alex', 'p_sam'], exclusions: [['p_alex', 'p_robin']] })).json()).toEqual({ error: 'exclusions: two different people of the draw each' });
-    expect((await post({ people: ['p_alex', 'p_sam'], exclusions: [['p_alex', 'p_alex']] })).json()).toEqual({ error: 'exclusions: two different people of the draw each' });
-    expect((await post({ people: ['p_alex'], revealOn: inDays(10) })).json()).toEqual({ error: 'revealOn: a day after the celebration, or never' });
-    expect((await post({ people: ['p_alex'], drawTogetherAt: 'tomorrow' })).json()).toEqual({ error: 'drawTogetherAt: a date and time (ISO 8601 with a time zone), or null' });
+    expect((await post({ people: ['p_alex', 'p_mia'] })).json()).toEqual(refusal('draw_kids'));
+    expect((await post({ people: ['p_alex', 'p_sam'], exclusions: [['p_alex', 'p_robin']] })).json()).toEqual(refusal('exclusion_pairs'));
+    expect((await post({ people: ['p_alex', 'p_sam'], exclusions: [['p_alex', 'p_alex']] })).json()).toEqual(refusal('exclusion_pairs'));
+    expect((await post({ people: ['p_alex'], revealOn: inDays(10) })).json()).toEqual(refusal('reveal_on_after'));
+    expect((await post({ people: ['p_alex'], drawTogetherAt: 'tomorrow' })).json()).toEqual({ error: 'drawTogetherAt: a date and time (ISO 8601 with a time zone), or null', code: 'field_instant_or_null', params: { field: 'drawTogetherAt' } });
     expect((await post({ people: ['p_alex'], extra: 1 })).statusCode).toBe(400);
     const ok = await post({ people: ['p_alex', 'p_mia', 'p_sam'], kidsDraw: true, revealOn: inDays(11), drawTogetherAt: '2030-01-01T18:00:00+01:00' });
     expect(ok.statusCode, ok.body).toBe(201);
     expect(ok.json()).toMatchObject({ kidsDraw: true, revealOn: inDays(11), drawTogetherAt: '2030-01-01T17:00:00.000Z' });
     // turning "kids draw too" off with a kid in it
-    expect((await as('alex').send('PATCH', '/api/celebrations/c_cousins/draw', { kidsDraw: false })).json()).toEqual({ error: 'people: a kid draws only when kids draw too' });
+    expect((await as('alex').send('PATCH', '/api/celebrations/c_cousins/draw', { kidsDraw: false })).json()).toEqual(refusal('draw_kids'));
   });
 
   it('a budget needs the household\'s currency', async () => {
     const db = home();
     db.delete(t.setting).run();
     const as = await start(db);
-    expect((await as('alex').send('PATCH', DRAW, { budgetMinor: 2500 })).json()).toEqual({ error: 'the household has no currency yet: an admin sets it first' });
+    expect((await as('alex').send('PATCH', DRAW, { budgetMinor: 2500 })).json()).toEqual(refusal('no_currency_yet'));
   });
 
   it('exclusions are the host\'s only to see', async () => {
@@ -161,12 +162,12 @@ describe('drawing the names', () => {
     const as = await start(db);
     const run = async (patch: object) => { await as('alex').send('PATCH', DRAW, patch); return (await as('alex').send('POST', `${DRAW}/run`)).json(); };
     expect(await run({ exclusions: [['p_alex', 'p_sam'], ['p_alex', 'p_robin'], ['p_alex', 'p_mia']] }))
-      .toEqual({ error: 'who shouldn\'t draw whom leaves someone nobody to draw: loosen it' });
+      .toEqual(refusal('draw_exclusions_leave_nobody'));
     // two couples among four: whoever draws, their partner's person is certain (review H3)
     expect(await run({ exclusions: [['p_alex', 'p_sam'], ['p_robin', 'p_mia']] }))
-      .toEqual({ error: 'these rules let someone work out another\'s person: add people or loosen who shouldn\'t draw whom' });
+      .toEqual(refusal('draw_guessable'));
     // three: whoever opens theirs knows the whole draw
-    expect(await run({ people: ['p_alex', 'p_sam', 'p_robin'], exclusions: [] })).toEqual({ error: 'a draw needs at least 4 people' });
+    expect(await run({ people: ['p_alex', 'p_sam', 'p_robin'], exclusions: [] })).toEqual(refusal('draw_too_few'));
     expect(db.select().from(t.drawAssignment).all()).toEqual([]);
     const rows = audit(db);
     expect(rows.filter((a) => a.action === 'draw_refused')).toHaveLength(3);
@@ -180,11 +181,11 @@ describe('drawing the names', () => {
     fiveInDraw(db);
     const as = await start(db);
     expect((await as('sam').send('POST', `${DRAW}/run`)).statusCode).toBe(403);
-    expect((await as('sam').send('POST', `${DRAW}/open`)).json()).toEqual({ error: 'the names are not drawn yet' });
+    expect((await as('sam').send('POST', `${DRAW}/open`)).json()).toEqual(refusal('not_drawn_yet'));
     const r = await as('alex').send('POST', `${DRAW}/run`);
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ drawn: true, opened: 0, total: 5, mine: { opened: false, canOpen: true, receiver: null, unreadable: false, sealed: false }, pairs: null });
-    expect((await as('leo').send('POST', `${DRAW}/open`)).json()).toEqual({ error: 'you are not in this draw' });
+    expect((await as('leo').send('POST', `${DRAW}/open`)).json()).toEqual(refusal('not_in_draw'));
     const received = new Set<string>();
     for (const who of ['sam', 'robin', 'quinn', 'mia', 'alex'] as const) {
       const o = await as(who).send('POST', `${DRAW}/open`);
@@ -209,7 +210,7 @@ describe('drawing the names', () => {
     await as('alex').send('POST', `${DRAW}/run`);
     expect((await as('sam').get(DRAW)).json().mine).toEqual({ opened: false, canOpen: false, receiver: null, receiverGuest: false, unreadable: false, sealed: false });
     expect((await as('sam').get('/api/home')).json().celebrations.find((c: { id: string }) => c.id === 'c_xmas').draw.mine).toBe('waiting');
-    expect((await as('sam').send('POST', `${DRAW}/open`)).json()).toEqual({ error: 'not yet: everyone opens together at the set time' });
+    expect((await as('sam').send('POST', `${DRAW}/open`)).json()).toEqual(refusal('opens_together'));
     await as('alex').send('PATCH', DRAW, { drawTogetherAt: new Date(Date.now() - 1000).toISOString() });
     expect((await as('sam').get(DRAW)).json().mine.canOpen).toBe(true);
     expect((await as('sam').send('POST', `${DRAW}/open`)).statusCode).toBe(200);
@@ -220,7 +221,7 @@ describe('drawing the names', () => {
     await start(db, homerslab('127.0.0.1', { KEEPSAKE_SEALING_KEY: '' }));
     const h = { 'x-homerslab-person': 'hl-alex', 'x-homerslab-name': 'Alex', 'x-homerslab-role': 'admin', origin: ORIGIN };
     const r = await built!.app.inject({ method: 'POST', url: `${DRAW}/run`, headers: h, remoteAddress: '127.0.0.1' });
-    expect(r.json()).toEqual({ error: 'draws need the sealing key on the server (KEEPSAKE_SEALING_KEY)' });
+    expect(r.json()).toEqual(refusal('sealing_key_missing'));
     expect(db.select().from(t.draw).get()!.drawnAt).toBeNull();
   });
 
@@ -229,7 +230,7 @@ describe('drawing the names', () => {
     const secret = 'not-a-key-but-secret-text';
     const as = await start(db, standalone({ KEEPSAKE_SEALING_KEY: secret }));
     const r = await as('alex').send('POST', `${DRAW}/run`);
-    expect(r.json()).toEqual({ error: 'draws need the sealing key on the server (KEEPSAKE_SEALING_KEY)' });
+    expect(r.json()).toEqual(refusal('sealing_key_missing'));
     expect(JSON.stringify(standalone({ KEEPSAKE_SEALING_KEY: secret }))).not.toContain(secret);
   });
 
@@ -240,7 +241,7 @@ describe('drawing the names', () => {
     expect((await as('alex').send('DELETE', DRAW)).statusCode).toBe(204);
     expect((await as('alex').send('POST', DRAW, { people: ['p_alex', 'p_sam', 'p_robin', 'p_quinn'] })).statusCode).toBe(201);
     for (let i = 0; i < 2; i++) expect((await as('alex').send('POST', `${DRAW}/run`)).statusCode).toBe(200);
-    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual({ error: 'the names were drawn often today: try again tomorrow' });
+    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual(refusal('drawn_often_today'));
   });
 });
 
@@ -271,7 +272,7 @@ describe('re-drawing', () => {
     expect(r.json()).toMatchObject({ total: 4, opened: 0 });
     expect(db.select().from(t.drawAssignment).all()).toHaveLength(4);
     const bad = await as('alex').send('PATCH', DRAW, { people: ['p_alex', 'p_sam'] });
-    expect(bad.json()).toEqual({ error: 'a draw needs at least 4 people' });
+    expect(bad.json()).toEqual(refusal('draw_too_few'));
     expect((await as('alex').get(DRAW)).json().total).toBe(4);
     expect(audit(db).map((a) => a.action)).toEqual(['drawn', 'draw_changed', 'redrawn', 'draw_refused']);
   });
@@ -287,8 +288,8 @@ describe('re-drawing', () => {
     expect((await as('alex').get(DRAW)).json().canRedraw).toBe(true);
     await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'bought' });
     expect((await as('alex').get(DRAW)).json().canRedraw).toBe(false);
-    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual({ error: 'a gift is bought already: the draw stays as it is' });
-    expect((await as('alex').send('DELETE', DRAW)).json()).toEqual({ error: 'a gift is bought already: the draw stays as it is' });
+    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual(refusal('draw_gift_bought'));
+    expect((await as('alex').send('DELETE', DRAW)).json()).toEqual(refusal('draw_gift_bought'));
   });
 
   it('a gift bought for the host is not the host\'s to learn: their own wishes are left out', async () => {
@@ -311,9 +312,9 @@ describe('re-drawing', () => {
     await as('alex').send('POST', `${DRAW}/run`);
     const last = db.select().from(t.draw).get()!;
     db.update(t.draw).set({ year: last.year - 1, occasionOn: `${last.year - 1}-12-24` }).where(eq(t.draw.id, 'd_xmas')).run();
-    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual({ error: 'its day has come: the draw stays as it is' });
-    expect((await as('alex').send('PATCH', DRAW, { budgetMinor: 100 })).json()).toEqual({ error: 'its day has come: the draw stays as it is' });
-    expect((await as('alex').send('DELETE', DRAW)).json()).toEqual({ error: 'its day has come: the draw stays as it is' });
+    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual(refusal('draw_day_has_come'));
+    expect((await as('alex').send('PATCH', DRAW, { budgetMinor: 100 })).json()).toEqual(refusal('draw_day_has_come'));
+    expect((await as('alex').send('DELETE', DRAW)).json()).toEqual(refusal('draw_day_has_come'));
     const r = await as('alex').send('PATCH', DRAW, { revealOn: inDays(401) });
     expect(r.statusCode, r.body).toBe(200);
     expect(audit(db).map((a) => a.action)).toEqual(['draw_changed', 'reveal_set', 'drawn', 'draw_changed', 'reveal_set']);
@@ -329,7 +330,7 @@ describe('re-drawing', () => {
     await as('alex').send('PATCH', DRAW, { people: ['p_alex', 'p_sam', 'p_quinn', 'p_mia'] });
     await as('alex').send('POST', `${DRAW}/run`);
     expect((await as('alex').send('PATCH', '/api/celebrations/c_xmas', { people: ['p_alex', 'p_sam', 'p_mia'] })).json())
-      .toEqual({ error: 'they are in the draw: take them out of the draw first' });
+      .toEqual(refusal('in_draw_take_out'));
   });
 });
 
@@ -379,7 +380,7 @@ describe('not last year\'s person', () => {
     const { as } = await lastYear([['alex', 'sam'], ['sam', 'robin'], ['robin', 'quinn'], ['quinn', 'alex']]);
     await as('alex').send('PATCH', DRAW, { exclusions: [['p_alex', 'p_sam']] });
     expect((await as('alex').send('POST', `${DRAW}/run`)).json())
-      .toEqual({ error: 'with not last year\'s person on, everyone needs more people they may draw: loosen who shouldn\'t draw whom' });
+      .toEqual(refusal('draw_last_year_margin'));
     await as('alex').send('PATCH', DRAW, { notLastYear: false });
     expect((await as('alex').send('POST', `${DRAW}/run`)).statusCode).toBe(200);
   });
@@ -676,9 +677,9 @@ describe('the draw\'s day only moves later, and a reveal stays (review H2)', () 
     const d = db.select().from(t.draw).get()!;
     expect(d.occasionOn).toBe(`${d.year}-12-24`);
     expect((await as('alex').send('PATCH', '/api/celebrations/c_xmas', { date: inDays(1), recurrence: 'none' })).json())
-      .toEqual({ error: 'the names are drawn: its celebration can only move later' });
+      .toEqual(refusal('drawn_celebration_later_only'));
     expect((await as('alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2024-12-23' })).json())
-      .toEqual({ error: 'the names are drawn: its celebration can only move later' });
+      .toEqual(refusal('drawn_celebration_later_only'));
     expect((await as('alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2024-12-26' })).statusCode).toBe(200);
     expect((await as('alex').get(DRAW)).json().on).toBe(`${d.year}-12-26`);
     expect(audit(db).map((a) => a.action)).toEqual(['drawn', 'draw_moved']);
@@ -691,7 +692,7 @@ describe('the draw\'s day only moves later, and a reveal stays (review H2)', () 
     db.update(t.celebration).set({ date: inDays(-2), recurrence: 'none' }).where(eq(t.celebration.id, 'c_xmas')).run();
     const g = (await as('alex').get(DRAW)).json();
     expect(g.over).toBe(false);
-    expect((await as('alex').send('PATCH', DRAW, { revealOn: inDays(0) })).json()).toEqual({ error: 'revealOn: a day after the celebration, or never' });
+    expect((await as('alex').send('PATCH', DRAW, { revealOn: inDays(0) })).json()).toEqual(refusal('reveal_on_after'));
   });
 
   it('once revealed, the reveal stays: neither the host nor a later celebration day hides it again', async () => {
@@ -702,7 +703,7 @@ describe('the draw\'s day only moves later, and a reveal stays (review H2)', () 
     sealAssignments(db, KEY, 'd_xmas', new Map(IN.map((p, i) => [pid(p), pid(IN[(i + 1) % IN.length]!)])));
     const as = await start(db);
     expect((await as('sam').get(DRAW)).json().revealed).toBe(true);
-    expect((await as('alex').send('PATCH', DRAW, { revealOn: null })).json()).toEqual({ error: 'it is revealed: it stays revealed' });
+    expect((await as('alex').send('PATCH', DRAW, { revealOn: null })).json()).toEqual(refusal('revealed_stays'));
     db.update(t.celebration).set({ date: '2024-12-31' }).where(eq(t.celebration.id, 'c_xmas')).run();
     db.update(t.draw).set({ revealOn: null }).where(eq(t.draw.id, 'd_xmas')).run();
     expect((await as('sam').get(DRAW)).json()).toMatchObject({ revealed: true, pairs: expect.any(Array) });
@@ -741,10 +742,10 @@ describe('someone in a draw leaving the household (review M2)', () => {
     await as('sam').send('POST', `${DRAW}/open`);
     await as('quinn').send('PUT', '/api/wishes/w_sam_book/claim', { quantity: 1 });
     await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'bought' });
-    expect((await as('alex').send('DELETE', '/api/people/p_robin')).json()).toEqual({ error: 'they are in a draw that can no longer change: remove them after its celebration' });
+    expect((await as('alex').send('DELETE', '/api/people/p_robin')).json()).toEqual(refusal('in_fixed_draw'));
     expect(db.select().from(t.person).where(eq(t.person.id, 'p_robin')).get()).toBeTruthy();
     // and the celebration cannot go either
-    expect((await as('alex').send('DELETE', '/api/celebrations/c_xmas')).json()).toEqual({ error: 'a gift is bought already: the draw stays as it is' });
+    expect((await as('alex').send('DELETE', '/api/celebrations/c_xmas')).json()).toEqual(refusal('draw_gift_bought'));
   });
   it('after its day: their rows go; whoever drew them keeps nobody', async () => {
     const db = home();
@@ -787,7 +788,7 @@ describe('second review', () => {
     const db = home();
     const as = await start(db);
     await as('alex').send('PATCH', DRAW, { notLastYear: true });
-    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual({ error: 'with not last year\'s person on, a draw needs at least 5 people' });
+    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual(refusal('draw_too_few_last_year'));
   });
 
   it('a veil keeps gifts unnamed after the celebration goes, and lifts on its reveal date if one had passed', async () => {
@@ -850,7 +851,7 @@ describe('second review', () => {
     await as('alex').send('POST', `${DRAW}/run`);
     const year = db.select().from(t.draw).get()!.year;
     expect((await as('alex').send('PATCH', '/api/celebrations/c_xmas', { date: `${year + 1}-01-06`, recurrence: 'none' })).statusCode).toBe(200);
-    expect((await as('alex').send('POST', DRAW, { people: ['p_alex', 'p_sam', 'p_robin', 'p_mia'] })).json()).toEqual({ error: 'this celebration has a draw already' });
+    expect((await as('alex').send('POST', DRAW, { people: ['p_alex', 'p_sam', 'p_robin', 'p_mia'] })).json()).toEqual(refusal('draw_exists'));
     expect(db.select().from(t.draw).all()).toHaveLength(1);
   });
 
@@ -944,7 +945,7 @@ describe('a veil follows its draw while the draw lives on (third review L8)', ()
     fiveInDraw(db);
     db.update(t.person).set({ role: 'kid' }).where(eq(t.person.id, 'p_quinn')).run();
     const as = await start(db);
-    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual({ error: 'people: a kid draws only when kids draw too' });
+    expect((await as('alex').send('POST', `${DRAW}/run`)).json()).toEqual(refusal('draw_kids'));
   });
 });
 
@@ -994,7 +995,7 @@ describe('"never" is kept (Gate surprise L1, probe P6)', () => {
       expect((await as('alex').send('PATCH', DRAW, { revealOn: null })).statusCode).toBe(200);
       expect((await as('alex').send('POST', `${DRAW}/run`)).statusCode).toBe(200);
       const never = await as('alex').send('PATCH', DRAW, { revealOn: '2027-01-05' });
-      expect([never.statusCode, never.json()]).toEqual([409, { error: 'drawn with never: the pairs stay sealed for good' }]);
+      expect([never.statusCode, never.json()]).toEqual([409, refusal('sealed_for_good')]);
       vi.setSystemTime(new Date('2026-12-26T10:00:00.000Z'));
       const later = await start(db);
       expect((await later('alex').send('PATCH', DRAW, { revealOn: '2026-12-26' })).statusCode).toBe(409);
@@ -1011,7 +1012,7 @@ describe('"never" is kept (Gate surprise L1, probe P6)', () => {
     expect((await as('alex').send('PATCH', DRAW, { revealOn: `${year + 1}-01-10` })).statusCode).toBe(200);
     expect((await as('alex').send('POST', `${DRAW}/run`)).statusCode).toBe(200);
     const earlier = await as('alex').send('PATCH', DRAW, { revealOn: `${year + 1}-01-05` });
-    expect([earlier.statusCode, earlier.json()]).toEqual([409, { error: 'the names are drawn: the reveal date only moves later' }]);
+    expect([earlier.statusCode, earlier.json()]).toEqual([409, refusal('reveal_later_only')]);
     expect((await as('alex').send('PATCH', DRAW, { revealOn: `${year + 1}-01-20` })).statusCode).toBe(200);
     expect((await as('alex').send('PATCH', DRAW, { revealOn: null })).statusCode).toBe(200);
     expect((await as('alex').send('PATCH', DRAW, { revealOn: `${year + 1}-01-30` })).statusCode).toBe(409);

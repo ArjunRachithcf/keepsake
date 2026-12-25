@@ -3,7 +3,7 @@
 // kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
 // on a desktop the words sit beside the card.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, DEFAULT_EDGE_NAME, message, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, message, refused, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
@@ -33,10 +33,10 @@ export const passkeyName = (name: string, ua: string) => {
   return n ? `${n}’s ${d}` : d === 'device' ? 'This device' : `This ${d}`;
 };
 
-/** What the server says of a link that is unknown, used or expired (the same for each: it names no reason). */
-const LINK_GONE = 'this link is unknown, used or expired';
-/** What the server says of a passkey that matched nobody (one answer for every failure). */
-const NO_MATCH = 'that passkey did not sign you in';
+/** The server's code for a link that is unknown, used or expired (the same for each: it names no reason). */
+const LINK_GONE = 'link_gone';
+/** The server's code for a passkey that matched nobody (one answer for every failure). */
+const NO_MATCH = 'passkey_no_match';
 export const NO_PASSKEY = 'No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.';
 
 /**
@@ -44,14 +44,14 @@ export const NO_PASSKEY = 'No passkey for Keepsake on this device yet. Ask an ad
  * none (it cannot tell us whether there was none for Keepsake on this device or the window was closed).
  */
 export function signInWords(e: unknown): string {
-  if (e instanceof ApiError && e.status === 401 && e.message === NO_MATCH) return NO_PASSKEY;
+  if (refused(e, 401, NO_MATCH)) return NO_PASSKEY;
   if (e instanceof PasskeyNotUsed) return `${NO_PASSKEY} If there is one, try again.`;
   return message(e);
 }
 
 /** Why a one-time link did not work: a setup link is replaced once it expired (within a minute, while Keepsake runs), or spent by its use. */
 export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
-  if (e instanceof ApiError && e.status === 401 && e.message === LINK_GONE) {
+  if (refused(e, 401, LINK_GONE)) {
     return kind === 'setup'
       ? 'This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.'
       : 'This sign-in link was used, cancelled or replaced, or it has expired. Ask whoever made it for a new one.';

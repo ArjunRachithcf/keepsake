@@ -2,24 +2,24 @@
 // Each reader returns the value or throws Refused(400) with a message naming the field.
 import { CLAIM_STATES, DAY_ANSWERS, LANGUAGES, MAX_DAYS, type Language } from '@keepsake/contracts';
 import { LASTS, OPENS, USUAL, type Limits } from './guests/guests';
-import { Refused, type Field, type Template } from './errors';
+import { Refused, type Field, type Problem } from './errors';
 import { ianaZone } from './celebrations/dates';
 import { isCurrency } from './money/currencies';
 
 export type Body = Record<string, unknown>;
 
 export function object(body: unknown, allowed: readonly string[]): Body {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Refused(400, 'a JSON object is needed');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Refused(400, 'json_object_needed');
   for (const k of Object.keys(body)) if (!allowed.includes(k)) throw Refused.unknownField(k);
   return body as Body;
 }
 
-const bad = (field: string, what: Template, ...fill: (number | readonly string[])[]): never => { throw Refused.field(field as Field, what, ...fill); };
+const bad = (field: string, what: Problem, ...fill: (number | readonly string[])[]): never => { throw Refused.field(field as Field, what, ...fill); };
 
 export function text(b: Body, field: string, max: number, o: { required?: boolean } = {}): string | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
-  if (typeof v !== 'string' || !v.trim() || v.length > max) return bad(field, '1 to # characters', max);
+  if (typeof v !== 'string' || !v.trim() || v.length > max) return bad(field, 'chars', max);
   return v;
 }
 
@@ -34,35 +34,35 @@ const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0\u{1D159
 /** A name or label shown to others (a guest's, a link's): text without control, format or invisible characters. */
 export function plainText(b: Body, field: string, max: number, o: { required?: boolean } = {}): string | undefined {
   const v = text(b, field, max, o);
-  if (v !== undefined && CONTROL.test(v)) return bad(field, '1 to # characters, without control characters', max);
+  if (v !== undefined && CONTROL.test(v)) return bad(field, 'plain_chars', max);
   return v;
 }
 
 /** A place or other optional text shown to others: as plainText, or null (Gate routes L6). */
 export function nullablePlainText(b: Body, field: string, max: number): string | null | undefined {
   const v = nullableText(b, field, max);
-  if (typeof v === 'string' && CONTROL.test(v)) return bad(field, 'up to # characters without control characters, or null', max);
+  if (typeof v === 'string' && CONTROL.test(v)) return bad(field, 'plain_chars_or_null', max);
   return v;
 }
 
 export function nullableText(b: Body, field: string, max: number): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
-  if (typeof v !== 'string' || v.length > max) return bad(field, 'up to # characters, or null', max);
+  if (typeof v !== 'string' || v.length > max) return bad(field, 'chars_or_null', max);
   return v.trim() ? v : null;
 }
 
 export function oneOf<T extends string>(b: Body, field: string, values: readonly T[], o: { required?: boolean } = {}): T | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
-  if (typeof v !== 'string' || !values.includes(v as T)) return bad(field, 'one of @', values);
+  if (typeof v !== 'string' || !values.includes(v as T)) return bad(field, 'one_of', values);
   return v as T;
 }
 
 export function int(b: Body, field: string, min: number, max: number): number | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
-  if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) return bad(field, 'a whole number from # to #', min, max);
+  if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) return bad(field, 'whole_number', min, max);
   return v as number;
 }
 
@@ -73,7 +73,7 @@ export function nullableInt(b: Body, field: string, min: number, max: number): n
 export function bool(b: Body, field: string): boolean | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
-  if (typeof v !== 'boolean') return bad(field, 'true or false');
+  if (typeof v !== 'boolean') return bad(field, 'boolean');
   return v;
 }
 
@@ -83,20 +83,20 @@ export const isId = (v: unknown): v is string => typeof v === 'string' && ID.tes
 export function id(b: Body, field: string, o: { required?: boolean } = {}): string | undefined {
   const v = b[field];
   if (v === undefined) return o.required ? bad(field, 'required') : undefined;
-  return isId(v) ? v : bad(field, 'an id');
+  return isId(v) ? v : bad(field, 'id');
 }
 
 export function nullableId(b: Body, field: string, o: { required?: boolean } = {}): string | null | undefined {
   const v = b[field];
-  if (v === undefined) return o.required ? bad(field, 'required (an id, or null)') : undefined;
+  if (v === undefined) return o.required ? bad(field, 'required_id') : undefined;
   if (v === null) return null;
-  return isId(v) ? v : bad(field, 'an id, or null');
+  return isId(v) ? v : bad(field, 'id_or_null');
 }
 
 export function ids(b: Body, field: string, o: { min?: number; max: number }): string[] | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.length < (o.min ?? 0) || v.length > o.max || !v.every(isId)) return bad(field, '# to # ids', o.min ?? 0, o.max);
+  if (!Array.isArray(v) || v.length < (o.min ?? 0) || v.length > o.max || !v.every(isId)) return bad(field, 'ids', o.min ?? 0, o.max);
   return v as string[];
 }
 
@@ -104,10 +104,10 @@ export function strings(b: Body, field: string, o: { maxItems: number; maxLength
   const v = b[field];
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length > o.maxItems || !v.every((s) => typeof s === 'string' && s.trim() && s.length <= o.maxLength)) {
-    return bad(field, 'up to # texts of 1 to # characters', o.maxItems, o.maxLength);
+    return bad(field, 'texts', o.maxItems, o.maxLength);
   }
   // Shown to others (profile entries, Gate routes L6): no control, format or invisible characters.
-  if (o.plain && (v as string[]).some((s) => CONTROL.test(s))) return bad(field, 'up to # texts of 1 to # characters, without control characters', o.maxItems, o.maxLength);
+  if (o.plain && (v as string[]).some((s) => CONTROL.test(s))) return bad(field, 'plain_texts', o.maxItems, o.maxLength);
   return (v as string[]).map((s) => s.trim());
 }
 
@@ -118,12 +118,12 @@ export function strings(b: Body, field: string, o: { maxItems: number; maxLength
 export function link(b: Body, field: string): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
-  if (typeof v !== 'string' || v.length > 2000) return bad(field, 'a web address (http or https) of up to # characters', 2000);
+  if (typeof v !== 'string' || v.length > 2000) return bad(field, 'url_up_to', 2000);
   if (!v.trim()) return null;
   let u: URL;
-  try { u = new URL(v.trim()); } catch { return bad(field, 'a web address (http or https)'); }
-  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) return bad(field, 'a web address (http or https) without a user name or password');
-  return u.href.length > 2000 ? bad(field, 'up to # characters', 2000) : u.href;
+  try { u = new URL(v.trim()); } catch { return bad(field, 'url'); }
+  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) return bad(field, 'url_no_credentials');
+  return u.href.length > 2000 ? bad(field, 'chars_up_to', 2000) : u.href;
 }
 
 export function sizes(b: Body) {
@@ -133,7 +133,7 @@ export function sizes(b: Body) {
     && Object.keys(s).every((k) => k === 'label' || k === 'value')
     && typeof s.label === 'string' && s.label.trim() && s.label.length <= 40
     && typeof s.value === 'string' && s.value.trim() && s.value.length <= 40 && !CONTROL.test(s.label) && !CONTROL.test(s.value));
-  if (!ok) throw new Refused(400, 'sizes: up to 30 { label, value } of 1 to 40 characters');
+  if (!ok) throw new Refused(400, 'sizes_shape');
   return (v as { label: string; value: string }[]).map((s) => ({ label: s.label.trim(), value: s.value.trim() }));
 }
 import { isDate as isDay } from './celebrations/dates';
@@ -145,20 +145,20 @@ export function nullableDateTime(b: Body, field: string): string | null | undefi
   const v = b[field];
   if (v === undefined || v === null) return v;
   const ok = typeof v === 'string' && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(v) && !Number.isNaN(Date.parse(v));
-  return ok ? new Date(v).toISOString() : bad(field, 'a date and time (ISO 8601 with a time zone), or null');
+  return ok ? new Date(v).toISOString() : bad(field, 'instant_or_null');
 }
 
 export function nullableDay(b: Body, field: string): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
-  return isDay(v) ? v : bad(field, 'a day (YYYY-MM-DD), or null');
+  return isDay(v) ? v : bad(field, 'day_or_null');
 }
 
 /** A change to a claim: bought, given or back; the day it is given (null: not said); one of them at least. */
 export function claimPatch(body: unknown): ClaimPatch {
   const b = object(body, ['state', 'giveOn']);
   const p = { state: oneOf(b, 'state', CLAIM_STATES), giveOn: nullableDay(b, 'giveOn') };
-  if (p.state === undefined && p.giveOn === undefined) throw new Refused(400, 'state or giveOn: one of them');
+  if (p.state === undefined && p.giveOn === undefined) throw new Refused(400, 'state_or_give_on');
   return p;
 }
 export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: string | null }
@@ -167,7 +167,7 @@ export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: st
 export function idPairs(b: Body, field: string, max: number): [string, string][] | undefined {
   const v = b[field];
   if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.length > max || !v.every((p) => Array.isArray(p) && p.length === 2 && p.every(isId))) return bad(field, 'up to # pairs of two ids', max);
+  if (!Array.isArray(v) || v.length > max || !v.every((p) => Array.isArray(p) && p.length === 2 && p.every(isId))) return bad(field, 'pairs', max);
   return v as [string, string][];
 }
 
@@ -198,14 +198,14 @@ export function nameMap(b: Body, field: 'people' | 'occasions'): Record<string, 
   if (v === undefined) return {};
   const ok = v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 200
     && Object.entries(v).every(([k, x]) => k.length >= 1 && k.length <= 200 && (x === null || isId(x)));
-  if (!ok) throw new Refused(400, 'people and occasions: names of up to 200 characters, each to an id or null');
+  if (!ok) throw new Refused(400, 'csv_names_map');
   return v as Record<string, string | null>;
 }
 
 /** The sheet import's body: the CSV (1 to `max` characters) and the names mapped so far. */
 export function importInput(body: unknown, max: number): { csv: string; people: Record<string, string | null>; occasions: Record<string, string | null> } {
   const b = object(body, ['csv', 'people', 'occasions']);
-  if (typeof b.csv !== 'string' || !b.csv.trim() || b.csv.length > max) throw Refused.field('csv', '1 to # characters', max);
+  if (typeof b.csv !== 'string' || !b.csv.trim() || b.csv.length > max) throw Refused.field('csv', 'chars', max);
   const out = { csv: b.csv, people: nameMap(b, 'people'), occasions: nameMap(b, 'occasions') };
   return out;
 }
@@ -213,19 +213,19 @@ export function importInput(body: unknown, max: number): { csv: string; people: 
 /** A device's push subscription as PushSubscription.toJSON() gives it: { endpoint, keys: { p256dh, auth } } (ADR 0010). */
 export function pushSubscription(body: unknown): { endpoint: string; p256dh: string; auth: string; sync: boolean } {
   const b = object(body, ['endpoint', 'keys', 'expirationTime', 'sync']);
-  if (b.sync !== undefined && typeof b.sync !== 'boolean') throw new Refused(400, 'sync: true or false');
-  if (typeof b.endpoint !== 'string' || !b.endpoint || b.endpoint.length > 1000) throw Refused.field('endpoint', 'a web address (http or https) of up to # characters', 1000);
+  if (b.sync !== undefined && typeof b.sync !== 'boolean') throw new Refused(400, 'push_sync');
+  if (typeof b.endpoint !== 'string' || !b.endpoint || b.endpoint.length > 1000) throw Refused.field('endpoint', 'url_up_to', 1000);
   const k = b.keys;
-  if (!k || typeof k !== 'object' || Array.isArray(k)) throw new Refused(400, 'keys: the subscription\'s p256dh and auth');
+  if (!k || typeof k !== 'object' || Array.isArray(k)) throw new Refused(400, 'push_keys');
   const keys = object(k, ['p256dh', 'auth']);
-  if (typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') throw new Refused(400, 'keys: the subscription\'s p256dh and auth');
+  if (typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') throw new Refused(400, 'push_keys');
   return { endpoint: b.endpoint, p256dh: keys.p256dh, auth: keys.auth, sync: b.sync === true };
 }
 
 /** An endpoint to unsubscribe (any string of up to 1000 characters: only the caller's own match). */
 export function endpoint(body: unknown): string {
   const b = object(body, ['endpoint']);
-  if (typeof b.endpoint !== 'string' || !b.endpoint || b.endpoint.length > 1000) throw Refused.field('endpoint', 'a web address (http or https) of up to # characters', 1000);
+  if (typeof b.endpoint !== 'string' || !b.endpoint || b.endpoint.length > 1000) throw Refused.field('endpoint', 'url_up_to', 1000);
   return b.endpoint;
 }
 
@@ -233,22 +233,22 @@ export function endpoint(body: unknown): string {
 export function shopLink(body: unknown): string {
   const v = link(object(body, ['url']), 'url');
   if (!v) throw Refused.field('url', 'required');
-  if (!v.startsWith('https:')) throw new Refused(409, 'Keepsake reads only https pages of public shops: type the wish instead');
+  if (!v.startsWith('https:')) throw new Refused(409, 'preview_public_https');
   return v;
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** A day, all of it or from when to when. */
 export function daySlot(b: Body): { date: string; from: string | null; to: string | null } {
-  if (!isDate(b.date)) throw new Refused(400, 'date: a day, YYYY-MM-DD');
+  if (!isDate(b.date)) throw new Refused(400, 'date_day');
   const [from, to] = [b.from ?? null, b.to ?? null];
   if (from === null && to === null) return { date: b.date, from: null, to: null };
-  if (typeof from !== 'string' || typeof to !== 'string' || !TIME.test(from) || !TIME.test(to) || from === to) throw new Refused(400, 'from, to: two different times, HH:MM, or neither');
+  if (typeof from !== 'string' || typeof to !== 'string' || !TIME.test(from) || !TIME.test(to) || from === to) throw new Refused(400, 'from_to_times');
   return { date: b.date, from, to };
 }
 /** Which of the days asked about someone can come: one answer for each day. */
 export function dayAnswers(xs: unknown): { option: string; answer: (typeof DAY_ANSWERS)[number] }[] {
-  if (!Array.isArray(xs) || xs.length < 1 || xs.length > MAX_DAYS) throw new Refused(400, 'answers: one for each day');
+  if (!Array.isArray(xs) || xs.length < 1 || xs.length > MAX_DAYS) throw new Refused(400, 'answers_each_day');
   return xs.map((x) => {
     const a = object(x, ['option', 'answer']);
     if (!isId(a.option)) throw Refused.field('option', 'required');
@@ -270,13 +270,13 @@ export function calendarShows(body: unknown): { celebrations: boolean; birthdays
 /** A wish's picture as the adder's device drew it, and the ticket of the shop's picture it was drawn from (none: a photo of their own). */
 export function picture(body: unknown): { image: string; ticket: string | null } {
   const b = object(body, ['image', 'ticket']);
-  if (typeof b.image !== 'string') throw new Refused(400, 'image: a small JPEG picture');
+  if (typeof b.image !== 'string') throw new Refused(400, 'image_jpeg');
   return { image: b.image, ticket: text(b, 'ticket', 40) ?? null };
 }
 
 /** How long a guest link works and how often it opens; what is not said is as usual (guests/guests.ts USUAL). */
 export function linkLimits(b: Body): Limits {
-  if (b.opens !== undefined && b.opens !== null && !OPENS.includes(b.opens as (typeof OPENS)[number])) throw Refused.field('opens', 'one of @', OPENS.map(String));
+  if (b.opens !== undefined && b.opens !== null && !OPENS.includes(b.opens as (typeof OPENS)[number])) throw Refused.field('opens', 'one_of', OPENS.map(String));
   return { lasts: oneOf(b, 'lasts', LASTS) ?? USUAL.lasts, opens: b.opens === undefined ? USUAL.opens : (b.opens as number | null) };
 }
 
@@ -284,9 +284,9 @@ export function linkLimits(b: Body): Limits {
 export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean } {
   const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices']);
   const out: ReturnType<typeof settingsPatch> = {};
-  if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one of @, or null', LANGUAGES);
-  if (b.timeZone !== undefined) out.timeZone = b.timeZone === null ? null : ianaZone(b.timeZone) ?? bad('timeZone', 'an IANA time zone such as Europe/Zurich, or null');
-  if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'an ISO 4217 code such as CHF, or null');
+  if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one_of_or_null', LANGUAGES);
+  if (b.timeZone !== undefined) out.timeZone = b.timeZone === null ? null : ianaZone(b.timeZone) ?? bad('timeZone', 'time_zone_or_null');
+  if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'currency_or_null');
   for (const k of ['timeZoneAuto', 'nightPush', 'kidNotices'] as const) {
     const v = bool(b, k);
     if (v !== undefined) out[k] = v;

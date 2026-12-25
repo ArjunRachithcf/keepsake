@@ -15,6 +15,7 @@ import { loadConfig, type Config } from '../src/config';
 import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { ORIGIN, fakeWebAuthn, household, sessionCookie } from './helpers';
+import { refusal } from '../src/errors';
 
 const H = { origin: ORIGIN };
 /** Another account's uid, and whether this run can really give a file to it (root with CAP_CHOWN, say in CI). */
@@ -126,7 +127,7 @@ describe('the first admin', () => {
     expect((await post('/api/auth/enrol/options', { token: first })).statusCode).toBe(400);
     ensureSetupLink(db, cfg, new Date(Date.now() + 25 * 3_600_000));
     const replaced = await post('/api/auth/enrol/options', { token: first });
-    expect([replaced.statusCode, replaced.json()]).toEqual([401, { error: 'this link is unknown, used or expired' }]);
+    expect([replaced.statusCode, replaced.json()]).toEqual([401, refusal('link_gone')]);
     // asking without a name spends nothing: the newest link still works
     expect((await enrol(setupToken(), 'Alex')).statusCode).toBe(200);
   });
@@ -183,7 +184,7 @@ describe('the first admin', () => {
       expect(setupToken()).not.toBe(first);
       expect(findInvite(db, first)).toBeNull();
       const old = await post('/api/auth/enrol/options', { token: first });
-      expect([old.statusCode, old.json()]).toEqual([401, { error: 'this link is unknown, used or expired' }]);
+      expect([old.statusCode, old.json()]).toEqual([401, refusal('link_gone')]);
       expect((await post('/api/auth/enrol/options', { token: setupToken() })).statusCode).toBe(400);
     };
     const start = () => { ensureSetupLink(db, cfg); return setupToken(); };
@@ -343,7 +344,7 @@ describe('sign-in', () => {
       const o = (await post('/api/auth/sign-in/options')).json();
       const res = await post('/api/auth/sign-in/verify', { challengeId: o.challengeId, response });
       expect(res.statusCode).toBe(401);
-      expect(res.json()).toEqual({ error: 'that passkey did not sign you in' });
+      expect(res.json()).toEqual(refusal('passkey_no_match'));
     }
   });
 

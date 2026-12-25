@@ -55,7 +55,7 @@ export function getWish(db: Db, id: string): Wish | undefined {
 /** A wish the caller may see, or 404 (one answer whether it exists or is hidden). */
 export function seeWish(db: Db, me: Person, id: string): Wish {
   const w = getWish(db, id);
-  if (!w || !canSee(db, me, w)) throw new Refused(404, 'no such wish');
+  if (!w || !canSee(db, me, w)) throw new Refused(404, 'no_such_wish');
   return w;
 }
 
@@ -72,11 +72,11 @@ export function allWaiting(db: Db): Wish[] {
 }
 
 function checkFor(db: Db, personId: string, celebrationId: string | null): void {
-  if (celebrationId !== null && !isIn(db, celebrationId, personId)) throw new Refused(400, 'celebrationId: a celebration this person is part of, or null for any time');
+  if (celebrationId !== null && !isIn(db, celebrationId, personId)) throw new Refused(400, 'wish_celebration');
 }
 
 function checkPrice(db: Db, priceMinor: number | null): void {
-  if (priceMinor !== null && !currency(db)) throw new Refused(409, 'the household has no currency yet: an admin sets it first');
+  if (priceMinor !== null && !currency(db)) throw new Refused(409, 'no_currency_yet');
 }
 
 /** At most this many wishes on a person's list (listed and waiting), and this many of one person's suggestions waiting for another. */
@@ -87,7 +87,7 @@ function onList(db: Db, personId: string): number {
   return db.select({ n: count() }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, ['listed', 'awaiting_parent']))).get()?.n ?? 0;
 }
 function checkRoom(db: Db, personId: string): void {
-  if (onList(db, personId) >= MAX_WISHES) throw new Refused(409, 'a list holds at most 300 wishes');
+  if (onList(db, personId) >= MAX_WISHES) throw new Refused(409, 'list_full');
 }
 
 const nextPosition = (db: Db, personId: string) =>
@@ -102,7 +102,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   if (state === 'suggested') {
     const waiting = db.select({ n: count() }).from(t.wish)
       .where(and(eq(t.wish.personId, owner.id), eq(t.wish.addedBy, me.id), eq(t.wish.state, 'suggested'))).get()?.n ?? 0;
-    if (waiting >= MAX_SUGGESTIONS) throw new Refused(409, 'at most 30 suggestions wait for one person');
+    if (waiting >= MAX_SUGGESTIONS) throw new Refused(409, 'suggestions_full');
   } else checkRoom(db, owner.id);
   const now = new Date().toISOString();
   const id = ulid();
@@ -116,7 +116,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
 
 export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>): Wish {
   const w = seeWish(db, me, id);
-  if (!canEdit(db, me, w)) throw new Refused(403, 'this wish is not yours to change');
+  if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
   if (patch.celebrationId !== undefined) checkFor(db, w.personId, celebrationId);
   if (patch.priceMinor !== undefined) checkPrice(db, patch.priceMinor);
@@ -136,13 +136,13 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
 
 export function removeWish(db: Db, me: Person, id: string): void {
   const w = seeWish(db, me, id);
-  if (!canEdit(db, me, w)) throw new Refused(403, 'this wish is not yours to remove');
+  if (!canEdit(db, me, w)) throw new Refused(403, 'wish_remove_not_yours');
   db.delete(t.wish).where(eq(t.wish.id, id)).run();
 }
 
 export function approveWish(db: Db, me: Person, id: string): Wish {
   const w = seeWish(db, me, id);
-  if (!canApprove(db, me, w)) throw new Refused(403, 'this wish is not yours to approve');
+  if (!canApprove(db, me, w)) throw new Refused(403, 'wish_approve_not_yours');
   const owner = mustGetPerson(db, w.personId);
   if (w.state === 'suggested') checkRoom(db, owner.id);
   // A kid saying yes to a suggestion still needs a manager's yes; a manager's yes lists it.
@@ -154,7 +154,7 @@ export function approveWish(db: Db, me: Person, id: string): Wish {
 /** A declined suggestion or a kid's declined wish is gone. */
 export function declineWish(db: Db, me: Person, id: string): void {
   const w = seeWish(db, me, id);
-  if (!canApprove(db, me, w)) throw new Refused(403, 'this wish is not yours to decline');
+  if (!canApprove(db, me, w)) throw new Refused(403, 'wish_decline_not_yours');
   db.delete(t.wish).where(eq(t.wish.id, id)).run();
 }
 
@@ -165,14 +165,14 @@ export function declineWish(db: Db, me: Person, id: string): void {
  */
 export function orderWishes(db: Db, me: Person, personId: string, ids: string[], visible: (personId: string) => string[]): void {
   const owner = mustGetPerson(db, personId);
-  if (!keeps(db, me, owner)) throw new Refused(403, 'only the person (or a kid\'s manager) orders their wishes');
+  if (!keeps(db, me, owner)) throw new Refused(403, 'order_not_yours');
   const all = db.select({ id: t.wish.id }).from(t.wish)
     .where(and(eq(t.wish.personId, owner.id), inArray(t.wish.state, ['listed', 'awaiting_parent'])))
     .orderBy(asc(t.wish.position), asc(t.wish.createdAt)).all().map((r) => r.id);
   const seen = new Set(visible(owner.id));
   const mine = all.filter((x) => seen.has(x));
   if (ids.length !== mine.length || new Set(ids).size !== ids.length || !ids.every((x) => mine.includes(x))) {
-    throw new Refused(400, 'wishIds: each of the person\'s wishes once');
+    throw new Refused(400, 'wish_ids_each_once');
   }
   const next = [...ids];
   const order = all.map((x) => (seen.has(x) ? next.shift()! : x));

@@ -51,14 +51,14 @@ interface NewWish { personId: string; name: string; link: string | null; priceMi
 /** What the Status column says of a row: a claim in that state, or none. */
 const CLAIM_STATES: Record<string, NewWish['state']> = { reserved: 'claimed', bought: 'bought', purchased: 'bought', given: 'given' };
 
-const NOT_CSV = () => new Refused(400, 'the file is not a CSV the importer reads');
+const NOT_CSV = () => new Refused(400, 'csv_unreadable');
 
 /** RFC 4180: quoted fields, doubled quotes, CRLF or LF; a leading BOM is dropped. Bounded in rows, columns and cell size. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], cell = '', quoted = false, i = text.charCodeAt(0) === 0xfeff ? 1 : 0;
   const endCell = () => { if (cell.length > MAX_CELL || row.length >= MAX_COLUMNS) throw NOT_CSV(); row.push(cell); cell = ''; };
-  const endRow = () => { endCell(); if (row.some((c) => c.trim())) rows.push(row); row = []; if (rows.length > MAX_ROWS + 1) throw new Refused(400, 'the file has more than 2000 rows'); };
+  const endRow = () => { endCell(); if (row.some((c) => c.trim())) rows.push(row); row = []; if (rows.length > MAX_ROWS + 1) throw new Refused(400, 'csv_too_long'); };
   for (; i < text.length; i++) {
     const c = text[i]!;
     if (quoted) {
@@ -102,12 +102,13 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
   const head = (rows.shift() ?? []).map(key);
   const col = (name: string) => head.indexOf(name);
   const at = { person: col('person'), item: col('item'), link: col('link'), priority: col('priority'), status: col('status'), buyer: col('bought by'), price: col('price'), occasion: col('occasion'), notes: col('notes') };
-  if (at.person < 0 || at.item < 0) throw new Refused(400, 'the file needs the columns Person and Item');
+  if (at.person < 0 || at.item < 0) throw new Refused(400, 'csv_columns');
   const cell = (r: string[], k: keyof typeof at) => (at[k] < 0 ? '' : clean(r[at[k]]));
 
   const people = household(db);
   const byName = new Map<string, Person[]>();
-  for (const p of people) byName.set(key(p.name), [...(byName.get(key(p.name)) ?? []), p]);
+  // A person nobody named (the edge gave no name) matches no cell, not even an empty one.
+  for (const p of people) if (p.name) byName.set(key(p.name), [...(byName.get(key(p.name)) ?? []), p]);
   const ids = new Map(people.map((p) => [p.id, p]));
   const mapped = new Map(Object.entries(i.people).map(([k, v]) => [key(k), v]));
   const resolve = (name: string): { personId: string | null; status: Plan['people'][number]['status'] } => {
@@ -115,7 +116,7 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     if (mapped.has(k)) {
       const v = mapped.get(k)!;
       if (v === null) return { personId: null, status: 'skipped' };
-      if (!ids.has(v)) throw new Refused(400, 'people: someone is not in the household');
+      if (!ids.has(v)) throw new Refused(400, 'people_not_in_household');
       return { personId: v, status: 'mapped' };
     }
     const found = byName.get(k);
@@ -130,7 +131,7 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     const k = key(name);
     if (occMapped.has(k)) {
       const v = occMapped.get(k)!;
-      if (v !== null && !celIds.has(v)) throw new Refused(400, 'celebrationId: a celebration this person is part of, or null for any time');
+      if (v !== null && !celIds.has(v)) throw new Refused(400, 'wish_celebration');
       return { celebrationId: v, status: v === null ? 'any' : 'mapped' };
     }
     if (ANY.has(k)) return { celebrationId: null, status: 'any' };
@@ -223,7 +224,7 @@ export function fingerprints(csv: string, keys: Buffer[]): string[] {
   return [...keyed, `import.sha256:${createHash('sha256').update(cells).digest('hex')}`];
 }
 
-const adminOnly = (me: Person) => { if (me.role !== 'admin') throw new Refused(403, 'admins only'); };
+const adminOnly = (me: Person) => { if (me.role !== 'admin') throw new Refused(403, 'admins_only'); };
 
 /** The dry run: what applying would do. Nothing is written. */
 export function dryRun(db: Db, me: Person, i: ImportInput): Plan {
@@ -237,10 +238,10 @@ export function applyImport(db: Db, me: Person, i: ImportInput, tz = 'UTC', keys
   return db.transaction((tx0) => {
     const tx = asDb(tx0);
     const { plan, make } = planOf(tx, i);
-    if (!plan.ready) throw new Refused(409, 'map or skip every name in the file first');
+    if (!plan.ready) throw new Refused(409, 'csv_map_names');
     // Only now, with the plan complete and valid: has this file been imported before?
     const seen = fingerprints(i.csv, keys);
-    if (seen.some((key) => tx.select().from(t.setting).where(eq(t.setting.key, key)).get())) throw new Refused(409, 'already imported');
+    if (seen.some((key) => tx.select().from(t.setting).where(eq(t.setting.key, key)).get())) throw new Refused(409, 'csv_imported_already');
     const now = new Date().toISOString();
     const next = new Map<string, number>();
     for (const w of make) {

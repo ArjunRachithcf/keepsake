@@ -8,7 +8,7 @@ import { buildApp, type BuiltApp } from '../src/app';
 import { ianaZone, RENAMED } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { isCatalogued } from '../src/errors';
+import { isRefusal } from '../src/errors';
 import { isCurrency } from '../src/money/currencies';
 import { hl, homerslab, household, ORIGIN, sessionCookie, standalone } from './helpers';
 
@@ -105,7 +105,7 @@ describe('what is accepted', () => {
     const before = row('p_robin');
     const r = await send('p_robin', 'PATCH', '/me/settings', body);
     expect(r.statusCode, r.body).toBe(400);
-    expect(isCatalogued(r.json().error), r.body).toBe(true);
+    expect(isRefusal(r.json()), r.body).toBe(true);
     expect(row('p_robin')).toEqual(before);
   });
 

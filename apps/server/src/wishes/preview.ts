@@ -353,7 +353,7 @@ const textOf = (body: Buffer) => new TextDecoder('utf-8', { fatal: false }).deco
 
 /** Reads a shop's page for a wish. Every failure is one of two refusals, never the page's own words. */
 export async function previewLink(egress: Egress, rules: Rules | null, link: string, householdCurrency: string | null): Promise<Preview> {
-  if (!rules) throw new Refused(409, 'adding from a link is off on this server: type the wish instead');
+  if (!rules) throw new Refused(409, 'preview_off');
   let body: Buffer;
   try {
     // Galaxus and Digitec: their product search instead of the page they refuse, when both are places this server may ask.
@@ -366,9 +366,9 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
     body = (await egress.request(link, rules, 'html')).body;
   } catch (e) {
     if (e instanceof EgressError && e.reason === 'not-allowed') {
-      throw new Refused(409, Array.isArray(rules.hosts) ? 'Keepsake reads pages only from the shops on its list: type the wish instead' : 'Keepsake reads only https pages of public shops: type the wish instead');
+      throw new Refused(409, Array.isArray(rules.hosts) ? 'preview_shop_list' : 'preview_public_https');
     }
-    throw new Refused(409, 'the page could not be read: type the wish instead');
+    throw new Refused(409, 'preview_unreadable');
   }
   const html = textOf(body);
   const p = proposal(link, readPage(html, link), householdCurrency);

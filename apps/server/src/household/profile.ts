@@ -18,7 +18,7 @@ export function getProfile(db: Db, personId: string): ProfileRow {
 /** Only the parts given change, and only a part that changed gets today's date. */
 export function setProfile(db: Db, me: Person, personId: string, i: ProfileInput): ProfileRow {
   const p = mustGetPerson(db, personId);
-  if (!keeps(db, me, p)) throw new Refused(403, 'only the person (or a kid\'s manager) keeps their profile');
+  if (!keeps(db, me, p)) throw new Refused(403, 'profile_not_yours');
   const cur = getProfile(db, personId);
   const now = new Date().toISOString();
   const part = (v: unknown[] | undefined, json: string, at: string | null): [string, string | null] => {

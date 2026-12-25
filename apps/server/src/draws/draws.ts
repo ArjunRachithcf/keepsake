@@ -19,7 +19,7 @@ import { ulid } from 'ulid';
 import { DrawError, draw as drawNames, feasible, type Blocker, type Rules } from '@keepsake/draw';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
-import { Refused, type Message } from '../errors';
+import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
 import { currency, getPerson, type Person } from '../household/people';
@@ -105,7 +105,7 @@ export function latestDraws(db: Db): Map<string, Draw> {
 function mustDraw(db: Db, celebrationId: string): { c: Celebration; d: Draw } {
   const c = mustGetCelebration(db, celebrationId);
   const d = latestDraw(db, c.id);
-  if (!d) throw new Refused(404, 'this celebration has no draw');
+  if (!d) throw new Refused(404, 'no_draw');
   return { c, d };
 }
 export function participantsOf(db: Db, drawIds: string[]): Participant[] {
@@ -150,7 +150,7 @@ function audit(db: Db, actorId: string, action: (typeof t.AUDIT_ACTIONS)[number]
 
 function managing(db: Db, me: Person, celebrationId: string): Celebration {
   const c = mustGetCelebration(db, celebrationId);
-  if (!managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'only the celebration\'s host runs its draw');
+  if (!managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'draw_host_only');
   return c;
 }
 
@@ -163,19 +163,19 @@ function checked(db: Db, c: Celebration, i: DrawInput, d: Pick<Draw, 'year' | 'o
   const people = [...new Set(i.people)];
   for (const id of people) {
     const p = getPerson(db, id);
-    if (!p || !inCelebration.has(id)) throw new Refused(400, 'people: someone is not in the celebration');
-    if (p.role === 'kid' && !i.kidsDraw && !already.has(id)) throw new Refused(400, 'people: a kid draws only when kids draw too');
+    if (!p || !inCelebration.has(id)) throw new Refused(400, 'draw_people_in_celebration');
+    if (p.role === 'kid' && !i.kidsDraw && !already.has(id)) throw new Refused(400, 'draw_kids');
   }
   const seen = new Set<string>();
   const exclusions: [string, string][] = [];
   for (const [a, b] of i.exclusions) {
-    if (a === b || !people.includes(a) || !people.includes(b)) throw new Refused(400, 'exclusions: two different people of the draw each');
+    if (a === b || !people.includes(a) || !people.includes(b)) throw new Refused(400, 'exclusion_pairs');
     const k = [a, b].sort().join();
     if (!seen.has(k)) { seen.add(k); exclusions.push([a, b]); }
   }
-  if (exclusions.length > MAX_EXCLUSIONS) throw Refused.field('exclusions', 'up to # pairs of two ids', MAX_EXCLUSIONS);
-  if (i.budgetMinor !== null && !currency(db)) throw new Refused(409, 'the household has no currency yet: an admin sets it first');
-  if (i.revealOn !== null && i.revealOn <= occasionOf(c, d)) throw new Refused(400, 'revealOn: a day after the celebration, or never');
+  if (exclusions.length > MAX_EXCLUSIONS) throw Refused.field('exclusions', 'pairs', MAX_EXCLUSIONS);
+  if (i.budgetMinor !== null && !currency(db)) throw new Refused(409, 'no_currency_yet');
+  if (i.revealOn !== null && i.revealOn <= occasionOf(c, d)) throw new Refused(400, 'reveal_on_after');
   return { ...i, people, exclusions };
 }
 
@@ -207,16 +207,16 @@ const settings = (i: DrawInput) => ({
 /** A new draw for the celebration's next day (by its host). Returns the celebration's id. */
 export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInput, today: string): string {
   const c = managing(db, me, celebrationId);
-  if (c.birthdayOf) throw new Refused(409, 'a birthday has no draw: its gifts are for whoever was born that day');
+  if (c.birthdayOf) throw new Refused(409, 'birthday_no_draw');
   const year = drawYear(c, today);
   const d0 = { year, occasionOn: null };
-  if (today >= occasionOf(c, d0)) throw new Refused(409, 'its day has come: the draw stays as it is');
+  if (today >= occasionOf(c, d0)) throw new Refused(409, 'draw_day_has_come');
   if (db.select({ id: t.draw.id }).from(t.draw).where(and(eq(t.draw.celebrationId, c.id), eq(t.draw.year, year))).get()) {
-    throw new Refused(409, 'this celebration has a draw already');
+    throw new Refused(409, 'draw_exists');
   }
   // A one-off moved into the next year must not let a new draw take the place of one whose names are drawn.
   const latest = latestDraw(db, c.id);
-  if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'this celebration has a draw already');
+  if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'draw_exists');
   const input = checked(db, c, i, d0);
   const id = ulid();
   db.transaction((tx0) => {
@@ -269,8 +269,8 @@ const anyOpened = (db: Db, d: Draw) => participantsOf(db, [d.id]).some((p) => p.
 
 /** Who draws whom may change now (a first draw, a re-draw, new rules once drawn, removing the draw)? Refuses if not. */
 function mayChangePairs(db: Db, me: Person, c: Celebration, d: Draw, today: string): void {
-  if (dayHasCome(c, d, today)) throw new Refused(409, 'its day has come: the draw stays as it is');
-  if (d.drawnAt && anyOpened(db, d) && giftBought(db, c, d, me.id)) throw new Refused(409, 'a gift is bought already: the draw stays as it is');
+  if (dayHasCome(c, d, today)) throw new Refused(409, 'draw_day_has_come');
+  if (d.drawnAt && anyOpened(db, d) && giftBought(db, c, d, me.id)) throw new Refused(409, 'draw_gift_bought');
 }
 
 /** Whether the host could re-draw now (for the view: the button), with the same checks as a re-draw. */
@@ -279,14 +279,14 @@ export function canRedraw(db: Db, me: Person, c: Celebration, d: Draw, today: st
   try { mayChangePairs(db, me, c, d, today); return true; } catch { return false; }
 }
 
-const BLOCKED: Record<Blocker, Message> = {
-  too_few: 'a draw needs at least 4 people',
-  too_few_last_year: 'with not last year\'s person on, a draw needs at least 5 people',
-  too_many: 'a draw holds at most 100 people',
-  exclusions: 'who shouldn\'t draw whom leaves someone nobody to draw: loosen it',
-  last_year_margin: 'with not last year\'s person on, everyone needs more people they may draw: loosen who shouldn\'t draw whom',
-  guessable: 'these rules let someone work out another\'s person: add people or loosen who shouldn\'t draw whom',
-  too_tight: 'the rules leave too few ways to draw in time: loosen who shouldn\'t draw whom',
+const BLOCKED: Record<Blocker, Code> = {
+  too_few: 'draw_too_few',
+  too_few_last_year: 'draw_too_few_last_year',
+  too_many: 'draw_too_many',
+  exclusions: 'draw_exclusions_leave_nobody',
+  last_year_margin: 'draw_last_year_margin',
+  guessable: 'draw_guessable',
+  too_tight: 'draw_too_tight',
 };
 
 /**
@@ -380,13 +380,13 @@ function refuse(db: Db, me: Person, d: Draw, rule: Blocker): never {
 }
 /** Counts a try (whatever comes of it), or refuses one beyond RUNS_A_DAY. */
 const often = (db: Db, d: Draw) => {
-  if (runsToday(db, d) >= RUNS_A_DAY) throw new Refused(409, 'the names were drawn often today: try again tomorrow');
+  if (runsToday(db, d) >= RUNS_A_DAY) throw new Refused(409, 'drawn_often_today');
   db.insert(t.drawTry).values({ id: ulid(), celebrationId: d.celebrationId, year: d.year, at: ts() }).run();
 };
 class Blocked { constructor(readonly rule: Blocker) {} }
 
 const needKey = (ring: Keyring | null): Buffer => {
-  if (!ring?.current) throw new Refused(409, 'draws need the sealing key on the server (KEEPSAKE_SEALING_KEY)');
+  if (!ring?.current) throw new Refused(409, 'sealing_key_missing');
   return ring.current;
 };
 
@@ -394,11 +394,11 @@ const needKey = (ring: Keyring | null): Buffer => {
 export function runDraw(db: Db, me: Person, celebrationId: string, today: string, ring: Keyring): string {
   const c = managing(db, me, celebrationId);
   const d = latestDraw(db, c.id);
-  if (!d) throw new Refused(404, 'this celebration has no draw');
+  if (!d) throw new Refused(404, 'no_draw');
   mayChangePairs(db, me, c, d, today);
   // Kids only with "Kids draw too", as roles are now; someone who became a kid after the draw was made stays (ADR 0004).
   if (!d.drawnAt && !d.kidsDraw && participantsOf(db, [d.id]).some((p) => p.personId && getPerson(db, p.personId)?.role === 'kid')) {
-    throw new Refused(400, 'people: a kid draws only when kids draw too');
+    throw new Refused(400, 'draw_kids');
   }
   const k = needKey(ring);
   often(db, d);
@@ -415,19 +415,19 @@ export function runDraw(db: Db, me: Person, celebrationId: string, today: string
 export function editDraw(db: Db, me: Person, celebrationId: string, patch: Partial<DrawInput>, today: string, ring: Keyring): string {
   const c = managing(db, me, celebrationId);
   const d = latestDraw(db, c.id);
-  if (!d) throw new Refused(404, 'this celebration has no draw');
+  if (!d) throw new Refused(404, 'no_draw');
   const before = inputOf(db, d);
   const next = checked(db, c, { ...before, ...patch }, d);
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])
     === JSON.stringify(k === 'people' ? [...before.people].sort() : k === 'exclusions' ? before.exclusions.map((e) => [...e].sort().join()).sort() : before[k]);
   const rulesChange = RULE_FIELDS.some((k) => !same(k));
   const otherChange = (['budgetMinor', 'drawTogetherAt'] as const).some((k) => !same(k));
-  if (dayHasCome(c, d, today) && (rulesChange || otherChange)) throw new Refused(409, 'its day has come: the draw stays as it is');
-  if (!same('revealOn') && isRevealed(c, d, today)) throw new Refused(409, 'it is revealed: it stays revealed');
+  if (dayHasCome(c, d, today) && (rulesChange || otherChange)) throw new Refused(409, 'draw_day_has_come');
+  if (!same('revealOn') && isRevealed(c, d, today)) throw new Refused(409, 'revealed_stays');
   // Once drawn, "never" is never (no host can read the pairs later) and a reveal date only moves later (Gate surprise L1).
   if (!same('revealOn') && d.drawnAt) {
-    if (before.revealOn === null) throw new Refused(409, 'drawn with never: the pairs stay sealed for good');
-    if (next.revealOn !== null && next.revealOn < before.revealOn) throw new Refused(409, 'the names are drawn: the reveal date only moves later');
+    if (before.revealOn === null) throw new Refused(409, 'sealed_for_good');
+    if (next.revealOn !== null && next.revealOn < before.revealOn) throw new Refused(409, 'reveal_later_only');
   }
   if (rulesChange && d.drawnAt) mayChangePairs(db, me, c, d, today);
   const k = rulesChange && d.drawnAt ? needKey(ring) : null;
@@ -456,7 +456,7 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
 export function removeDraw(db: Db, me: Person, celebrationId: string, today: string): void {
   const c = managing(db, me, celebrationId);
   const d = latestDraw(db, c.id);
-  if (!d) throw new Refused(404, 'this celebration has no draw');
+  if (!d) throw new Refused(404, 'no_draw');
   mayChangePairs(db, me, c, d, today);
   db.transaction((tx) => {
     veilGoing(asDb(tx), d, today);
@@ -480,9 +480,9 @@ export const MAX_GUESTS = 50;
 export function addGuest(db: Db, me: Person, celebrationId: string, makeLink: (tx: Db) => string, today: string, ring: Keyring): string {
   const c = managing(db, me, celebrationId);
   const d = latestDraw(db, c.id);
-  if (!d) throw new Refused(404, 'this celebration has no draw');
-  if (dayHasCome(c, d, today)) throw new Refused(409, 'its day has come: the draw stays as it is');
-  if (participantsOf(db, [d.id]).filter((p) => p.kind === 'guest').length >= MAX_GUESTS) throw new Refused(409, 'a draw holds at most 50 guests');
+  if (!d) throw new Refused(404, 'no_draw');
+  if (dayHasCome(c, d, today)) throw new Refused(409, 'draw_day_has_come');
+  if (participantsOf(db, [d.id]).filter((p) => p.kind === 'guest').length >= MAX_GUESTS) throw new Refused(409, 'draw_guests_full');
   if (d.drawnAt) mayChangePairs(db, me, c, d, today);
   const k = d.drawnAt ? needKey(ring) : null;
   if (k) often(db, d);
@@ -532,9 +532,9 @@ export function openDrawPeopleOf(db: Db, personId: string, today: string): strin
 /** A guest opens theirs (after the draw-together time). */
 export function openDrawAsGuest(db: Db, linkId: string, now: Date, ring: Keyring): void {
   const place = guestPlace(db, linkId);
-  if (!place) throw new Refused(404, 'this celebration has no draw');
-  if (!place.d.drawnAt) throw new Refused(409, 'the names are not drawn yet');
-  if (!opensNow(place.d, now)) throw new Refused(409, 'not yet: everyone opens together at the set time');
+  if (!place) throw new Refused(404, 'no_draw');
+  if (!place.d.drawnAt) throw new Refused(409, 'not_drawn_yet');
+  if (!opensNow(place.d, now)) throw new Refused(409, 'opens_together');
   needKey(ring);
   if (!place.me.openedAt) db.update(t.drawParticipant).set({ openedAt: now.toISOString() }).where(eq(t.drawParticipant.id, place.me.id)).run();
 }
@@ -543,10 +543,10 @@ export function openDrawAsGuest(db: Db, linkId: string, now: Date, ring: Keyring
 export function openDraw(db: Db, me: Person, celebrationId: string, now: Date, ring: Keyring): string {
   const { c, d } = mustDraw(db, celebrationId);
   const mine = participantsOf(db, [d.id]).find((p) => p.kind === 'person' && p.personId === me.id);
-  if (!mine) throw new Refused(403, 'you are not in this draw');
-  if (!d.drawnAt) throw new Refused(409, 'the names are not drawn yet');
-  if (me.drawsSealedAt) throw new Refused(409, 'confirm the reset of your sign-in first');
-  if (!opensNow(d, now)) throw new Refused(409, 'not yet: everyone opens together at the set time');
+  if (!mine) throw new Refused(403, 'not_in_draw');
+  if (!d.drawnAt) throw new Refused(409, 'not_drawn_yet');
+  if (me.drawsSealedAt) throw new Refused(409, 'confirm_reset_first');
+  if (!opensNow(d, now)) throw new Refused(409, 'opens_together');
   needKey(ring);
   if (!mine.openedAt) db.update(t.drawParticipant).set({ openedAt: now.toISOString() }).where(eq(t.drawParticipant.id, mine.id)).run();
   return c.id;
@@ -563,7 +563,7 @@ export function checkPeopleChange(db: Db, celebrationId: string, people: string[
   const d = latestDraw(db, c.id);
   if (!d?.drawnAt || dayHasCome(c, d, today)) return;
   const leaving = participantsOf(db, [d.id]).some((p) => p.kind === 'person' && !people.includes(p.personId!));
-  if (leaving) throw new Refused(409, 'they are in the draw: take them out of the draw first');
+  if (leaving) throw new Refused(409, 'in_draw_take_out');
 }
 export function dropLeavers(db: Db, celebrationId: string, people: string[]): void {
   const d = latestDraw(db, celebrationId);
@@ -588,7 +588,7 @@ export function drawsMoved(db: Db, c: Celebration, patch: Partial<Dated>, today:
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);
   for (const d of drawn) {
     if (dayHasCome(c, d, today)) continue;
-    if (dayOf(next, d.year) < occasionOf(c, d)) throw new Refused(409, 'the names are drawn: its celebration can only move later');
+    if (dayOf(next, d.year) < occasionOf(c, d)) throw new Refused(409, 'drawn_celebration_later_only');
   }
   return drawn.filter((d) => dayOf(next, d.year) !== dayOf(c, d.year)).map((d) => d.id);
 }
@@ -622,7 +622,7 @@ export function beforePersonRemoved(db: Db, me: Person, personId: string, today:
     const c = mustGetCelebration(db, d.celebrationId);
     if (!d.drawnAt || dayHasCome(c, d, today)) continue;
     try { mayChangePairs(db, me, c, d, today); } catch (e) {
-      if (e instanceof Refused) throw new Refused(409, 'they are in a draw that can no longer change: remove them after its celebration');
+      if (e instanceof Refused) throw new Refused(409, 'in_fixed_draw');
       throw e;
     }
     const key = needKey(ring);

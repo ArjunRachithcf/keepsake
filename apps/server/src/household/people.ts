@@ -24,7 +24,7 @@ export function getPerson(db: Db, id: string): Person | undefined {
 
 export function mustGetPerson(db: Db, id: string): Person {
   const p = getPerson(db, id);
-  if (!p) throw new Refused(404, 'no such person');
+  if (!p) throw new Refused(404, 'no_such_person');
   return p;
 }
 
@@ -80,7 +80,7 @@ export const keptHere = (p: Pick<Person, 'role' | 'externalId'>) => p.role === '
 export function editPerson(db: Db, id: string, patch: Partial<PersonInput>): Person {
   const p = mustGetPerson(db, id);
   const role = patch.role ?? p.role;
-  if (role !== 'admin' && p.role === 'admin' && adminsWithPasskey(db, id) === 0) throw new Refused(409, 'the household needs an admin who can sign in');
+  if (role !== 'admin' && p.role === 'admin' && adminsWithPasskey(db, id) === 0) throw new Refused(409, 'admin_needed');
   applyPerson(db, p, patch.name?.trim() ?? p.name, role);
   return getPerson(db, id)!;
 }
@@ -121,8 +121,8 @@ function settleKidWishes(db: Db, personId: string): void {
 
 export function removePerson(db: Db, id: string, by: string): void {
   const p = mustGetPerson(db, id);
-  if (id === by) throw new Refused(409, 'you cannot remove yourself');
-  if (p.role === 'admin' && adminsWithPasskey(db, id) === 0) throw new Refused(409, 'the household needs an admin who can sign in');
+  if (id === by) throw new Refused(409, 'not_yourself');
+  if (p.role === 'admin' && adminsWithPasskey(db, id) === 0) throw new Refused(409, 'admin_needed');
   db.transaction((tx) => {
     // A claim only made, and a share of a group gift not given yet, go with them: others can claim or end it. Bought
     // and given ones stay, without a giver and never named (the foreign keys set the giver to null): a wish must not
@@ -140,11 +140,11 @@ export function removePerson(db: Db, id: string, by: string): void {
 /** Sets a kid's managers (adults or admins of the household). */
 export function setManagers(db: Db, kidId: string, managerIds: string[]): void {
   const kid = mustGetPerson(db, kidId);
-  if (kid.role !== 'kid') throw new Refused(409, 'only kids have managers');
+  if (kid.role !== 'kid') throw new Refused(409, 'managers_for_kids');
   const ids = [...new Set(managerIds)];
   const found = ids.length ? db.select().from(t.person).where(inArray(t.person.id, ids)).all() : [];
-  if (found.length !== ids.length) throw new Refused(400, 'managerIds: someone is not in the household');
-  if (found.some((m) => m.role === 'kid')) throw new Refused(400, 'managerIds: a kid cannot manage a kid');
+  if (found.length !== ids.length) throw new Refused(400, 'manager_not_in_household');
+  if (found.some((m) => m.role === 'kid')) throw new Refused(400, 'kid_manages_kid');
   db.transaction((tx) => {
     tx.delete(t.manager).where(eq(t.manager.kidId, kidId)).run();
     for (const m of ids) tx.insert(t.manager).values({ kidId, managerId: m }).run();
@@ -160,7 +160,8 @@ const SEEN_EVERY_MS = 3_600_000;
 export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now = new Date()): Person {
   const existing = db.select().from(t.person).where(eq(t.person.externalId, id.externalId)).get();
   if (!existing) {
-    const p = { id: ulid(), externalId: id.externalId, name: id.name ?? 'Someone', role: id.role, createdAt: now.toISOString(), lastSeenAt: now.toISOString(), adminSince: id.role === 'admin' ? now.toISOString() : null };
+    // A name nobody gave is empty: it reads "Someone" in each reader's language (view.ts, words.ts; ADR 0015).
+    const p = { id: ulid(), externalId: id.externalId, name: id.name ?? '', role: id.role, createdAt: now.toISOString(), lastSeenAt: now.toISOString(), adminSince: id.role === 'admin' ? now.toISOString() : null };
     db.insert(t.person).values(p).run();
     return getPerson(db, p.id)!;
   }
@@ -169,9 +170,12 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
     db.update(t.person).set({ lastSeenAt: now.toISOString() }).where(eq(t.person.id, existing.id)).run();
     existing.lastSeenAt = now.toISOString();
   }
-  if (existing.role !== id.role || (id.name && existing.name !== id.name)) {
+  // Before slice 0.5 a name nobody gave was stored as the English "Someone": it becomes empty, so it is read in each
+  // reader's language. Only while the edge still gives none: a person it calls "Someone" keeps that name.
+  const unnamedBefore = !id.name && existing.name === 'Someone';
+  if (existing.role !== id.role || (id.name && existing.name !== id.name) || unnamedBefore) {
     // HomersLab decides roles there: no last-admin check (nobody signs in with a Keepsake passkey).
-    applyPerson(db, existing, id.name ?? existing.name, id.role);
+    applyPerson(db, existing, id.name ?? (unnamedBefore ? '' : existing.name), id.role);
     return getPerson(db, existing.id)!;
   }
   return existing;

@@ -6,6 +6,7 @@ import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { isApi } from '../src/paths';
 import { openDb } from '../src/db/open';
+import { refusal } from '../src/errors';
 
 describe('config', () => {
   it('standalone binds to 127.0.0.1 by default', () => {
@@ -71,7 +72,7 @@ describe('security headers', () => {
     const { app } = await buildApp({ ...loadConfig({}), webDir: web }, openDb(':memory:'));
     const res = await app.inject({ method, url });
     expect(res.statusCode).toBe(404);
-    expect(res.json()).toEqual({ error: 'not found' });
+    expect(res.json()).toEqual(refusal('not_found'));
     await app.close();
   });
 

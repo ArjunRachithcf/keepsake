@@ -11,6 +11,7 @@ import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { ORIGIN, fakeWebAuthn, household, sessionCookie, standalone, withDraws } from './helpers';
 import { countingTransport } from './m4';
+import { refusal } from '../src/errors';
 
 const apps: BuiltApp[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.app.close(); });
@@ -75,7 +76,7 @@ describe('routes M1 (probe): an admin alone does not become Sam', () => {
     const sam = await enrolAs(h, 'p_sam', 'cred-new');
     // Signed in as Sam on the new device: the draw stays sealed.
     const open = await h.send('POST', '/api/celebrations/c_xmas/draw/open', sam);
-    expect([open.statusCode, open.json()]).toEqual([409, { error: 'confirm the reset of your sign-in first' }]);
+    expect([open.statusCode, open.json()]).toEqual([409, refusal('confirm_reset_first')]);
     expect((await h.send('GET', '/api/celebrations/c_xmas/draw', sam)).json().mine).toMatchObject({ sealed: true, canOpen: false, receiver: null });
     // Told: Sam, and everyone else in his open draw.
     for (const who of ['p_robin', 'p_mia', 'p_alex']) expect(await notices(h, who), who).toContainEqual(['signin_reset', 'p_sam', 'p_alex']);
@@ -108,7 +109,7 @@ describe('routes M1 (probe): an admin alone does not become Sam', () => {
     const h = await start({ robinAdmin: true });
     expect((await h.send('PATCH', '/api/people/p_robin', h.fresh('p_alex'), { role: 'adult' })).statusCode).toBe(200);
     const r = await reset(h, 'p_alex', 'p_robin');
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'an admin recovers with keepsake recover' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('admin_recovers')]);
     expect(audit(h.db)).toEqual([['p_alex', 'role_changed', 'p_robin']]);
     // 30 days on, they are a grown-up like any other.
     h.db.update(t.person).set({ adminUntil: new Date(Date.now() - 1000).toISOString() }).where(eq(t.person.id, 'p_robin')).run();
@@ -236,7 +237,7 @@ describe('re-attack 2, C2 (probe): ending Sam\'s sessions first does not silence
     await h.built.pusher.idle();
     expect([subs(), h.pushes.get('p_sam')]).toEqual([1, 2]);
     const r = await h.send('POST', '/api/people/p_sam/sessions/end', h.fresh('p_alex'));
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'a reset of their sign-in waits: it is carried out or called off first' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('reset_waits')]);
     expect(audit(h.db).map((a) => a[1])).toEqual(['sessions_ended', 'reset_asked']);
     // His own sign-out everywhere ends the kept subscription too.
     expect((await h.send('POST', '/api/me/sessions/end', h.fresh('p_sam'))).statusCode).toBe(204);

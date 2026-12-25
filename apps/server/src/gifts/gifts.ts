@@ -210,12 +210,12 @@ export function gaveBy(db: Db, giverId: string, today: string): Gave[] {
  */
 function giving(db: Db, me: Person, wishId: string): Wish {
   const w = seeWish(db, me, wishId);
-  if (me.id === w.personId) throw new Refused(403, 'your own wishes are for others to give');
-  if (me.role === 'kid') throw new Refused(403, 'grown-ups claim gifts and chip in');
+  if (me.id === w.personId) throw new Refused(403, 'own_wish_give');
+  if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
   return w;
 }
 const listed = (w: Wish) => {
-  if (w.state !== 'listed') throw new Refused(409, 'only a wish on the list can be given');
+  if (w.state !== 'listed') throw new Refused(409, 'listed_only');
 };
 const overNow = (db: Db, w: Wish, g: Given, today: string) => isOver(w, g, calendarOf(db), today);
 /** Marked given today: the occasion's day as it is now is kept, so the reveal can only move later from here. */
@@ -243,7 +243,7 @@ function groupOf(db: Db, wishId: string): GroupGift | undefined {
 }
 function mustGroup(db: Db, wishId: string): GroupGift {
   const g = groupOf(db, wishId);
-  if (!g) throw new Refused(404, 'it is not a group gift');
+  if (!g) throw new Refused(404, 'not_group_gift');
   return g;
 }
 const ts = () => new Date().toISOString();
@@ -257,12 +257,12 @@ export function claimFor(db: Db, w: Wish, who: Giver, quantity: number): Wish {
   listed(w);
   db.transaction((tx0) => {
     const tx = asDb(tx0);
-    if (groupOf(tx, w.id)) throw new Refused(409, 'it is a group gift: chip in instead');
+    if (groupOf(tx, w.id)) throw new Refused(409, 'group_gift_chip_in');
     const claims = tx.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all();
     const mine = claims.find((c) => isGivers(c, who));
-    if (mine?.state === 'given') throw new Refused(409, 'you have given it already');
+    if (mine?.state === 'given') throw new Refused(409, 'given_already');
     const others = claims.filter((c) => c !== mine).reduce((n, c) => n + c.quantity, 0);
-    if (others + quantity > w.quantity) throw new Refused(409, others >= w.quantity ? 'someone is getting it already' : 'not that many are left to claim');
+    if (others + quantity > w.quantity) throw new Refused(409, others >= w.quantity ? 'taken' : 'not_that_many_left');
     if (mine) tx.update(t.claim).set({ quantity, updatedAt: ts() }).where(eq(t.claim.id, mine.id)).run();
     else {
       tx.insert(t.claim).values({
@@ -280,14 +280,14 @@ export function setClaimState(db: Db, me: Person, wishId: string, state: ClaimSt
 }
 export function setClaimStateFor(db: Db, w: Wish, who: Giver, state: ClaimState, today: string): Wish {
   const c = claimOf(db, who, w.id);
-  if (!c) throw new Refused(404, 'you have not claimed it');
+  if (!c) throw new Refused(404, 'not_claimed');
   if (c.state === state) return w;
-  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'it was given, and its celebration is over');
+  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'given_and_over');
   db.update(t.claim).set({ state, ...givenFields(db, w, state === 'given', today), named: 0, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
   return w;
 }
 
-const RECEIVED = 'they have it since the day you chose: it stays given';
+const RECEIVED = 'received_stays' as const;
 /** How far ahead a giver may say they give it. */
 export const GIVE_AHEAD_DAYS = 366;
 /** When its giver gives it (null: not said). Changed or cleared up to and on that day; from the next it is given. */
@@ -296,9 +296,9 @@ export function setGiveOn(db: Db, me: Person, wishId: string, giveOn: string | n
 }
 export function setGiveOnFor(db: Db, w: Wish, who: Giver, giveOn: string | null, today: string): Wish {
   const c = claimOf(db, who, w.id);
-  if (!c) throw new Refused(404, 'you have not claimed it');
-  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'it was given, and its celebration is over');
-  if (giveOn !== null && (giveOn < today || giveOn > minusDays(today, -GIVE_AHEAD_DAYS))) throw new Refused(409, 'the day you give it is from today to a year ahead');
+  if (!c) throw new Refused(404, 'not_claimed');
+  if (overNow(db, w, c, today)) throw new Refused(409, c.giveOn ? RECEIVED : 'given_and_over');
+  if (giveOn !== null && (giveOn < today || giveOn > minusDays(today, -GIVE_AHEAD_DAYS))) throw new Refused(409, 'give_on_range');
   if (c.giveOn === giveOn) return w;
   db.update(t.claim).set({ giveOn, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
   return w;
@@ -309,8 +309,8 @@ export function unclaimWish(db: Db, me: Person, wishId: string): void {
 }
 export function unclaimFor(db: Db, w: Wish, who: Giver): void {
   const c = claimOf(db, who, w.id);
-  if (!c) throw new Refused(404, 'you have not claimed it');
-  if (c.state === 'given') throw new Refused(409, c.giveOn && c.revealedOn ? RECEIVED : 'it is given: mark it not given first');
+  if (!c) throw new Refused(404, 'not_claimed');
+  if (c.state === 'given') throw new Refused(409, c.giveOn && c.revealedOn ? RECEIVED : 'given_unmark_first');
   db.delete(t.claim).where(eq(t.claim.id, c.id)).run();
 }
 
@@ -320,13 +320,13 @@ export function unclaimFor(db: Db, w: Wish, who: Giver): void {
  */
 export function releaseImported(db: Db, me: Person, wishId: string): Wish {
   const w = giving(db, me, wishId);
-  if (me.role !== 'admin') throw new Refused(403, 'admins release an imported reservation');
+  if (me.role !== 'admin') throw new Refused(403, 'imported_admins_release');
   // A given one (the sheet's Given rows, ADR 0005) is the person's once revealed: released, it would come back to their
   // list and leave their thank-yous (Gate re-attack R3). Only a reservation nobody has given yet is released.
   const held = db.select().from(t.claim).where(and(eq(t.claim.wishId, w.id), eq(t.claim.imported, 1))).get();
-  if (held && (held.state === 'given' || held.revealedOn !== null)) throw new Refused(409, 'it was given: the reservation stays');
+  if (held && (held.state === 'given' || held.revealedOn !== null)) throw new Refused(409, 'reservation_stays');
   const gone = db.delete(t.claim).where(and(eq(t.claim.wishId, w.id), eq(t.claim.imported, 1))).run().changes;
-  if (!gone) throw new Refused(404, 'no such reservation');
+  if (!gone) throw new Refused(404, 'no_such_reservation');
   db.insert(t.audit).values({ id: ulid(), at: ts(), actorId: me.id, action: 'reservation_released', subjectId: w.id }).run();
   return w;
 }
@@ -337,7 +337,7 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
   const g = groupOf(db, w.id);
   const mine = g ? myShare(db, me, w.id) : myClaim(db, me, w.id);
   const given: Given | undefined = g ?? (mine as Claim | undefined);
-  if (!mine || !given || !overNow(db, w, given, today)) throw new Refused(409, 'only for a gift you gave, once its celebration is over');
+  if (!mine || !given || !overNow(db, w, given, today)) throw new Refused(409, 'thanks_after');
   const set = { named: named ? 1 : 0, updatedAt: ts() };
   if (g) db.update(t.share).set(set).where(eq(t.share.id, mine.id)).run();
   else db.update(t.claim).set(set).where(eq(t.claim.id, mine.id)).run();
@@ -348,11 +348,11 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
 export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number): Wish {
   const w = giving(db, me, wishId);
   listed(w);
-  if (!currency(db)) throw new Refused(409, 'the household has no currency yet: an admin sets it first');
+  if (!currency(db)) throw new Refused(409, 'no_currency_yet');
   db.transaction((tx0) => {
     const tx = asDb(tx0);
-    if (groupOf(tx, w.id)) throw new Refused(409, 'it is a group gift already');
-    if (tx.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, w.id)).get()) throw new Refused(409, 'someone is getting it already');
+    if (groupOf(tx, w.id)) throw new Refused(409, 'group_gift_already');
+    if (tx.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, w.id)).get()) throw new Refused(409, 'taken');
     tx.insert(t.groupGift).values({ wishId: w.id, organizerId: me.id, targetMinor, state: 'open', createdAt: ts(), updatedAt: ts() }).run();
   });
   return w;
@@ -367,8 +367,8 @@ export function managesGroup(db: Db, me: Pick<Person, 'id'>, g: GroupGift): bool
 export function editGroup(db: Db, me: Person, wishId: string, patch: { targetMinor?: number; state?: GroupState }, today: string, raised: (sharers: string[]) => void = () => {}): Wish {
   const w = giving(db, me, wishId);
   const g = mustGroup(db, w.id);
-  if (!managesGroup(db, me, g)) throw new Refused(403, 'whoever started the group gift changes it');
-  if (patch.targetMinor !== undefined && g.state !== 'open') throw new Refused(409, 'it is bought: the target stays');
+  if (!managesGroup(db, me, g)) throw new Refused(403, 'group_gift_starter');
+  if (patch.targetMinor !== undefined && g.state !== 'open') throw new Refused(409, 'bought_target_stays');
   // Any target until someone chips in: one refused for what is in would let the organizer find the total (Gate surprise
   // L3). Then it only goes up, and only by whoever started it (re-attack R1): moving it to and fro, "enough" flipping,
   // gave the total in a few tries.
@@ -377,11 +377,11 @@ export function editGroup(db: Db, me: Person, wishId: string, patch: { targetMin
   const sharers = db.select({ giverId: t.share.giverId }).from(t.share).where(eq(t.share.wishId, w.id)).all();
   const raising = patch.targetMinor !== undefined && patch.targetMinor !== g.targetMinor && sharers.length > 0;
   if (raising) {
-    if (g.organizerId !== me.id || patch.targetMinor! < g.targetMinor) throw new Refused(409, 'someone has chipped in: only whoever started it raises the target');
-    if (g.raisedOn === today) throw new Refused(409, 'the target went up today already: again tomorrow');
+    if (g.organizerId !== me.id || patch.targetMinor! < g.targetMinor) throw new Refused(409, 'target_raise_starter');
+    if (g.raisedOn === today) throw new Refused(409, 'target_raised_today');
   }
   const state = patch.state ?? g.state;
-  if (state !== g.state && overNow(db, w, g, today)) throw new Refused(409, 'it was given, and its celebration is over');
+  if (state !== g.state && overNow(db, w, g, today)) throw new Refused(409, 'given_and_over');
   const dates = state === g.state ? {} : givenFields(db, w, state === 'given', today);
   db.transaction((tx) => {
     tx.update(t.groupGift).set({ targetMinor: patch.targetMinor ?? g.targetMinor, state, ...dates, ...(raising ? { raisedOn: today } : {}), updatedAt: ts() }).where(eq(t.groupGift.wishId, w.id)).run();
@@ -395,9 +395,9 @@ export function editGroup(db: Db, me: Person, wishId: string, patch: { targetMin
 export function endGroup(db: Db, me: Person, wishId: string): void {
   const w = giving(db, me, wishId);
   const g = mustGroup(db, w.id);
-  if (!managesGroup(db, me, g)) throw new Refused(403, 'whoever started the group gift changes it');
+  if (!managesGroup(db, me, g)) throw new Refused(403, 'group_gift_starter');
   const shares = db.select().from(t.share).where(eq(t.share.wishId, w.id)).all();
-  if (shares.some((s) => s.giverId !== me.id)) throw new Refused(409, 'others have chipped in: they take their share back first');
+  if (shares.some((s) => s.giverId !== me.id)) throw new Refused(409, 'shares_back_first');
   db.delete(t.groupGift).where(eq(t.groupGift.wishId, w.id)).run();
 }
 
@@ -410,7 +410,7 @@ export const SHARE_CHANGES_A_DAY = 3;
 function countShareChange(db: Db, me: Person, wishId: string, today: string): void {
   const row = db.select().from(t.shareChange).where(and(eq(t.shareChange.wishId, wishId), eq(t.shareChange.giverId, me.id))).get();
   const changes = row && row.day === today ? row.changes : 0;
-  if (changes >= SHARE_CHANGES_A_DAY) throw new Refused(409, 'you changed your share 3 times today: again tomorrow');
+  if (changes >= SHARE_CHANGES_A_DAY) throw new Refused(409, 'share_changes_today');
   db.insert(t.shareChange).values({ wishId, giverId: me.id, day: today, changes: changes + 1 })
     .onConflictDoUpdate({ target: [t.shareChange.wishId, t.shareChange.giverId], set: { day: today, changes: changes + 1 } }).run();
 }
@@ -419,10 +419,10 @@ function countShareChange(db: Db, me: Person, wishId: string, today: string): vo
 export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, today: string): Wish {
   const w = giving(db, me, wishId);
   const g = mustGroup(db, w.id);
-  if (g.state !== 'open') throw new Refused(409, 'it is bought: shares stay as they are');
+  if (g.state !== 'open') throw new Refused(409, 'bought_shares_stay');
   // A share alone within the target; the shares together may go past it ("enough"): a refusal for what others put in
   // would let a giver find their amounts (Gate surprise L3).
-  if (amountMinor > g.targetMinor) throw new Refused(409, 'that would go over the target');
+  if (amountMinor > g.targetMinor) throw new Refused(409, 'over_target');
   const mine = myShare(db, me, w.id);
   if (mine?.amountMinor === amountMinor) return w;
   db.transaction((tx0) => {
@@ -437,9 +437,9 @@ export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, 
 export function withdrawShare(db: Db, me: Person, wishId: string, today: string): void {
   const w = giving(db, me, wishId);
   const g = mustGroup(db, w.id);
-  if (g.state !== 'open') throw new Refused(409, 'it is bought: shares stay as they are');
+  if (g.state !== 'open') throw new Refused(409, 'bought_shares_stay');
   const mine = myShare(db, me, w.id);
-  if (!mine) throw new Refused(404, 'you have not chipped in');
+  if (!mine) throw new Refused(404, 'not_chipped_in');
   db.transaction((tx0) => {
     const tx = asDb(tx0);
     countShareChange(tx, me, w.id, today);

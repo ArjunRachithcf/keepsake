@@ -83,12 +83,12 @@ export const managesPlan = (me: Person, c: Celebration, p: DayPlan): boolean => 
 function planned(db: Db, me: Person, id: string, planId: string, today: string): { c: Celebration; p: DayPlan } {
   const c = mustGetCelebration(db, id);
   const p = plansFor(db, me, c, today).find((x) => x.id === planId);
-  if (!p) throw new Refused(404, 'no such day to answer');
+  if (!p) throw new Refused(404, 'no_such_day');
   return { c, p };
 }
 const managing = (db: Db, me: Person, id: string, planId: string, today: string) => {
   const x = planned(db, me, id, planId, today);
-  if (!managesPlan(me, x.c, x.p)) throw new Refused(403, 'only whoever asked, its host or an admin picks the day');
+  if (!managesPlan(me, x.c, x.p)) throw new Refused(403, 'pick_day_not_yours');
   return x;
 };
 
@@ -96,24 +96,24 @@ export interface PlanInput { hidden: boolean; replaces: string | null }
 /** The plan to write into: this person may, the days are near enough, and one that is there is theirs to change. */
 function plan(db: Db, me: Person, id: string, i: PlanInput & { kids?: boolean }, slots: Slot[], today: string): { c: Celebration; p: DayPlan } {
   const c = mustGetCelebration(db, id);
-  if (!mayPlan(db, me, c)) throw new Refused(403, me.role === 'kid' ? 'grown-ups host celebrations' : 'only its host or an admin changes a celebration');
+  if (!mayPlan(db, me, c)) throw new Refused(403, me.role === 'kid' ? 'hosts_grown_up' : 'celebration_change_not_yours');
   if (i.hidden) {
     const theirs = born(db, c);
-    if (!theirs.length) throw new Refused(400, 'hidden: only on a birthday, from whoever was born that day');
-    if (theirs.includes(me.id)) throw new Refused(400, 'hidden: it is your own birthday');
-    if (db.select({ id: t.draw.id }).from(t.draw).where(eq(t.draw.celebrationId, c.id)).get()) throw new Refused(409, 'it has a draw: its people see its day');
+    if (!theirs.length) throw new Refused(400, 'hidden_birthday_only');
+    if (theirs.includes(me.id)) throw new Refused(400, 'hidden_own_birthday');
+    if (db.select({ id: t.draw.id }).from(t.draw).where(eq(t.draw.celebrationId, c.id)).get()) throw new Refused(409, 'day_draw_open');
   }
   const { on } = occurrence(asSeenBy(db, c, me.id), today);
-  if (on < today && c.recurrence === 'none') throw new Refused(409, 'its day has come: ask before it');
+  if (on < today && c.recurrence === 'none') throw new Refused(409, 'day_has_come');
   for (const s of slots) {
-    if (s.date < today) throw new Refused(400, 'date: a day from today on');
-    if (c.recurrence === 'yearly' ? Math.abs(daysBetween(on, s.date)) > NEAR_DAYS : s.date > addDays(today, AHEAD_DAYS)) throw new Refused(400, 'date: at most 60 days from its own day, or a year ahead for one that comes once');
+    if (s.date < today) throw new Refused(400, 'date_from_today');
+    if (c.recurrence === 'yearly' ? Math.abs(daysBetween(on, s.date)) > NEAR_DAYS : s.date > addDays(today, AHEAD_DAYS)) throw new Refused(400, 'date_within_reach');
   }
   const seen = plansFor(db, me, c, today);
   const old = i.replaces ? seen.find((p) => p.id === i.replaces) : undefined;
-  if (i.replaces && !old) throw new Refused(404, 'no such day to answer');
+  if (i.replaces && !old) throw new Refused(404, 'no_such_day');
   const there = seen.find((p) => Boolean(p.hidden) === i.hidden);
-  for (const p of [old, there]) if (p && !managesPlan(me, c, p)) throw new Refused(403, 'only whoever asked, its host or an admin picks the day');
+  for (const p of [old, there]) if (p && !managesPlan(me, c, p)) throw new Refused(403, 'pick_day_not_yours');
   if (there) {
     if (old && old.id !== there.id) db.delete(t.dayPlan).where(eq(t.dayPlan.id, old.id)).run();
     return { c, p: there };
@@ -179,7 +179,7 @@ export function dropDay(db: Db, me: Person, id: string, planId: string, today: s
     const tx = asDb(x);
     const { c, p } = managing(tx, me, id, planId, today);
     const once = c.recurrence === 'none' && p.was !== c.date;
-    if (once && p.was < today) throw new Refused(409, 'its first day has passed: choose another');
+    if (once && p.was < today) throw new Refused(409, 'first_day_passed');
     tx.delete(t.dayPlan).where(eq(t.dayPlan.id, p.id)).run();
     move(tx, c, once ? { date: p.was } : moveOf(tx, c), check);
   });
@@ -188,11 +188,11 @@ export function dropDay(db: Db, me: Person, id: string, planId: string, today: s
 /** Someone's answers; a kid's parent answers for the kid too. */
 export function answerDays(db: Db, me: Person, id: string, planId: string, personId: string, answers: { option: string; answer: DayAnswer }[], today: string): void {
   const { c, p } = planned(db, me, id, planId, today);
-  if (personId !== me.id && !managesKid(db, me, mustGetPerson(db, personId))) throw new Refused(403, 'you answer for yourself, and for a kid of yours');
-  if (!askedOf(db, c, p).includes(personId)) throw new Refused(403, 'they are not asked');
-  if (!p.open) throw new Refused(409, 'the day is chosen already');
+  if (personId !== me.id && !managesKid(db, me, mustGetPerson(db, personId))) throw new Refused(403, 'answer_yourself');
+  if (!askedOf(db, c, p).includes(personId)) throw new Refused(403, 'not_asked');
+  if (!p.open) throw new Refused(409, 'day_chosen');
   const known = new Set(optionsOf(db, p.id).map((o) => o.id));
-  if (answers.some((a) => !known.has(a.option))) throw new Refused(409, 'the days have changed: look again');
+  if (answers.some((a) => !known.has(a.option))) throw new Refused(409, 'days_changed');
   db.transaction((tx) => {
     for (const a of answers) {
       tx.insert(t.dayAnswer).values({ optionId: a.option, personId, answer: a.answer })
@@ -207,8 +207,8 @@ export const withParents = (db: Db, ids: string[]): string[] => [...new Set(ids.
 /** Who is still to answer, once a day at most. */
 export function remindDays(db: Db, me: Person, id: string, planId: string, today: string): string[] {
   const { c, p } = managing(db, me, id, planId, today);
-  if (!p.open) throw new Refused(409, 'the day is chosen already');
-  if (p.remindedOn === today) throw new Refused(409, 'they were reminded today already');
+  if (!p.open) throw new Refused(409, 'day_chosen');
+  if (p.remindedOn === today) throw new Refused(409, 'reminded_today');
   db.update(t.dayPlan).set({ remindedOn: today }).where(eq(t.dayPlan.id, p.id)).run();
   // Never whom it is hidden from, a parent included.
   const may = new Set(concerned(db, c, p));

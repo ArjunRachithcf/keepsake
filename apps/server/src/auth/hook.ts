@@ -6,6 +6,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
+import { refusal } from '../errors';
 import { getPerson, syncHomersLabPerson, type Person } from '../household/people';
 import { resolveIdentity } from '../identity';
 import { SESSION_COOKIE, liveSession, type Session } from './sessions';
@@ -40,7 +41,7 @@ export function callerOf(cfg: Config, db: Db, req: FastifyRequest): Caller | 'no
 export function authHook(cfg: Config, db: Db) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     if (!SAFE.has(req.method) && req.headers.origin !== cfg.origin) {
-      return reply.code(403).send({ error: 'request from another origin refused' });
+      return reply.code(403).send(refusal('other_origin'));
     }
     const auth = req.routeOptions.config.auth ?? 'person';
     if (auth === 'public') return;
@@ -51,12 +52,12 @@ export function authHook(cfg: Config, db: Db) {
     // answer is the one an unknown session gets.
     if (auth === 'guest') {
       const cookie = req.cookies?.[GUEST_COOKIE];
-      const refuse = () => reply.code(401).send({ error: 'this link is unknown, used or expired' });
+      const refuse = () => reply.code(401).send(refusal('link_gone'));
       const g = liveGuest(db, cookie, req.headers[LINK_HEADER], today(cfg.timezone));
       const c = callerOf(cfg, db, req);
       const by = c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person;
       // One that ended says so to a device that holds it (its page then offers to ask for a new one).
-      if (!g) return endedOn(db, cookie, req.headers[LINK_HEADER], today(cfg.timezone), by) ? reply.code(410).send({ error: 'this link has ended' }) : refuse();
+      if (!g) return endedOn(db, cookie, req.headers[LINK_HEADER], today(cfg.timezone), by) ? reply.code(410).send(refusal('link_ended')) : refuse();
       if (by && !mayOpenAsGuest(db, by, g)) {
         endGuestSession(db, cookie, g.id);
         return refuse();
@@ -66,8 +67,8 @@ export function authHook(cfg: Config, db: Db) {
     }
     const caller = callerOf(cfg, db, req);
     // Without a valid role Keepsake cannot tell an adult from a kid: refused, not guessed.
-    if (caller === 'no-role') return reply.code(403).send({ error: 'not allowed' });
-    if (!caller) return reply.code(401).send({ error: 'sign in required' });
+    if (caller === 'no-role') return reply.code(403).send(refusal('not_allowed'));
+    if (!caller) return reply.code(401).send(refusal('signed_out'));
     req.caller = caller;
   };
 }

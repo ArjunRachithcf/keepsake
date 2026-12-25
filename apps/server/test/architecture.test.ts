@@ -19,6 +19,7 @@ import { routerFor, type Req } from '../src/router';
 import { installSeam } from '../src/seam';
 import { isViewed } from '../src/view/view';
 import { household, standalone } from './helpers';
+import { refusal } from '../src/errors';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
@@ -188,7 +189,7 @@ describe('the seam at run time', () => {
     '/api/forged-viewer', '/api/late-onsend', '/api/header', '/api/cookie', '/api/redirect', '/api/error', '/api/error-with-rows'])('%s is refused with a 500 and leaks nothing', async (url) => {
     const r = await app.inject({ url });
     expect(r.statusCode).toBe(500);
-    expect(r.json()).toEqual({ error: 'something went wrong' });
+    expect(r.json()).toEqual(refusal('something_wrong'));
     expect(r.body).not.toContain(LEAK);
     expect(JSON.stringify(r.headers)).not.toContain(LEAK);
     expect(r.headers.location).toBeUndefined();

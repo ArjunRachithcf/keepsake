@@ -15,6 +15,7 @@ import { vapidFrom } from '../src/push/webpush';
 import { subscribe, unsubscribe } from '../src/push/push';
 import { buildApp } from '../src/app';
 import { standalone } from './helpers';
+import { refusal } from '../src/errors';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const BATCH = new Date('2026-12-02T08:00:00.000Z');
@@ -42,7 +43,7 @@ describe('a device subscribes for its person, to a known push service only', () 
     expect((await as(h, 'robin').get('/api/push')).json()).toEqual({ available: true, publicKey: vapidFrom(Buffer.from(TEST_VAPID, 'base64url')).publicKey.toString('base64url') });
     const off = await home();
     expect((await as(off, 'robin').get('/api/push')).json()).toEqual({ available: false, publicKey: null });
-    expect((await as(off, 'robin').send('PUT', '/api/push/subscription', SUB('d1'))).json()).toEqual({ error: 'push is off on this server' });
+    expect((await as(off, 'robin').send('PUT', '/api/push/subscription', SUB('d1'))).json()).toEqual(refusal('push_off'));
   });
 
   it.each([

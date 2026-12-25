@@ -31,7 +31,7 @@ export function settingsOf(p: Person): Settings {
 /** Changes someone's settings, as `me`: their own, or a person they keep. Returns the person's id. */
 export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch): string {
   const p = mustGetPerson(db, personId);
-  if (!keeps(db, me, p)) throw new Refused(403, 'only the person (or whoever keeps them) changes their settings');
+  if (!keeps(db, me, p)) throw new Refused(403, 'settings_change_not_yours');
   const bit = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0);
   // A zone chosen by hand ends automatic mode (ADR 0017) and clearing it (null) starts it again, unless the same change
   // says otherwise (the device sending its own zone with timeZoneAuto: true), so a device that follows the rule does not

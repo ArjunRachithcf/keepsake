@@ -13,6 +13,7 @@ import * as t from '../src/db/schema';
 import { refreshRevealed } from '../src/gifts/gifts';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
 import { countingTransport, withDevices } from './m4';
+import { refusal } from '../src/errors';
 
 const PEOPLE = ['alex', 'sam', 'robin', 'mia', 'leo', 'quinn', 'uma'] as const;
 type Who = (typeof PEOPLE)[number];
@@ -391,7 +392,7 @@ describe('claims', () => {
         await ok(giveOn('w_sam_book', day));
         tomorrow();
         const r = await as('quinn').send(m, `/api/wishes/w_sam_book${u}`, b);
-        expect([r.statusCode, r.json()], `${m} ${JSON.stringify(b)}`).toEqual([409, { error: 'they have it since the day you chose: it stays given' }]);
+        expect([r.statusCode, r.json()], `${m} ${JSON.stringify(b)}`).toEqual([409, refusal('received_stays')]);
         expect(await received()).toEqual([['w_sam_book', day]]);
       }
       expect((await as('sam').get('/api/home')).json().wishes.map((w: { id: string }) => w.id)).not.toContain('w_sam_book');
@@ -404,7 +405,7 @@ describe('claims', () => {
 
     it('from today to a year ahead, a real day; one bad field changes nothing', async () => {
       await claim('w_sam_book');
-      for (const d of [D(-1), D(367)]) expect((await giveOn('w_sam_book', d)).json(), d).toEqual({ error: 'the day you give it is from today to a year ahead' });
+      for (const d of [D(-1), D(367)]) expect((await giveOn('w_sam_book', d)).json(), d).toEqual(refusal('give_on_range'));
       for (const b of [{ giveOn: '2027-02-30' }, { giveOn: 'soon' }, { giveOn: 5 }, {}]) expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', b)).statusCode, JSON.stringify(b)).toBe(400);
       expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'bought', giveOn: D(-1) })).statusCode).toBe(409);
       expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).get()).toMatchObject({ state: 'claimed', giveOn: null });
@@ -612,7 +613,7 @@ describe('group gifts', () => {
     expect((await as('alex').send('PUT', `${url}/share`, { amountMinor: 2501 })).json().gift.group.enough).toBe(true);
     await ok(as('alex').send('DELETE', `${url}/share`));
     // Once someone has chipped in, the target only goes up, and only by whoever started it (Gate re-attack R1).
-    expect((await as('quinn').send('PATCH', url, { targetMinor: 3499 })).json()).toEqual({ error: 'someone has chipped in: only whoever started it raises the target' });
+    expect((await as('quinn').send('PATCH', url, { targetMinor: 3499 })).json()).toEqual(refusal('target_raise_starter'));
     expect((await as('quinn').send('PATCH', url, { targetMinor: 6500 })).json().gift.group).toMatchObject({ targetMinor: 6500, enough: false });
     await ok(as('quinn').send('PATCH', url, { state: 'bought' }));
     expect((await as('robin').send('DELETE', `${url}/share`)).statusCode).toBe(409);

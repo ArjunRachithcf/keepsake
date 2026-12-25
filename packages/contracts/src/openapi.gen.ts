@@ -1620,8 +1620,13 @@ export interface components {
          * @enum {unknown}
          */
         Language: "en" | "fr" | "de" | "hi" | "ml";
+        /** @description A refusal (ADR 0015, slice 0.5). `code` is its stable name (apps/server/src/errors.ts): the page decides by it and writes it from its catalogue in the reader's language. `error` is the same refusal in English, for logs and older pages. `params` comes with a field's problem (`field_*`) and a named unknown field only: the field's name, whole numbers and lists of the code's own words, never anything a person typed. Codes are not an enum here: a new refusal adds a code, and a page that does not know one shows the English. */
         Error: {
             error: string;
+            code: string;
+            params?: {
+                [key: string]: string | number | string[];
+            };
         };
         Health: {
             ok: boolean;
@@ -2378,7 +2383,10 @@ export interface components {
         Recurrence: "none" | "yearly";
         Celebration: {
             id: components["schemas"]["Id"];
+            /** @description As the caller reads it: a birthday Keepsake names is written in the caller's language (ADR 0015); any other name as typed */
             name: string;
+            /** @description Keepsake gives it its name (a birthday nobody renamed): `name` is written in the caller's language and follows names and languages. A change that sends that name back, in any language, keeps it so; any other name is kept as typed. */
+            autoName: boolean;
             date: components["schemas"]["Day"];
             nextDate: components["schemas"]["Day"];
             /** @description Its own day the next time it comes: nextDate, unless it is celebrated on another day this once */

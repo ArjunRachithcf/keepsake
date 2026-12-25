@@ -1,13 +1,21 @@
-// The API client: same origin, cookies only (the session is HttpOnly), JSON in and out. Errors carry the server's
-// message, which is written for people to read. The browser adds the Origin header every change needs.
+// The API client: same origin, cookies only (the session is HttpOnly), JSON in and out. A refusal carries the server's
+// code, which the page decides by (and, from the catalogue, writes in the reader's language: ADR 0015), and its English,
+// shown until then. The browser adds the Origin header every change needs.
 export type * from '@keepsake/contracts';
 
 /** What signs people in under HomersLab when the household names nothing else (KEEPSAKE_EDGE_NAME; Homeward ADR 0022). */
 export const DEFAULT_EDGE_NAME = 'Homeward';
 
+/** A refusal's params (a field's problem): a field name, whole numbers, lists of the code's own words. */
+export type RefusalParams = Record<string, string | number | string[]>;
+
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  /** The refusal's code (apps/server/src/errors.ts); null when Keepsake did not answer with one (the edge, the network). */
+  constructor(readonly status: number, message: string, readonly code: string | null = null, readonly params: RefusalParams | null = null) { super(message); }
 }
+
+/** Whether a failure is the server's refusal with this status and code: what a page decides by, never the English. */
+export const refused = (e: unknown, status: number, code: string): e is ApiError => e instanceof ApiError && e.status === status && e.code === code;
 
 /** The pages anyone may open under HomersLab (the manifest's guest paths): the edge never asks them for a session. */
 const publicPath = (path: string) => path === '/welcome' || path === '/guest' || path.startsWith('/guest/');
@@ -56,8 +64,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = (data as { error?: string }).error;
-    throw new ApiError(res.status, msg ?? (res.status === 429 ? 'Too many tries; wait a minute.' : 'Something went wrong.'));
+    const { error: msg, code, params } = data as { error?: string; code?: string; params?: RefusalParams };
+    throw new ApiError(res.status, msg ?? (res.status === 429 ? 'Too many tries; wait a minute.' : 'Something went wrong.'), typeof code === 'string' ? code : null, params ?? null);
   }
   return data as T;
 }
@@ -83,6 +91,16 @@ export const message = (e: unknown) => {
     location.assign('/');
     return '';
   }
+  const words = e instanceof ApiError && e.code && Object.hasOwn(WORDS, e.code) ? WORDS[e.code] : undefined;
+  if (words) return words;
   const m = e instanceof Error && e.message ? e.message : 'Something went wrong.';
   return m.charAt(0).toUpperCase() + m.slice(1);
+};
+
+/**
+ * The few refusals whose English names a request field, in words for a person until the catalogue writes every code
+ * (slice 0.4): the draw's reveal day read "RevealOn: …" (persona review 3.5 M).
+ */
+const WORDS: Partial<Record<string, string>> = {
+  reveal_on_after: 'Choose a day after the celebration to show who drew whom, or keep it secret for good.',
 };

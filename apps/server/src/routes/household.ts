@@ -10,10 +10,10 @@ import { bool, ids, object, oneOf, plainText, sizes, strings } from '../validate
 
 export function householdRoutes(api: Router, cfg: Config, data: Data) {
   const admin = (r: Req) => {
-    if (data.me(r).role !== 'admin') throw new Refused(403, 'admins only');
+    if (data.me(r).role !== 'admin') throw new Refused(403, 'admins_only');
   };
   const standalone = () => {
-    if (cfg.mode !== 'standalone') throw new Refused(409, 'people are managed where you sign in');
+    if (cfg.mode !== 'standalone') throw new Refused(409, 'people_at_edge');
   };
 
   api.get('/household', (r) => data.view(r).household());
@@ -22,7 +22,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     admin(r);
     const b = object(r.body, ['currency']);
     if (!('currency' in b)) throw Refused.field('currency', 'required');
-    if (b.currency !== null && (typeof b.currency !== 'string' || !/^[A-Z]{3}$/.test(b.currency))) throw new Refused(400, 'currency: three capital letters (ISO 4217), or null');
+    if (b.currency !== null && (typeof b.currency !== 'string' || !/^[A-Z]{3}$/.test(b.currency))) throw new Refused(400, 'currency_code');
     data.people.setCurrency(r, b.currency as string | null);
     return data.view(r).household();
   });
@@ -38,8 +38,8 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.post('/children', (r, res) => {
     const b = object(r.body, ['name', 'birthday', 'guardian', 'managerIds', 'confirmName']);
-    if (b.guardian !== true) throw new Refused(400, 'guardian: only a parent or legal guardian adds a child');
-    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday: a whole date, YYYY-MM-DD');
+    if (b.guardian !== true) throw new Refused(400, 'child_by_guardian');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_whole_date');
     const id = data.people.addChild(r, { name: plainText(b, 'name', 60, { required: true })!, birthday: b.birthday, managerIds: ids(b, 'managerIds', { max: 20 }) ?? [] }, bool(b, 'confirmName') ?? false);
     res.created();
     return data.view(r).person(id);
@@ -72,7 +72,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   api.put('/people/:personId/birthday', (r) => {
     const b = object(r.body, ['birthday']);
     if (b.birthday === undefined) throw Refused.field('birthday', 'required');
-    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday: a whole date, YYYY-MM-DD');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_whole_date');
     data.people.setBirthday(r, r.params.personId, b.birthday);
     return data.view(r).person(r.params.personId);
   });
@@ -86,9 +86,9 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.post('/people/:personId/invites', (r, res) => {
     data.auth.mayInvite(r, r.params.personId);
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign-in comes from the household\'s account, not from Keepsake');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign_in_at_edge');
     // Once someone has a passkey, only they add more (an admin cannot slip a passkey into someone's account).
-    if (data.people.hasPasskey(r.params.personId)) throw new Refused(409, 'they already sign in; they add passkeys themselves');
+    if (data.people.hasPasskey(r.params.personId)) throw new Refused(409, 'passkeys_their_own');
     data.fresh(r);
     res.created();
     return data.auth.invite(r, 'admin', r.params.personId);
@@ -96,7 +96,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.delete('/people/:personId/invites', (r) => {
     data.auth.mayInvite(r, r.params.personId);
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign-in comes from the household\'s account, not from Keepsake');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign_in_at_edge');
     data.auth.cancelInvite(r, r.params.personId);
   });
 

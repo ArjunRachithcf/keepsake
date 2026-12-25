@@ -12,7 +12,7 @@ import { object, plainText } from '../validate';
 
 export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAuthn, challenges: Challenges) {
   const standaloneOnly = () => {
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign-in comes from the household\'s account, not from Keepsake');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'sign_in_at_edge');
   };
   // A sign-in replaces this browser's earlier session and remembers the passkey.
   const signIn = (r: Req, res: Res, personId: string, passkeyId: string) => {
@@ -27,7 +27,7 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
     standaloneOnly();
     const b = object(r.body, ['token', 'name']);
     const invite = data.auth.findInvite(b.token);
-    if (!invite) throw new Refused(401, 'this link is unknown, used or expired');
+    if (!invite) throw new Refused(401, 'link_gone');
     if (invite.kind === 'setup') {
       const name = plainText(b, 'name', 60, { required: true })!.trim();
       // The first admin's id is chosen now, so the authenticator's user handle is the person's id.
@@ -36,7 +36,7 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
       return data.publicView(r).enrolStart(challenges.put({ challenge, kind: 'enrol', inviteId: invite.id, name, newPersonId }, data.clientKey(r)), options);
     }
     const p = data.auth.invitee(b.token);
-    if (!p) throw new Refused(401, 'this link is unknown, used or expired');
+    if (!p) throw new Refused(401, 'link_gone');
     const { challenge, options } = await webauthn.registrationOptions({ userId: p.id, userName: p.name, exclude: data.auth.credentialsOf(p.id) });
     return data.publicView(r).enrolStart(challenges.put({ challenge, kind: 'enrol', inviteId: invite.id }, data.clientKey(r)), options);
   });
@@ -45,13 +45,13 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
     standaloneOnly();
     const b = (r.body ?? {}) as { challengeId?: unknown; response?: unknown; label?: unknown };
     const pending = challenges.take(b.challengeId, 'enrol');
-    if (!pending?.inviteId) throw new Refused(401, 'this sign-in step expired; start again');
+    if (!pending?.inviteId) throw new Refused(401, 'sign_in_step_expired');
     const cred = await webauthn.verifyRegistration({ response: b.response, challenge: pending.challenge });
-    if (!cred) throw new Refused(401, 'the passkey could not be verified');
+    if (!cred) throw new Refused(401, 'passkey_not_verified');
     const label = typeof b.label === 'string' && b.label.trim() ? b.label.trim().slice(0, 40) : 'Passkey';
     const personId = data.auth.enrol({ inviteId: pending.inviteId, name: pending.name, newPersonId: pending.newPersonId }, cred, label);
-    if (personId === 'taken') throw new Refused(409, 'this passkey is already enrolled');
-    if (!personId) throw new Refused(401, 'this link is unknown, used or expired');
+    if (personId === 'taken') throw new Refused(409, 'passkey_enrolled_already');
+    if (!personId) throw new Refused(401, 'link_gone');
     return signIn(r, res, personId, cred.id);
   });
 
@@ -65,9 +65,9 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
     standaloneOnly();
     const b = (r.body ?? {}) as { challengeId?: unknown; response?: unknown };
     // One answer for every failure: which passkeys exist is nobody's business.
-    const refuse = () => new Refused(401, 'that passkey did not sign you in');
+    const refuse = () => new Refused(401, 'passkey_no_match');
     const pending = challenges.take(b.challengeId, 'sign-in');
-    if (!pending) throw new Refused(401, 'this sign-in step expired; start again');
+    if (!pending) throw new Refused(401, 'sign_in_step_expired');
     const id = webauthn.credentialId(b.response);
     const found = id ? data.auth.findPasskey(id) : null;
     if (!found) throw refuse();
@@ -112,7 +112,7 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
   // guards them, and the person removes one on another device).
   api.post('/people/:personId/sessions/end', (r) => {
     standaloneOnly();
-    if (data.me(r).role !== 'admin' && !data.people.managesKid(r, r.params.personId)) throw new Refused(403, 'a kid\'s parent or an admin only');
+    if (data.me(r).role !== 'admin' && !data.people.managesKid(r, r.params.personId)) throw new Refused(403, 'kid_parent_or_admin');
     data.auth.endSessionsOf(r, r.params.personId);
   });
 
@@ -121,7 +121,7 @@ export function authRoutes(api: Router, cfg: Config, data: Data, webauthn: WebAu
   // admin's (or a lately demoted one's): an admin recovers with `keepsake recover`. Audited.
   api.post('/people/:personId/passkeys/reset', (r) => {
     standaloneOnly();
-    if (data.me(r).role !== 'admin') throw new Refused(403, 'admins only');
+    if (data.me(r).role !== 'admin') throw new Refused(403, 'admins_only');
     data.fresh(r, RESET_FRESH_MINUTES);
     return data.auth.resetPasskeys(r, r.params.personId);
   });

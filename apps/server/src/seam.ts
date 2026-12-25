@@ -4,7 +4,8 @@
 //   string, a Buffer, a stream, a copy, an answer built for another request, or anything changed after the view built
 //   it is refused with a 500;
 // - 3xx: refused (Keepsake's API never redirects);
-// - 400 and above: `{ error }` only, the message from the fixed catalogue (src/errors.ts);
+// - 400 and above: `{ error, code }` (and `params` for a field's problem) only, a refusal of the fixed catalogue
+//   (src/errors.ts isRefusal: a known code, params of its shape, and exactly the English they give);
 // - a calendar route's answer ({ ics }) is checked the same way, then leaves as its text, as text/calendar;
 // - headers: only the names below, and no cookie but the session's and the guest session's.
 // Both hooks sit on each route (installSeam's onRoute), so they run after every scope-level hook.
@@ -14,13 +15,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { SESSION_COOKIE } from './auth/sessions';
 import { GUEST_COOKIE } from './guests/guests';
-import { isCatalogued, Refused } from './errors';
+import { isRefusal, Refused, refusal } from './errors';
 import { isRouted } from './router';
 import { SECURITY_HEADERS } from './security-headers';
 import { builtFor } from './view/view';
 
 const RECORDED = new WeakMap<FastifyRequest, string>();
-const REFUSED = JSON.stringify({ error: 'something went wrong' });
+const REFUSED = JSON.stringify(refusal('something_wrong'));
 
 /** The response headers an /api answer may carry. */
 export const API_HEADERS = new Set([
@@ -35,8 +36,7 @@ const ROUTE_LEVEL = ['preParsing', 'preValidation', 'preHandler', 'preSerializat
 function errorBody(payload: unknown): boolean {
   if (typeof payload !== 'string') return false;
   try {
-    const v = JSON.parse(payload) as unknown;
-    return Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 1 && isCatalogued((v as { error?: unknown }).error);
+    return isRefusal(JSON.parse(payload));
   } catch { return false; }
 }
 
@@ -94,11 +94,11 @@ export function installSeam(api: FastifyInstance): void {
     r.onSend = [guardAnswer];
   });
   api.setErrorHandler((err, req, reply) => {
-    if (err instanceof Refused) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof Refused) return reply.code(err.status).send(err.body());
     const status = (err as { statusCode?: number }).statusCode;
-    if (status === 429) return reply.code(429).send({ error: 'too many tries; wait a minute' });
-    if (status && status >= 400 && status < 500) return reply.code(status).send({ error: status === 415 ? 'send JSON' : 'the request is not valid' });
+    if (status === 429) return reply.code(429).send(refusal('too_many_tries'));
+    if (status && status >= 400 && status < 500) return reply.code(status).send(refusal(status === 415 ? 'send_json' : 'request_not_valid'));
     req.log.error(err);
-    return reply.code(500).send({ error: 'something went wrong' });
+    return reply.code(500).send(refusal('something_wrong'));
   });
 }
