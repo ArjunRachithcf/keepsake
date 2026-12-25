@@ -410,6 +410,25 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /people/{personId}/own-photos:
+    parameters:
+      - { $ref: '#/components/parameters/personId' }
+    put:
+      tags: [household]
+      operationId: letOwnPhotos
+      summary: 'Whether a kid may add photos of their own to their wishes: their parents decide'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OwnPhotosInput' } } }
+      responses:
+        '200':
+          description: The kid
+          content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /people/{personId}/birthday:
     parameters:
       - { $ref: '#/components/parameters/personId' }
@@ -575,6 +594,45 @@ paths:
       summary: Removes a wish (same people as changing it)
       responses:
         '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /wishes/{wishId}/picture:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    get:
+      tags: [wishes]
+      operationId: getPicture
+      summary: The picture of a wish the caller sees, as a data address
+      responses:
+        '200':
+          description: The picture
+          content: { application/json: { schema: { $ref: '#/components/schemas/Picture' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [wishes]
+      operationId: setPicture
+      summary: 'A small JPEG the caller''s device drew: from the shop''s picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid''s waits for a parent again'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PictureInput' } } }
+      responses:
+        '200':
+          description: The wish
+          content: { application/json: { schema: { $ref: '#/components/schemas/Wish' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [wishes]
+      operationId: removePicture
+      summary: Takes a wish's picture off
+      responses:
+        '204': { description: Taken off }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1474,6 +1532,22 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /guest/wishes/{wishId}/picture:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    get:
+      tags: [guest]
+      operationId: guestPicture
+      summary: The picture of a wish the guest's link reaches
+      security: [ { guestSession: [] } ]
+      responses:
+        '200':
+          description: The picture
+          content: { application/json: { schema: { $ref: '#/components/schemas/Picture' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /guest/wishes/{wishId}/claim:
     parameters:
       - { $ref: '#/components/parameters/wishId' }
@@ -1666,6 +1740,23 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /link-preview/picture:
+    post:
+      tags: [wishes]
+      operationId: readShopPicture
+      summary: 'The shop''s picture of the page just read, for the caller''s device to draw anew: by the ticket that answer gave, once, within ten minutes. Nothing is stored'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PictureTicket' } } }
+      responses:
+        '200':
+          description: The picture
+          content: { application/json: { schema: { $ref: '#/components/schemas/Picture' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /link-preview:
     post:
       tags: [add-from-a-link]
@@ -1829,7 +1920,7 @@ components:
     Person:
       type: object
       additionalProperties: false
-      required: [id, name, role, managers, signsIn, invite, birthday, setsBirthday, canInvite, canRemove]
+      required: [id, name, role, managers, signsIn, invite, birthday, setsBirthday, ownPhotos, letsPhotos, canInvite, canRemove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
@@ -1855,6 +1946,8 @@ components:
           description: 'Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD for one from before without its year; null until they set it'
           type: [string, 'null']
           pattern: '^(\d{4}-)?\d{2}-\d{2}$'
+        ownPhotos: { type: boolean, description: 'May add photos of their own to a wish: a grown-up, or a kid whose parent lets them' }
+        letsPhotos: { type: boolean, description: 'A kid whose photos the caller decides about' }
         setsBirthday: { type: boolean, description: Whether the viewer sets it (their own, or a kid's who has never signed in and whom they manage) }
         canInvite: { type: boolean, description: 'Whether the viewer may make them a sign-in link: standalone, an admin or the kid''s parent, while they have no passkey' }
         canRemove: { type: boolean, description: 'Whether the viewer may remove them: an admin, never themselves; under HomersLab only a kid added in Keepsake' }
@@ -2045,7 +2138,7 @@ components:
     Wish:
       type: object
       additionalProperties: false
-      required: [id, personId, celebrationId, name, link, priceMinor, quantity, note, mostWanted, state, addedBy, createdAt, updatedAt, canEdit, canApprove]
+      required: [id, personId, celebrationId, name, link, priceMinor, quantity, note, mostWanted, picture, state, addedBy, createdAt, updatedAt, canEdit, canApprove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         personId: { $ref: '#/components/schemas/Id' }
@@ -2058,6 +2151,7 @@ components:
         quantity: { type: integer, minimum: 1 }
         note: { type: [string, 'null'] }
         mostWanted: { type: boolean }
+        picture: { type: [string, 'null'], description: 'Its picture''s name, another with each picture (GET /wishes/{wishId}/picture has it); null without one' }
         state: { $ref: '#/components/schemas/WishState' }
         addedBy:
           description: Who added it, when someone other than the person did (a suggestion, a parent)
@@ -2273,11 +2367,38 @@ components:
       properties:
         url: { type: string, maxLength: 2000 }
 
+    Picture:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { type: string, pattern: '^data:image/(jpeg|png|webp|avif);base64,', description: The picture itself }
+    PictureInput:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { type: string, maxLength: 134000, description: 'A JPEG of at most 100 KB and 1024 pixels a side, as a data address' }
+        ticket: { type: string, maxLength: 40, description: 'The shop''s picture it was drawn from; without it, a photo of one''s own' }
+    PictureTicket:
+      type: object
+      additionalProperties: false
+      required: [ticket]
+      properties:
+        ticket: { type: string, maxLength: 40 }
+    OwnPhotosInput:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: { type: boolean }
+
     LinkPreview:
       type: object
       additionalProperties: false
-      required: [link, name, priceMinor, pagePrice]
+      required: [link, name, priceMinor, pagePrice, picture]
       properties:
+        picture: { type: [string, 'null'], description: 'A ticket for the shop''s picture (POST /link-preview/picture), when the page names one' }
         link: { type: string, description: 'The link as given (what a wish keeps)' }
         name: { anyOf: [{ type: string, maxLength: 120 }, { type: 'null' }] }
         priceMinor: { description: 'The page''s price, only when it is in the household''s currency', anyOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }

@@ -2,8 +2,8 @@
 //
 // - Any public shop, or only those the household listed (KEEPSAKE_SHOP_HOSTS), https on 443, public addresses only,
 //   each redirect checked the same way, 2 MB, 10 s, no compression (net/egress.ts). Nothing at all when it is off.
-// - The page is read as text: nothing in it runs (no DOM, no scripts, no styles), nothing it names is fetched (no
-//   pictures, no links but the shop's own page for the household's country, `pageFor`), so there is no decoder or renderer to attack. Only a few fields are taken from it:
+// - The page is read as text: nothing in it runs (no DOM, no scripts, no styles), of what it names only the
+//   shop's own page for the household's country (`pageFor`) and the product's picture (pictures.ts) are fetched, neither decoded here, so there is no decoder or renderer to attack. Only a few fields are taken from it:
 //   the product's name and price from its JSON-LD (schema.org Product) or its meta tags (Open Graph), else its title.
 // - Nothing is stored: the answer is a proposal the person reads, changes and saves as any typed wish (POST /wishes),
 //   and the link they keep is the one they pasted.
@@ -13,8 +13,11 @@ import { askGalaxus, galaxusLink } from './galaxus';
 import { ANY_SHOP, type Config } from '../config';
 import { Refused } from '../errors';
 
-export interface Preview { link: string; name: string | null; priceMinor: number | null; pagePrice: { currency: string; amountMinor: number } | null }
-interface Found { name: string | null; amount: string | null; currency: string | null }
+export interface Preview { link: string; name: string | null; priceMinor: number | null; pagePrice: { currency: string; amountMinor: number } | null;
+  /** The address of the shop's picture of it; it never leaves the server (pictures.ts gives a ticket for it). */
+  picture?: string;
+}
+interface Found { name: string | null; amount: string | null; currency: string | null; picture?: string }
 
 const NAME_MAX = 120;
 const MONEY = 100_000_000;
@@ -93,6 +96,24 @@ function priceOf(offer: Json | undefined, depth = 0): { amount: string; currency
   }
   return null;
 }
+/** A picture as pages name it: an address, an ImageObject, or a list of them (the first). */
+function imageOf(v: unknown, depth = 0): string | undefined {
+  if (typeof v === 'string') return v && v.length <= 2000 ? v : undefined;
+  if (Array.isArray(v)) { for (const x of v.slice(0, 5)) { const u = depth < 2 ? imageOf(x, depth + 1) : undefined; if (u) return u; } return undefined; }
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Json;
+  return depth < 2 ? imageOf(o.contentUrl, 2) ?? imageOf(o.url, 2) : undefined;
+}
+/** Its whole address, https (a shop's page may still write http or leave it out). */
+export function pictureUrl(v: string | undefined, link: string): string | undefined {
+  if (!v || v.startsWith('data:')) return undefined;
+  try {
+    const u = new URL(plain(v), link);
+    if (u.protocol === 'http:') u.protocol = 'https:';
+    return u.protocol === 'https:' ? u.href : undefined;
+  } catch { return undefined; }
+}
+
 /** A product's name and price: the variant its link names, else the product's own, else its first variant's price. */
 function fromProduct(p: Json, variant: string | null): Found {
   const variants = listed(p.hasVariant);
@@ -100,7 +121,7 @@ function fromProduct(p: Json, variant: string | null): Found {
   const offers = listed(p.offers);
   const offer = (variant ? offers.find((o) => isVariant(o, variant)) : undefined) ?? offers[0];
   const price = (named && priceOf(listed(named.offers)[0])) ?? priceOf(offer) ?? priceOf(listed(variants[0]?.offers)[0]);
-  return { name: (named && scalar(named.name)) || scalar(p.name) || scalar(variants[0]?.name), amount: price?.amount ?? null, currency: price?.currency ?? null };
+  return { name: (named && scalar(named.name)) || scalar(p.name) || scalar(variants[0]?.name), amount: price?.amount ?? null, currency: price?.currency ?? null, picture: (named && imageOf(named.image)) ?? imageOf(p.image) ?? imageOf(variants[0]?.image) };
 }
 
 const pathOf = (v: string | null): string | null => { try { return v ? new URL(v, 'https://x.invalid').pathname.replace(/\/+$/, '') : null; } catch { return null; } };
@@ -204,6 +225,7 @@ export function readPage(html: string, link = ''): Found {
     const key = (a.property ?? a.name ?? a.itemprop ?? '').toLowerCase();
     if (key && a.content !== undefined) meta[key] ??= a.content;
   }
+  found.picture ??= [meta['og:image:secure_url'], meta['og:image'], meta['og:image:url'], meta['twitter:image'], meta.image].find(Boolean);
   const inProduct = found.name !== null;
   found.name ??= meta['og:title'] ?? meta['twitter:title'] ?? null;
   if (found.amount === null) {
@@ -282,7 +304,7 @@ export function proposal(link: string, f: Found, householdCurrency: string | nul
   const currency = f.currency ? plain(f.currency).toUpperCase() : f.amount ? writtenCurrency(plain(f.amount)) : null;
   const amountMinor = f.amount && currency && /^[A-Z]{3}$/.test(currency) ? minorUnits(plain(f.amount), currency) : null;
   const pagePrice = amountMinor !== null && currency ? { currency, amountMinor } : null;
-  return { link, name, priceMinor: pagePrice && pagePrice.currency === householdCurrency ? pagePrice.amountMinor : null, pagePrice };
+  return { link, name, priceMinor: pagePrice && pagePrice.currency === householdCurrency ? pagePrice.amountMinor : null, pagePrice, picture: pictureUrl(f.picture, link) };
 }
 
 /** Where a currency is paid with, as shops name countries in their pages' other versions (hreflang "de-CH"). */
@@ -356,6 +378,6 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
   if (!local) return p;
   try {
     const there = proposal(link, readPage(textOf((await egress.request(local, rules, 'html')).body), local), householdCurrency);
-    return there.priceMinor === null ? p : { ...there, name: p.name ?? there.name };
+    return there.priceMinor === null ? p : { ...there, name: p.name ?? there.name, picture: p.picture ?? there.picture };
   } catch { return p; }
 }

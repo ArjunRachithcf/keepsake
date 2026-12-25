@@ -341,6 +341,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/{personId}/own-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Whether a kid may add photos of their own to their wishes: their parents decide */
+        put: operations["letOwnPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}/birthday": {
         parameters: {
             query?: never;
@@ -473,6 +492,27 @@ export interface paths {
         head?: never;
         /** Changes a wish (its keeper; a suggestion's author while it waits) */
         patch: operations["editWish"];
+        trace?: never;
+    };
+    "/wishes/{wishId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        /** The picture of a wish the caller sees, as a data address */
+        get: operations["getPicture"];
+        /** A small JPEG the caller's device drew: from the shop's picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid's waits for a parent again */
+        put: operations["setPicture"];
+        post?: never;
+        /** Takes a wish's picture off */
+        delete: operations["removePicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/wishes/{wishId}/approve": {
@@ -1221,6 +1261,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/guest/wishes/{wishId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        /** The picture of a wish the guest's link reaches */
+        get: operations["guestPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/guest/wishes/{wishId}/claim": {
         parameters: {
             query?: never;
@@ -1399,6 +1458,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link-preview/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The shop's picture of the page just read, for the caller's device to draw anew: by the ticket that answer gave, once, within ten minutes. Nothing is stored */
+        post: operations["readShopPicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link-preview": {
         parameters: {
             query?: never;
@@ -1456,6 +1532,10 @@ export interface components {
             } | null;
             /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD for one from before without its year; null until they set it */
             birthday: string | null;
+            /** @description May add photos of their own to a wish: a grown-up, or a kid whose parent lets them */
+            ownPhotos: boolean;
+            /** @description A kid whose photos the caller decides about */
+            letsPhotos: boolean;
             /** @description Whether the viewer sets it (their own */
             setsBirthday: boolean;
             /** @description Whether the viewer may make them a sign-in link: standalone, an admin or the kid's parent, while they have no passkey */
@@ -1605,6 +1685,8 @@ export interface components {
             quantity: number;
             note: string | null;
             mostWanted: boolean;
+            /** @description Its picture's name, another with each picture (GET /wishes/{wishId}/picture has it); null without one */
+            picture: string | null;
             state: components["schemas"]["WishState"];
             /** @description Who added it, when someone other than the person did (a suggestion, a parent) */
             addedBy: components["schemas"]["PersonRef"] | null;
@@ -1765,7 +1847,25 @@ export interface components {
         LinkPreviewInput: {
             url: string;
         };
+        Picture: {
+            /** @description The picture itself */
+            image: string;
+        };
+        PictureInput: {
+            /** @description A JPEG of at most 100 KB and 1024 pixels a side, as a data address */
+            image: string;
+            /** @description The shop's picture it was drawn from; without it, a photo of one's own */
+            ticket?: string;
+        };
+        PictureTicket: {
+            ticket: string;
+        };
+        OwnPhotosInput: {
+            allowed: boolean;
+        };
         LinkPreview: {
+            /** @description A ticket for the shop's picture (POST /link-preview/picture), when the page names one */
+            picture: string | null;
             /** @description The link as given (what a wish keeps) */
             link: string;
             name: string | null;
@@ -3039,6 +3139,36 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    letOwnPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnPhotosInput"];
+            };
+        };
+        responses: {
+            /** @description The kid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     setBirthday: {
         parameters: {
             query?: never;
@@ -3284,6 +3414,84 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureInput"];
+            };
+        };
+        responses: {
+            /** @description The wish */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wish"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     approveWish: {
@@ -4636,6 +4844,31 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    guestPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     guestClaim: {
         parameters: {
             query?: never;
@@ -4933,6 +5166,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    readShopPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureTicket"];
+            };
+        };
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
         };
     };

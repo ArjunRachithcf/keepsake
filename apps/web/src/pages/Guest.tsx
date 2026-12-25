@@ -11,6 +11,7 @@ import { AddToCalendar } from '../calendar';
 import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
+import { WishPicture } from '../picture';
 import { AskSheet } from '../questions';
 import type { Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useConfirm, usePageTitle } from '../ui';
@@ -212,6 +213,7 @@ function GuestWish({ wish, to, occasion, currency, named, onChanged }: { wish: W
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   return (
     <li className={`row ks-wish${mine ? ' is-mine' : ''}${!mine && wish.gift && !wish.gift.group && wish.gift.left === 0 ? ' is-taken' : ''}`} data-row={wish.id}>
+      <WishPicture wish={wish} guest />
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>{wish.mostWanted && <Star />}{wish.name}</span>
         {meta && <span className="row-sub">{meta}</span>}

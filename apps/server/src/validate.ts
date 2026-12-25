@@ -263,3 +263,10 @@ export function calendarShows(body: unknown): { celebrations: boolean; birthdays
   };
   return { celebrations: said('celebrations'), birthdays: said('birthdays'), giftDays: said('giftDays') };
 }
+
+/** A wish's picture as the adder's device drew it, and the ticket of the shop's picture it was drawn from (none: a photo of their own). */
+export function picture(body: unknown): { image: string; ticket: string | null } {
+  const b = object(body, ['image', 'ticket']);
+  if (typeof b.image !== 'string') throw new Refused(400, 'image: a small JPEG picture');
+  return { image: b.image, ticket: text(b, 'ticket', 40) ?? null };
+}

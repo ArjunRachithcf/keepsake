@@ -77,6 +77,13 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.view(r).person(r.params.personId);
   });
 
+  api.put('/people/:personId/own-photos', (r) => {
+    const allowed = bool(object(r.body, ['allowed']), 'allowed');
+    if (allowed === undefined) throw Refused.field('allowed', 'required');
+    data.pictures.letKid(r, r.params.personId, allowed);
+    return data.view(r).person(r.params.personId);
+  });
+
   api.post('/people/:personId/invites', (r, res) => {
     data.auth.mayInvite(r, r.params.personId);
     if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');

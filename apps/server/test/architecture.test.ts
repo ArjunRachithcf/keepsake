@@ -250,9 +250,9 @@ describe('one way out: the egress client (ADR 0011)', () => {
     for (const f of server.filter((x) => rel(x) !== EGRESS && /from\s+['"](?:node:)?net['"]/.test(read(x)))) expect(read(f), rel(f)).toMatch(/import\s+\{\s*isIP\s*\}\s+from\s+['"]node:net['"]/);
     expect(read(join(root, EGRESS))).toMatch(/import\s+\{\s*BlockList,\s*isIP,\s*type LookupFunction\s*\}\s+from\s+['"]node:net['"]/);
   });
-  it('only the push queue and "Add from a link" use the egress client', () => {
+  it('only the push queue and "Add from a link" (its picture too) use the egress client', () => {
     const users = server.filter((f) => rel(f) !== EGRESS && /from\s+['"][./]+(?:net\/)?egress['"]/.test(read(f))).map(rel).sort();
-    expect(users).toEqual(['apps/server/src/app.ts', 'apps/server/src/data.ts', 'apps/server/src/push/push.ts', 'apps/server/src/wishes/galaxus.ts', 'apps/server/src/wishes/preview.ts']);
+    expect(users).toEqual(['apps/server/src/app.ts', 'apps/server/src/data.ts', 'apps/server/src/push/push.ts', 'apps/server/src/wishes/galaxus.ts', 'apps/server/src/wishes/pictures.ts', 'apps/server/src/wishes/preview.ts']);
   });
   it('a wish\'s link itself is never fetched: only POST /link-preview reads a page, and only when the person asks', () => {
     const calls = server.filter((f) => /previewLink\(/.test(code(read(f)))).map(rel).sort();

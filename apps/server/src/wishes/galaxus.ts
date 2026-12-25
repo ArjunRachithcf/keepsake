@@ -36,7 +36,7 @@ function resultOf(body: string): unknown {
 }
 
 /** The product numbered `id` in a search's answer: its name (with its brand) and price. Null when it is not there. */
-export function productIn(body: string, id: number): { name: string | null; amount: string | null; currency: string | null } | null {
+export function productIn(body: string, id: number): { name: string | null; amount: string | null; currency: string | null; picture?: string } | null {
   const result = resultOf(body);
   const content = isObject(result) && Array.isArray(result.content) ? result.content[0] as unknown : null;
   if (!isObject(content) || typeof content.text !== 'string') return null;
@@ -51,6 +51,7 @@ export function productIn(body: string, id: number): { name: string | null; amou
   return {
     name: name && brand && !name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${name}` : name,
     amount, currency: amount ? text(price!.currency) : null,
+    picture: isObject(p.previewImage) ? text(p.previewImage.url) ?? undefined : undefined,
   };
 }
 

@@ -20,7 +20,8 @@ export const MESSAGES = [
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
   'sizes: up to 30 { label, value } of 1 to 40 characters', 'only the person (or a kid\'s manager) keeps their profile',
   // wishes
-  'no such wish', 'this wish is not yours to change', 'this wish is not yours to remove', 'this wish is not yours to approve',
+  'no such wish', 'image: a small JPEG picture', 'no picture', 'the picture could not be read', 'a parent decides whether you add photos of your own',
+  'a kid\'s parent decides about their photos', 'this wish is not yours to change', 'this wish is not yours to remove', 'this wish is not yours to approve',
   'this wish is not yours to decline', 'celebrationId: a celebration this person is part of, or null for any time',
   'the household has no currency yet: an admin sets it first', 'a list holds at most 300 wishes',
   'at most 30 suggestions wait for one person', 'only the person (or a kid\'s manager) orders their wishes',
@@ -101,7 +102,7 @@ export type Message = (typeof MESSAGES)[number];
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
-  'quantity', 'note', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
+  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
   'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

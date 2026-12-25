@@ -6,6 +6,7 @@ import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { useHousehold } from './household';
 import { Icon, Star } from './icons';
+import { WishPicture } from './picture';
 import type { Grip } from './reorder';
 import { useBusy } from './ui';
 
@@ -48,6 +49,7 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
   const own = Boolean(wish.link || wish.canApprove || move);
   return (
     <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}${opens ? ' is-opening' : ''}`} data-row={wish.id}>
+      <WishPicture wish={wish} guest={guest} />
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>
           {edit ? <button type="button" className="ks-wish-name" onClick={() => onEdit(wish)}>{wish.mostWanted && <Star />}{wish.name}<span className="sr-only">, change it</span></button> : <>{wish.mostWanted && <Star />}{wish.name}</>}

@@ -54,6 +54,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
       else if (o.op.operationId === 'confirmPasskeyReset') expect(res.statusCode, res.body).toBe(404);
       // Guest links wait for HomersLab's edge (Homeward #317): refused there.
       else if (mode === 'homerslab' && ['shareLink', 'inviteGuest', 'reissueLink'].includes(o.op.operationId)) expect(res.statusCode, res.body).toBe(409);
+      // No page was read just before: no ticket, no picture (test/pictures.test.ts has the whole way).
+      else if (o.op.operationId === 'readShopPicture') expect(res.statusCode, res.body).toBe(409);
       // Calendar links wait for its edge as well: none is made there.
       else if (mode === 'homerslab' && o.op.operationId === 'makeCalendarLink') expect(res.statusCode, res.body).toBe(409);
       else expect(res.statusCode, res.body).toBeLessThan(300);
