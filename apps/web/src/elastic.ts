@@ -175,16 +175,17 @@ export function ready(items: HTMLElement[], axis: Axis): boolean[] {
   return items.map((el) => {
     const r = el.getBoundingClientRect();
     const size = axis === 'y' ? r.height : r.width;
-    const kids = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    // (an icon is an <svg>, not an HTMLElement: it is scaled back too, or its circle turns into an oval)
+    const kids = [...el.children].filter((c): c is HTMLElement | SVGElement => c instanceof HTMLElement || c instanceof SVGElement);
     const surfaces = painted(el) ? [el] : kids.filter((c) => { const q = c.getBoundingClientRect(); return (axis === 'y' ? q.height : q.width) >= size * 0.8 && painted(c); });
     // (words written straight into a surface could not be scaled back: such a block does not grow, like a button)
     if (!surfaces.length || surfaces.some(bare)) return false;
     el.dataset.stretch = axis;
     for (const sf of surfaces) {
       sf.dataset.surface = '';
-      for (const c of sf.children) if (c instanceof HTMLElement) c.dataset.unstretch = '';
+      for (const c of sf.children) if (c instanceof HTMLElement || c instanceof SVGElement) c.dataset.unstretch = '';
     }
-    if (surfaces[0] !== el) for (const c of kids) if (!surfaces.includes(c)) c.dataset.unstretch = '';
+    if (surfaces[0] !== el) for (const c of kids) if (!surfaces.includes(c as HTMLElement)) c.dataset.unstretch = '';
     return true;
   });
 }
@@ -195,7 +196,7 @@ const bare = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 &&
 /** Takes every trace of ready() off a block. */
 function unready(el: HTMLElement): void {
   delete el.dataset.stretch; delete el.dataset.surface;
-  for (const c of el.querySelectorAll<HTMLElement>('[data-surface], [data-unstretch]')) { delete c.dataset.surface; delete c.dataset.unstretch; }
+  for (const c of el.querySelectorAll<HTMLElement | SVGElement>('[data-surface], [data-unstretch]')) { delete c.dataset.surface; delete c.dataset.unstretch; }
 }
 
 interface Stretch {

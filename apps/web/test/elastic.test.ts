@@ -145,6 +145,16 @@ describe('a block getting ready to grow', () => {
     expect([...card.children].every((c) => (c as HTMLElement).dataset.unstretch === '')).toBe(true);
     expect(wrap!.querySelector('h3')!.dataset.unstretch).toBe('');
   });
+  it('scales back an icon (an svg) in a growing block too, beside it or in its card, so its circle stays round', () => {
+    document.body.innerHTML = '<a id="tone" style="background-color: rgb(255, 255, 255)"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12"/></svg><span>A wish</span></a>'
+      + '<section id="wrap"><svg class="icon"></svg><div class="card" style="background-color: rgb(255, 255, 255)"><svg class="icon"></svg><p>b</p></div></section>';
+    const tone = document.getElementById('tone')!, wrap = document.getElementById('wrap')!;
+    rect(tone, 0, 80); rect(wrap, 80, 300); rect(wrap.querySelector('.card')!, 100, 280); rect(wrap.querySelector('svg')!, 80, 20);
+    expect(ready([tone, wrap], 'y')).toEqual([true, true]);
+    const icons = [...document.querySelectorAll<SVGElement>('svg.icon')];
+    expect(icons.length).toBe(3);
+    expect(icons.every((s) => s.dataset.unstretch === '')).toBe(true);
+  });
   it('does not grow a block whose colour has words straight in it (a button, a pill): they would stretch', () => {
     document.body.innerHTML = '<div id="pill" style="background-color: rgb(240, 240, 240)">20 January 1986</div>'
       + '<section id="sec"><h3>Your birthday</h3><button style="background-color: rgb(240, 240, 240)">20 January 1986</button></section>';
