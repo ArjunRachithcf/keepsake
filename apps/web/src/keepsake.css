@@ -670,6 +670,29 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 @media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: left; } }
 @media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 40px; top: auto; bottom: 48px; } }
 
+/* a page before an account comes in: its orbs grow and settle once, then drift slowly, each on its own period (22 s and
+   15 s, so they never fall into step), the big one up and away from the card. The words rise into place with the
+   lockup, one line after another, done in under 1.2 s. Only transform, scale and opacity move, so nothing shifts the
+   layout, and the orbs stay inside the page's overflow. Entrances give only their first frame, so they end on the
+   page's own values (the small orb stays hidden on the narrowest screens). Nothing here plays under reduced motion, the
+   system's or data-motion="reduce", and the words are there from the start for a screen reader: only their opacity
+   moves. Cards, blocks and the draw keep still orbs. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ks-auth-orb-in { from { opacity: 0; scale: 0.55; } }
+  @keyframes ks-auth-orb-a { 0% { transform: none; } 50% { transform: translate(3%, -3%) scale(1.03); } 100% { transform: translate(1%, -5%) scale(0.98); } }
+  @keyframes ks-auth-orb-b { 0% { transform: none; } 50% { transform: translate(-18%, -14%) scale(1.08); } 100% { transform: translate(10%, -24%) scale(0.95); } }
+  @keyframes ks-auth-rise { from { opacity: 0; transform: translateY(12px); } }
+  @keyframes ks-auth-fade { from { opacity: 0; } }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::before { animation: ks-auth-orb-in 1100ms var(--ease-out) both, ks-auth-orb-a 22s var(--ease-in-out) 1100ms infinite alternate; }
+  :root:not([data-motion="reduce"]) .ks-auth.has-orbs::after { animation: ks-auth-orb-in var(--dur-bouncy) var(--spring-bouncy) 380ms both, ks-auth-orb-b 15s var(--ease-in-out) 1067ms infinite alternate; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro > :not(.ks-logo) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 80ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro .ks-soft { animation: ks-auth-fade var(--dur-smooth) var(--ease-out) 240ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-intro > :not(.ks-logo) ~ p { animation-delay: 340ms; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card :is(.ks-card-head, .ks-center > .ks-auth-title) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 440ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card .ks-auth-lede { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 520ms both; }
+  :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card > :is(.btn, form, .group, .notice:not(.notice-error)) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 600ms both; }
+}
+
 /* the mark: the K in the page's colour, the orb it keeps in violet (lilac on dark and on a deep page) */
 .ks-mark-orb { fill: #5B45D9; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ks-mark-orb { fill: #A99BFF; } }
