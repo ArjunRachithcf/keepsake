@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { api, message, type OneTimeLink, type Passkeys } from './api';
 import { YourBirthday } from './birthday';
 import { day, weekdayDate } from './format';
+import { useFreshSignIn } from './fresh';
 import { roleLabel, useHousehold } from './household';
 import { GLASS_LEVELS, savedGlass, setGlass, type GlassLevel } from './motion';
 import { PushSwitch, unsubscribeThisDevice } from './notify';
@@ -75,6 +76,7 @@ export function GlassLevel() {
 /** Standalone: your passkeys (remove one: its sessions end; the last stays), another device, sign out, everywhere. */
 export function You({ onSignOut }: { onSignOut: () => void }) {
   const ask = useConfirm();
+  const freshly = useFreshSignIn();
   const [link, setLink] = useState<OneTimeLink | null>(null);
   const [keys, setKeys] = useState<Passkeys['passkeys']>([]);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function You({ onSignOut }: { onSignOut: () => void }) {
         ))}
       </Group>
       <section className="ks-buttons" aria-label="Your devices">
-        <button type="button" className="btn btn-block" onClick={() => void run(async () => setLink(await api<OneTimeLink>('/me/passkeys/invite', { method: 'POST' })))}>Sign in on another device</button>
+        <button type="button" className="btn btn-block" onClick={() => void run(async () => setLink(await freshly(() => api<OneTimeLink>('/me/passkeys/invite', { method: 'POST' })) ?? null))}>Sign in on another device</button>
         {link && (
           <ul className="group glass">
             <MadeLink title="A one-time link for your other device" url={link.url}>

@@ -85,21 +85,24 @@ const server: PushServer = {
   drop: (endpoint) => api('/push/unsubscribe', { method: 'POST', body: { endpoint } }),
 };
 
-/** Sends this device's subscription again at the app's start and whenever it is shown (PR #12 review, M2, L7). */
+let pushKey: string | null | undefined;
+/** Sends this device's subscription again, if it has one: the server keeps it with the session it came in. */
+export async function keepSubscription(me: string): Promise<void> {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    pushKey ??= (await api<PushInfo>('/push')).publicKey;
+    await syncSubscription(reg.pushManager, pushKey, server, me, browserOwner);
+  } catch { /* the next start or showing tries again */ }
+}
+
+/** Keeps it at the app's start and whenever it is shown (PR #12 review, M2, L7). */
 export function useKeepSubscription(me: string | null): void {
   useEffect(() => {
-    if (!me || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
-    let key: string | null | undefined;
-    const sync = async () => {
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (!reg) return;
-        key ??= (await api<PushInfo>('/push')).publicKey;
-        await syncSubscription(reg.pushManager, key, server, me, browserOwner);
-      } catch { /* the next start or showing tries again */ }
-    };
-    const shown = () => { if (document.visibilityState === 'visible') void sync(); };
-    void sync();
+    if (!me) return;
+    const shown = () => { if (document.visibilityState === 'visible') void keepSubscription(me); };
+    void keepSubscription(me);
     document.addEventListener('visibilitychange', shown);
     return () => document.removeEventListener('visibilitychange', shown);
   }, [me]);

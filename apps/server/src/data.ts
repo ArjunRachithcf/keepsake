@@ -10,7 +10,7 @@
 import type { Config } from './config';
 import type { Db } from './db/open';
 import { callerOf } from './auth/hook';
-import { createInvite, findInvite } from './auth/invites';
+import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
@@ -211,9 +211,19 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           // A link for another device of one's own carries the lineage of the key signed in with (Gate re-attack 2, C1).
           const key = kind === 'self' ? fastifyRequestOf(r).caller?.session?.passkeyId : null;
           const invitedBy = key ? db.select({ by: t.passkey.invitedBy }).from(t.passkey).where(eq(t.passkey.id, key)).get()?.by ?? null : null;
+          // A new link for someone ends the one before it: a link sent astray never outlives its replacement.
+          if (kind === 'admin') cancelInvites(db, mustGetPerson(db, personId).id);
           const made = createInvite(db, cfg, { kind, personId: mustGetPerson(db, personId).id, createdBy: p.id, invitedBy });
           db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: p.id, action: 'invite_created', subjectId: personId }).run();
           return linkAnswer(fastifyRequestOf(r), made);
+        });
+      },
+      /** An admin ends the sign-in link made for someone; nothing happens when none works. */
+      cancelInvite: (r: Req, personId: string) => {
+        const by = admin(r);
+        const p = mustGetPerson(db, personId);
+        atomically(() => {
+          if (cancelInvites(db, p.id)) db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: by.id, action: 'invite_cancelled', subjectId: p.id }).run();
         });
       },
       credentialsOf: (personId: string) => credentialsOf(db, personId),

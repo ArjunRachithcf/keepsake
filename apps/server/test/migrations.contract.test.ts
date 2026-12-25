@@ -138,6 +138,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0005_gate': { sha256: 'c086487a4ec0def25c46c248897f9e2de6eccd926520d45cc8a4ff7646fdd142', when: 1795690850112 },
   '0006_give_on_second_device': { sha256: '945b08f3872548bdb42d6a7d4fb5861b041493d2b31347dee672947435cea7b4', when: 1798142630662 },
   '0007_birthdays': { sha256: '02fdfb3fb5d0be3ee431d4eb5bf6be2030e3b097b1ac52306cdf000b08870fac', when: 1798161526613 },
+  '0008_invite_cancelled': { sha256: '860ce6191fe7315f82c7268e289529fd62ba9408b9cdd56346f625e47ee8ed04', when: 1798162739849 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

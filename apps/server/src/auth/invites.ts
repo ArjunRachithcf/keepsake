@@ -3,7 +3,7 @@
 // line or a log) and the database keeps only its hash.
 import { closeSync, constants, fchmodSync, fstatSync, mkdirSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { isInside, type Config } from '../config';
 import type { Db } from '../db/open';
@@ -38,6 +38,19 @@ export function findInvite(db: Db, token: unknown, now = new Date()): Invite | n
 /** Ends every open link of a person (one enrolment spends them all). */
 export function spendInvites(db: Db, personId: string, now = new Date()): void {
   db.update(t.invite).set({ usedAt: now.toISOString() }).where(and(eq(t.invite.personId, personId), isNull(t.invite.usedAt))).run();
+}
+
+/** The link an admin made for someone that still works, if any (making one ends the ones before it). */
+export function openInvite(db: Db, personId: string, now = new Date()): Invite | null {
+  return db.select().from(t.invite).where(and(eq(t.invite.personId, personId), eq(t.invite.kind, 'admin'), isNull(t.invite.usedAt), gt(t.invite.expiresAt, now.toISOString())))
+    .orderBy(desc(t.invite.createdAt)).get() ?? null;
+}
+
+/** Ends the links admins made for someone, at once; true if one still worked. Their own and a recovery link stay. */
+export function cancelInvites(db: Db, personId: string, now = new Date()): boolean {
+  const open = openInvite(db, personId, now) !== null;
+  db.update(t.invite).set({ usedAt: now.toISOString() }).where(and(eq(t.invite.personId, personId), eq(t.invite.kind, 'admin'), isNull(t.invite.usedAt))).run();
+  return open;
 }
 
 /** Marks a link used; false if someone else used it first. */

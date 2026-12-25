@@ -5,7 +5,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
-import { birthdayText, dateTime, weekdayDate } from '../format';
+import { useFreshSignIn } from '../fresh';
+import { birthdayText, dateTime, day, weekdayDate } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
@@ -25,6 +26,7 @@ function Sec({ title, sub, children }: { title: string; sub?: ReactNode; childre
 export function HouseholdPage() {
   const { household, me, reload } = useHousehold();
   const ask = useConfirm();
+  const freshly = useFreshSignIn();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
   /** What appears under one person's row: their new sign-in link, or what a reset is waiting for. */
@@ -55,6 +57,21 @@ export function HouseholdPage() {
       await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
     }
     setName('');
+  };
+  /** A one-time sign-in link; with one waiting, the new one ends it. */
+  const invite = async (p: Person) => {
+    if (p.invite && !(await ask({ title: `A new link for ${p.name}?`, body: 'The one made before stops working at once.', confirm: 'Make a new link', dismiss: 'Not now' }))) return;
+    setUnder(null);
+    try {
+      const link = await freshly(() => api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }));
+      if (!link) return;
+      setUnder({ person: p.id, link });
+      await reload();
+    } catch (e) { setUnder({ person: p.id, text: message(e) }); }
+  };
+  const cancelInvite = async (p: Person) => {
+    if (!(await ask({ title: `Cancel ${p.name}’s link?`, body: `It stops working at once, whoever has it. ${p.name} and their wishes stay; you can make a new link any time.`, confirm: 'Cancel the link', dismiss: 'Keep it', destructive: true }))) return;
+    void run(async () => { await api(`/people/${p.id}/invites`, { method: 'DELETE' }); setUnder(null); });
   };
   const signOutDevices = async (p: Person) => {
     if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
@@ -120,6 +137,7 @@ export function HouseholdPage() {
                 <span className="row-main">
                   <span className="row-title">{p.id === me.id ? `${p.name} (you)` : p.name}</span>
                   <span className="row-sub">{roleLabel(p)}{standalone ? (p.signsIn === false ? ' · no passkey yet' : ' · signs in with a passkey') : ''}</span>
+                  {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
                   {p.birthday && <span className="row-sub">Birthday {birthdayText(p.birthday)}</span>}
                   {p.role === 'kid' && (
                     <fieldset className="ks-checks" style={{ marginTop: 10 }}>
@@ -138,10 +156,11 @@ export function HouseholdPage() {
                   <button type="button" className="btn btn-sm" onClick={() => setBirthday(p)}>{p.birthday ? 'Change birthday' : 'Add birthday'}<span className="sr-only"> ({p.name})</span></button>
                   {standalone && <>
                     {p.signsIn === false && (
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void run(async () => setUnder({ person: p.id, link: await api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }) }))}>
-                        Make a sign-in link<span className="sr-only"> for {p.name}</span>
+                      <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>
+                        {p.invite ? 'Make a new link' : 'Make a sign-in link'}<span className="sr-only"> for {p.name}</span>
                       </button>
                     )}
+                    {p.signsIn === false && p.invite && <button type="button" className="btn btn-sm btn-destructive" onClick={() => void cancelInvite(p)}>Cancel link<span className="sr-only"> ({p.name})</span></button>}
                     {p.id !== me.id && p.signsIn && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>Sign out their devices<span className="sr-only"> ({p.name})</span></button>}
                     {p.signsIn && p.role !== 'admin' && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>Reset passkeys<span className="sr-only"> ({p.name})</span></button>}
                   </>}

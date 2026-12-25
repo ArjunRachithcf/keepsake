@@ -39,7 +39,7 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
 
   // In spec order, as the household's admin (public operations without credentials). Under HomersLab, people and
   // passkeys are HomersLab's: those answer 409 or 404, which the spec declares.
-  const elsewhere = new Set(['addPerson', 'editPerson', 'removePerson', 'invitePerson', 'inviteSelf', 'listPasskeys', 'removePasskey', 'signOutEverywhere', 'endSessions', 'resetPasskeys', 'cancelPasskeyReset', 'confirmPasskeyReset']);
+  const elsewhere = new Set(['addPerson', 'editPerson', 'removePerson', 'invitePerson', 'cancelInvite', 'inviteSelf', 'listPasskeys', 'removePasskey', 'signOutEverywhere', 'endSessions', 'resetPasskeys', 'cancelPasskeyReset', 'confirmPasskeyReset']);
   it.each(ops.map((o) => [`${o.method} ${o.path} (${o.op.operationId})`, o] as const))('%s', async (_name, o) => {
     const req = request(o);
     // Signing out everywhere would end the admin's sessions for the operations after it: someone else signs out.
@@ -165,7 +165,7 @@ describe('answers', () => {
 });
 
 describe('admins only, refused to anyone else (standalone)', () => {
-  const ADMIN_ONLY = ['editHousehold', 'addPerson', 'editPerson', 'removePerson', 'setManagers', 'invitePerson', 'resetPasskeys', 'importDryRun', 'importSheet'];
+  const ADMIN_ONLY = ['editHousehold', 'addPerson', 'editPerson', 'removePerson', 'setManagers', 'invitePerson', 'cancelInvite', 'resetPasskeys', 'importDryRun', 'importSheet'];
   it.each(ADMIN_ONLY)('%s as a grown-up who is not an admin: 403, nothing changed', async (id) => {
     const db = household();
     const { app } = await buildApp(standalone(), db, { webauthn: fakeWebAuthn() });
