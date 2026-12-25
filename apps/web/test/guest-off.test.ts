@@ -6,6 +6,7 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MESSAGES } from '../../server/src/errors';
 import { Guest, GUESTS_OFF } from '../src/pages/Guest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,8 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); history.replaceState(null, '', '/'); });
 
-const openWith = async (error: string) => {
-  vi.stubGlobal('fetch', async () => ({ status: 409, ok: false, type: 'basic', json: async () => ({ error }) }));
+const openWith = async (error: string, type = 'basic') => {
+  vi.stubGlobal('fetch', async () => ({ status: type === 'opaqueredirect' ? 0 : 409, ok: false, type, json: async () => ({ error }) }));
   await act(async () => { root.render(h(Guest)); });
   const open = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Open')!;
   await act(async () => { open.click(); });
@@ -43,5 +44,16 @@ describe('a guest link while guests cannot reach Keepsake', () => {
     const text = await openWith('this link was opened on two devices: ask whoever sent it for a new address');
     expect(text).toContain('Opened on two devices already');
     expect(location.hash).toBe('');
+  });
+
+  it('the edge redirecting the exchange is the edge failing, not the link: it says so and keeps the link', async () => {
+    const text = await openWith('', 'opaqueredirect');
+    expect(text).toContain('Keepsake did not answer');
+    expect(text).not.toContain('does not open');
+    expect(location.hash).toBe(`#${TOKEN}`);
+  });
+
+  it('the page knows the words the server refuses with', () => {
+    expect(MESSAGES as readonly string[]).toContain(GUESTS_OFF);
   });
 });

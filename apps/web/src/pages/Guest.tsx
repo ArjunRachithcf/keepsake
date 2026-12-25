@@ -27,7 +27,8 @@ const linkInAddress = () => new URLSearchParams(location.search).get('link');
 let exchanged: Promise<GuestPage> | undefined;
 type Key = { token: string } | { link: string };
 /** The server's refusal while guests cannot reach Keepsake (KEEPSAKE_EDGE_GUESTS unset, or no client address from the
- * edge): not the link's fault, so it is not "opened on two devices", and the link stays in the address for later. */
+ * edge): not the link's fault, so it is not "opened on two devices", and the link stays in the address for later. The
+ * server's catalogue holds the same words (apps/server/src/errors.ts), and test/guest-off.test.ts keeps the two equal. */
 export const GUESTS_OFF = 'guest links are off until guests can reach Keepsake';
 const guestsOff = (e: unknown) => e instanceof ApiError && e.status === 409 && e.message === GUESTS_OFF;
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
@@ -82,7 +83,9 @@ export function Guest() {
       setKey({ link: p.link });
       setPage(p);
     } catch (e) {
-      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !guestsOff(e)) history.replaceState(null, '', location.pathname);
+      // Only the link's own refusals take it out of the address: the edge's redirect (a 401 too) and guests being off are
+      // not the link's fault, and it is tried again later.
+      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !(e instanceof EdgeRedirect) && !guestsOff(e)) history.replaceState(null, '', location.pathname);
       failed(e);
     }
   };

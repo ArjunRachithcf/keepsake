@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The public welcome's settings: the mode (as /health says it) and the edge's sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone). Operator settings only, never anything of the household */
+        /** The public welcome's settings: the mode (as /health says it) and the edge's sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone) and the edge's name people read for it (KEEPSAKE_EDGE_NAME, Homeward by default; null standalone). Operator settings only, never anything of the household */
         get: operations["welcome"];
         put?: never;
         post?: never;
