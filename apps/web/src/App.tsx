@@ -20,6 +20,7 @@ import { hop, Loading, Logo, Mark } from './logo';
 import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
+import { useTilt } from './tilt';
 
 const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: string }[] = [
   { to: '/', tab: 'wishes', label: 'Wishes' },
@@ -34,7 +35,7 @@ export function App() {
 }
 
 function Keepsake() {
-  const { route, path, go } = useRouter();
+  const { route, path, arrival, go } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -82,7 +83,7 @@ function Keepsake() {
           <a className="skip" href="#main">Skip to the page</a>
           <AddingProvider>
             <Bar route={route} onAccount={() => setAccount(true)} />
-            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path}>
+            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path} data-arrive={arrival}>
               {route.tab === 'wishes' && <MyWishes list={route.list} />}
               {route.tab === 'family' && (route.person ? <Person key={route.person} id={route.person} /> : <Family />)}
               {route.tab === 'household' && (admin ? <HouseholdPage /> : <Family />)}
@@ -105,10 +106,11 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
   const { plus } = useAdding();
   const me = household.me;
   const deep = place(pathOf(route)).depth > 0;
+  const tabs = useTilt<HTMLElement>('a');
   return (
     <header className={`ks-bar${deep ? ' is-deep' : ''}`}>
       <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link></span>
-      <nav className="ks-tabbar vt-tabs" aria-label="Keepsake">
+      <nav ref={tabs} className="ks-tabbar vt-tabs" aria-label="Keepsake">
         {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}>{t.label}</Link>)}
       </nav>
       <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}><Icon name="plus" /><span className="ks-wide">{plus.label}</span></button>

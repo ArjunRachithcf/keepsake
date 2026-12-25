@@ -1,48 +1,8 @@
 // A page before an account (.ks-auth) moves as it opens: its orbs grow in and drift, its words rise into place. None of
 // it may play under reduced motion (the system's setting or data-motion="reduce" on <html>), none of it may move the
-// layout, and the orbs of cards, blocks and the draw stay still.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// layout, and its movements stay on its page (the app's own orbs move in app-motion.test.ts).
 import { describe, expect, it } from 'vitest';
-
-const css = readFileSync(join(import.meta.dirname, '../src/keepsake.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-interface Rule { at: string[]; sel: string; body: string }
-/** Every rule with the at-rules it sits in, innermost last. */
-function rules(src: string): Rule[] {
-  const out: Rule[] = [];
-  const walk = (text: string, at: string[]) => {
-    let i = 0;
-    while (i < text.length) {
-      const open = text.indexOf('{', i);
-      if (open < 0) break;
-      const head = text.slice(i, open).replace(/^[\s;]+/, '').trim();
-      let depth = 1, j = open + 1;
-      while (depth && j < text.length) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
-      const inner = text.slice(open + 1, j - 1);
-      if (head.startsWith('@media') || head.startsWith('@supports')) walk(inner, [...at, head]);
-      else out.push({ at, sel: head, body: inner });
-      i = j;
-    }
-  };
-  walk(src, []);
-  return out;
-}
-
-const all = rules(css);
-const animated = all.filter((r) => !r.sel.startsWith('@') && /(^|;)\s*animation(-name)?\s*:/.test(r.body));
-const keyframes = (name: string) => all.filter((r) => r.sel === `@keyframes ${name}`);
-/** The selectors of a list, split at its own commas (not those inside :is() or :not()). */
-const selectors = (sel: string) => {
-  const out: string[] = [];
-  let depth = 0, from = 0;
-  for (let i = 0; i < sel.length; i++) {
-    if (sel[i] === '(') depth++; else if (sel[i] === ')') depth--;
-    else if (sel[i] === ',' && !depth) { out.push(sel.slice(from, i).trim()); from = i + 1; }
-  }
-  return [...out, sel.slice(from).trim()];
-};
-const names = (body: string) => [...body.matchAll(/(?:^|;)\s*animation\s*:([^;]+)/g)].flatMap((m) => m[1]!.split(',').map((a) => a.trim().split(/\s+/)[0]!));
+import { animated, keyframes, names, selectors } from './css-rules';
 
 describe('motion on a page before an account', () => {
   const auth = animated.filter((r) => r.sel.includes('.ks-auth'));
@@ -73,11 +33,7 @@ describe('motion on a page before an account', () => {
     }
   });
 
-  it('leaves the orbs of cards, blocks and the draw still', () => {
-    const orbs = animated.flatMap((r) => selectors(r.sel)).filter((s) => s.includes('.has-orbs'));
-    expect(orbs.length).toBeGreaterThan(0);
-    for (const s of orbs) expect(s).toContain('.ks-auth.has-orbs');
-    // and the page's own movements stay on the page
+  it('keeps its movements on its page', () => {
     for (const r of animated.filter((r) => /ks-auth-(orb|rise|fade)/.test(r.body))) for (const s of selectors(r.sel)) expect(s).toContain('.ks-auth');
   });
 });

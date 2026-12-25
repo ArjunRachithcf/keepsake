@@ -676,7 +676,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
    layout, and the orbs stay inside the page's overflow. Entrances give only their first frame, so they end on the
    page's own values (the small orb stays hidden on the narrowest screens). Nothing here plays under reduced motion, the
    system's or data-motion="reduce", and the words are there from the start for a screen reader: only their opacity
-   moves. Cards, blocks and the draw keep still orbs. */
+   moves. The app's own orbs, titles and tabs move below. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes ks-auth-orb-in { from { opacity: 0; scale: 0.55; } }
   @keyframes ks-auth-orb-a { 0% { transform: none; } 50% { transform: translate(3%, -3%) scale(1.03); } 100% { transform: translate(1%, -5%) scale(0.98); } }
@@ -691,6 +691,55 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card :is(.ks-card-head, .ks-center > .ks-auth-title) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 440ms both; }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card .ks-auth-lede { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 520ms both; }
   :root:not([data-motion="reduce"]) .ks-auth .ks-auth-card > :is(.btn, form, .group, .notice:not(.notice-error)) { animation: ks-auth-rise var(--dur-smooth) var(--spring-smooth) 600ms both; }
+}
+
+/* inside the app: the orbs of blocks, heroes and the draw settle in and drift; a page's title rises as the page comes;
+   a tab on a desktop lifts and leans toward the mouse.
+   Orbs: as a page comes, the big orb grows and settles (1 s) and the small one springs in after it (the bouncy spring,
+   from 260 ms); cards further down the page start a little later. Then each drifts by a few pixels at most, very slowly
+   (19 to 28 s a sway, there and back again), on periods and phases that differ from card to card (every second and
+   third card) and the other way round on violet, so neighbours never move in step. A page that comes back (pop) or
+   that a person's block unfolds into or folds back into (fold) has its orbs there already: they only drift.
+   Titles: the first page shown and a change of tab (the screen cross-fades, the View Transition's new image is live, so
+   the title rises inside it, once) bring the page's title and its line up 14 px into place, done in under 0.8 s. A
+   push or a pop slides the whole screen, a person's page unfolds from their block: there the move is the screen's own
+   and the title does not rise again. Section titles stay still: they sit among rows that glide on their own (rows()).
+   #main's data-arrive says how the page came and stays as long as the page does, so a refresh of its data never plays
+   any of this again; the still copy a fold leaves (no id) never moves. Only transform, scale and opacity move, and
+   nothing plays under reduced motion, the system's or data-motion="reduce". */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ks-orb-in { from { opacity: 0; scale: 0.6; } }
+  @keyframes ks-orb-a { 0% { transform: none; } 50% { transform: translate(-6px, 8px) scale(1.02); } 100% { transform: translate(5px, 12px) scale(0.99); } }
+  @keyframes ks-orb-b { 0% { transform: none; } 50% { transform: translate(7px, -6px) scale(1.04); } 100% { transform: translate(-4px, -10px) scale(0.98); } }
+  @keyframes ks-title-rise { from { opacity: 0; transform: translateY(14px); } }
+  :root:not([data-motion="reduce"]) #main .has-orbs::before { animation: ks-orb-in 1000ms var(--ease-out) backwards, ks-orb-a 24s var(--ease-in-out) -3s infinite alternate; }
+  :root:not([data-motion="reduce"]) #main .has-orbs::after { animation: ks-orb-in var(--dur-bouncy) var(--spring-bouncy) 260ms backwards, ks-orb-b 19s var(--ease-in-out) -11s infinite alternate; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::before { animation-duration: 1000ms, 28s; animation-delay: 90ms, -14s; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(2n)::after { animation-duration: var(--dur-bouncy), 21s; animation-delay: 350ms, -5s; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::before { animation-duration: 1000ms, 20s; animation-delay: 160ms, -8s; }
+  :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(3n)::after { animation-duration: var(--dur-bouncy), 26s; animation-delay: 420ms, -17s; }
+  :root:not([data-motion="reduce"]) #main .has-orbs.tone-violet::before, :root:not([data-motion="reduce"]) #main .has-orbs.tone-violet::after { animation-direction: normal, alternate-reverse; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::before { animation-name: none, ks-orb-a; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="pop"], [data-arrive="fold"]) .has-orbs::after { animation-name: none, ks-orb-b; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-plain-head, .ks-year-head, .ks-head) h1,
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child,
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > .ks-next > div { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 60ms backwards; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-plain-head, .ks-head) :is(.ks-step-sub, .page-sub),
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + :is(h1, .ks-block-title, [aria-hidden="true"]),
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > .ks-next > .ks-next-link { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 150ms backwards; }
+  :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + * + .ks-block-title { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 230ms backwards; }
+}
+/* a tab under a mouse: a soft highlight; with motion it also lifts toward the pointer and leans with it, a few degrees
+   (tilt.ts sets --tilt-x and --tilt-y, once a frame), and springs back when the pointer leaves. Keyboard focus lifts it
+   the same way without the lean. Only where a fine pointer hovers; the current tab keeps its colour, a press its give. */
+@media (hover: hover) and (pointer: fine) {
+  .ks-tabbar a:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--k-lens) 60%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  :root:not([data-motion="reduce"]) .ks-tabbar a { transition: background-color var(--dur-base), transform var(--dur-spring) var(--spring), box-shadow var(--dur-fast); }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:is(:hover, :focus-visible) { box-shadow: 0 8px 18px rgba(11, 63, 58, 0.18); transform: perspective(420px) translateY(-2px) translateZ(10px); }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:hover { transform: perspective(420px) translateY(-2px) translateZ(10px) rotateX(var(--tilt-y, 0deg)) rotateY(var(--tilt-x, 0deg)); transition-duration: var(--dur-base), 140ms, var(--dur-fast); transition-timing-function: ease, var(--ease-out), ease; }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:active { transform: perspective(420px) scale(0.94); transition-duration: var(--dur-press); }
 }
 
 /* the mark: the K in the page's colour, the orb it keeps in violet (lilac on dark and on a deep page) */
