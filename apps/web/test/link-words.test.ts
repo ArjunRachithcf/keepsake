@@ -1,0 +1,20 @@
+// The words for when a guest link ends and what happened to it, in the household's days.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ago, setTimeZone, until } from '../src/format';
+
+describe('a link\'s days', () => {
+  beforeEach(() => setTimeZone('Europe/Zurich'));
+  afterEach(() => setTimeZone(null));
+  const now = new Date('2026-12-25T10:00:00Z');
+  it('works until its last day, which ends at midnight there; one that ends within a day says when', () => {
+    expect(until('2027-01-18T23:00:00.000Z', now)).toBe('18 January');
+    expect(until('2026-12-26T10:00:00.000Z', now)).toBe('26 December, 11:00');
+    expect(until('2027-12-25T10:46:00.000Z', now)).toBe('25 December 2027');
+    expect(until('2027-12-25T23:00:00.000Z', now)).toBe('25 December 2027');
+  });
+  it('today, yesterday, or the day', () => {
+    expect(ago('2026-12-25', now)).toBe('today');
+    expect(ago('2026-12-23T23:30:00.000Z', now)).toBe('yesterday');
+    expect(ago('2026-11-02', now)).toBe('on 2 Nov');
+  });
+});

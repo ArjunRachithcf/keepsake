@@ -33,15 +33,18 @@ export interface Res {
   endGuest(): void;
 }
 
+/** What a route's tries count against (app.ts): the family's sign-ins, guests' opens and calendars' reads never use up each other's. */
+export type Budget = 'sign-in' | 'guest' | 'calendar';
+
 type Answer = Viewed | undefined | void;
 export type Handler<P extends string> = (r: Req<P>, res: Res) => Answer | Promise<Answer>;
 
 /**
- * A route's options: public (no person needed); a sign-in step (rate limited, docs/security.md); a guest's route (the
+ * A route's options: public (no person needed); a sign-in step (rate limited, docs/security.md); a budget of its own (a guest link's exchange, a calendar's reads); a guest's route (the
  * guest session instead of a person, ADR 0009); a larger body (the sheet import); a calendar (its answer leaves as
  * text/calendar, src/seam.ts).
  */
-export interface RouteOptions { public?: true; signIn?: true; guest?: true; bodyLimit?: number; calendar?: true }
+export interface RouteOptions { public?: true; signIn?: true; budget?: 'guest' | 'calendar'; guest?: true; bodyLimit?: number; calendar?: true }
 
 /** The path parameters a path names (`/people/:personId` → 'personId'). */
 type ParamsOf<S extends string> = S extends `${string}:${infer P}/${infer R}` ? P | ParamsOf<`/${R}`> : S extends `${string}:${infer P}` ? P : never;
@@ -65,7 +68,7 @@ export function fastifyRequestOf(r: Req): FastifyRequest {
 /** Whether a Fastify route's handler is one this router made (src/seam.ts refuses every other /api route). */
 export const isRouted = (handler: unknown): boolean => typeof handler === 'function' && HANDLERS.has(handler);
 
-export function routerFor(api: FastifyInstance, signInLimit: object): Router {
+export function routerFor(api: FastifyInstance, limitOf: (b: Budget) => object): Router {
   const add = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'): Add => ((path: string, a: RouteOptions | Handler<string>, b?: Handler<string>) => {
     const [o, h] = typeof a === 'function' ? [{} as RouteOptions, a] : [a, b!];
     const handler = async (req: FastifyRequest, reply: FastifyReply) => {
@@ -85,9 +88,10 @@ export function routerFor(api: FastifyInstance, signInLimit: object): Router {
       return out === undefined ? reply.code(204).send() : reply.code(status).send(out);
     };
     HANDLERS.add(handler);
+    const budget: Budget | undefined = o.signIn ? 'sign-in' : o.budget;
     api.route({
       method, url: path, handler, exposeHeadRoute: false, ...(o.bodyLimit ? { bodyLimit: o.bodyLimit } : {}),
-      config: { auth: o.public ? 'public' : o.guest ? 'guest' : 'person', signIn: Boolean(o.signIn), calendar: Boolean(o.calendar), ...(o.signIn ? { rateLimit: signInLimit } : {}) },
+      config: { auth: o.public ? 'public' : o.guest ? 'guest' : 'person', budget, calendar: Boolean(o.calendar), ...(budget ? { rateLimit: limitOf(budget) } : {}) },
     });
   }) as Add;
   return Object.freeze({ get: add('GET'), post: add('POST'), put: add('PUT'), patch: add('PATCH'), delete: add('DELETE') });

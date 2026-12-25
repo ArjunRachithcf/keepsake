@@ -9,12 +9,12 @@ export const MESSAGES = [
   'sign in required', 'not allowed', 'request from another origin refused', 'a JSON object is needed', 'unknown field',
   // sign-in
   'that passkey did not sign you in', 'the passkey could not be verified', 'this link is unknown, used or expired',
-  'this sign-in step expired; start again', 'sign in again to do this', 'HomersLab signs people in',
+  'this sign-in step expired; start again', 'sign in again to do this', 'your home server signs people in',
   'this passkey is already enrolled', 'your last passkey stays: add another first', 'no such passkey',
   'they already sign in; they add passkeys themselves', 'an admin recovers with keepsake recover',
   'a kid\'s parent or an admin only',
   // household
-  'admins only', 'no such person', 'people are managed in HomersLab', 'only kids have managers',
+  'admins only', 'no such person', 'people are managed on your home server', 'only kids have managers',
   'only a grown-up adds a child', 'guardian: only a parent or legal guardian adds a child',
   'the household needs an admin who can sign in', 'you cannot remove yourself', 'managerIds: a kid cannot manage a kid',
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
@@ -32,7 +32,7 @@ export const MESSAGES = [
   'people: someone is not in the household',
   'only they set their own birthdate', 'birthday: a whole date, YYYY-MM-DD', 'birthday: a day that has come',
   'its day is their birthdate, which only they change', 'a birthday is not removed: it goes when they leave the household', 'it is their birthday: it stays every year, for whoever was born that day', 'a birthday has no draw: its gifts are for whoever was born that day',
-  'only birthdays on the same day become one',
+  'only birthdays on the same day become one', 'only whoever was born that day, or a kid\'s parent, asks for one celebration',
   // the day to celebrate on: nothing here may say that one is kept from whoever's birthday it is
   'no such day to answer', 'only whoever asked, its host or an admin picks the day', 'hidden: only on a birthday, from whoever was born that day',
   'hidden: it is your own birthday', 'it has a draw: its people see its day', 'its day has come: ask before it', 'date: a day from today on',
@@ -77,11 +77,12 @@ export const MESSAGES = [
   // guest links (M4, ADR 0009)
   'a kid\'s parent shares their wishes', 'another grown-up shares someone\'s wishes, never they themselves',
   'at most 20 links for one person', 'at most 100 celebrations for one host', 'no such link', 'a draw holds at most 50 guests', 'tell us your name first',
-  'someone in the household has that name: add something to tell them apart', 'guest links work once HomersLab lets guests in',
+  'someone in the household has that name: add something to tell them apart', 'guest links are off on this home server',
   // the calendar link
-  'calendar links work once HomersLab lets calendars in', 'a grown-up makes a calendar link', 'no calendar link yet',
+  'calendar links are off on this home server', 'a grown-up makes a calendar link', 'no calendar link yet',
   'choose at least one thing to show',
   'admins release an imported reservation', 'no such reservation',
+  'this link has ended', 'token or link: one of them', 'a draw link ends with its draw\'s day',
   'this link was opened on two devices: ask whoever sent it for a new address',
   'a guest by link has that name: add something to tell them apart, or confirm',
   'someone in the household has a name like that: add something to tell them apart, or confirm',
@@ -102,7 +103,7 @@ export type Message = (typeof MESSAGES)[number];
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
-  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
+  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
   'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
@@ -123,14 +124,14 @@ export type Template = (typeof TEMPLATES)[number];
 
 const MESSAGE_SET = new Set<string>(MESSAGES);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const FIELD_RE = new RegExp(`^(?:${FIELDS.join('|')}): (?:${TEMPLATES.map((t) => esc(t).replace(/#/g, '\\d{1,9}').replace(/@/g, '[a-z_]{1,20}(?:, [a-z_]{1,20}){0,9}')).join('|')})$`);
+const FIELD_RE = new RegExp(`^(?:${FIELDS.join('|')}): (?:${TEMPLATES.map((t) => esc(t).replace(/#/g, '\\d{1,9}').replace(/@/g, '[a-z0-9_]{1,20}(?:, [a-z0-9_]{1,20}){0,9}')).join('|')})$`);
 const UNKNOWN_RE = /^unknown field [A-Za-z]{1,30}$/;
 
 export const isCatalogued = (m: unknown): boolean => typeof m === 'string' && (MESSAGE_SET.has(m) || FIELD_RE.test(m) || UNKNOWN_RE.test(m));
 
 /** A refusal a domain module or route raises; the API sends it as `{ error }` with its status. */
 export class Refused extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409, message: Message) { super(message); }
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 410, message: Message) { super(message); }
 
   /** "<field>: <template>" with the template's # filled in, in order, and @ with the code's own words. */
   static field(field: Field, template: Template, ...fill: (number | readonly string[])[]): Refused {

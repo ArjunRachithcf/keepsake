@@ -1,4 +1,4 @@
-// A guest's routes (ADR 0009): the token from the link's #fragment is exchanged (a POST, rate limited like a sign-in,
+// A guest's routes (ADR 0009): the token from the link's #fragment is exchanged (a POST, rate limited apart from the family's sign-ins,
 // only after the guest taps Open) for a guest session on this device (two at most), which lasts as long as the link; after that a
 // guest sees what their link reaches (each request names it: X-Keepsake-Link), gives their name, claims, opens their
 // draw and asks. Nothing else: these routes take the guest session only, and no other route takes it.
@@ -12,12 +12,22 @@ const required = <T>(v: T | undefined, field: Field): T => {
   return v;
 };
 
+/** A link by its token, or by its id on a device that opened it. */
+function keyOf(body: unknown): unknown {
+  const b = object(body, ['token', 'link']);
+  if (b.token !== undefined && b.link !== undefined) throw new Refused(400, 'token or link: one of them');
+  return b.link !== undefined ? { link: b.link } : b.token;
+}
+
 export function guestRoutes(api: Router, data: Data) {
-  api.post('/guest/session', { public: true, signIn: true }, (r, res) => {
-    const s = data.guest.start(r, object(r.body, ['token']).token);
+  api.post('/guest/session', { public: true, budget: 'guest' }, (r, res) => {
+    const s = data.guest.start(r, keyOf(r.body));
     res.startGuest(s.cookie, s.maxAge);
     return s.page;
   });
+
+  // The same answer for every link, known or not.
+  api.post('/guest/ask', { public: true, budget: 'guest' }, (r) => data.guest.askForLink(r, keyOf(r.body)));
 
   api.get('/guest', { guest: true }, (r) => data.guest.view(r).page());
 

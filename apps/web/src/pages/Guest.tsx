@@ -3,18 +3,19 @@
 // that renders the page spends nothing); then it is taken out of the address bar and sent once in a POST, so no request
 // line, log or history entry has it. A link opens on two devices (ADR 0009): the first two exchanges each
 // record their browser, which can open its links again; the page's address then names the link (?link=), and every
-// guest request carries it. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
+// guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
+// (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since } from '../format';
+import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since, until } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
 import { AskSheet } from '../questions';
 import type { Occasion } from '../when';
-import { Field, Notice, PageHead, tabTitle, useConfirm, usePageTitle } from '../ui';
+import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
 import { Loading, Mark } from '../logo';
 
@@ -24,7 +25,8 @@ const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-
 const linkInAddress = () => new URLSearchParams(location.search).get('link');
 /** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
 let exchanged: Promise<GuestPage> | undefined;
-const exchange = (token: string) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: { token } }));
+type Key = { token: string } | { link: string };
+const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
 /** The guest's frame before there is a list to show. */
 function Frame({ children }: { children: ReactNode }) {
@@ -37,38 +39,55 @@ export function Guest() {
   const [page, setPage] = useState<GuestPage | null>(null);
   // the household's days and times, before anything on the page writes one
   if (page) setTimeZone(page.timeZone);
-  const [ended, setEnded] = useState<'ended' | 'elsewhere' | null>(null);
+  const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | null>(null);
+  /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
+  const [key, setKey] = useState<Key | null>(token ? { token } : null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const failed = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) setEnded('ended');
+    if (e instanceof ApiError && e.status === 401) setEnded('gone');
+    else if (e instanceof ApiError && e.status === 410) setEnded('ended');
     else if (e instanceof ApiError && e.status === 409) setEnded('elsewhere');
     else setError(message(e));
   };
   const load = useCallback(async () => {
-    try { setPage(await api<GuestPage>('/guest')); setError(null); } catch (e) { failed(e); }
+    try { setPage(await api<GuestPage>('/guest')); setError(null); } catch (e) {
+      const link = linkInAddress();
+      if (link) setKey({ link });
+      // The visit is over, or this device never had one: Open says which.
+      if (link && e instanceof ApiError && e.status === 401) setPage(null); else failed(e);
+    }
   }, []);
   // An address that names its link (opened here before): its page. One with a token waits for Open.
   useEffect(() => {
     const link = linkInAddress();
     if (token) return;
-    if (!link) { setEnded('ended'); return; }
+    if (!link) { setEnded('gone'); return; }
     setGuestLink(link);
     void load();
   }, [token, load]);
   useEffect(() => { if (!page) document.title = tabTitle('Keepsake'); }, [page]);
   const open = async () => {
     try {
-      const p = await exchange(token!);
+      const p = await exchange(key!);
       setGuestLink(p.link);
       history.replaceState(null, '', `${location.pathname}?link=${encodeURIComponent(p.link)}`);
+      setKey({ link: p.link });
       setPage(p);
     } catch (e) {
-      history.replaceState(null, '', location.pathname);
+      if (e instanceof ApiError && [401, 409, 410].includes(e.status)) history.replaceState(null, '', location.pathname);
       failed(e);
     }
   };
 
+  if (ended === 'ended') {
+    return (
+      <Frame>
+        <PageHead title="This link has ended" />
+        <section className="ks-stack ks-guest-first"><p>What you said you’d get is kept.</p><AskForLink link={key} /></section>
+      </Frame>
+    );
+  }
   if (ended) {
     return (
       <Frame>
@@ -76,17 +95,19 @@ export function Guest() {
         {ended === 'elsewhere'
           ? <Notice title="A link opens on two devices">It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
           : <Notice title="It opens nothing (any more)">It may have been revoked, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
+        {ended === 'elsewhere' && <section className="ks-stack ks-guest-first"><AskForLink link={key} /></section>}
       </Frame>
     );
   }
   if (error) return <Frame><PageHead title="Keepsake" /><Notice kind="error">{error}</Notice></Frame>;
-  if (!page && token) {
+  if (!page && key) {
     return (
       <Frame>
-        <PageHead title="Someone shared a wish list with you" eyebrow="By link" />
-        <section className="ks-stack" style={{ maxWidth: 520 }} aria-label="Open the link">
-          <Notice title="This link opens on two devices">Open it on the phone or computer you’ll use for it. It opens on one more, then nowhere else.</Notice>
+        <PageHead title="A wish list for you" />
+        <section className="ks-stack ks-guest-first" aria-label="Open the link">
+          <p>Tap Open to see it on this phone or computer.</p>
           <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void open()}>Open</button>
+          <p className="ks-guest-small">Opens on two devices, like your phone and your computer.</p>
         </section>
       </Frame>
     );
@@ -98,7 +119,8 @@ export function Guest() {
   const forget = async () => {
     if (!(await ask({ title: 'Forget this link on this device?', body: 'This device still counts as one of the two it opens on. If you have used both, it opens nowhere new until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
     await api('/guest/sign-out', { method: 'POST' }).catch(() => undefined);
-    setEnded('ended');
+    history.replaceState(null, '', location.pathname);
+    setEnded('gone');
   };
   const named = Boolean(page.name);
   const taken = page.wishes.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
@@ -113,6 +135,10 @@ export function Guest() {
           {c && <AddToCalendar guest event={{ name: c.name, date: c.date, time: null, place: c.place, url: null }} />}
         </div>
       </header>
+      {(page.sharedBy || page.endsAt) && <p className="ks-guest-by">{[page.sharedBy ? `Shared by ${page.sharedBy}.` : null, page.endsAt ? `Works until ${until(page.endsAt)}.` : null].filter(Boolean).join(' ')}</p>}
+      {page.opensLeft !== null && page.opensLeft <= 2 && (
+        <section className="ks-tell tone-soft"><b>{page.opensLeft === 0 ? 'This is the last time this link opens' : `This link opens ${page.opensLeft === 1 ? 'once more' : '2 more times'}`}</b><p>Need longer? Ask {page.sharedBy ?? 'whoever sent it'}.</p></section>
+      )}
       {page.secondDeviceOn && (
         <section className="ks-tell tone-deep"><b>This link is open on two devices</b><p>The second one since {longDay(page.secondDeviceOn.slice(0, 10))}. If that wasn’t you, tell whoever sent it: they can give the link a new address, and you keep everything you did with it.</p></section>
       )}
@@ -148,6 +174,27 @@ export function Guest() {
       </div>
       {who && <AskSheet name={who} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
     </main>
+  );
+}
+
+/** "Ask for a new link": whoever sent it is told; the answer is the same whatever became of it. */
+function AskForLink({ link }: { link: Key | null }) {
+  const [asked, setAsked] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, guard] = useBusy();
+  if (!link) return null;
+  if (asked) return <p role="status"><b>Asked. They’ll get back to you.</b></p>;
+  const ask = async () => {
+    if (!guard.start()) return;
+    setError(null);
+    try { await api('/guest/ask', { method: 'POST', body: link }); setAsked(true); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <>
+      <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void ask()}>Ask for a new link</button>
+      <p className="ks-guest-small">Whoever sent it gets a note. You can ask once a day.</p>
+      {error && <Notice kind="error">{error}</Notice>}
+    </>
   );
 }
 

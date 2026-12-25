@@ -10,6 +10,7 @@ import { day, shortMoney } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
+import { TogetherAsks } from '../same-day';
 import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle } from '../ui';
 import { Loading } from '../logo';
 import { WishRow } from '../wish';
@@ -211,6 +212,7 @@ export function MyWishes({ list: open }: { list?: string }) {
         )}
         {problem}
         <NoticesGroup refresh={loaded} />
+        <TogetherAsks asks={home.together} onChanged={load} />
         <HomeQuestions questions={home.questions} meId={me.id} celebrations={home.celebrations} onChanged={load} />
         {home.suggestions.length > 0 && (
           <Group title="Suggested for you" footer="Say yes and it joins your list.">

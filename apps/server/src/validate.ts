@@ -1,6 +1,7 @@
 // Request bodies checked against what contracts/openapi.yaml declares (the contract tests send the spec's samples).
 // Each reader returns the value or throws Refused(400) with a message naming the field.
 import { CLAIM_STATES, DAY_ANSWERS, MAX_DAYS } from '@keepsake/contracts';
+import { LASTS, OPENS, USUAL, type Limits } from './guests/guests';
 import { Refused, type Field, type Template } from './errors';
 
 export type Body = Record<string, unknown>;
@@ -269,4 +270,10 @@ export function picture(body: unknown): { image: string; ticket: string | null }
   const b = object(body, ['image', 'ticket']);
   if (typeof b.image !== 'string') throw new Refused(400, 'image: a small JPEG picture');
   return { image: b.image, ticket: text(b, 'ticket', 40) ?? null };
+}
+
+/** How long a guest link works and how often it opens; what is not said is as usual (guests/guests.ts USUAL). */
+export function linkLimits(b: Body): Limits {
+  if (b.opens !== undefined && b.opens !== null && !OPENS.includes(b.opens as (typeof OPENS)[number])) throw Refused.field('opens', 'one of @', OPENS.map(String));
+  return { lasts: oneOf(b, 'lasts', LASTS) ?? USUAL.lasts, opens: b.opens === undefined ? USUAL.opens : (b.opens as number | null) };
 }

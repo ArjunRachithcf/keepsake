@@ -20,8 +20,9 @@ themselves, from the device (Apple) or from the maker's servers (Google, Outlook
   repeats with exceptions: a moved day is that event's day, under the same id, which every calendar understands.
 - **The answers leave the API's seam** as `{ ics }` from the view layer, checked as every answer is, then sent as their
   text: only routes declared `calendar` do so.
-- **Under HomersLab no link is made** (409): its edge lets nobody in without signing in, calendars included. One
-  celebration as a file works there.
+- **Under a home server's edge no link is made** (409) and none answers, until whoever runs it says the edge lets
+  `/api/calendar/*/keepsake.ics` through (`KEEPSAKE_EDGE_CALENDARS=homerslab-calendars-v1`, `contracts/edge-paths-v1.md`,
+  2026-12-25). One celebration as a file works either way.
 
 ## Consequences
 

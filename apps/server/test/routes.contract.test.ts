@@ -53,7 +53,7 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
       // Nobody reset Alex: nothing to confirm (Gate routes M1), the spec's 404.
       else if (o.op.operationId === 'confirmPasskeyReset') expect(res.statusCode, res.body).toBe(404);
       // Guest links wait for HomersLab's edge (Homeward #317): refused there.
-      else if (mode === 'homerslab' && ['shareLink', 'inviteGuest', 'reissueLink'].includes(o.op.operationId)) expect(res.statusCode, res.body).toBe(409);
+      else if (mode === 'homerslab' && ['shareLink', 'inviteGuest', 'reissueLink', 'keepLink', 'askForLink'].includes(o.op.operationId)) expect(res.statusCode, res.body).toBe(409);
       // No page was read just before: no ticket, no picture (test/pictures.test.ts has the whole way).
       else if (o.op.operationId === 'readShopPicture') expect(res.statusCode, res.body).toBe(409);
       // Calendar links wait for its edge as well: none is made there.
@@ -75,7 +75,7 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     const isAnonymous = (sec: unknown) => !Array.isArray(sec) || sec.length === 0 || sec.some((r) => Object.keys(r as object).length === 0);
     expect(isAnonymous(spec.security), 'top-level security').toBe(false);
     const open = ops.filter((o) => isAnonymous(o.op.security ?? spec.security)).map((o) => o.op.operationId).sort();
-    expect(open).toEqual(['authSession', 'enrolOptions', 'enrolVerify', 'health', 'readCalendar', 'signInOptions', 'signInVerify', 'signOut', 'startGuest']);
+    expect(open).toEqual(['askForLink', 'authSession', 'enrolOptions', 'enrolVerify', 'health', 'readCalendar', 'signInOptions', 'signInVerify', 'signOut', 'startGuest']);
     for (const o of ops.filter((x) => !isPublic(x))) expect(Object.keys(o.op.responses), o.op.operationId).toEqual(expect.arrayContaining(['401', '403']));
   });
 
@@ -121,7 +121,7 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
   const shell = readdirSync(new URL('../../web/public/', import.meta.url)).filter((f) => !f.startsWith('.')).map((f) => `/${f}`);
 
   it('guest_paths are complete and nothing more: the guest page, the build, the guest API and the web shell\'s static files', () => {
-    expect([...m.guest_paths].sort()).toEqual(['/guest', '/assets/*', '/api/guest', '/api/guest/*', ...shell].sort());
+    expect([...m.guest_paths].sort()).toEqual(['/guest', '/assets/*', '/api/guest', '/api/guest/*', '/api/calendar/*/keepsake.ics', ...shell].sort());
     // the shell's files are the build's own, none a page of the household's
     for (const f of shell) expect(f).toMatch(/^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/);
   });
@@ -131,7 +131,7 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
       const guestOnly = JSON.stringify(security(o)) === JSON.stringify([{ guestSession: [] }]);
       const under = o.path === '/guest' || o.path.startsWith('/guest/');
       if (guestOnly) expect(under, o.op.operationId).toBe(true);
-      if (under) expect(guestOnly || (o.path === '/guest/session' && isPublic(o)), o.op.operationId).toBe(true);
+      if (under) expect(guestOnly || (['/guest/session', '/guest/ask'].includes(o.path) && isPublic(o)), o.op.operationId).toBe(true);
     }
   });
 

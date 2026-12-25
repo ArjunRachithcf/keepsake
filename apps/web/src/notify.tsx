@@ -34,6 +34,9 @@ function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text
       : { text: `${n.by?.name ?? 'Someone'} signed ${n.person?.name ?? 'someone'} out everywhere`, to: null };
     case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: c ? `/celebrations/${c.id}` : null };
     case 'day_set': return { text: c ? `The day for ${c.name} is chosen` : 'A day is chosen', to: c ? `/celebrations/${c.id}` : null };
+    case 'link_asked': return { text: `${n.guest ?? 'Someone'} asked for a new link to ${n.person ? `${n.person.name}’s wishes` : c ? `${c.name}’s draw` : 'a list'}`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
+    case 'birthday_asked': return { text: `${n.person?.name ?? 'Someone'} would like to celebrate your birthdays together`, to: '/' };
+    case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: c ? `/celebrations/${c.id}` : null };
     case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
   }
 }

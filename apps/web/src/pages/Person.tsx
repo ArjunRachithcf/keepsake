@@ -131,7 +131,7 @@ export function Person({ id }: { id: string }) {
           {page.ideas && <IdeasGroup personId={p.id} name={p.name} ideas={page.ideas} onChanged={load} />}
           {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} onChanged={load} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
-          {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} /> : null}
+          {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} usual={page.shareUntil} /> : null}
           {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (

@@ -349,8 +349,9 @@ export function Avatar({ id, name, size }: { id: string; name: string; size?: 's
  * A link made here (a sign-in link, a guest link), shown right under what made it: what to do with it, the address,
  * and Copy. It is shown only now; the server keeps no copy.
  */
-export function MadeLink({ title, url, children, indented }: { title: string; url: string; children?: ReactNode; indented?: boolean }) {
+export function MadeLink({ title, url, children, indented, share }: { title: string; url: string; children?: ReactNode; indented?: boolean; share?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const canShare = share && typeof navigator !== 'undefined' && 'share' in navigator;
   const canCopy = typeof navigator !== 'undefined' && 'clipboard' in navigator;
   return (
     <li className={`ks-made${indented ? ' is-indented' : ''}`} role="status">
@@ -364,6 +365,7 @@ export function MadeLink({ title, url, children, indented }: { title: string; ur
           </button>
         )}
       </div>
+      {canShare && <button type="button" className="btn btn-primary btn-block" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Share</button>}
     </li>
   );
 }

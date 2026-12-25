@@ -16,8 +16,8 @@ to either is checked against the other.
   this feature use it.
 - **Which shops** (changed 2026-12-24, below): `KEEPSAKE_SHOP_HOSTS`, from the environment only (a security setting
   never lives in the database, spec §10). Standalone: any public shop unless it says otherwise; exact host names, only
-  those; `off`, none (the screens do not offer it, and no page is ever fetched). HomersLab: the listed ones, none by
-  default, since its manifest names every host Keepsake may reach. `KEEPSAKE_EGRESS=off` turns all egress off (no push either).
+  those; `off`, none (the screens do not offer it, and no page is ever fetched). Under a home server's edge: the listed ones, none by
+  default; `*` there too means any public shop, said by whoever runs it (2026-12-25), with every guard below. `KEEPSAKE_EGRESS=off` turns all egress off (no push either).
 - **https on 443 only**, no credentials, never an IP address; the name resolved by the client and the connection made
   to the address that was checked (no second lookup for DNS rebinding); every address the name resolves to must be
   public (IANA's special-purpose ranges refused, IPv6 global unicast only, v4-mapped addresses as their v4).

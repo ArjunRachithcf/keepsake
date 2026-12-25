@@ -13,7 +13,8 @@ import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
-import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
+import { SameDayCards, SplitDay } from '../same-day';
+import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm } from '../ui';
 import { Loading } from '../logo';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
@@ -180,6 +181,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
       {isNew && <JustMade c={c} inIt={inIt} canDraw={manages && draw.draw === 'none' && c.people.length > 1} open={setSheet} />}
+      {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} />}
       {dayFirst && <DaySection c={c} onChanged={load} />}
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
@@ -215,7 +217,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         )}
       </div>
       {!dayFirst && <DaySection c={c} onChanged={load} />}
-      {(c.sameDay.length > 0 || c.canSplit) && <SharedDay c={c} onChanged={load} />}
+      {c.canSplit && <SplitDay c={c} onChanged={load} />}
       </div>
       <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
@@ -251,36 +253,6 @@ function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; c
         {alone && <button type="button" className="ks-days-more" onClick={() => open('edit')}>Add the others</button>}
         {canDraw && <button type="button" className="ks-days-more" onClick={() => open('draw')}>Draw names</button>}
       </div>
-    </section>
-  );
-}
-
-/** Birthdays on the same day: two celebrations, which may be made one and split again. */
-function SharedDay({ c, onChanged }: { c: Celebration; onChanged: () => Promise<void> }) {
-  const ask = useConfirm();
-  const [busy, guard] = useBusy();
-  const [error, setError] = useState<string | null>(null);
-  const run = async (f: () => Promise<unknown>) => {
-    if (!guard.start()) return;
-    setError(null);
-    try { await f(); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
-  };
-  const merge = async (o: { id: string; name: string }) => {
-    if (await ask({ title: `One celebration with ${o.name}?`, body: 'Both people and their wishes are on it. You can split it again any time.', confirm: 'Celebrate together', dismiss: 'Not now' })) void run(() => api(`/celebrations/${c.id}/merge`, { method: 'POST', body: { with: o.id } }));
-  };
-  const split = async () => {
-    if (await ask({ title: 'Split into separate birthdays?', body: 'Each person gets their own again, with their wishes.', confirm: 'Split it', dismiss: 'Keep it together' })) void run(() => api(`/celebrations/${c.id}/merge`, { method: 'DELETE' }));
-  };
-  return (
-    <section className="ks-stack" aria-label="Birthdays on the same day">
-      {error && <Notice kind="error">{error}</Notice>}
-      {c.sameDay.map((o) => (
-        <div key={o.id} className="ks-stack">
-          <p>{o.name} is on the same day.</p>
-          <button type="button" className="btn btn-block" disabled={busy} onClick={() => void merge(o)}>Celebrate together<span className="sr-only"> with {o.name}</span></button>
-        </div>
-      ))}
-      {c.canSplit && <button type="button" className="btn btn-block" disabled={busy} onClick={() => void split()}>Split into separate birthdays</button>}
     </section>
   );
 }

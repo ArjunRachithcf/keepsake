@@ -17,17 +17,23 @@
 //   already. Its maker sees each opening, the guest's page says since when a second device has it, and both are audited:
 //   someone who opens a link not meant for them shows to its guest. A link's managers give it a new address (review M-b): a new token on the same
 //   row, so a draw guest keeps their place, pair and claims.
+// - A share link ends (2026-12-25): at an instant, or after so many opens, whichever comes first, both its maker's choice.
+//   An open is one visit: a new session on a device, by a tap on Open; a visit of a counted link ends after VISIT_HOURS
+//   unused. The time ends everything at once; the count only new visits. An ended link is not a revoked one: what its
+//   guest said they will get stays taken, its maker may keep it longer (same address), and its guest may ask for that.
 // - A guest may set their name, claim (then bought, given, back), open their draw and ask a question: nothing else, and
 //   only on the one person or draw their link reaches. Revoking a link ends its sessions at once.
-import { and, count, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { hashToken, looksLikeToken, newToken } from '../auth/tokens';
-import { getCelebration } from '../celebrations/celebrations';
+import { celebrationsOfPerson, getCelebration, type Celebration } from '../celebrations/celebrations';
+import { addDays, atHour, nextDay, today as todayIn } from '../celebrations/dates';
+import { asSeenBy } from '../celebrations/days';
 import { Refused } from '../errors';
-import { getPerson, managesKid, mustGetPerson, type Person } from '../household/people';
+import { getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
 import type { Keyring } from '../draws/sealed';
@@ -43,6 +49,8 @@ export const GUEST_COOKIE = '__Host-keepsake_guest';
 export const GUEST_DAYS = 400;
 /** A guest session unused this long ends (review L-2: a session left in a browser nobody uses). */
 export const GUEST_IDLE_DAYS = 30;
+/** A visit by a link that counts its opens ends after this long unused; otherwise a tab left open would be one open for a month. */
+export const VISIT_HOURS = 12;
 /** The request header naming the link a guest route is for (one device holds the sessions of several links). */
 export const LINK_HEADER = 'x-keepsake-link';
 /** Open share links one person may have. */
@@ -50,13 +58,13 @@ export const MAX_SHARE_LINKS = 20; // the message says it
 const DAY = 86_400_000;
 const ts = () => new Date().toISOString();
 
-const audit = (db: Db, actorId: string, action: 'link_created' | 'link_revoked' | 'link_opened' | 'link_reissued', id: string) =>
+const audit = (db: Db, actorId: string, action: 'link_created' | 'link_revoked' | 'link_opened' | 'link_reissued' | 'link_kept' | 'link_asked', id: string) =>
   db.insert(t.audit).values({ id: ulid(), at: ts(), actorId, action, subjectId: id }).run();
 
 export const linkUrl = (cfg: Pick<Config, 'origin'>, token: string) => `${cfg.origin}/guest#${token}`;
 
 /** A new link row (with its token's hash) in `db`; returns the id and the token, which is shown once. */
-function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebrationId' | 'label' | 'guestName' | 'createdBy'>): { id: string; token: string } {
+function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebrationId' | 'label' | 'guestName' | 'createdBy'> & Partial<Pick<GuestLink, 'endsAt' | 'maxOpens'>>): { id: string; token: string } {
   const token = newToken();
   const id = ulid();
   db.insert(t.guestLink).values({ id, ...v, approvedAt: ts(), tokenHash: hashToken(token), createdAt: ts() }).run();
@@ -70,13 +78,40 @@ function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebratio
 export const sharesFor = (db: Db, me: Person, owner: Person) =>
   me.role !== 'kid' && me.id !== owner.id && (owner.role !== 'kid' || managesKid(db, me, owner));
 
+/** How long a share link works and how often it opens, as its maker chooses; `celebration`: a week past the person's next one. */
+export const LASTS = ['24h', '7d', '30d', 'celebration', '1y'] as const;
+export const OPENS = [1, 3, 5, 10, 20] as const;
+export interface Limits { lasts: (typeof LASTS)[number]; opens: number | null }
+/** For choosing a gift over some weeks: what a link gets when nothing is said. */
+export const USUAL: Limits = { lasts: 'celebration', opens: 20 };
+
+/**
+ * The last day of a link that lasts until a week after its person's next celebration (30 days without one), and that
+ * celebration. On the day its person knows: a day kept from them is not given away by a link's end.
+ */
+export function usualEnd(db: Db, personId: string, today: string): { day: string; celebration: Celebration | null } {
+  const next = celebrationsOfPerson(db, personId).map((c) => ({ c, on: nextDay(asSeenBy(db, c, personId), today) }))
+    .filter((x) => x.on >= today).sort((a, b) => a.on.localeCompare(b.on))[0];
+  return next ? { day: addDays(next.on, 7), celebration: next.c } : { day: addDays(today, 30), celebration: null };
+}
+/** When a link made (or kept) now ends: 24 hours to the minute, everything else at the end of a day, household time. */
+function endsAtFor(db: Db, tz: string, personId: string, lasts: Limits['lasts'], now: Date): string {
+  if (lasts === '24h') return new Date(now.getTime() + DAY).toISOString();
+  const today = todayIn(tz, now);
+  const last = lasts === 'celebration' ? usualEnd(db, personId, today).day : addDays(today, { '7d': 7, '30d': 30, '1y': 365 }[lasts]);
+  return atHour(addDays(last, 1), 0, tz).toISOString();
+}
+/** Why a link opens nothing new, though nobody revoked it: its time is up, or its opens are. */
+export const endedBy = (l: GuestLink, now = new Date()): 'time' | 'opens' | null =>
+  l.endsAt !== null && l.endsAt <= now.toISOString() ? 'time' : l.maxOpens !== null && l.opensUsed >= l.maxOpens ? 'opens' : null;
+
 /** A share link to a person's wishes, by another grown-up (a kid's: a parent). The token is shown to its maker once. */
-export function createShareLink(db: Db, me: Person, personId: string, label: string): { id: string; token: string } {
+export function createShareLink(db: Db, me: Person, personId: string, label: string, tz: string, limits: Limits = USUAL, now = new Date()): { id: string; token: string } {
   const owner = mustGetPerson(db, personId);
   if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'a kid\'s parent shares their wishes' : 'another grown-up shares someone\'s wishes, never they themselves');
-  const open = db.select({ n: count() }).from(t.guestLink).where(and(eq(t.guestLink.personId, owner.id), isNull(t.guestLink.revokedAt))).get()?.n ?? 0;
+  const open = db.select().from(t.guestLink).where(and(eq(t.guestLink.personId, owner.id), isNull(t.guestLink.revokedAt))).all().filter((l) => endedBy(l, now) !== 'time').length;
   if (open >= MAX_SHARE_LINKS) throw new Refused(409, 'at most 20 links for one person');
-  const made = insertLink(db, { kind: 'share', personId: owner.id, celebrationId: null, label: label.trim(), guestName: null, createdBy: me.id });
+  const made = insertLink(db, { kind: 'share', personId: owner.id, celebrationId: null, label: label.trim(), guestName: null, createdBy: me.id, endsAt: endsAtFor(db, tz, owner.id, limits.lasts, now), maxOpens: limits.opens });
   audit(db, me.id, 'link_created', made.id);
   return made;
 }
@@ -139,9 +174,9 @@ export function lastDayOf(db: Db, l: GuestLink): string | null {
   const place = guestPlace(db, l.id);
   return place ? occasionOf(place.c, place.d) : null;
 }
-/** Whether a link opens anything today: not revoked and (a draw link) in a draw whose day has not ended. */
-export function linkWorks(db: Db, l: GuestLink, today: string): boolean {
-  if (l.revokedAt || !l.approvedAt) return false;
+/** Whether a link opens anything now: not revoked, its time not up, and (a draw link) in a draw whose day has not ended. */
+export function linkWorks(db: Db, l: GuestLink, today: string, now = new Date()): boolean {
+  if (l.revokedAt || !l.approvedAt || endedBy(l, now) === 'time') return false;
   if (l.kind === 'share') return true;
   const last = lastDayOf(db, l);
   return last !== null && today <= last;
@@ -188,6 +223,31 @@ export function revokeLink(db: Db, me: Person, id: string, leave: (linkId: strin
   if (l.kind === 'draw') leave(l.id);
 }
 
+/** How many gifts a link's guest said they will get, and has not given yet. */
+export const takenBy = (db: Db, id: string): number => db.select().from(t.claim).where(and(eq(t.claim.guestId, id), ne(t.claim.state, 'given'))).all().length;
+
+/** Refuses whoever could not make this link now, with the refusal making it would get. */
+function mayMake(db: Db, me: Person, l: GuestLink): void {
+  if (l.kind === 'share') {
+    const owner = mustGetPerson(db, l.personId!);
+    if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'a kid\'s parent shares their wishes' : 'another grown-up shares someone\'s wishes, never they themselves');
+  } else {
+    const c = getCelebration(db, l.celebrationId!);
+    if (!c || !managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'only the celebration\'s host runs its draw');
+  }
+}
+
+/** Keeps a share link longer: a new time and all its opens again, on the same address, devices and claims. By whoever may make it now. */
+export function keepLink(db: Db, me: Person, id: string, limits: Limits, tz: string, now = new Date()): void {
+  const l = managed(db, me, id);
+  mayMake(db, me, l);
+  if (l.kind !== 'share') throw new Refused(409, 'a draw link ends with its draw\'s day');
+  db.transaction((tx) => {
+    tx.update(t.guestLink).set({ endsAt: endsAtFor(tx as unknown as Db, tz, l.personId!, limits.lasts, now), maxOpens: limits.opens, opensUsed: 0, askedOn: null }).where(eq(t.guestLink.id, l.id)).run();
+    audit(tx as unknown as Db, me.id, 'link_kept', l.id);
+  });
+}
+
 /**
  * A new address for a link (review M-b): a new token on the same row, opened by nobody yet, its sessions ended. A draw
  * guest keeps their place in the draw, their pair and their claims; whoever held the old address is out. Audited; the
@@ -196,21 +256,17 @@ export function revokeLink(db: Db, me: Person, id: string, leave: (linkId: strin
  * only when it has no host). Listing and revoking stay with managesLink: an admin in a draw may revoke, never reissue.
  * The refusal is the one making the link would get.
  */
-export function reissueLink(db: Db, me: Person, id: string): { id: string; token: string } {
+export function reissueLink(db: Db, me: Person, id: string, tz: string, now = new Date()): { id: string; token: string } {
   const l = managed(db, me, id);
-  if (l.kind === 'share') {
-    const owner = mustGetPerson(db, l.personId!);
-    if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'a kid\'s parent shares their wishes' : 'another grown-up shares someone\'s wishes, never they themselves');
-  } else {
-    const c = getCelebration(db, l.celebrationId!);
-    if (!c || !managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'only the celebration\'s host runs its draw');
-  }
+  mayMake(db, me, l);
   const token = newToken();
   db.transaction((tx) => {
     // When the address that ends was last used (opened, or a page read with it), for the guest's new page to show.
     const used = [l.openedAt, l.secondAt, ...tx.select({ at: t.guestSession.lastSeenAt }).from(t.guestSession).where(eq(t.guestSession.linkId, l.id)).all().map((x) => x.at)]
       .filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
-    tx.update(t.guestLink).set({ tokenHash: hashToken(token), openedAt: null, openedBy: null, secondAt: null, secondBy: null, reissuedAt: ts(), reissueCount: l.reissueCount + 1, earlierLastUsedAt: used }).where(eq(t.guestLink.id, l.id)).run();
+    tx.update(t.guestLink).set({ tokenHash: hashToken(token), openedAt: null, openedBy: null, secondAt: null, secondBy: null, reissuedAt: ts(), reissueCount: l.reissueCount + 1, earlierLastUsedAt: used,
+      // All its opens again, and time as for a new one if its own was up: an address that opens nothing helps nobody.
+      opensUsed: 0, askedOn: null, ...(endedBy(l, now) === 'time' ? { endsAt: endsAtFor(tx as unknown as Db, tz, l.personId!, USUAL.lasts, now) } : {}) }).where(eq(t.guestLink.id, l.id)).run();
     tx.delete(t.guestSession).where(eq(t.guestSession.linkId, l.id)).run();
     audit(tx as unknown as Db, me.id, 'link_reissued', l.id);
   });
@@ -220,6 +276,7 @@ export function reissueLink(db: Db, me: Person, id: string): { id: string; token
 // --- The guest's side -----------------------------------------------------------------------------------------------
 
 const UNKNOWN = () => new Refused(401, 'this link is unknown, used or expired');
+const GONE = () => new Refused(410, 'this link has ended');
 const OPENED = () => new Refused(409, 'this link was opened on two devices: ask whoever sent it for a new address');
 
 /**
@@ -242,7 +299,8 @@ function sessionFor(db: Db, device: string | null, linkId: unknown, now: Date): 
   if (!device || typeof linkId !== 'string') return null;
   const s = db.select().from(t.guestSession).where(and(eq(t.guestSession.deviceHash, device), eq(t.guestSession.linkId, linkId))).get();
   if (!s) return null;
-  if (s.expiresAt <= now.toISOString() || now.getTime() - new Date(s.lastSeenAt).getTime() > GUEST_IDLE_DAYS * DAY) {
+  const idle = getLink(db, linkId)?.maxOpens == null ? GUEST_IDLE_DAYS * DAY : VISIT_HOURS * 3_600_000;
+  if (s.expiresAt <= now.toISOString() || now.getTime() - new Date(s.lastSeenAt).getTime() > idle) {
     db.delete(t.guestSession).where(eq(t.guestSession.id, s.id)).run();
     return null;
   }
@@ -256,6 +314,13 @@ const newSession = (db: Db, linkId: string, device: string, now: Date) => {
   return expiresAt;
 };
 
+/** One of a link's opens, taken in one statement, so two taps at once never both take the last. */
+function takeOpen(db: Db, linkId: string): void {
+  const r = db.update(t.guestLink).set({ opensUsed: sql`${t.guestLink.opensUsed} + 1` })
+    .where(and(eq(t.guestLink.id, linkId), or(isNull(t.guestLink.maxOpens), lt(t.guestLink.opensUsed, t.guestLink.maxOpens)))).run();
+  if (r.changes !== 1) throw GONE();
+}
+
 /**
  * A link's exchange on a new device (review N2): the first, else the second, each taken in one statement (set only
  * while unset, so a stale read can never open it a third time). Records the device and audits it; the first ends any
@@ -265,6 +330,7 @@ export function openLink(db: Db, l: GuestLink, device: string, now: Date, actorI
   return db.transaction((tx) => {
     const first = tx.update(t.guestLink).set({ openedAt: now.toISOString(), openedBy: device }).where(and(eq(t.guestLink.id, l.id), isNull(t.guestLink.openedAt))).run().changes === 1;
     if (!first && tx.update(t.guestLink).set({ secondAt: now.toISOString(), secondBy: device }).where(and(eq(t.guestLink.id, l.id), isNull(t.guestLink.secondAt))).run().changes !== 1) throw OPENED();
+    takeOpen(tx as unknown as Db, l.id);
     // The device gets a fresh value (review R-2): what it held before (`earlier`, maybe planted) moves over with its
     // sessions and the links it opened, and opens nothing any more.
     if (earlier) {
@@ -278,21 +344,39 @@ export function openLink(db: Db, l: GuestLink, device: string, now: Date, actorI
   });
 }
 
+/** Whether a device opened the link: one of its two. */
+const holds = (l: GuestLink, device: string | null): boolean => device !== null && (l.openedBy === device || l.secondBy === device);
+/** A link by its token, or, for a device that holds it, by its id. */
+function linkBy(db: Db, key: unknown, device: string | null): GuestLink | undefined {
+  if (looksLikeToken(key)) return db.select().from(t.guestLink).where(eq(t.guestLink.tokenHash, hashToken(key))).get();
+  const id = key && typeof key === 'object' ? (key as { link?: unknown }).link : null;
+  const l = typeof id === 'string' ? getLink(db, id) : undefined;
+  return l && holds(l, device) ? l : undefined;
+}
+/** Whether a link still stands for its guest, ended or not: not revoked, and a draw link up to its draw's day. */
+const standsFor = (db: Db, l: GuestLink, today: string): boolean => linkWorks(db, { ...l, endsAt: null }, today);
+
 /**
  * A link's token for a session, on up to two devices (review N2, M-a). One answer for every failure, also to a household
  * member it is not for (`by`, the browser's own household session, if any). After those: a device that opened it
  * (`deviceCookie`, the browser's __Host-keepsake_guest) opens it again; another one is its first or second (openLink),
- * and gets a fresh value; a third is told so. Returns the device cookie and the link.
+ * and gets a fresh value; a third is told so. Each visit it starts takes one of the link's opens; one still on is free.
+ * After its visit ended, a device that holds the link may name it (`{ link }`) instead of its token, which its page no
+ * longer has. A link that ended says so (410), after everything the one answer covers. Returns the device cookie and the link.
  */
-export function startGuestSession(db: Db, token: unknown, today: string, now = new Date(), by?: Pick<Person, 'id' | 'role'> | null, deviceCookie?: string): { device: string; expiresAt: Date; link: GuestLink } {
-  if (!looksLikeToken(token)) throw UNKNOWN();
-  const l = db.select().from(t.guestLink).where(eq(t.guestLink.tokenHash, hashToken(token))).get();
-  if (!l || !linkWorks(db, l, today) || (by && !mayOpenAsGuest(db, by, l))) throw UNKNOWN();
+export function startGuestSession(db: Db, key: unknown, today: string, now = new Date(), by?: Pick<Person, 'id' | 'role'> | null, deviceCookie?: string): { device: string; expiresAt: Date; link: GuestLink } {
   const held = deviceOf(deviceCookie);
-  if (held && (l.openedBy === held || l.secondBy === held)) {
+  const l = linkBy(db, key, held);
+  if (!l || !standsFor(db, l, today) || (by && !mayOpenAsGuest(db, by, l))) throw UNKNOWN();
+  const ended = endedBy(l, now);
+  if (ended === 'time') throw GONE();
+  if (holds(l, held)) {
     const s = sessionFor(db, held, l.id, now);
-    return { device: deviceCookie!, expiresAt: s ? new Date(s.expiresAt) : newSession(db, l.id, held, now), link: l };
+    if (s) return { device: deviceCookie!, expiresAt: new Date(s.expiresAt), link: l };
+    const expiresAt = db.transaction((tx) => { takeOpen(tx as unknown as Db, l.id); return newSession(tx as unknown as Db, l.id, held!, now); });
+    return { device: deviceCookie!, expiresAt, link: getLink(db, l.id)! };
   }
+  if (ended) throw GONE();
   // A new device: always a value of the server's own (review R-2: a planted one is never kept).
   const cookie = newToken();
   const device = hashToken(cookie);
@@ -305,7 +389,31 @@ export function liveGuest(db: Db, deviceCookie: string | undefined, linkId: unkn
   const s = sessionFor(db, deviceOf(deviceCookie), linkId, now);
   if (!s) return null;
   const l = getLink(db, s.linkId);
-  return l && linkWorks(db, l, today) ? l : null;
+  return l && linkWorks(db, l, today, now) ? l : null;
+}
+
+/** Whether a device's request names a link it holds that has ended: its page may then say so, and offer to ask. */
+export function endedOn(db: Db, deviceCookie: string | undefined, linkId: unknown, today: string, by?: Pick<Person, 'id' | 'role'> | null, now = new Date()): boolean {
+  const l = typeof linkId === 'string' ? linkBy(db, { link: linkId }, deviceOf(deviceCookie)) : undefined;
+  return Boolean(l && standsFor(db, l, today) && endedBy(l, now) && !(by && !mayOpenAsGuest(db, by, l)));
+}
+
+/**
+ * A guest asks for a new link: one that ended, or that two other devices opened. Once a day a link; whoever may give
+ * them more is told (returned here, for the notice). Nothing says whether it did: the answer is the same for every key.
+ */
+export function askForLink(db: Db, key: unknown, today: string, by?: Pick<Person, 'id' | 'role'> | null, deviceCookie?: string, now = new Date()): { id: string; people: string[] } | null {
+  const held = deviceOf(deviceCookie);
+  const l = linkBy(db, key, held);
+  if (!l || !standsFor(db, l, today) || (by && !mayOpenAsGuest(db, by, l))) return null;
+  if (!endedBy(l, now) && !(l.openedBy && l.secondBy && !holds(l, held))) return null;
+  if (db.update(t.guestLink).set({ askedOn: today }).where(and(eq(t.guestLink.id, l.id), or(isNull(t.guestLink.askedOn), ne(t.guestLink.askedOn, today)))).run().changes !== 1) return null;
+  audit(db, l.id, 'link_asked', l.id);
+  const managers = household(db).filter((p) => managesLink(db, p, l));
+  const owner = l.personId ? getPerson(db, l.personId) : undefined;
+  const maker = managers.filter((p) => p.id === l.createdBy);
+  const parents = owner?.role === 'kid' ? managers.filter((p) => managesKid(db, p, owner)) : [];
+  return { id: l.id, people: (maker.length ? maker : parents.length ? parents : managers).map((p) => p.id) };
 }
 
 /** The device's session of one link ends (review N1: a household session it is not for came along). */

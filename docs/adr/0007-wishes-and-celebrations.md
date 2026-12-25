@@ -24,7 +24,8 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
   or at the next opening. A parent sets it for a kid who has never signed in. It is not cleared or removed. One made
   by hand before (yearly, called a birthday, named after them alone, or theirs alone on that day) becomes it. It stays
   yearly and theirs: nobody can be added to it, so nobody else's wishes are on it, and it has no draw. Two people born on
-  the same day have one each and may **make them one** (`merged_into`; the host of either, or an admin): both people and
+  the same day have one each and may **make them one** (`merged_into`), once both agree (2026-12-25): one asks (`birthday_ask`), the
+  other says yes; for a kid a parent does, and no admin decides it for them. Then both people and
   their wishes are in it, and it splits again when asked or when one of their days changes. Others still
   suggest a wish for it, which its person approves. The year of birth gives the
   age they turn and is shown to the household only, never to guests.

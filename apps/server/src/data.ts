@@ -14,7 +14,7 @@ import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, mergeBirthdays, splitBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
@@ -34,14 +34,14 @@ import {
 } from './draws/draws';
 import { keyring, sealingKeys } from './draws/sealed';
 import { asDb } from './db/open';
-import { clientKey } from './identity';
+import { clientKey, clientSeen } from './identity';
 import { fastifyRequestOf, type Req } from './router';
 import { isId } from './validate';
 import { guestViewFor, linkAnswer, publicViewFor, viewFor, type ListFor } from './view/view';
 import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQuestion, removeQuestion } from './questions/questions';
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
 import {
-  checkMemberName, createShareLink, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
+  askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
   startGuestSession, type GuestLink,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, unrevealedDraws } from './draws/draws';
@@ -119,8 +119,17 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (!g) throw new Refused(401, 'this link is unknown, used or expired');
     return g;
   };
-  /** Guests reach Keepsake only standalone until HomersLab's edge lets them in (Homeward #317). */
-  const homersLabWaits = () => { if (cfg.mode === 'homerslab') throw new Refused(409, 'guest links work once HomersLab lets guests in'); };
+  /** Under homerslab, guests reach Keepsake only once its edge promises to let them in (KEEPSAKE_EDGE_GUESTS). */
+  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guest links are off on this home server'); };
+  /** Whoever holds a link and no session yet, with the browser's own household session, if any: one the link is not for is refused (H1, defence in depth). */
+  const stranger = (r: Req) => {
+    guestsOn();
+    const req = fastifyRequestOf(r);
+    // The edge's other promise: whose try it is. Without a client's address every guest would share one limit.
+    if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guest links are off on this home server');
+    const c = callerOf(cfg, db, req);
+    return { req, by: c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person ?? null };
+  };
   const viewOf = (r: Req) => viewFor(db, cfg, me(r), fastifyRequestOf(r));
 
   /** Notices (ADR 0010): made in the changing request, pushed from the queue after it. */
@@ -432,38 +441,40 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** Guest links (guests/guests.ts): a new link's address is built here and shown once. */
     links: {
-      share: (r: Req, personId: string, label: string) => {
-        homersLabWaits();
-        const made = createShareLink(db, me(r), personId, label);
+      share: (r: Req, personId: string, label: string, limits?: Limits) => {
+        guestsOn();
+        const made = createShareLink(db, me(r), personId, label, cfg.timezone, limits);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
       },
       /** A personal draw link: the guest joins the draw in the same transaction (a re-draw once drawn). */
       invite: (r: Req, celebrationId: string, name: string) => {
         const out: { id?: string; token?: string } = {};
-        homersLabWaits();
+        guestsOn();
         drawsTold(r, () => { addGuest(db, me(r), celebrationId, drawLinkWriter(me(r), celebrationId, name, out), day(), keyring(cfg)); settled(0); });
         return viewOf(r).linkMade(out.id!, linkUrl(cfg, out.token!));
       },
       revoke: (r: Req, id: string) => drawsTold(r, () => { revokeLink(db, me(r), id, (linkId) => guestLeaves(db, linkId)); settled(0); }),
+      /** Longer, on the same address. */
+      keep: (r: Req, id: string, limits: Limits) => { guestsOn(); keepLink(db, me(r), id, limits, cfg.timezone); return viewOf(r).link(id); },
       /** A new address for a link (review M-b): the same guest, a new token shown once. */
       reissue: (r: Req, id: string) => {
         // A link left from a standalone past waits for the edge too (Gate routes L5).
-        homersLabWaits();
-        const made = reissueLink(db, me(r), id);
+        guestsOn();
+        const made = reissueLink(db, me(r), id, cfg.timezone);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
       },
     },
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
     calendar: {
       make: (r: Req, i: FeedInput) => {
-        if (cfg.mode === 'homerslab') throw new Refused(409, 'calendar links work once HomersLab lets calendars in');
+        if (!cfg.calendarLinks) throw new Refused(409, 'calendar links are off on this home server');
         return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
       },
       change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },
       stop: (r: Req) => dropFeed(db, me(r)),
       /** What a calendar reads: as whoever made the link, and only its dates. One answer for every link that opens nothing. */
       read: (r: Req, token: string) => {
-        const p = cfg.mode === 'homerslab' ? null : calendarReader(db, token);
+        const p = cfg.calendarLinks ? calendarReader(db, token) : null;
         if (!p) throw new Refused(404, 'not found');
         return viewFor(db, cfg, p, fastifyRequestOf(r)).calendarFile();
       },
@@ -481,16 +492,20 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        * A link's token for a session, on up to two devices (review N2): the cookie's token, its age, and the page for that
        * guest. The browser's own guest session of that link goes on; another exchange of an opened link is refused.
        */
-      start: (r: Req, token: unknown) => {
-        homersLabWaits();
-        // The browser's own household session, if any: one the link is not for is refused (H1, defence in depth).
-        const req = fastifyRequestOf(r);
-        const c = callerOf(cfg, db, req);
-        const by = c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person ?? null;
+      start: (r: Req, key: unknown) => {
+        const { req, by } = stranger(r);
         const now = new Date();
-        const s = startGuestSession(db, token, day(), now, by, req.cookies?.[GUEST_COOKIE]);
+        const s = startGuestSession(db, key, day(), now, by, req.cookies?.[GUEST_COOKIE]);
         // The device cookie outlives any one session: it is how this browser opens its links again (review M-a).
         return { cookie: s.device, maxAge: GUEST_DAYS * 86_400, page: guestViewFor(db, cfg, s.link, req).page() };
+      },
+      /** "Ask for a new link": whoever may give one is told; the guest hears the same whatever became of it. */
+      askForLink: (r: Req, key: unknown) => {
+        const { req, by } = stranger(r);
+        atomically(() => {
+          const asked = askForLink(db, key, day(), by, req.cookies?.[GUEST_COOKIE]);
+          if (asked) tellLater('link_asked', asked.id, { people: asked.people });
+        });
       },
       signOut: (r: Req) => forgetLink(db, fastifyRequestOf(r).cookies?.[GUEST_COOKIE], guestOf(r).id),
       setName: (r: Req, name: string) => { setGuestName(db, guestOf(r), name); },
@@ -618,7 +633,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         answerDays(db, me(r), id, planId, personId ?? me(r).id, answers, day()),
       remindDays: (r: Req, id: string, planId: string) => atomically(() => tellLater('day_asked', id, { again: true, people: remindDays(db, me(r), id, planId, day()) })),
       /** Two birthdays on the same day as one celebration, and each their own again. */
-      merge: (r: Req, id: string, withId: string) => { mergeBirthdays(db, me(r), id, withId); return changed(undefined); },
+      /** One celebration for two birthdays: asked for, or the yes to it (birthdays.ts). */
+      merge: (r: Req, id: string, withId: string) => atomically(() => {
+        const by = me(r);
+        const told = togetherBirthdays(db, by, id, withId, day());
+        if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id) });
+        return changed(undefined);
+      }),
+      dropAsk: (r: Req, id: string, withId: string) => dropBirthdayAsk(db, me(r), id, withId),
       split: (r: Req, id: string) => { splitBirthdays(db, me(r), id); return changed(undefined); },
       /** A drawn draw before its day goes only under the re-draw rules. */
       remove: (r: Req, id: string) => {
