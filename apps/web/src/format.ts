@@ -1,108 +1,149 @@
-// Words and numbers as people read them.
+// Words and numbers as people read them, in the page's language (ADR 0015): dates, lists and money come from `Intl`
+// in the language's locale (i18n/index.tsx: `locale()`; English is `en-GB`), with Latin digits, the 24-hour clock and
+// the day first for everyone. Where a language's own date does not put the day first (Malayalam: "2027 ഒക്‌ടോബർ 29"),
+// the parts are put day, month, year. The few words around them ("on 26 Nov", "14:30 to 19:00") are catalogue
+// messages, never pieces joined here.
 import type { Celebration } from './api';
+import { locale, t } from './i18n';
 
-export function inDays(n: number): string {
-  if (n === 0) return 'today';
-  if (n === 1) return 'tomorrow';
-  if (n < 0) return n === -1 ? 'yesterday' : `${-n} days ago`;
-  return `in ${n} days`;
-}
-
-// Dates as the household writes them (UI round 4): day first, never the US order. A calendar day is
-// "25.12.2026", with its weekday "Fri 25.12.2026", without its year "25.12."; when something happened, "26 Nov" (its
-// year added when it is not this year); a time is 24-hour ("Fri 25.12.2026, 18:00"). The words stay English, as the
-// app's are. Written out here rather than left to Intl, so a browser set to en-US still shows the household's dates.
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const two = (n: number) => String(n).padStart(2, '0');
 
 // Every instant is written in the household's time zone (KEEPSAKE_TZ, from the household or a guest's page), never
-// the device's: "You drew the names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are.
+// the device's: "You drew the names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are. Every
+// function also takes a zone of its own (ADR 0017), which wins over the household's.
 let zone: string | undefined;
-let zoned: Intl.DateTimeFormat | null = null;
 /** The household's time zone, once it is known (an unknown name leaves the device's). */
 export function setTimeZone(tz: string | null | undefined) {
-  try { zoned = tz ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }) : null; zone = tz ?? undefined; }
-  catch { zoned = null; zone = undefined; }
+  try { if (tz) new Intl.DateTimeFormat('en-GB', { timeZone: tz }); zone = tz ?? undefined; } catch { zone = undefined; }
 }
 export const timeZone = () => zone;
 
-/** A YYYY-MM-DD calendar day as its parts; an instant (with a time) as the day and time it is in the household. */
-function parts(d: string | Date): { y: number; m: number; day: number; wd: number; h: number; min: number } {
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** One formatter per locale, options and zone, made once. */
+function dtf(loc: string, o: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const k = `${loc}|${JSON.stringify(o)}`;
+  let f = formats.get(k);
+  if (!f) formats.set(k, f = new Intl.DateTimeFormat(loc, o));
+  return f;
+}
+
+interface Parts { y: number; m: number; day: number; wd: number; h: number; min: number }
+const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** A YYYY-MM-DD calendar day as its parts; an instant (with a time) as the day and time it is in the zone (the device's without one). */
+function parts(d: string | Date, tz: string | undefined): Parts {
   if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
     const x = new Date(`${d}T00:00:00Z`);
     return { y: x.getUTCFullYear(), m: x.getUTCMonth(), day: x.getUTCDate(), wd: x.getUTCDay(), h: 0, min: 0 };
   }
   const x = typeof d === 'string' ? new Date(d) : d;
-  if (!zoned) return { y: x.getFullYear(), m: x.getMonth(), day: x.getDate(), wd: x.getDay(), h: x.getHours(), min: x.getMinutes() };
-  const f = Object.fromEntries(zoned.formatToParts(x).map((p) => [p.type, p.value]));
-  return { y: Number(f.year), m: Number(f.month) - 1, day: Number(f.day), wd: WEEKDAYS.indexOf(f.weekday!), h: Number(f.hour), min: Number(f.minute) };
+  // the device's zone, read as it is now (a formatter made once would keep the zone of the moment it was made)
+  if (!tz) return { y: x.getFullYear(), m: x.getMonth(), day: x.getDate(), wd: x.getDay(), h: x.getHours(), min: x.getMinutes() };
+  let f: Record<string, string>;
+  try {
+    f = Object.fromEntries(dtf('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(x).map((p) => [p.type, p.value]));
+  } catch { return parts(x, undefined); }
+  return { y: Number(f.year), m: Number(f.month) - 1, day: Number(f.day), wd: WEEKDAY_EN.indexOf(f.weekday!), h: Number(f.hour), min: Number(f.minute) };
+}
+const at = (d: string | Date, tz?: string) => parts(d, tz ?? zone);
+
+const ORDER = ['day', 'month', 'year'];
+/** A calendar day (already in the right zone) written by `Intl` in the page's language, day first. */
+function written(p: { y: number; m: number; day: number }, o: Intl.DateTimeFormatOptions): string {
+  const noon = new Date(Date.UTC(p.y, p.m, p.day, 12));
+  const f = dtf(locale(), { ...o, timeZone: 'UTC' });
+  const ps = f.formatToParts(noon);
+  const order = ps.map((x) => ORDER.indexOf(x.type)).filter((i) => i >= 0);
+  if (order.every((x, i) => i === 0 || order[i - 1]! < x)) return f.format(noon);
+  // a language whose own order is not day first: its own words, put day, month, year (the weekday before them)
+  const v = (type: string) => ps.find((x) => x.type === type)?.value;
+  return [v('weekday'), v('day'), v('month'), v('year')].filter(Boolean).join(' ');
 }
 
-/** "25.12.2026" */
-export const numericDate = (d: string) => { const p = parts(d); return `${two(p.day)}.${two(p.m + 1)}.${p.y}`; };
-/** "Fri 25.12.2026": a celebration's day. */
-export const weekdayDate = (d: string) => `${WEEKDAYS[parts(d).wd]} ${numericDate(d)}`;
-/** "25.12.": a day in the sidebar's Coming up. */
-export const dayMonth = (d: string) => { const p = parts(d); return `${two(p.day)}.${two(p.m + 1)}.`; };
-/** "26 Nov" (and its year when it is not this year): when something happened. */
-export function day(d: string, now = new Date()): string {
-  const p = parts(d);
-  return `${p.day} ${MONTHS[p.m]}${p.y === parts(now).y ? '' : ` ${p.y}`}`;
+/** The time of day, on the 24-hour clock with Latin digits: "18:05". */
+const clock = (p: { h: number; min: number }) => `${two(p.h)}:${two(p.min)}`;
+
+/** "today", "tomorrow", "in 3 days", "yesterday", "3 days ago", in the page's language. */
+export function inDays(n: number): string {
+  return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(n, 'day');
 }
-/** "Fri 25.12.2026, 18:00": an instant, in the household's time. */
-export function dateTime(iso: string): string {
-  const p = parts(iso);
-  return `${weekdayDate(iso)}, ${two(p.h)}:${two(p.min)}`;
+
+/** "25 Dec 2026": a calendar day in a sentence. */
+export const mediumDate = (d: string, tz?: string) => written(at(d, tz), { day: 'numeric', month: 'short', year: 'numeric' });
+/** "Fri, 25 Dec 2026": a celebration's day. */
+export const weekdayDate = (d: string, tz?: string) => written(at(d, tz), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+/** "12 Jan": a day beside another one, or in the sidebar's Coming up. */
+export const dayMonthShort = (d: string, tz?: string) => written(at(d, tz), { day: 'numeric', month: 'short' });
+/** "26 Nov" (and its year when it is not this year): when something happened. */
+export function day(d: string, now = new Date(), tz?: string): string {
+  const p = at(d, tz);
+  return written(p, p.y === at(now, tz).y ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+/** "Fri, 25 Dec 2026, 18:00": an instant, in the household's time. */
+export function dateTime(iso: string, tz?: string): string {
+  return t('format.dateTime', { date: weekdayDate(iso, tz), time: clock(at(iso, tz)) });
 }
 
 /** The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May, 18:30"). */
-export function until(iso: string, now = new Date()): string {
-  const p = parts(iso);
-  if (p.h === 0 && p.min === 0) return longDay(today(new Date(Date.parse(iso) - 1)), today(now));
-  if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return longDay(today(new Date(iso)), today(now));
-  return `${longDay(today(new Date(iso)), today(now))}, ${two(p.h)}:${two(p.min)}`;
+export function until(iso: string, now = new Date(), tz?: string): string {
+  const p = at(iso, tz);
+  const on = (x: Date) => longDay(today(x, tz), today(now, tz));
+  if (p.h === 0 && p.min === 0) return on(new Date(Date.parse(iso) - 1));
+  if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return on(new Date(iso));
+  return t('format.dateTime', { date: on(new Date(iso)), time: clock(p) });
 }
 /** "today", "yesterday", or "on 26 Nov". */
-export function ago(d: string, now = new Date()): string {
-  const on = d.length === 10 ? d : today(new Date(d));
-  return on === today(now) ? 'today' : on === addDays(today(now), -1) ? 'yesterday' : `on ${day(on, now)}`;
+export function ago(d: string, now = new Date(), tz?: string): string {
+  const on = d.length === 10 ? d : today(new Date(d), tz);
+  const back = Math.round((Date.parse(today(now, tz)) - Date.parse(on)) / 86_400_000);
+  return back === 0 || back === 1 ? inDays(-back) : t('format.on', { date: day(on, now, tz) });
 }
 
 /** "24 December" (and its year when it is not this one or the next few months): a day written large. */
-export function longDay(d: string, now = today()): string {
-  const p = parts(d);
+export function longDay(d: string, now = today(), tz?: string): string {
   const far = Math.abs(Date.parse(d.slice(0, 10)) - Date.parse(now)) > 300 * 86_400_000;
-  return `${p.day} ${MONTHS_LONG[p.m]}${far ? ` ${p.y}` : ''}`;
+  return written(at(d, tz), far ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
 }
 /** A birthday, "12 March 1985", or "12 March" when the year is not said. */
-export const birthdayText = (b: string) => `${Number(b.slice(-2))} ${MONTHS_LONG[Number(b.slice(-5, -3)) - 1]}${b.length === 10 ? ` ${b.slice(0, 4)}` : ''}`;
-const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const birthdayText = (b: string) => {
+  const p = { y: b.length === 10 ? Number(b.slice(0, 4)) : 2000, m: Number(b.slice(-5, -3)) - 1, day: Number(b.slice(-2)) };
+  return written(p, b.length === 10 ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
+};
+const weekday = (d: string, tz: string | undefined, style: 'long' | 'short') => { const p = at(d, tz); return dtf(locale(), { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(p.y, p.m, p.day, 12))); };
 /** "Saturday" */
-export const longWeekday = (d: string) => WEEKDAYS_LONG[parts(d).wd]!;
+export const longWeekday = (d: string, tz?: string) => weekday(d, tz, 'long');
+/** "Sat" */
+export const shortWeekday = (d: string, tz?: string) => weekday(d, tz, 'short');
+/** The twelve months' names, January first, as a picker lists them. */
+export const monthNames = () => Array.from({ length: 12 }, (_, m) => dtf(locale(), { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m, 1, 12))));
 
 // ---------- the calendar a day is chosen in; weeks start on Monday ----------
-export const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-/** The household's today, as YYYY-MM-DD. */
-export function today(now = new Date()): string { const p = parts(now); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
+/** The heads of a calendar's columns, Monday first: two letters in a Latin script ("Mo", "lu"), the narrow form in another. */
+export function weekHeads(): string[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const noon = new Date(Date.UTC(2024, 0, 1 + i, 12)); // 1 January 2024 was a Monday
+    const short = dtf(locale(), { weekday: 'short', timeZone: 'UTC' }).format(noon).replace(/\.$/, '');
+    return /^\p{Script=Latin}/u.test(short) ? short.slice(0, 2) : dtf(locale(), { weekday: 'narrow', timeZone: 'UTC' }).format(noon);
+  });
+}
+/** The household's today (or the zone's), as YYYY-MM-DD. */
+export function today(now = new Date(), tz?: string): string { const p = at(now, tz); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** "January 2027" of "2027-01" */
-export const monthName = (m: string) => `${MONTHS_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+export const monthName = (m: string) => written({ y: Number(m.slice(0, 4)), m: Number(m.slice(5)) - 1, day: 1 }, { month: 'long', year: 'numeric' });
+/** "Jan", "juil.": a month beside the year's line (its year said elsewhere). */
+export const shortMonth = (m: string) => written({ y: Number(m.slice(0, 4)), m: Number(m.slice(5)) - 1, day: 1 }, { month: 'short' });
 /** Every day of a month ("2027-01"), with its column (1 Monday to 7 Sunday). */
 export function monthDays(m: string): { date: string; column: number }[] {
   const n = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate();
-  return Array.from({ length: n }, (_, i) => { const date = `${m}-${two(i + 1)}`; return { date, column: ((parts(date).wd + 6) % 7) + 1 }; });
+  return Array.from({ length: n }, (_, i) => { const date = `${m}-${two(i + 1)}`; return { date, column: ((at(date).wd + 6) % 7) + 1 }; });
 }
 
-/** "12 Jan": a day beside another one. */
-export const dayMonthShort = (d: string) => { const p = parts(d); return `${p.day} ${MONTHS[p.m]}`; };
 /** "14:30 to 19:00" */
-export const slotTime = (t: { from: string | null; to: string | null }) => `${t.from} to ${t.to}`;
+export const slotTime = (s: { from: string | null; to: string | null }) => t('format.slot', { from: s.from ?? '', to: s.to ?? '' });
 /** "16th" */
-export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-/** "Alex, Robin and Sam" */
-export const listOf = (xs: string[]) => (xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+export const ordinal = (n: number) => t('format.ordinal', { n });
+/** "Alex, Robin and Sam", as the page's language lists names. */
+export const listOf = (xs: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs);
 
 /** "4, 8 and 9 January", "30 January and 2 February" */
 export function daysText(ds: string[]): string {
@@ -110,28 +151,36 @@ export function daysText(ds: string[]): string {
 }
 
 /** "from October 2026", for a dated profile part. */
-export const since = (iso: string | null) => { if (!iso) return ''; const p = parts(iso); return `from ${MONTHS_LONG[p.m]} ${p.y}`; };
+export const since = (iso: string | null, tz?: string) => {
+  if (!iso) return '';
+  const p = at(iso, tz);
+  return t('format.since', { month: monthName(`${p.y}-${two(p.m + 1)}`) });
+};
 
 export function fractionDigits(currency: string): number {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
-/** "CHF 89.00": always with the currency's cents, as a price tag has them. */
-export function money(minor: number, currency: string): string {
+/**
+ * "CHF 89.00" in English, "89,00 CHF" in French and German: with the currency's cents, as a price tag has them, and one
+ * way per language whatever the device is set to (ADR 0015). `cents: false` leaves them out.
+ */
+export function money(minor: number, currency: string, cents = true): string {
   const digits = fractionDigits(currency);
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: digits, minimumFractionDigits: digits }).format(minor / 10 ** digits);
+  const shown = cents ? digits : 0;
+  return new Intl.NumberFormat(locale(), { style: 'currency', currency, maximumFractionDigits: shown, minimumFractionDigits: shown }).format(minor / 10 ** digits);
 }
 
 /** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
-export const shortMoney = (minor: number, currency: string) => money(minor, currency).replace(/[.,]00$/, '');
+export const shortMoney = (minor: number, currency: string) => money(minor, currency, minor % 10 ** fractionDigits(currency) !== 0);
 
 /** What someone typed as a price ("12.50", "12,5", "1 200") in minor units; undefined if it is not a price. */
 export function parseMoney(text: string, currency: string): number | null | undefined {
-  const t = text.replace(/[\s'’]/g, '').replace(',', '.');
-  if (!t) return null;
-  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
+  const s = text.replace(/[\s'’]/g, '').replace(',', '.');
+  if (!s) return null;
+  if (!/^\d+(\.\d+)?$/.test(s)) return undefined;
   const digits = fractionDigits(currency);
-  const [whole, frac = ''] = t.split('.');
+  const [whole, frac = ''] = s.split('.');
   if (frac.length > digits) return undefined;
   return Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0') || 0);
 }
@@ -144,5 +193,5 @@ export const toMoneyText = (minor: number | null, currency: string | null) => {
 
 export const host = (link: string) => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
-/** "Fri 25.12.2026 · at Avó’s": a celebration's day and place. */
+/** "Fri, 25 Dec 2026 · at Avó’s": a celebration's day and place. */
 export const celebrationLine = (c: Celebration) => [weekdayDate(c.nextDate), c.place].filter(Boolean).join(' · ');

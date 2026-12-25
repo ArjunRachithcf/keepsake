@@ -31,9 +31,9 @@ describe('colours and order', () => {
   });
   it('a shared birthday is an own day too, and says each age it knows', () => {
     const shared = (...turns: (number | null)[]) => ({ ...cel('b', ['p', 'q']), birthdays: turns.map((n, i) => ({ personId: ['p', 'q'][i]!, turns: n })) });
-    const name = (id: string) => (id === 'p' ? 'You' : 'Sam');
+    const who = (id: string) => (id === 'p' ? { me: true, name: 'Alex' } : { me: false, name: 'Sam' });
     expect([...tones([shared(42, 40)]).values()]).toEqual(['violet']);
-    expect([shared(42, 40), shared(null, 40), shared(42), shared(null), shared()].map((c) => turnsText(c, name))).toEqual(['You turn 42, Sam 40', 'Sam turns 40', 'Turns 42', '', '']);
+    expect([shared(42, 40), shared(null, 40), shared(42), shared(null), shared()].map((c) => turnsText(c, who))).toEqual(['You turn 42, Sam 40', 'Sam turns 40', 'Turns 42', '', '']);
   });
   it('someone\'s next day is their own before a shared one that is sooner', () => {
     const all = [cel('xmas', ['x', 'y']), cel('bday', ['x'])];

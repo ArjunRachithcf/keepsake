@@ -2,7 +2,7 @@
 // sees it as received, for good; up to and on that day the giver may change it. Only the giver sees the day.
 import { useId, useState } from 'react';
 import { api, message, type Wish } from './api';
-import { addDays, longDay, longWeekday, monthDays, monthName, today, WEEK } from './format';
+import { addDays, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
 import { Icon } from './icons';
 import { Level, Notice, Sheet, useBusy } from './ui';
 
@@ -59,7 +59,7 @@ function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: 
             <button type="button" aria-label="The next month" disabled={month >= last.slice(0, 7)} onClick={() => step(1)}><Icon name="chevronRight" /></button>
           </div>
           <div className="ks-cal-grid" role="group" aria-labelledby={`${id}-m`}>
-            {WEEK.map((w) => <span key={w} className="ks-cal-week" aria-hidden="true">{w}</span>)}
+            {weekHeads().map((w, i) => <span key={i} className="ks-cal-week" aria-hidden="true">{w}</span>)}
             {days.map((d, i) => (
               <button key={d.date} type="button" disabled={d.date < now || d.date > last} aria-pressed={d.date === day} aria-label={`${longWeekday(d.date)} ${longDay(d.date)}${d.date === now ? ', today' : ''}`}
                 className={[d.date === day ? 'is-day' : day && d.date > day ? 'is-after' : '', d.date === now ? 'is-today' : '', d.column === 1 || i === 0 || (day && d.date === addDays(day, 1)) ? 'is-first' : '', d.column === 7 || i === days.length - 1 ? 'is-last' : ''].filter(Boolean).join(' ') || undefined}

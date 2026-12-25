@@ -21,20 +21,24 @@ import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
 import { useTilt } from './tilt';
+import { applyPersonLanguage, LocaleProvider, t, useLocale, type MessageKey } from './i18n';
 
-const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: string }[] = [
-  { to: '/', tab: 'wishes', label: 'Wishes' },
-  { to: '/family', tab: 'family', label: 'Family' },
-  { to: '/celebrations', tab: 'celebrations', label: 'Year' },
+const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: MessageKey }[] = [
+  { to: '/', tab: 'wishes', label: 'tab.wishes' },
+  { to: '/family', tab: 'family', label: 'tab.family' },
+  { to: '/celebrations', tab: 'celebrations', label: 'tab.year' },
 ];
 /** The tab a page is under (Household is Family's, on a phone). */
 const tabOf = (r: Route) => (r.tab === 'household' ? 'family' : r.tab);
 
+// The language around everything, the early screens (an error, the sign-in, a guest's page) included: a change of it
+// draws the whole app again in the new one (i18n/index.tsx).
 export function App() {
-  return <ConfirmHost><Keepsake /></ConfirmHost>;
+  return <LocaleProvider><ConfirmHost><Keepsake /></ConfirmHost></LocaleProvider>;
 }
 
 function Keepsake() {
+  useLocale();
   const { route, path, arrival, go } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -42,7 +46,13 @@ function Keepsake() {
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState(false);
 
-  const reload = useCallback(async () => { const h = await api<Household>('/household'); setTimeZone(h.timeZone); setHousehold(h); }, []);
+  const reload = useCallback(async () => {
+    const h = await api<Household>('/household');
+    // their language (a choice made on this device while signed out is saved to them first), before anything is drawn in it
+    await applyPersonLanguage(h.me, (language) => api('/me/settings', { method: 'PATCH', body: { language } }));
+    setTimeZone(h.timeZone);
+    setHousehold(h);
+  }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and
   // /auth/session would answer them with the edge's redirect. Every other tab asks again when it is opened.
   const open = route.tab === 'guest' || route.tab === 'welcome';
@@ -65,7 +75,7 @@ function Keepsake() {
   if (route.tab === 'guest') return <Guest />;
   // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
   if (route.tab === 'welcome') return <Welcome />;
-  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title="Keepsake did not answer.">{error}</Notice></div></main>;
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title={t('shell.noAnswer')}>{error}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;
@@ -80,7 +90,7 @@ function Keepsake() {
     <Nav.Provider value={go}>
       <HouseholdContext.Provider value={{ household, reload }}>
         <AccountContext.Provider value={() => setAccount(true)}>
-          <a className="skip" href="#main">Skip to the page</a>
+          <a className="skip" href="#main">{t('shell.skip')}</a>
           <AddingProvider>
             <Bar route={route} onAccount={() => setAccount(true)} />
             <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path} data-arrive={arrival}>
@@ -109,12 +119,12 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
   const tabs = useTilt<HTMLElement>('a', '.ks-tab-face');
   return (
     <header className={`ks-bar${deep ? ' is-deep' : ''}`}>
-      <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link></span>
+      <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label={t('shell.home')}><Mark /></Link></span>
       <nav ref={tabs} className="ks-tabbar vt-tabs" aria-label="Keepsake">
-        {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}><span className="ks-tab-face">{t.label}</span></Link>)}
+        {TABS.map((tab) => <Link key={tab.tab} to={tab.to} aria-current={tabOf(route) === tab.tab ? 'page' : undefined}><span className="ks-tab-face">{t(tab.label)}</span></Link>)}
       </nav>
       <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}><Icon name="plus" /><span className="ks-wide">{plus.label}</span></button>
-      <button type="button" className="ks-me" onClick={onAccount} aria-label={`${me.name}, your account`}>{me.name.slice(0, 1).toUpperCase()}</button>
+      <button type="button" className="ks-me" onClick={onAccount} aria-label={t('shell.account', { name: me.name })}>{me.name.slice(0, 1).toUpperCase()}</button>
     </header>
   );
 }

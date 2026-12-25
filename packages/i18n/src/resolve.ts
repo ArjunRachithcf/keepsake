@@ -1,0 +1,42 @@
+// Which language a page uses (ADR 0015):
+// - signed in: the person's saved language;
+// - a guest: the language chosen on this device, else the link's language;
+// - signed out (welcome, sign-in, enrol, birthday gate, error screen): the device's choice, then `?l=` on the address,
+//   then the browser's languages.
+// English is the last resort in every case. Where the first choice of a case is missing (a person who saved none, a
+// guest link without a language) the browser's languages come before English, as for anyone signed out.
+import { LANGUAGES, type Language } from '@keepsake/contracts';
+
+/**
+ * One of the five codes for a tag, matched on its first part, case ignored ("fr-CH" is `fr`, "ML-in" is `ml`); null for
+ * a tag whose first part is none of them (it is skipped, never guessed).
+ */
+export function languageOfTag(tag: string | null | undefined): Language | null {
+  const first = (tag ?? '').trim().split(/[-_]/)[0]!.toLowerCase();
+  return (LANGUAGES as readonly string[]).includes(first) ? first as Language : null;
+}
+
+export type Situation =
+  | { as: 'signed-in'; saved: string | null | undefined }
+  | { as: 'guest'; link: string | null | undefined }
+  | { as: 'signed-out'; query: string | null | undefined };
+
+export interface Sources {
+  /** The language chosen on this device (kept in the browser). */
+  device: string | null | undefined;
+  /** `navigator.languages`, in the browser's order. */
+  browser: readonly string[];
+}
+
+/** The language a page is in, from who is reading and what this device and browser say. */
+export function resolveLanguage(s: Situation, src: Sources): Language {
+  const order: (string | null | undefined)[] =
+    s.as === 'signed-in' ? [s.saved, src.device, ...src.browser]
+      : s.as === 'guest' ? [src.device, s.link, ...src.browser]
+        : [src.device, s.query, ...src.browser];
+  for (const tag of order) {
+    const l = languageOfTag(tag);
+    if (l) return l;
+  }
+  return 'en';
+}

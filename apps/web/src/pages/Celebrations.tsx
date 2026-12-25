@@ -8,7 +8,7 @@ import { Large, isOwnDay, listsWords, tones, turnsText, type Tone } from '../blo
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, inDays, longDay, longWeekday, monthName, slotTime, today } from '../format';
+import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, today } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -43,9 +43,9 @@ export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today(
 
 /** A celebration on the year: its colour says whose day it is (violet someone's own, soft yours). */
 function OnTheYear({ c, tone }: { c: Celebration; tone: Tone }) {
-  const { name } = useHousehold();
+  const { who } = useHousehold();
   // On another day than their own nobody turns anything: the page's tile says it.
-  const turns = c.nextDate === c.ownDate ? turnsText(c, name) : '';
+  const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : '', c.sameDay[0] ? `Same day as ${c.sameDay[0].name}` : ''].filter(Boolean);
   return (
     <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
@@ -91,7 +91,7 @@ export function Celebrations() {
               const [shared, own] = [here.filter((c) => !isOwnDay(c)), here.filter(isOwnDay)];
               return (
                 <li key={m} className={here.length ? '' : 'is-empty'} aria-hidden={here.length ? undefined : true}>
-                  <h2 aria-label={monthName(m)} className={i === 0 ? 'is-now' : ''}>{monthName(m).slice(0, 3)}{(i > 0 && m.endsWith('-01')) && <small>{m.slice(0, 4)}</small>}</h2>
+                  <h2 aria-label={monthName(m)} className={i === 0 ? 'is-now' : ''}>{shortMonth(m)}{(i > 0 && m.endsWith('-01')) && <small>{m.slice(0, 4)}</small>}</h2>
                   <div>{shared.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
                   <div>{own.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
                 </li>
@@ -149,9 +149,9 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   remove: () => Promise<void>; meId: string; known: (id: string) => boolean;
 }) {
   const c = page.celebration;
-  const { name } = useHousehold();
+  const { name, who } = useHousehold();
   // On another day than their own nobody turns anything: the page's tile says it.
-  const turns = c.nextDate === c.ownDate ? turnsText(c, name) : '';
+  const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);

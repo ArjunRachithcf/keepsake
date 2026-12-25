@@ -2,7 +2,7 @@
 // birthday's own person is not to know is never sent to them (the server's celebrations/days.ts); nothing here hides it.
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type DayPlan, type DaySlot } from './api';
-import { addDays, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, ordinal, slotTime, today, WEEK } from './format';
+import { addDays, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, ordinal, shortWeekday, slotTime, today, weekHeads } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { glide, play, SPRING } from './motion';
@@ -122,7 +122,7 @@ function Chosen({ c, p, onChange }: { c: Celebration; p: DayPlan; onChange: () =
     <section className="ks-days-set" aria-label="The day you celebrate">
       <div className={`ks-days-tiles${moved ? '' : ' is-one'}`}>
         {moved && <div><span>{c.birthdays.length ? 'Born on' : 'Its own day'}</span><b>{dayMonthShort(c.ownDate)}</b><span>{longWeekday(c.ownDate)}{age ? `, turns ${age}` : ''}</span></div>}
-        <div className="is-set"><span>{counts ? 'Celebrating' : `${theirs.names} chose`}</span><b>{dayMonthShort(s.date)}</b><span>{longWeekday(s.date).slice(0, 3)}, {s.from ? slotTime(s) : 'all day'}</span></div>
+        <div className="is-set"><span>{counts ? 'Celebrating' : `${theirs.names} chose`}</span><b>{dayMonthShort(s.date)}</b><span>{shortWeekday(s.date)}, {s.from ? slotTime(s) : 'all day'}</span></div>
       </div>
       {hint && <p className="ks-step-hint">{hint}</p>}
       {p.canManage && !p.open && <button type="button" className="ks-days-change" onClick={onChange}>Change the day or time</button>}
@@ -254,7 +254,7 @@ function DaysCalendar({ days, own, first, last, onTap, onPaint }: { days: string
         <button type="button" aria-label="The next month" disabled={month >= last.slice(0, 7)} onClick={() => step(1)}><Icon name="chevronRight" /></button>
       </div>
       <div className="ks-cal-grid" role="group" aria-labelledby={`${id}-m`} {...stroke}>
-        {WEEK.map((w) => <span key={w} className="ks-cal-week" aria-hidden="true">{w}</span>)}
+        {weekHeads().map((w, i) => <span key={i} className="ks-cal-week" aria-hidden="true">{w}</span>)}
         {monthDays(month).map((d, i) => (
           <button key={d.date} type="button" data-day={d.date} disabled={d.date < first || d.date > last} aria-pressed={days.includes(d.date)} aria-label={`${dayOf(d.date)}${d.date === own ? ', its own day' : ''}`}
             className={[days.includes(d.date) ? 'is-day' : '', d.date === own ? 'is-own' : ''].filter(Boolean).join(' ') || undefined}

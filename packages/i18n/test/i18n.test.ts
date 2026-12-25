@@ -1,0 +1,166 @@
+// The catalogues' ICU subset, the lookup (kid variant, English for what a language lacks), the pseudo-locale, which
+// language a page uses (ADR 0015), and the parity every catalogue keeps with English.
+import { describe, expect, it } from 'vitest';
+import { LANGUAGES } from '@keepsake/contracts';
+import { en, languageOfTag, MessageError, parse, placeholders, pseudo, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
+import { fr } from '../locales/fr';
+import { de } from '../locales/de';
+import { hi } from '../locales/hi';
+import { ml } from '../locales/ml';
+
+const text = (src: string, params = {}, locale = 'en-GB') => renderText(parse(src), params, { locale });
+
+describe('the ICU subset', () => {
+  it('fills named placeholders, and leaves a missing one visible', () => {
+    expect(text('Added to {celebration}', { celebration: 'Christmas' })).toBe('Added to Christmas');
+    expect(text('Added to {celebration}')).toBe('Added to {celebration}');
+  });
+
+  it('writes plurals by the language\'s rules, with exact matches first and # as the number', () => {
+    const src = '{n, plural, =0 {no wishes} one {# wish} other {# wishes}}';
+    expect([0, 1, 2, 1299].map((n) => text(src, { n }))).toEqual(['no wishes', '1 wish', '2 wishes', '1,299 wishes']);
+    // French: 0 and 1 are "one"; 1 000 000 is "many"; numbers in the language's own grouping
+    const fr = '{n, plural, one {# souhait} many {# de souhaits} other {# souhaits}}';
+    expect([0, 1, 2, 1_000_000].map((n) => text(fr, { n }, 'fr')).map((s) => s.replace(/\s/g, ' '))).toEqual(['0 souhait', '1 souhait', '2 souhaits', '1 000 000 de souhaits']);
+  });
+
+  it('writes ordinals with selectordinal', () => {
+    const src = '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}';
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map((n) => text(src, { n }))).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th']);
+  });
+
+  it('chooses with select, "other" for anything else', () => {
+    const src = '{kind, select, birthday {a birthday} other {a celebration}}';
+    expect([text(src, { kind: 'birthday' }), text(src, { kind: 'festival' })]).toEqual(['a birthday', 'a celebration']);
+  });
+
+  it('nests: a plural inside a select, # inside a tag inside a plural', () => {
+    const src = '{who, select, me {{n, plural, one {You have <b>#</b> wish} other {You have <b>#</b> wishes}}} other {{name} has {n}}}';
+    expect(text(src, { who: 'me', n: 3 })).toBe('You have 3 wishes');
+    expect(text(src, { who: 'x', name: 'Robin', n: 3 })).toBe('Robin has 3');
+  });
+
+  it('elides French "de" before a vowel or an h, and leaves other languages\' names alone', () => {
+    const src = 'L’anniversaire {name, de}';
+    expect(['Léo', 'Anne', 'Hélène', 'Yann'].map((name) => text(src, { name }, 'fr'))).toEqual(['L’anniversaire de Léo', 'L’anniversaire d’Anne', 'L’anniversaire d’Hélène', 'L’anniversaire d’Yann']);
+    expect(text('{name, de}', { name: 'Anne' }, 'en-GB')).toBe('Anne');
+  });
+
+  it('gives tags to the page to make, and keeps only their words in plain text', () => {
+    const nodes = parse('Ask <link>someone in the family</link>, <b>{name}</b>.');
+    expect(renderText(nodes, { name: 'Robin' }, { locale: 'en-GB' })).toBe('Ask someone in the family, Robin.');
+    const out = render<{ a?: string; b?: string }>(nodes, { name: 'Robin' }, { locale: 'en-GB', tags: { link: (c) => ({ a: c.join('') }), b: (c) => ({ b: c.join('') }) } });
+    expect(out).toEqual(['Ask ', { a: 'someone in the family' }, ', ', { b: 'Robin' }, '.']);
+    expect([...tagsOf(nodes)]).toEqual(['link', 'b']);
+  });
+
+  it('keeps apostrophes as ICU does: plain text, \'\' for one, and quoting before a brace', () => {
+    expect(text("Robin's list")).toBe("Robin's list");
+    expect(text("It''s {name}", { name: 'here' })).toBe("It's here");
+    expect(text("Type '{name}' literally")).toBe('Type {name} literally');
+    expect(text('Qu’en pensez-vous ?')).toBe('Qu’en pensez-vous ?');
+  });
+
+  it('writes numbers with Latin digits in every language', () => {
+    for (const c of [en, fr, de, hi, ml]) expect(text('{n}', { n: 1234567 }, c.locale), c.code).toMatch(/^1[\d\s.,\u202f\u00a0’']*7$/);
+    // without the -u-nu-latn a browser may pick a native numbering for some locales; ours never does
+    expect(text('{n}', { n: 2027 }, ml.locale)).toBe('2,027');
+  });
+
+  it('refuses what is not in the subset, naming the place', () => {
+    for (const bad of ['{n, plural, one {x}}', '{n, number}', '{name', 'a } b', '<b>x', 'x</b>', "'{oops"]) expect(() => parse(bad), bad).toThrow(MessageError);
+  });
+
+  it('names a message\'s placeholders, those inside plurals and selects too', () => {
+    expect([...placeholders(parse('{a} {n, plural, one {# {b}} other {{c}}} {k, select, x {{d, de}} other {}}'))].sort()).toEqual(['a', 'b', 'c', 'd', 'k', 'n']);
+  });
+});
+
+describe('looking a message up', () => {
+  const base: Catalogue = { code: 'en', locale: 'en-GB', dir: 'ltr', name: 'English', beta: false, messages: { hi: 'Hello {name}', 'hi@kid': 'Hi {name}', only: 'Only in English {n, plural, one {# wish} other {# wishes}}' } };
+  const other: Catalogue = { code: 'fr', locale: 'fr', dir: 'ltr', name: 'Français', beta: false, messages: { hi: 'Bonjour {name}' } };
+
+  it('uses the kid variant for a kid, the plain message otherwise', () => {
+    expect(translator(base, base, { kid: true }).text('hi', { name: 'Léo' })).toBe('Hi Léo');
+    expect(translator(base, base, { kid: false }).text('hi', { name: 'Léo' })).toBe('Hello Léo');
+  });
+
+  it('prefers the reader\'s language over the register: a language without the kid variant uses its plain message', () => {
+    expect(translator(other, base, { kid: true }).text('hi', { name: 'Léo' })).toBe('Bonjour Léo');
+  });
+
+  it('shows English (with English plurals) for a key a language does not have yet, and the key for one nobody has', () => {
+    expect(translator(other, base, { kid: false }).text('only', { n: 1 })).toBe('Only in English 1 wish');
+    expect(translator(other, base, { kid: false }).text('nowhere')).toBe('nowhere');
+  });
+
+  it('the pseudo-locale accents, lengthens and brackets the words, not the values', () => {
+    const s = translator(pseudo, en, { kid: false }).text('shell.account', { name: 'Robin' });
+    expect(s.startsWith('[Robin, ýöür')).toBe(true);
+    expect(s.endsWith(']')).toBe(true);
+    expect(s.length).toBeGreaterThan('Robin, your account'.length * 1.2);
+  });
+});
+
+describe('which language a page uses (ADR 0015)', () => {
+  const none = { device: null, browser: [] as string[] };
+  it('matches a tag on its first part, case ignored, and skips any other', () => {
+    expect(['fr-CH', 'ML-in', 'de', 'hi_IN', 'en-US', 'pt-BR', 'f', '', null].map(languageOfTag)).toEqual(['fr', 'ml', 'de', 'hi', 'en', null, null, null, null]);
+  });
+
+  it('signed in: the saved language, whatever the device and the browser say', () => {
+    expect(resolveLanguage({ as: 'signed-in', saved: 'ml' }, { device: 'fr', browser: ['de'] })).toBe('ml');
+    // none saved: the device's choice (saved to the person at this sign-in), then the browser
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: 'fr', browser: ['de'] })).toBe('fr');
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-CH'] })).toBe('de');
+  });
+
+  it('a guest: the device\'s choice, then the link\'s language', () => {
+    expect(resolveLanguage({ as: 'guest', link: 'fr' }, { device: 'hi', browser: ['de'] })).toBe('hi');
+    expect(resolveLanguage({ as: 'guest', link: 'fr' }, { device: null, browser: ['de'] })).toBe('fr');
+    expect(resolveLanguage({ as: 'guest', link: null }, { device: null, browser: ['de'] })).toBe('de');
+  });
+
+  it('signed out: the device\'s choice, then ?l=, then the browser\'s languages in order, then English', () => {
+    expect(resolveLanguage({ as: 'signed-out', query: 'fr' }, { device: 'ml', browser: ['de'] })).toBe('ml');
+    expect(resolveLanguage({ as: 'signed-out', query: 'fr' }, { device: null, browser: ['de'] })).toBe('fr');
+    expect(resolveLanguage({ as: 'signed-out', query: 'xx' }, { device: null, browser: ['pt-BR', 'de-AT', 'fr'] })).toBe('de');
+    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: 'klingon', browser: ['pt'] })).toBe('en');
+    expect(resolveLanguage({ as: 'signed-out', query: null }, none)).toBe('en');
+  });
+});
+
+describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)', () => {
+  const all = { en, fr, de, hi, ml } as Record<string, Catalogue>;
+  it('there is one catalogue per language, each saying its code, its direction and its own name', () => {
+    expect(Object.keys(all)).toEqual([...LANGUAGES]);
+    for (const [code, c] of Object.entries(all)) {
+      expect(c.code).toBe(code);
+      expect(c.dir).toBe('ltr');
+      expect(c.locale.startsWith(code === 'en' ? 'en-GB' : code)).toBe(true);
+      expect(c.locale).toMatch(/-u-nu-latn$/);
+    }
+    expect([hi.name, ml.name]).toEqual(['हिन्दी', 'മലയാളം']);
+    // English and French ship; the others are beta until a native reader has checked them
+    expect(Object.values(all).map((c) => c.beta)).toEqual([false, false, true, true, true]);
+  });
+
+  it('every English message parses', () => {
+    for (const [k, m] of Object.entries(en.messages)) expect(() => parse(m!), k).not.toThrow();
+  });
+
+  it('French has every key; every catalogue has only English\'s keys (or their kid variants), with the same placeholders and tags', () => {
+    const keys = Object.keys(en.messages);
+    expect(keys.filter((k) => !(k in fr.messages))).toEqual([]);
+    for (const c of Object.values(all)) {
+      for (const [k, m] of Object.entries(c.messages)) {
+        const base = k.replace(/@kid$/, '');
+        expect(keys, `${c.code}: ${k}`).toContain(base);
+        const source = parse(en.messages[k as keyof typeof en.messages] ?? en.messages[base as keyof typeof en.messages]!);
+        const nodes = parse(m!);
+        expect([...placeholders(nodes)].sort(), `${c.code}: ${k}`).toEqual([...placeholders(source)].sort());
+        expect([...tagsOf(nodes)].sort(), `${c.code}: ${k}`).toEqual([...tagsOf(source)].sort());
+      }
+    }
+  });
+});

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since, until } from '../format';
+import { dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, until } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -183,7 +183,7 @@ export function Guest() {
                   {known.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
                   {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
                 </ul>
-                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${numericDate(page.lastDay)}.` : ''}</p>
+                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${mediumDate(page.lastDay)}.` : ''}</p>
               </section>
             )}
           </div>

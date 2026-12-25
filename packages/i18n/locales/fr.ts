@@ -1,0 +1,32 @@
+// French (ADR 0015, docs/i18n.md): "vous" for adults, "tu" for kids (the `@kid` keys); no sentence agrees in gender
+// with a person; `{name, de}` elides before a vowel or an h ("d’Anne"). Typographic apostrophes (’). Ships with every
+// slice: a key added in English is added here in the same change.
+import type { Catalogue } from '../src/catalogue';
+import type { Messages } from './en';
+
+export const fr: Catalogue<Messages> = {
+  code: 'fr', locale: 'fr-u-nu-latn', dir: 'ltr', name: 'Français', beta: false,
+  messages: {
+    'shell.skip': 'Aller à la page',
+    'shell.home': 'Keepsake, mes souhaits',
+    'shell.account': '{name}, votre compte',
+    'shell.account@kid': '{name}, ton compte',
+    'shell.noAnswer': 'Keepsake n’a pas répondu.',
+    'tab.wishes': 'Souhaits',
+    'tab.family': 'Famille',
+    'tab.year': 'Année',
+
+    'person.you': 'Vous',
+    'person.you@kid': 'Toi',
+    'person.someone': 'Quelqu’un',
+    'role.admin': 'Admin',
+    'role.adult': 'Adulte',
+    'role.kid': 'Enfant',
+
+    'format.on': 'le {date}',
+    'format.dateTime': '{date} à {time}',
+    'format.slot': 'de {from} à {to}',
+    'format.since': 'depuis {month}',
+    'format.ordinal': '{n, selectordinal, one {#er} other {#e}}',
+  },
+};

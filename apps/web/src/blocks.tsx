@@ -12,10 +12,10 @@ export const isOwnDay = (c: Pick<Celebration, 'people' | 'birthdays'>) => c.birt
 /** The age this person turns on it, if it is their birthday and the year is known. */
 export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.find((b) => b.personId === personId)?.turns ?? null;
 /** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */
-export function turnsText(c: Pick<Celebration, 'birthdays'>, name: (id: string) => string): string {
+export function turnsText(c: Pick<Celebration, 'birthdays'>, who: (id: string) => { me: boolean; name: string }): string {
   const known = c.birthdays.filter((b) => b.turns !== null);
   if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
-  return known.map((b, i) => `${i && name(b.personId) === 'You' ? 'you' : name(b.personId)}${i ? '' : name(b.personId) === 'You' ? ' turn' : ' turns'} ${b.turns}`).join(', ');
+  return known.map((b, i) => { const w = who(b.personId); return `${w.me ? (i ? 'you' : 'You turn') : `${w.name}${i ? '' : ' turns'}`} ${b.turns}`; }).join(', ');
 }
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
 export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {

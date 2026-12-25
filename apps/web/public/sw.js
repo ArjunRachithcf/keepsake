@@ -3,11 +3,13 @@
 // the build's files are. A push shows one fixed text and nothing from the push itself (its payload is always the
 // same, {"v":1}); what is new is read from the API once Keepsake is open.
 /* global self, caches, clients, fetch, Response */
+// v5 (slice 0.4): keeps the page's language chunk with the shell (`keep-language` below), so a page in French opens
+// offline in French; activating it drops v4's cache, whose kept page names no language chunk.
 // v4 (slice 0.8): the first shell that renders nothing for a notice kind or wish state it does not know; activating it
 // drops v3's kept page, which would throw on one.
 // v3: the Kept Orb icons (a kept icon is served as it is until the name changes).
 // v2 (PR #17): v1 kept `/` whatever answered it; activating v2 drops v1's cache with whatever it holds.
-const SHELL = 'keepsake-shell-v4';
+const SHELL = 'keepsake-shell-v5';
 // The shell's static files, all on the manifest's guest_paths, so they are reachable for anyone this worker runs for.
 // Never `/`: under HomersLab it sits behind the edge's sign-in, which must never be kept as the shell (PR #17 review,
 // L4). The page itself is kept from a navigation that brings Keepsake's own page (`isShell`).
@@ -30,15 +32,51 @@ const isShell = (res, html) => res.ok && !res.redirected && res.type === 'basic'
 /** The build's files a page names (/assets/…, hashed, never changing). */
 const assetsOf = (html) => [...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map((m) => m[1]);
 
-/** The page and the files it names, kept for offline; build files the page no longer names are dropped. */
+// The language chunk the page uses (ADR 0015): a build file the page loads by itself, so its HTML never names it. The
+// page tells this worker its path (`keep-language`); the path is kept in the shell cache under KEPT, next to the page,
+// and keepShell keeps that file as one of the page's own. English is in the main bundle: its path is null.
+const KEPT = '/keepsake-kept.json';
+/** Only a build file of this origin: `/assets/<name>.js`, nothing else a message could name. */
+const LANGUAGE_CHUNK = /^\/assets\/[A-Za-z0-9._-]+\.js$/;
+async function keptFiles(cache) {
+  const r = await cache.match(KEPT);
+  if (!r) return [];
+  try { const k = await r.json(); return typeof k.language === 'string' && LANGUAGE_CHUNK.test(k.language) ? [k.language] : []; } catch { return []; }
+}
+
+/** The page and the files it names (and its language chunk), kept for offline; build files it no longer uses are dropped. */
 async function keepShell(cache, html) {
-  const wanted = new Set(assetsOf(html));
+  const wanted = new Set([...assetsOf(html), ...(await keptFiles(cache))]);
   await Promise.all([...wanted].map(async (a) => { if (!(await cache.match(a))) await keep(cache, a); }));
+  // read again: the page may have named another language while the files were fetched
+  for (const k of await keptFiles(cache)) wanted.add(k);
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/assets/') && !wanted.has(path)) await cache.delete(req);
   }
 }
+
+/**
+ * The page's language chunk (`{ type: 'keep-language', path }`, path null for English): remembered and kept now, and the
+ * one it replaces dropped unless the kept page names it. Only from a page of this origin, and only a build file's path.
+ */
+async function keepLanguage(path) {
+  const cache = await caches.open(SHELL);
+  const before = await keptFiles(cache);
+  await cache.put(KEPT, new Response(JSON.stringify({ language: path }), { headers: { 'content-type': 'application/json' } }));
+  if (path) await keep(cache, path);
+  const page = await cache.match('/');
+  const named = new Set(page ? assetsOf(await page.text()) : []);
+  for (const old of before) if (old !== path && !named.has(old)) await cache.delete(old);
+}
+
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'keep-language') return;
+  if (event.origin && event.origin !== self.location.origin) return;
+  if (d.path !== null && !(typeof d.path === 'string' && LANGUAGE_CHUNK.test(d.path))) return;
+  event.waitUntil(keepLanguage(d.path));
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

@@ -6,6 +6,7 @@ import { BirthdayBoxes, readBirthday, type Boxes } from './birthday';
 import { useFreshSignIn } from './fresh';
 import { weekdayDate } from './format';
 import { useHousehold } from './household';
+import { t } from './i18n';
 import { Check, Level, MadeLink, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
 
 export function AddChild({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (id: string) => void }) {
@@ -78,7 +79,7 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
         </div>
         <p className="ks-step-label" id={`${id}-yes`}>Who says yes to their wishes?</p>
         <div className="ks-child-yes" role="group" aria-labelledby={`${id}-yes`}>
-          <Check label="You" checked disabled onChange={() => undefined} />
+          <Check label={t('person.you')} checked disabled onChange={() => undefined} />
           {grownUps.map((g) => <Check key={g.id} label={g.name} checked={others.includes(g.id)} onChange={(on) => setOthers(on ? [...others, g.id] : others.filter((o) => o !== g.id))} />)}
         </div>
         {standalone && (
