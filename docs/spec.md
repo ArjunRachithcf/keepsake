@@ -231,3 +231,10 @@ its draw too. ADR 0012.
 or add a photo of their own instead. Lists show it small beside the wish, or the wish's first letter when there is none.
 Keepsake keeps its own small copy without a photo's hidden details; whoever sees the wish sees it. A kid adds photos of
 their own only when a parent lets them. ADR 0013.
+
+**Starting a celebration** (approved by the user on mockups, 2026-12-25). It has a place where it will appear: a slot
+under "Together" on the Year, beside "Birthdays come by themselves". The plus makes a celebration there; on the front
+page and the family's it asks "a wish or a celebration?"; on a list, a person or a celebration it stays the page's own
+wish, in one tap. Kids make none, and their plus adds a wish. With nothing planned together the front page offers it to
+grown-ups. A new one starts with only whoever makes it; one tap ticks everyone, the adults or the kids. It lands on its
+page with what comes next (wishes, the draw); "Not sure of the day?" comes after the lists.
