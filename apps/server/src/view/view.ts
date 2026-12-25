@@ -122,11 +122,16 @@ function requestOptions(o: PublicKeyCredentialRequestOptionsJSON): Record<string
   });
 }
 
-/** Answers that need no viewer: the server's health, the sign-in steps, and the person a passkey has just signed in. */
-export function publicViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, owner: object) {
+/**
+ * Answers that need no viewer: the server's health, the welcome's setting, the sign-in steps, and the person a passkey
+ * has just signed in.
+ */
+export function publicViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious' | 'signInUrl'>, owner: object) {
   const answer = marker(owner);
   return {
     health: (version: string): Viewed<api.Health> => answer({ ok: true, version, mode: cfg.mode }),
+    // Operator settings only (ADR 0014): the same bytes for every visitor, so the edge may serve it to anyone.
+    welcome: (): Viewed<api.Welcome> => answer({ mode: cfg.mode, signInUrl: cfg.mode === 'homerslab' ? cfg.signInUrl : null }),
     signInStart: (challengeId: string, o: PublicKeyCredentialRequestOptionsJSON): Viewed<api.SignInStart> => answer({ challengeId, options: requestOptions(o) }),
     enrolStart: (challengeId: string, o: PublicKeyCredentialCreationOptionsJSON): Viewed<api.EnrolStart> =>
       answer({ challengeId, options: creationOptions(o), person: { name: str(o.user.name) } }),

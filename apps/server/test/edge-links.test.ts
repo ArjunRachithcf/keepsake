@@ -1,6 +1,7 @@
-// The edge's addresses under HomersLab (KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL): homerslab only, a path on this
-// origin or an https address and nothing else, refused at start; signing out reaches everyone, inviting admins only;
-// and a device leaving for the edge's sign-out can end its push subscription as the person it was for.
+// The edge's addresses under HomersLab (KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL, KEEPSAKE_SIGN_IN_URL): homerslab
+// only, a path on this origin or an https address and nothing else, refused at start; signing out reaches everyone,
+// inviting admins only, signing in anyone at the public welcome (ADR 0014); and a device leaving for the edge's
+// sign-out can end its push subscription as the person it was for.
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,12 +12,12 @@ import type { Db } from '../src/db/open';
 import { ORIGIN, TEST_P256DH, hl, homerslab, household, sessionCookie, standalone } from './helpers';
 
 const HL = { KEEPSAKE_MODE: 'homerslab', KEEPSAKE_ORIGIN: ORIGIN, KEEPSAKE_EDGE_IDENTITY: 'homerslab-v1', KEEPSAKE_TRUSTED_PROXY: '10.0.0.1' };
-const KEYS = ['KEEPSAKE_SIGN_OUT_URL', 'KEEPSAKE_INVITE_URL'] as const;
+const KEYS = ['KEEPSAKE_SIGN_OUT_URL', 'KEEPSAKE_INVITE_URL', 'KEEPSAKE_SIGN_IN_URL'] as const;
 
 describe('config: the edge\'s addresses', () => {
   it('unset or empty: none', () => {
-    expect(loadConfig(HL)).toMatchObject({ signOutUrl: null, inviteUrl: null });
-    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '', KEEPSAKE_INVITE_URL: '' })).toMatchObject({ signOutUrl: null, inviteUrl: null });
+    expect(loadConfig(HL)).toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null });
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '', KEEPSAKE_INVITE_URL: '', KEEPSAKE_SIGN_IN_URL: '' })).toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null });
   });
 
   it('a path on this origin, or an https address', () => {
@@ -26,6 +27,7 @@ describe('config: the edge\'s addresses', () => {
     expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: 'https://auth.example:9443/if/flow/default-invalidation-flow/' }).signOutUrl)
       .toBe('https://auth.example:9443/if/flow/default-invalidation-flow/');
     expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '/' }).signOutUrl).toBe('/');
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }).signInUrl).toBe('/outpost.goauthentik.io/start?rd=/');
   });
 
   it.each(KEYS)('%s: anything else is refused at start', (key) => {
@@ -46,12 +48,33 @@ describe('config: the edge\'s addresses', () => {
     expect(() => standalone({ [key]: '' })).not.toThrow();
   });
 
-  it('the manifest documents both, as optional config HomersLab gives (never set by Keepsake itself)', () => {
+  it('the manifest documents each, as optional config HomersLab gives (never set by Keepsake itself)', () => {
     const m = parse(readFileSync(new URL('../../../contracts/homerslab-app.yaml', import.meta.url), 'utf8'));
     for (const k of KEYS) {
       expect(m.config.find((c: { key: string }) => c.key === k), k).toMatchObject({ optional: true });
       expect(Object.keys(m.env), k).not.toContain(k);
     }
+  });
+});
+
+describe('GET /welcome: the sign-in address, for anyone (ADR 0014)', () => {
+  const PROXY = '127.0.0.1';
+  const welcome = async (cfg: ReturnType<typeof standalone>) => {
+    const b = await buildApp(cfg, household());
+    await b.app.ready();
+    const r = await b.app.inject({ url: '/api/welcome', remoteAddress: PROXY });
+    await b.app.close();
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json();
+  };
+
+  it('under HomersLab: the address set, from the edge with no identity', async () => {
+    expect(await welcome(homerslab(PROXY, { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }))).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/' });
+  });
+
+  it('unset under HomersLab, and always standalone: none', async () => {
+    expect(await welcome(homerslab(PROXY))).toEqual({ mode: 'homerslab', signInUrl: null });
+    expect(await welcome(standalone())).toEqual({ mode: 'standalone', signInUrl: null });
   });
 });
 

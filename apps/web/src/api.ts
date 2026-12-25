@@ -18,7 +18,15 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     credentials: 'same-origin',
     headers,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    // Keepsake's API never redirects (apps/server/src/seam.ts); under HomersLab a redirect is the edge's, sending an
+    // expired session to its sign-in on another origin, which a fetch cannot follow. The page goes to the front door
+    // instead, and the edge takes it from there (ADR 0014); the call never settles, so no screen shows an error first.
+    redirect: 'manual',
   });
+  if (res.type === 'opaqueredirect') {
+    location.assign('/');
+    return new Promise<never>(() => undefined);
+  }
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {

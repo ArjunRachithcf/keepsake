@@ -71,11 +71,11 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
 
   // Deny by default: the top-level requirement holds no anonymous `{}`, and every operation's effective security is
   // non-empty with no `{}`, except health's and the sign-in steps'.
-  it('only /health and the sign-in steps are open; every other operation declares 401 and 403', () => {
+  it('only /health, /welcome and the sign-in steps are open; every other operation declares 401 and 403', () => {
     const isAnonymous = (sec: unknown) => !Array.isArray(sec) || sec.length === 0 || sec.some((r) => Object.keys(r as object).length === 0);
     expect(isAnonymous(spec.security), 'top-level security').toBe(false);
     const open = ops.filter((o) => isAnonymous(o.op.security ?? spec.security)).map((o) => o.op.operationId).sort();
-    expect(open).toEqual(['authSession', 'enrolOptions', 'enrolVerify', 'health', 'readCalendar', 'signInOptions', 'signInVerify', 'signOut', 'startGuest']);
+    expect(open).toEqual(['authSession', 'enrolOptions', 'enrolVerify', 'health', 'readCalendar', 'signInOptions', 'signInVerify', 'signOut', 'startGuest', 'welcome']);
     for (const o of ops.filter((x) => !isPublic(x))) expect(Object.keys(o.op.responses), o.op.operationId).toEqual(expect.arrayContaining(['401', '403']));
   });
 
@@ -120,8 +120,8 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
   const m = parse(readFileSync(new URL('../../../contracts/homerslab-app.yaml', import.meta.url), 'utf8'));
   const shell = readdirSync(new URL('../../web/public/', import.meta.url)).filter((f) => !f.startsWith('.')).map((f) => `/${f}`);
 
-  it('guest_paths are complete and nothing more: the guest page, the build, the guest API and the web shell\'s static files', () => {
-    expect([...m.guest_paths].sort()).toEqual(['/guest', '/assets/*', '/api/guest', '/api/guest/*', ...shell].sort());
+  it('guest_paths are complete and nothing more: the guest page, the welcome, the build, the guest API, the welcome\'s setting and the web shell\'s static files', () => {
+    expect([...m.guest_paths].sort()).toEqual(['/guest', '/welcome', '/assets/*', '/api/guest', '/api/guest/*', '/api/welcome', ...shell].sort());
     // the shell's files are the build's own, none a page of the household's
     for (const f of shell) expect(f).toMatch(/^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/);
   });
@@ -148,6 +148,24 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
       expect([401, 409], `${o.op.operationId} ${res.statusCode}`).toContain(res.statusCode);
     }
     await app.close();
+  });
+});
+
+describe('the welcome\'s setting (ADR 0014): a guest path, so the same bytes for anyone, and nothing of the household', () => {
+  it('/api/welcome from the edge\'s address with no identity: the mode and the sign-in address only, the same for two households', async () => {
+    const answers: string[] = [];
+    for (const db of [household(), withM4(withDraws(household()))]) {
+      const { app } = await buildApp(homerslab('127.0.0.1', { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }), db, { webauthn: fakeWebAuthn() });
+      const res = await app.inject({ url: '/api/welcome', remoteAddress: '127.0.0.1' });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.headers['set-cookie']).toBeUndefined();
+      expect(res.headers['cache-control']).toContain('no-store');
+      expect(Object.keys(res.json()).sort()).toEqual(['mode', 'signInUrl']);
+      answers.push(res.body);
+      await app.close();
+    }
+    expect(answers[0]).toBe(answers[1]);
+    expect(JSON.parse(answers[0]!)).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/' });
   });
 });
 

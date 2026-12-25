@@ -34,11 +34,16 @@ audience: household                        # adults and kids (kids' wishes wait 
 # a guest link's token or Keepsake's own guest session (every route under them, test/routes.contract.test.ts); /guest is the guest's page
 # (index.html), /assets/* the build's scripts and styles, and the rest the web shell's own static files that page
 # loads (icons, the web manifest and its icons, the service worker the page registers): no household data in any.
+# /welcome is the public welcome a signed-out visitor is sent to instead of the edge's sign-in (ADR 0014; the page,
+# index.html) and /api/welcome its one setting, KEEPSAKE_SIGN_IN_URL: operator settings only, the same for everyone,
+# no household data either. The edge may send a signed-out page load of / there; it decides who is signed out.
 guest_paths:
   - /guest
+  - /welcome
   - /assets/*
   - /api/guest
   - /api/guest/*
+  - /api/welcome
   - /favicon.ico
   - /favicon.svg
   - /apple-touch-icon.png
@@ -58,6 +63,7 @@ config:
   - { key: KEEPSAKE_EGRESS, optional: true, description: 'off: nothing leaves Keepsake (no push, no shop page); default on' }
   - { key: KEEPSAKE_SIGN_OUT_URL, optional: true, description: "The edge's sign-out, which the account's Sign out opens (a path on this origin such as /outpost.goauthentik.io/sign_out, or an https:// address; anything else refused at start). Unset: no Sign out in Keepsake" }
   - { key: KEEPSAKE_INVITE_URL, optional: true, description: "Where an admin invites someone into the household (the edge's invitation; a path on this origin or an https:// address). Unset: no Invite someone on the Household page" }
+  - { key: KEEPSAKE_SIGN_IN_URL, optional: true, description: "The edge's start of sign-in, which the public welcome's Sign in opens (ADR 0014; a path on this origin such as /outpost.goauthentik.io/start?rd=/, or an https:// address; anything else refused at start). Unset: the welcome shows no button" }
 network:
   # Philobiblos' convention (PR #12 review, N2). Enforced by Keepsake's one egress client as well (ADR 0011): https on
   # 443, public addresses only, nothing else reachable. The shops the household lists in KEEPSAKE_SHOP_HOSTS (comma

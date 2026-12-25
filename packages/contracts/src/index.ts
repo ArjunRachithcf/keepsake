@@ -4,6 +4,7 @@ import type { components } from './openapi.gen';
 
 type S = components['schemas'];
 export type Health = S['Health'];
+export type Welcome = S['Welcome'];
 export type Role = S['Role'];
 export type Person = S['Person'];
 export type PersonRef = S['PersonRef'];

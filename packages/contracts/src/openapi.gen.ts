@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/welcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public welcome's settings: the mode (as /health says it) and the edge's sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone). Operator settings only, never anything of the household */
+        get: operations["welcome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/session": {
         parameters: {
             query?: never;
@@ -1513,6 +1530,11 @@ export interface components {
             version: string;
             mode: components["schemas"]["Mode"];
         };
+        Welcome: {
+            mode: components["schemas"]["Mode"];
+            /** @description KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset */
+            signInUrl: string | null;
+        };
         PersonRef: {
             id: components["schemas"]["Id"];
             name: string;
@@ -2582,6 +2604,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    welcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Welcome"];
                 };
             };
         };

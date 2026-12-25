@@ -65,6 +65,9 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   place, draw names, budget, draw together, who shouldn't draw whom, reveal date, kids draw too, people, invite a
   cousin by link. A celebration keeps its poster in the API; the screens no longer show one.
 - **Guest page** (browser): a share link or a draw link, with the guest's name before any claim.
+- **Welcome** (HomersLab, signed out): opening Keepsake before signing in shows Keepsake's own page, the logo and what
+  Keepsake is, and a "Sign in" button that goes to HomersLab's sign-in and back home. Links deeper in still go straight
+  to the sign-in and back to where they pointed. ADR 0014.
 
 Look: iOS 26 on phones: ground `#F2F2F7`, inset grouped lists, large titles 34 px, rows 17 px, secondary 15/13 px,
 glass tab bar and buttons, spring animations, reduced motion honoured. The 17/34 phone sizes become HomersLab's

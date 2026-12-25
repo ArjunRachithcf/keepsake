@@ -41,6 +41,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
+  /welcome:
+    get:
+      tags: [system]
+      operationId: welcome
+      summary: 'The public welcome''s settings: the mode (as /health says it) and the edge''s sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone). Operator settings only, never anything of the household'
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Welcome' }
+
   /auth/session:
     get:
       tags: [sign-in]
@@ -1908,6 +1921,16 @@ components:
         ok: { type: boolean }
         version: { type: string }
         mode: { $ref: '#/components/schemas/Mode' }
+
+    Welcome:
+      type: object
+      additionalProperties: false
+      required: [mode, signInUrl]
+      properties:
+        mode: { $ref: '#/components/schemas/Mode' }
+        signInUrl:
+          description: 'KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset'
+          type: [string, 'null']
 
     PersonRef:
       type: object

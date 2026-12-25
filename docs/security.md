@@ -62,6 +62,7 @@ Each new route, job or import states its actor and control here before it merges
 |---|---|---|
 | `GET /api/health` (M0) | anyone who reaches the app | public by design; answers only `ok`, the version and the mode, nothing of the household; every response carries the CSP (`frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, COOP/CORP same-origin (`apps/server/src/security-headers.ts`); standalone binds 127.0.0.1 and compose publishes on 127.0.0.1 only |
 | `GET /*` (web app: the build's files and the page fallback) | anyone who reaches the app | the build output only (`KEEPSAKE_WEB_DIR`), served file by file (no wildcard, no dotfiles), no household data, the same headers; `index.html` only for a GET or HEAD outside `/api` and `/assets/`; anything else (another method, `/api`, `/api?…`, an unknown `/api/…` or `/assets/…` path) is the JSON 404, and `/api` answers `no-store` (`apps/server/src/paths.ts`) |
+| `GET /api/welcome` | anyone who reaches the app (under HomersLab a guest path: no sign-in at the edge) | ADR 0014: public by design; answers only the mode and `KEEPSAKE_SIGN_IN_URL` (homerslab only, checked at start like the edge's other addresses; null otherwise), operator settings, the same bytes for every caller and no household data; no cookie, `no-store`; the welcome page links to that address and never fetches it (`test/routes.contract.test.ts`, `test/edge-links.test.ts`) |
 | `GET /api/auth/session` (M1) | anyone who reaches the app | says only whether the caller is signed in (and as whom) and, standalone, whether the first admin is still missing; under HomersLab the person only from the trusted proxy |
 | `POST /api/auth/enrol/options`, `/api/auth/enrol/verify` (M1) | whoever holds a one-time link | standalone only (404 under HomersLab); the token (256 bits, in the link's `#fragment`, SHA-256 at rest) must be unused and unexpired; the setup link is written to `KEEPSAKE_KEYS_DIR/setup-link.txt` (0600, `O_EXCL`/`O_NOFOLLOW`, never logged), so the first admin is whoever can read the keys folder, never the first visitor; a restart keeps it while it is unused and unexpired and the file is exactly as Keepsake wrote it (opened `O_NOFOLLOW|O_NONBLOCK` and checked on that descriptor: a regular file of Keepsake's user, no group or other bits, one link, under 1 KiB, holding the open setup invite's link at this origin; PR #17 review M1), and otherwise writes a fresh one, 0600 under a new inode, and the older stops working: a restart never voids the link someone was sent, and a widened or hard-linked file never keeps its link. While Keepsake runs it checks again every minute, so one that expires is replaced in the file. To void a link that may have leaked: delete `keys/setup-link.txt`; within a minute (or at the next start) a new link is written and the old one stops working, no restart needed; the setup page asks for the link's options without a name first (400 for a good link, the one 401 for any other) and says a replaced or used link was replaced or used, pointing to the newest in `keys/setup-link.txt`; the link is checked again (unused, unexpired) inside the last step's transaction; an admin's invite only for someone without a passkey; a recovery link removes the admin's other passkeys, ends their sessions and deletes their unused invites; the first admin's WebAuthn user handle is their person id; user verification required, challenges one-time and 5 minutes; Origin; the sign-in limits below |
 | `POST /api/auth/sign-in/options`, `/api/auth/sign-in/verify` (M1) | anyone who reaches the app | standalone only; a passkey with user verification and the signature counter; one answer for every failure; Origin; the sign-in limits below; the session cookie `__Host-keepsake_session` (Gate routes L1: a sibling subdomain can neither set nor shadow it) is HttpOnly, Secure, SameSite=Strict, 256 bits, SHA-256 at rest, 30 days / 7 idle |
@@ -160,7 +161,7 @@ the last one stays); "Sign out everywhere" ends all your sessions; a kid's paren
 after a lost device; someone who lost every device gets their passkeys reset by an admin who has just signed in,
 then a new invite. An admin who stops being one, or recovers with `keepsake recover`, loses their unused invites.
 
-Every `/api` route needs a person (deny by default) but `/health` and the public steps of signing in and out
+Every `/api` route needs a person (deny by default) but `/health`, `/welcome` and the public steps of signing in and out
 (`/auth/session`, `/auth/sign-in/*`, `/auth/enrol/*`, `/auth/sign-out`, `/guest/session`); every change (anything but GET/HEAD/OPTIONS)
 must carry `KEEPSAKE_ORIGIN` as its Origin, public sign-in steps included.
 
@@ -197,17 +198,27 @@ backstop, and rogue routes run behind the seam there.
   (`identity.strips_client_headers: all_paths` in `contracts/homerslab-app.yaml`): a request on a guest path still
   comes from the edge's address, where Keepsake trusts those headers, so a client's own `X-HomersLab-Person` there
   would otherwise be believed.
-- `guest_paths` are the only paths outside HomersLab's sign-in: `/guest` (the page), `/assets/*`, `/api/guest`,
-  `/api/guest/*` (every operation under them takes a guest link's token or the guest session only, and nothing else
-  lies there) and the web shell's static files (icons, the web manifest and its icons, `sw.js`); no household data in
-  any. `test/routes.contract.test.ts` checks the list against `apps/web/public` and the spec, and that under HomersLab
-  every guest operation from the edge's address without an identity is a 401 or 409.
+- `guest_paths` are the only paths outside HomersLab's sign-in: `/guest` (the page), `/welcome` (the public welcome,
+  the same page; ADR 0014), `/assets/*`, `/api/guest`, `/api/guest/*` (every operation under them takes a guest link's
+  token or the guest session only, and nothing else lies there), `/api/welcome` (the mode and the sign-in address,
+  the same for everyone) and the web shell's static files (icons, the web manifest and its icons, `sw.js`); no
+  household data in any. `test/routes.contract.test.ts` checks the list against `apps/web/public` and the spec, that
+  under HomersLab every guest operation from the edge's address without an identity is a 401 or 409, and that
+  `/api/welcome` answers two households byte for byte alike.
+- The public welcome (ADR 0014): the edge may send a signed-out page load of `/` to `/welcome` instead of its sign-in;
+  which visitor is signed out is the edge's to decide, never Keepsake's. The page asks only `/api/welcome` (never
+  `/auth/session`, which the edge would redirect) and its "Sign in" is a plain top-level link to
+  `KEEPSAKE_SIGN_IN_URL`, never a fetch, so the edge's own flow (its state cookie, its check of where it returns) runs
+  as a whole. Without the setting there is no button. The app fetches the API with `redirect: 'manual'`: Keepsake's
+  API never redirects (the seam refuses a 3xx), so a redirect is the edge's for an expired session, and the page then
+  goes to `/` (and so to the welcome or the edge's sign-in) instead of showing "Keepsake did not answer".
 - Under HomersLab there is no setup link and no Keepsake sign-in (the enrol and sign-in steps, and invites, are 404):
   the first admin is whoever the edge first names with `X-HomersLab-Role: admin` (`test/identity.test.ts`).
-- Signing out and inviting are the edge's too: `KEEPSAKE_SIGN_OUT_URL` and `KEEPSAKE_INVITE_URL` (optional, homerslab
-  only; standalone refuses to start with either) name its addresses, and the app shows "Sign out" (everyone, in the
-  account sheet and on Family) and "Invite someone" (admins, on the Household page; `inviteUrl` reaches admins only)
-  as plain links to them. Each must be a path on this origin (`/…`, never `//…`) or an absolute `https://` address
+- Signing out, inviting and signing in at the welcome are the edge's too: `KEEPSAKE_SIGN_OUT_URL`,
+  `KEEPSAKE_INVITE_URL` and `KEEPSAKE_SIGN_IN_URL` (optional, homerslab only; standalone refuses to start with any of
+  them) name its addresses, and the app shows "Sign out" (everyone, in the account sheet and on Family), "Invite
+  someone" (admins, on the Household page; `inviteUrl` reaches admins only) and "Sign in" (anyone, on the welcome) as
+  plain links to them. Each must be a path on this origin (`/…`, never `//…`) or an absolute `https://` address
   without credentials; no control character, space or backslash anywhere (`/\host` is another site to a browser),
   no other scheme (`javascript:`, `data:`, `http:`): refused at start (`apps/server/src/config.ts`,
   `test/edge-links.test.ts`). Before leaving for the sign-out, the app ends this device's push subscription

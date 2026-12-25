@@ -69,6 +69,11 @@ export interface Config {
    */
   signOutUrl: string | null;
   inviteUrl: string | null;
+  /**
+   * homerslab only: where the public welcome's "Sign in" goes (KEEPSAKE_SIGN_IN_URL), the edge's start of sign-in
+   * (ADR 0014). Checked like the two above; it is the one address a signed-out visitor is shown. null: no button.
+   */
+  signInUrl: string | null;
 }
 
 /** KEEPSAKE_SHOP_HOSTS=*: any public shop (standalone only). */
@@ -118,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
   const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
+  const signInUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_IN_URL');
   return {
     mode,
     dataDir,
@@ -141,6 +147,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS, mode)),
     signOutUrl,
     inviteUrl,
+    signInUrl,
   };
 }
 
@@ -150,7 +157,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
  * absolute https:// address without credentials. Never a control character, a space or a backslash anywhere, never
  * another scheme (javascript:, data:, http:). Unset or empty: null.
  */
-function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL'): string | null {
+function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL' | 'KEEPSAKE_SIGN_IN_URL'): string | null {
   const v = env[key];
   if (v === undefined || v === '') return null;
   if (mode !== 'homerslab') throw new Error(`${key} is for homerslab mode only (standalone signs people in itself)`);
