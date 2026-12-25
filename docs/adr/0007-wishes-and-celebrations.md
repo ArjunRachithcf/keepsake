@@ -14,6 +14,11 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
 - Once a **one-off** celebration's day has passed (in the household's time zone), its wishes that were not given are
   for **any time** (decided 2026-11-25, PR #8 review): they stay on the person's list instead of dropping out of every
   chip. A yearly one rolls on to its next date and keeps its wishes.
+- **Birthdays** (2026-12-25): a person's birthday is a yearly celebration marked as theirs, and stored nowhere else, so
+  the two cannot disagree: setting it makes the celebration, a new day moves it, removing either removes both. One made
+  by hand before (yearly, theirs alone, called a birthday, on that day or named after them) becomes it. It stays yearly
+  and theirs; its name, place, other people and draw are as any celebration's. The year of birth is optional, gives the
+  age they turn, and is shown to the household only, never to guests.
 - Someone taken out of a celebration, or a removed celebration, leaves their wishes for it as any-time wishes.
 - Filtering by celebration (the chips) is a view over wishes, computed after the surprise filter.
 - Moving a wish to another celebration or to "any time" keeps its claims.

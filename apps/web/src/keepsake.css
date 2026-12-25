@@ -677,7 +677,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .sheet.is-plain :is(.row-title, label) { font-size: 18px; line-height: 24px; }
 .sheet.is-plain .group.glass { background: var(--k-plain); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .sheet.is-plain .btn-block { min-height: 52px; height: auto; font-size: 17px; }
-.sheet.is-plain .btn-block:not(.btn-destructive) { background: var(--k-plain); }
+.sheet.is-plain .btn-block:not(.btn-destructive, .btn-primary) { background: var(--k-plain); }
 .sheet.is-plain { --k-plain: color-mix(in srgb, var(--k-ink) 6%, var(--k-bg)); }
 .ks-glass-pick .segmented button { height: 44px; padding: 0 6px; font-size: 16px; }
 
@@ -719,3 +719,20 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-glass-pick .segmented button { font-size: 14px; }
   .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding-top: 40px; }
 }
+
+/* boxes to type in stay inside their column: a phone's date box and a text area are wider by themselves than a small
+   screen, and a grid column grows with them. Under 16 px, an iPhone zooms the page in on the first tap. */
+.input, .select, .textarea { min-width: 0; max-width: 100%; font-size: 16px; }
+.field, .sheet-body form { grid-template-columns: minmax(0, 1fr); }
+.input:is([type="date"], [type="datetime-local"]) { -webkit-appearance: none; appearance: none; display: block; overflow: hidden; }
+.input::-webkit-date-and-time-value { text-align: left; }
+
+/* only a sheet's body scrolls: a phone bringing a box into view never pushes the sheet's title out of it */
+dialog.ks-dialog .sheet { overflow: clip; }
+@media (max-width: 280px) { .sheet-body .chip { max-width: 100%; height: auto; min-height: 44px; white-space: normal; text-align: left; } }
+
+/* a birthday: its day, month and year side by side, one under the other when the text is very large */
+.ks-birthday { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) minmax(0, 4fr); gap: 8px; }
+@media (max-width: 340px) { .ks-birthday .select { padding: 0 26px 0 10px; background-position: right 8px center; } .ks-birthday .input { padding: 0 10px; } }
+@media (max-width: 280px) { .ks-birthday { grid-template-columns: minmax(0, 1fr); } }
+.ks-birthday-form { display: grid; gap: var(--space-4); }

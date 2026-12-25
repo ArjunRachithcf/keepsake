@@ -14,6 +14,7 @@ import { createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
+import { birthdayCelebration, checkBirthdayStays, clearBirthday, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { Refused } from './errors';
@@ -27,7 +28,7 @@ import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImporte
 import { setProfile, type ProfileInput } from './household/profile';
 import {
   auditMoves, beforePersonRemoved, veilCelebration, checkCelebrationMove, checkCelebrationRemoval, checkPeopleChange, createDraw, dropLeavers, editDraw, openDraw,
-  removeDraw, runDraw, type DrawInput,
+  drawsMoved, removeDraw, runDraw, type DrawInput,
 } from './draws/draws';
 import { keyring, sealingKeys } from './draws/sealed';
 import { asDb } from './db/open';
@@ -55,6 +56,7 @@ import * as t from './db/schema';
 import { and, eq } from 'drizzle-orm';
 import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, type WishInput } from './wishes/wishes';
 
+export { isBirthday } from './celebrations/birthdays';
 export type { CelebrationInput } from './celebrations/celebrations';
 export type { WishInput } from './wishes/wishes';
 export type { ClaimState, GroupState } from './gifts/gifts';
@@ -299,6 +301,23 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         settled(0);
       }),
       setManagers: (r: Req, kidId: string, ids: string[]) => { admin(r); setManagers(db, kidId, ids); },
+      /** A birthday, and with it its yearly celebration; in one with a drawn draw the day only moves later, as anywhere. */
+      setBirthday: (r: Req, personId: string, birthday: string | null) => {
+        const by = me(r);
+        const p = mustGetPerson(db, personId);
+        if (!maySetBirthday(db, by, p)) throw new Refused(403, 'only the person, a kid\'s parent or an admin sets a birthday');
+        drawsTold(r, () => {
+          if (birthday === null) clearBirthday(db, p.id);
+          else {
+            const on = birthday.slice(-5);
+            const c = birthdayCelebration(db, p, on);
+            const moved = c && c.date.slice(5) !== on ? drawsMoved(db, c, { date: `2000-${on}` }, day()) : [];
+            setBirthday(db, by, p.id, birthday, day());
+            auditMoves(db, by, moved);
+          }
+          settled(0);
+        });
+      },
       setCurrency: (r: Req, code: string | null) => { admin(r); setCurrency(db, code); },
       hasPasskey: (id: string) => hasPasskey(db, mustGetPerson(db, id).id),
       /** Whether the request's person manages this kid (as a set manager, or as an admin when none is set). */
@@ -498,6 +517,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (!canChange(me(r), mustGetCelebration(db, id))) throw new Refused(403, 'only its host or an admin changes a celebration');
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
+        checkBirthdayStays(db, id, patch);
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {

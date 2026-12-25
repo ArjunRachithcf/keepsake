@@ -574,6 +574,10 @@ export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, 
   if (patch.date === undefined && patch.recurrence === undefined) return [];
   const c = mustGetCelebration(db, celebrationId);
   if (!canChange(me, c)) return []; // the change refuses them itself (403)
+  return drawsMoved(db, c, patch, today);
+}
+/** The same for a change that has its own say in who may make it (a birthday, celebrations/birthdays.ts). */
+export function drawsMoved(db: Db, c: Celebration, patch: { date?: string; recurrence?: 'none' | 'yearly' }, today: string): string[] {
   const next = { date: patch.date ?? c.date, recurrence: patch.recurrence ?? c.recurrence };
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);
   for (const d of drawn) {

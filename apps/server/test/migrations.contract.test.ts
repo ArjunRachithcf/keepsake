@@ -135,6 +135,9 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0003_m4': { sha256: '078e51e56cedbac7d54b788fd71cd9477e331a74893662d462fe2116cb7fd203', when: 1795589205530 },
   // Frozen with PR #12, the merge that brings it to main (PR #12 third review, L5).
   '0004_m5': { sha256: '3cdc27ac0361a9f1bfa8d52573295a139f582ad0eedd9b35e7c607e2fb3ab3b5', when: 1795653454859 },
+  '0005_gate': { sha256: 'c086487a4ec0def25c46c248897f9e2de6eccd926520d45cc8a4ff7646fdd142', when: 1795690850112 },
+  '0006_give_on_second_device': { sha256: '945b08f3872548bdb42d6a7d4fb5861b041493d2b31347dee672947435cea7b4', when: 1798142630662 },
+  '0007_birthdays': { sha256: '02fdfb3fb5d0be3ee431d4eb5bf6be2030e3b097b1ac52306cdf000b08870fac', when: 1798161526613 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

@@ -324,6 +324,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/{personId}/birthday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Someone's birthday (the person, a kid's parents, any admin; both modes)
+         * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it); null removes the celebration, and its wishes stay for any time (ADR 0007).
+         */
+        put: operations["setBirthday"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}/invites": {
         parameters: {
             query?: never;
@@ -1231,6 +1253,12 @@ export interface components {
             managers: components["schemas"]["Id"][];
             /** @description Standalone: whether they have a passkey; null under HomersLab */
             signsIn: boolean | null;
+            /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD when the year is not said; null when not set */
+            birthday: string | null;
+        };
+        BirthdayInput: {
+            /** @description A day that has come, YYYY-MM-DD, or MM-DD without the year; null clears it */
+            birthday: string | null;
         };
         AuthSession: {
             mode: components["schemas"]["Mode"];
@@ -1806,6 +1834,10 @@ export interface components {
             place: string | null;
             poster: components["schemas"]["Poster"];
             recurrence: components["schemas"]["Recurrence"];
+            /** @description Whose birthday it is (it stays yearly, and theirs), or null */
+            birthdayOf: components["schemas"]["Id"] | null;
+            /** @description A birthday: the age they turn on nextDate, when the year is known */
+            turns: number | null;
             host: components["schemas"]["PersonRef"] | null;
             people: components["schemas"]["Id"][];
             /** @description Wishes for it waiting for the caller's yes */
@@ -2625,6 +2657,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ManagersInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setBirthday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BirthdayInput"];
             };
         };
         responses: {

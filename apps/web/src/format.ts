@@ -14,7 +14,7 @@ export function inDays(n: number): string {
 // app's are. Written out here rather than left to Intl, so a browser set to en-US still shows the household's dates.
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const two = (n: number) => String(n).padStart(2, '0');
 
 // Every instant is written in the household's time zone (KEEPSAKE_TZ, from the household or a guest's page), never
@@ -63,6 +63,8 @@ export function longDay(d: string, now = today()): string {
   const far = Math.abs(Date.parse(d.slice(0, 10)) - Date.parse(now)) > 300 * 86_400_000;
   return `${p.day} ${MONTHS_LONG[p.m]}${far ? ` ${p.y}` : ''}`;
 }
+/** A birthday, "12 March 1985", or "12 March" when the year is not said. */
+export const birthdayText = (b: string) => `${Number(b.slice(-2))} ${MONTHS_LONG[Number(b.slice(-5, -3)) - 1]}${b.length === 10 ? ` ${b.slice(0, 4)}` : ''}`;
 const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** "Saturday" */
 export const longWeekday = (d: string) => WEEKDAYS_LONG[parts(d).wd]!;

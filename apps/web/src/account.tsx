@@ -4,6 +4,7 @@
 // design's board 5a).
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api, message, type OneTimeLink, type Passkeys } from './api';
+import { YourBirthday } from './birthday';
 import { day, weekdayDate } from './format';
 import { roleLabel, useHousehold } from './household';
 import { GLASS_LEVELS, savedGlass, setGlass, type GlassLevel } from './motion';
@@ -18,6 +19,7 @@ export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onCl
   const { me, household } = useHousehold();
   return (
     <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
+      <YourBirthday />
       <GlassLevel />
       <PushSwitch />
       {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}

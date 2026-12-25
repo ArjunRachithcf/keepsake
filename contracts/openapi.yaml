@@ -389,6 +389,33 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /people/{personId}/birthday:
+    parameters:
+      - { $ref: '#/components/parameters/personId' }
+    put:
+      tags: [household]
+      operationId: setBirthday
+      summary: Someone's birthday (the person, a kid's parents, any admin; both modes)
+      description: >-
+        A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one
+        made by hand before becomes it); null removes the celebration, and its wishes stay for any time (ADR 0007).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BirthdayInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Person' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /people/{personId}/invites:
     parameters:
       - { $ref: '#/components/parameters/personId' }
@@ -1527,7 +1554,7 @@ components:
     Person:
       type: object
       additionalProperties: false
-      required: [id, name, role, managers, signsIn]
+      required: [id, name, role, managers, signsIn, birthday]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
@@ -1539,6 +1566,17 @@ components:
         signsIn:
           description: 'Standalone: whether they have a passkey; null under HomersLab'
           type: [boolean, 'null']
+        birthday:
+          description: 'Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD when the year is not said; null when not set'
+          type: [string, 'null']
+          pattern: '^(\d{4}-)?\d{2}-\d{2}$'
+
+    BirthdayInput:
+      type: object
+      additionalProperties: false
+      required: [birthday]
+      properties:
+        birthday: { type: [string, 'null'], pattern: '^(\d{4}-)?\d{2}-\d{2}$', description: 'A day that has come, YYYY-MM-DD, or MM-DD without the year; null clears it' }
 
     AuthSession:
       type: object
@@ -2333,7 +2371,7 @@ components:
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, date, nextDate, daysUntil, upcoming, place, poster, recurrence, host, people, toApprove, canEdit]
+      required: [id, name, date, nextDate, daysUntil, upcoming, place, poster, recurrence, birthdayOf, turns, host, people, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
@@ -2344,6 +2382,10 @@ components:
         place: { type: [string, 'null'] }
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
+        birthdayOf:
+          description: Whose birthday it is (it stays yearly, and theirs), or null
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        turns: { type: [integer, 'null'], description: 'A birthday: the age they turn on nextDate, when the year is known' }
         host:
           anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }]
         people: { type: array, items: { $ref: '#/components/schemas/Id' } }

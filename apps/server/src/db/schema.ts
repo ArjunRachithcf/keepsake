@@ -115,7 +115,12 @@ export const celebration = sqliteTable('celebration', {
   recurrence: text('recurrence', { enum: ['none', 'yearly'] }).notNull(),
   hostId: text('host_id').references(() => person.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull(),
+  /** Whose birthday it is: at most one each, and the only place a birthday is kept (celebrations/birthdays.ts). */
+  birthdayOf: text('birthday_of').references(() => person.id, { onDelete: 'set null' }),
+  /** The year they were born, for the age they turn; null when not said. */
+  birthYear: integer('birth_year'),
 }, (t) => [
+  uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),
   check('celebration_recurrence', sql`${t.recurrence} IN ('none', 'yearly')`),
 ]);
