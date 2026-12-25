@@ -6,6 +6,8 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawStage } from '../src/hold';
 import { useRouter } from '../src/router';
@@ -88,10 +90,21 @@ describe('motion inside the app, in the stylesheet', () => {
     }
     const lean = tabs.filter((r) => r.body.includes('var(--tilt-'));
     expect(lean.length).toBe(1);
-    expect(selectors(lean[0]!.sel)).toEqual([`${PREFIX} .ks-tabbar a:hover`]);
+    expect(selectors(lean[0]!.sel)).toEqual([`${PREFIX} .ks-tabbar a:hover > .ks-tab-face`]);
     expect(tabs.some((r) => r.sel.includes(':focus-visible') && !r.body.includes('--tilt'))).toBe(true);
     // the plain highlight stands without motion
-    expect(all.some((r) => r.sel.includes('.ks-tabbar a') && r.sel.includes(':hover') && !calm(r) && /background/.test(r.body))).toBe(true);
+    expect(all.some((r) => r.sel.includes('.ks-tabbar a') && r.sel.includes(':hover') && !calm(r) && /--tab-fill/.test(r.body))).toBe(true);
+  });
+
+  it('moves only the face of a tab, never the link the pointer hits (it would flicker in and out of :hover)', () => {
+    const onTab = all.filter((r) => selectors(r.sel).some((s) => /\.ks-tabbar a(:[a-z-]+|\[[^\]]*\]|:is\([^)]*\)|:not\([^)]*\))*$/.test(s)));
+    expect(onTab.length).toBeGreaterThan(3);
+    for (const r of onTab.filter((r) => r.at.some((a) => a.includes('hover: hover')))) {
+      for (const [, v] of r.body.matchAll(/(?:^|;)\s*(?:transform|translate|rotate|scale)\s*:([^;]+)/g)) expect(v!.trim(), r.sel).toBe('none');
+    }
+    // the face paints the fill and the shadow the link asks for, so nothing is painted twice
+    expect(all.some((r) => r.sel === '.ks-tab-face' && /background:\s*var\(--tab-fill/.test(r.body) && /box-shadow:\s*var\(--tab-shadow/.test(r.body))).toBe(true);
+    for (const r of onTab) expect(r.body, r.sel).not.toMatch(/(?:^|;)\s*(background|box-shadow)\s*:/);
   });
 });
 
@@ -109,6 +122,14 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; delet
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 
 describe('how a page came', () => {
+  it('is on the page itself: App puts data-arrive on <main id="main">', () => {
+    const app = readFileSync(join(import.meta.dirname, '../src/App.tsx'), 'utf8');
+    const main = app.match(/<main id="main"[^>]*>/g) ?? [];
+    expect(main.length).toBe(1);
+    expect(main[0]).toContain('data-arrive={arrival}');
+    expect(app).toMatch(/const \{[^}]*\barrival\b[^}]*\} = useRouter\(\)/);
+  });
+
   it('is first, then a fade between tabs, a push deeper and a pop back; the same page again keeps it', async () => {
     history.replaceState(null, '', '/');
     let seen: ReturnType<typeof useRouter> | null = null;
@@ -141,14 +162,17 @@ describe('a tab leaning toward the mouse', () => {
     media: q, addEventListener() {}, removeEventListener() {},
   }));
   function Bar() {
-    const ref = useTilt<HTMLElement>('a');
-    return h('nav', { ref }, h('a', { href: '/a', id: 'a' }, 'A'), h('a', { href: '/b', id: 'b' }, 'B'));
+    const ref = useTilt<HTMLElement>('a', 'span');
+    return h('nav', { ref }, h('a', { href: '/a', id: 'a' }, h('span', { id: 'a-face' }, 'A')), h('a', { href: '/b', id: 'b' }, h('span', { id: 'b-face' }, 'B')));
   }
   const tab = (id: string) => {
     const el = document.getElementById(id)!;
     el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 40, right: 100, bottom: 40, x: 0, y: 0, toJSON() {} });
+    // the face may be turned already: its box is never what the turn is measured on
+    document.getElementById(`${id}-face`)!.getBoundingClientRect = () => ({ left: 40, top: 30, width: 10, height: 10, right: 50, bottom: 40, x: 40, y: 30, toJSON() {} });
     return el;
   };
+  const face = (id: string) => document.getElementById(`${id}-face`)!;
   const point = (el: Element, type: string, x: number, y: number, pointerType = 'mouse') =>
     act(() => { el.dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerleave', clientX: x, clientY: y, pointerType })); });
   const tilt = (el: HTMLElement) => [el.style.getPropertyValue('--tilt-x'), el.style.getPropertyValue('--tilt-y')];
@@ -157,17 +181,18 @@ describe('a tab leaning toward the mouse', () => {
     media(true, false);
     act(() => root.render(h(Bar)));
     const [a, b] = [tab('a'), tab('b')];
-    point(a, 'pointermove', 100, 40);
-    point(a, 'pointermove', 100, 40);
-    expect(tilt(a)).toEqual(['', '']);
+    point(face('a'), 'pointermove', 100, 40);
+    point(face('a'), 'pointermove', 100, 40);
+    expect(tilt(face('a'))).toEqual(['', '']);
     await wait(40);
-    expect(tilt(a)).toEqual([`${-TILT}deg`, `${TILT}deg`]);
+    expect(tilt(face('a'))).toEqual([`${-TILT}deg`, `${TILT}deg`]);
+    expect(tilt(a)).toEqual(['', '']);
     point(b, 'pointermove', 0, 0);
-    expect(tilt(a)).toEqual(['', '']);
+    expect(tilt(face('a'))).toEqual(['', '']);
     await wait(40);
-    expect(tilt(b)).toEqual([`${TILT}deg`, `${-TILT}deg`]);
+    expect(tilt(face('b'))).toEqual([`${TILT}deg`, `${-TILT}deg`]);
     point(document.querySelector('nav')!, 'pointerleave', 0, 0);
-    expect(tilt(b)).toEqual(['', '']);
+    expect(tilt(face('b'))).toEqual(['', '']);
   });
 
   it('does nothing for a finger, on a screen without a fine pointer, or under reduced motion', async () => {
@@ -175,10 +200,10 @@ describe('a tab leaning toward the mouse', () => {
       media(fine, reduced);
       if (attr) document.documentElement.dataset.motion = 'reduce'; else delete document.documentElement.dataset.motion;
       act(() => root.render(h(Bar, { key: `${fine}${reduced}${attr}${type}` })));
-      const a = tab('a');
-      point(a, 'pointermove', 100, 40, type);
+      tab('a');
+      point(face('a'), 'pointermove', 100, 40, type);
       await wait(40);
-      expect(tilt(a), `${fine} ${reduced} ${attr} ${type}`).toEqual(['', '']);
+      expect(tilt(face('a')), `${fine} ${reduced} ${attr} ${type}`).toEqual(['', '']);
     }
   });
 });

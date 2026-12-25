@@ -390,8 +390,11 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-plus { display: grid; place-items: center; border: 0; }
 .ks-plus .icon { width: 26px; height: 26px; stroke-width: 2.4; color: var(--k-link); }
 .ks-tabbar { display: flex; padding: 4px; border-radius: 30px; }
-.ks-tabbar a { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 26px; font-size: 16px; color: var(--k-ink); transition: background-color var(--dur-base); }
-.ks-tabbar a[aria-current="page"] { font-weight: 700; color: var(--k-link); background: var(--k-lens); box-shadow: 0 2px 8px rgba(11, 63, 58, 0.16); }
+/* a tab is two boxes: the link (what the pointer hits, never moved) and its face inside (the fill, the shadow, and the
+   lift and lean below); the link sets --tab-fill and --tab-shadow, the face paints them */
+.ks-tabbar a { flex: 1; display: flex; border-radius: 26px; font-size: 16px; color: var(--k-ink); }
+.ks-tab-face { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--tab-fill, transparent); box-shadow: var(--tab-shadow, none); transition: background-color var(--dur-base); }
+.ks-tabbar a[aria-current="page"] { font-weight: 700; color: var(--k-link); --tab-fill: var(--k-lens); --tab-shadow: 0 2px 8px rgba(11, 63, 58, 0.16); }
 .ks-bar :is(a, button):active, .ks-back:active { transform: scale(0.94); }
 .ks-back { position: absolute; z-index: var(--z-sticky); display: flex; align-items: center; border-radius: 26px; }
 .ks-back .icon { width: 22px; height: 22px; stroke-width: 2.1; }
@@ -410,8 +413,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 @media (min-width: 641px) {
   .ks-bar { display: grid; grid-template-columns: 1fr auto auto 52px; align-items: center; gap: 12px; padding: 22px var(--k-side) 0; }
   .ks-tabbar { height: 52px; }
-  .ks-tabbar a { padding: 0 22px; }
-  .ks-tabbar a[aria-current="page"] { background: var(--k-key); box-shadow: none; }
+  .ks-tab-face { padding: 0 22px; }
+  .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-key); --tab-shadow: none; }
   .ks-plus { display: flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 26px; background: var(--k-teal); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: #FFFFFF; }
   .ks-plus .icon { display: none; }
   .ks-me { width: 52px; height: 52px; }
@@ -551,7 +554,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) :is(.ks-mark) { color: #FFFFFF; }
   :root:has(.ks-page > .ks-open.tone-soft) .ks-mark { color: var(--k-on-soft); }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-plus { background: #FFFFFF; color: var(--k-deep); }
-  :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-tabbar a[aria-current="page"] { background: var(--k-lens); }
+  :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }
 }
 .ks-wish > .row-main > :is(.ks-wish-actions, .row-error) { grid-column: 1 / -1; }
 .ks-page .row::before, .ks-page .row::after, .ks-page li + li > .row::before { display: none; }
@@ -560,7 +563,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page .row .row-form .select { min-height: 44px; }
 @media (min-width: 641px) {
   :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 250px; top: 130px; }
-  :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { background: var(--k-lens); }
+  :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }
 }
 @media (max-width: 640px) { .ks-page .row.row-wrap .row-trail { box-sizing: border-box; width: auto; flex: 1 1 60%; max-width: 100%; justify-content: flex-start; } }
 
@@ -728,18 +731,23 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + :is(h1, .ks-block-title, [aria-hidden="true"]),
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > .ks-next > .ks-next-link { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 150ms backwards; }
   :root:not([data-motion="reduce"]) #main:is([data-arrive="first"], [data-arrive="fade"]) > :is(.ks-open, .ks-hero) > .ks-inner > :first-child + * + .ks-block-title { animation: ks-title-rise var(--dur-smooth) var(--spring-smooth) 230ms backwards; }
+  /* an orb hidden on the narrowest screens (opacity: 0 below) does not drift unseen */
+  @media (max-width: 360px) { :root:not([data-motion="reduce"]) #main .has-orbs:nth-child(n)::after, :root:not([data-motion="reduce"]) .ks-auth.has-orbs::after { animation: none; } }
 }
 /* a tab under a mouse: a soft highlight; with motion it also lifts toward the pointer and leans with it, a few degrees
    (tilt.ts sets --tilt-x and --tilt-y, once a frame), and springs back when the pointer leaves. Keyboard focus lifts it
-   the same way without the lean. Only where a fine pointer hovers; the current tab keeps its colour, a press its give. */
+   the same way without the lean. Only where a fine pointer hovers; the current tab keeps its colour, a press its give.
+   What lifts and leans is the tab's face: the link around it (what :hover is on) keeps its box, so a tab never slides
+   out from under a pointer resting at its edge and flickers. */
 @media (hover: hover) and (pointer: fine) {
-  .ks-tabbar a:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--k-lens) 60%, transparent); }
+  .ks-tabbar a:not([aria-current="page"]):hover { --tab-fill: color-mix(in srgb, var(--k-lens) 60%, transparent); }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  :root:not([data-motion="reduce"]) .ks-tabbar a { transition: background-color var(--dur-base), transform var(--dur-spring) var(--spring), box-shadow var(--dur-fast); }
-  :root:not([data-motion="reduce"]) .ks-tabbar a:is(:hover, :focus-visible) { box-shadow: 0 8px 18px rgba(11, 63, 58, 0.18); transform: perspective(420px) translateY(-2px) translateZ(10px); }
-  :root:not([data-motion="reduce"]) .ks-tabbar a:hover { transform: perspective(420px) translateY(-2px) translateZ(10px) rotateX(var(--tilt-y, 0deg)) rotateY(var(--tilt-x, 0deg)); transition-duration: var(--dur-base), 140ms, var(--dur-fast); transition-timing-function: ease, var(--ease-out), ease; }
-  :root:not([data-motion="reduce"]) .ks-tabbar a:active { transform: perspective(420px) scale(0.94); transition-duration: var(--dur-press); }
+  :root:not([data-motion="reduce"]) .ks-tabbar .ks-tab-face { transition: background-color var(--dur-base), transform var(--dur-spring) var(--spring), box-shadow var(--dur-fast); }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:is(:hover, :focus-visible) > .ks-tab-face { box-shadow: 0 8px 18px rgba(11, 63, 58, 0.18); transform: perspective(420px) translateY(-2px) translateZ(10px); }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:hover > .ks-tab-face { transform: perspective(420px) translateY(-2px) translateZ(10px) rotateX(var(--tilt-y, 0deg)) rotateY(var(--tilt-x, 0deg)); transition-duration: var(--dur-base), 140ms, var(--dur-fast); transition-timing-function: ease, var(--ease-out), ease; }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:active { transform: none; }
+  :root:not([data-motion="reduce"]) .ks-tabbar a:active > .ks-tab-face { transform: perspective(420px) scale(0.94); transition-duration: var(--dur-press); }
 }
 
 /* the mark: the K in the page's colour, the orb it keeps in violet (lilac on dark and on a deep page) */
@@ -780,7 +788,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* text at twice the size on a phone (WCAG 1.4.4): the bar keeps every tab, the year is one column */
 @media (max-width: 280px) {
   .ks-tabbar { right: 8px; left: 8px; width: auto; }
-  .ks-tabbar a { flex: 1 1 0; min-width: 0; padding-inline: 2px; font-size: 13px; }
+  .ks-tabbar a { flex: 1 1 0; min-width: 0; font-size: 13px; }
+  .ks-tab-face { padding-inline: 2px; }
   .ks-plus { bottom: calc(88px + env(safe-area-inset-bottom)); }
   .ks-year-head .ks-step-title { font-size: 30px; line-height: 1.1; }
   .ks-year-cols { display: none; }
@@ -1000,7 +1009,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 :root:has(.ks-page > .ks-next.tone-deep) .ks-mark-orb { fill: #A99BFF; }
 .ks-rising { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
 .ks-rising i { position: absolute; bottom: -70px; border-radius: 50%; opacity: 0; }
-@media (min-width: 641px) { :root:has(.ks-page > .ks-next.tone-deep) .ks-plus { background: #FFFFFF; color: var(--k-deep); } :root:has(.ks-page > .ks-next.tone-deep) .ks-tabbar a[aria-current="page"] { background: var(--k-lens); } }
+@media (min-width: 641px) { :root:has(.ks-page > .ks-next.tone-deep) .ks-plus { background: #FFFFFF; color: var(--k-deep); } :root:has(.ks-page > .ks-next.tone-deep) .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); } }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes ks-rise { from { transform: none; opacity: 1; } to { transform: translateY(-420px); opacity: 0; } }
   .ks-rising i { animation: ks-rise 2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }

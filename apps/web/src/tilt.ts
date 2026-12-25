@@ -1,8 +1,11 @@
-// A tab under a mouse leans toward it: the stylesheet lifts the tab on hover (and on keyboard focus), and this sets how
-// far it turns, as --tilt-x (its rotateY) and --tilt-y (its rotateX), at most TILT degrees at its edges: the side under
-// the pointer comes toward it. At most once a frame, cleared when the pointer leaves the tab. Nothing is set for a
-// finger or a pen, on a screen without a fine pointer that hovers, or under reduced motion (the system's or
+// A tab under a mouse leans toward it: the stylesheet lifts the tab's face on hover (and on keyboard focus), and this
+// sets how far it turns, as --tilt-x (its rotateY) and --tilt-y (its rotateX), at most TILT degrees at its edges: the
+// side under the pointer comes toward it. At most once a frame, cleared when the pointer leaves the tab. Nothing is set
+// for a finger or a pen, on a screen without a fine pointer that hovers, or under reduced motion (the system's or
 // data-motion="reduce"), where the tab simply highlights.
+// The link itself never moves (only its face inside does), so what the pointer hits stays put: a lifted, leaning box
+// under the pointer would flicker in and out of :hover at its edges. The turn is measured on the link's box for the same
+// reason: it is the face's box before any transform.
 import { useEffect, useRef, type RefObject } from 'react';
 
 /** Degrees a tab turns with the pointer at its edge. */
@@ -20,8 +23,11 @@ export function tiltOf(box: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>, 
 const PROPS = ['--tilt-x', '--tilt-y'] as const;
 const clear = (el: HTMLElement) => { for (const p of PROPS) el.style.removeProperty(p); };
 
-/** The ref for a bar whose `items` (a selector) lean toward the mouse. */
-export function useTilt<T extends HTMLElement>(items: string): RefObject<T | null> {
+/**
+ * The ref for a bar whose `items` (a selector) lean toward the mouse. With `face`, the turn is set on the element it
+ * selects inside the item (what moves), and measured on the item (what the pointer hits, never moved).
+ */
+export function useTilt<T extends HTMLElement>(items: string, face?: string): RefObject<T | null> {
   const ref = useRef<T>(null);
   useEffect(() => {
     const bar = ref.current;
@@ -30,26 +36,27 @@ export function useTilt<T extends HTMLElement>(items: string): RefObject<T | nul
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const able = () => hovers.matches && !reduced.matches && document.documentElement.dataset.motion !== 'reduce';
     let on: HTMLElement | null = null;
+    let moving: HTMLElement | null = null;
     let at: [number, number] = [0, 0];
     let frame = 0;
     const leave = () => {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      if (on) clear(on);
-      on = null;
+      if (moving) clear(moving);
+      on = moving = null;
     };
     const draw = () => {
       frame = 0;
-      if (!on) return;
+      if (!on || !moving) return;
       const [x, y] = tiltOf(on.getBoundingClientRect(), at[0], at[1]);
-      on.style.setProperty('--tilt-x', `${x}deg`);
-      on.style.setProperty('--tilt-y', `${y}deg`);
+      moving.style.setProperty('--tilt-x', `${x}deg`);
+      moving.style.setProperty('--tilt-y', `${y}deg`);
     };
     const move = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || !able()) { leave(); return; }
       const el = e.target instanceof Element ? e.target.closest<HTMLElement>(items) : null;
       const next = el && bar.contains(el) ? el : null;
-      if (next !== on) { leave(); on = next; }
+      if (next !== on) { leave(); on = next; moving = next && face ? next.querySelector<HTMLElement>(face) ?? next : next; }
       if (!on) return;
       at = [e.clientX, e.clientY];
       if (!frame) frame = requestAnimationFrame(draw);
@@ -61,6 +68,6 @@ export function useTilt<T extends HTMLElement>(items: string): RefObject<T | nul
       bar.removeEventListener('pointerleave', leave);
       leave();
     };
-  }, [items]);
+  }, [items, face]);
   return ref;
 }

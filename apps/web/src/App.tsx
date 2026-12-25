@@ -106,12 +106,12 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
   const { plus } = useAdding();
   const me = household.me;
   const deep = place(pathOf(route)).depth > 0;
-  const tabs = useTilt<HTMLElement>('a');
+  const tabs = useTilt<HTMLElement>('a', '.ks-tab-face');
   return (
     <header className={`ks-bar${deep ? ' is-deep' : ''}`}>
       <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link></span>
       <nav ref={tabs} className="ks-tabbar vt-tabs" aria-label="Keepsake">
-        {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}>{t.label}</Link>)}
+        {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}><span className="ks-tab-face">{t.label}</span></Link>)}
       </nav>
       <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}><Icon name="plus" /><span className="ks-wide">{plus.label}</span></button>
       <button type="button" className="ks-me" onClick={onAccount} aria-label={`${me.name}, your account`}>{me.name.slice(0, 1).toUpperCase()}</button>
