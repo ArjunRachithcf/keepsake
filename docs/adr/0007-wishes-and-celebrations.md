@@ -16,8 +16,9 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
   chip. A yearly one rolls on to its next date and keeps its wishes.
 - **Birthdays** (2026-12-25): a person's birthday is a yearly celebration marked as theirs, and stored nowhere else, so
   the two cannot disagree: setting it makes the celebration, a new day moves it, removing either removes both. One made
-  by hand before (yearly, theirs alone, called a birthday, on that day or named after them) becomes it. It stays yearly
-  and theirs; its name, place, other people and draw are as any celebration's. The year of birth is optional, gives the
+  by hand before (yearly, called a birthday, named after them alone, or theirs alone on that day) becomes it. It stays
+  yearly and **theirs alone**: nobody else is in it, so nobody else's wishes are on it, and it has no draw. Others still
+  suggest a wish for it, which its person approves. The year of birth is optional, gives the
   age they turn, and is shown to the household only, never to guests.
 - Someone taken out of a celebration, or a removed celebration, leaves their wishes for it as any-time wishes.
 - Filtering by celebration (the chips) is a view over wishes, computed after the surprise filter.

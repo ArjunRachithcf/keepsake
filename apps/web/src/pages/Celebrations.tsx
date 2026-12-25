@@ -144,7 +144,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const back = { to: '/celebrations', label: 'The year' };
   const manages = useManagesDraw(c);
   // the rail only when there is a draw to show (or to set up, for its host)
-  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && c.upcoming)));
+  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && c.upcoming && !c.birthdayOf)));
   return (
     <>
       <TopLine back={back} />
@@ -264,9 +264,11 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
       </div>
       {/* a birthday stays yearly, and theirs */}
       {!celebration?.birthdayOf && <Switch label="Every year" hint={yearly ? 'On: it comes back each year, and its wishes follow.' : 'Off: once, on this day.'} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
-      <fieldset className="ks-checks">
+      {celebration?.birthdayOf && people.length === 1 ? <p className="hint">Only {celebration.birthdayOf === me.id ? 'your' : `${household.people.find((p) => p.id === celebration.birthdayOf)?.name ?? 'their'}’s`} wishes are on it: a birthday is one person’s.</p> : <fieldset className="ks-checks">
         <legend className="field-label">For whom</legend>
-        <p className="hint">Whose wishes it has: the birthday person, or everyone at Christmas.</p>
+        <p className="hint">{!celebration && /birthday/i.test(name)
+          ? 'Tick only whose birthday it is: whoever is ticked can put their own wishes on it. For someone in the family, better set it on their page (Family, their name, Birthday).'
+          : 'Whose wishes it has: whoever is ticked can put their own wishes on it.'}</p>
         <span className="ks-checks-row">
           {household.people.map((p) => (
             <Check key={p.id} label={p.id === me.id ? `${p.name} (you)` : p.name} checked={people.includes(p.id)} disabled={p.id === celebration?.birthdayOf} onChange={(on) => {
@@ -275,7 +277,7 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
             }} />
           ))}
         </span>
-      </fieldset>
+      </fieldset>}
       {!celebration && (
         <>
           <Switch label="Draw names" hint={drawing ? 'On: each person draws someone to give to; only they learn who.' : 'Off: no draw (you can set one up later).'} checked={drawing} onChange={(v) => {

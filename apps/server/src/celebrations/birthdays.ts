@@ -1,12 +1,12 @@
 // Birthdays (ADR 0007): a person's birthday is a yearly celebration marked as theirs (`birthday_of`), and nothing else
 // is stored, so the two cannot disagree. It is a day, YYYY-MM-DD, or MM-DD when they would rather not say the year; the
 // year gives the age they turn, and is kept on that celebration (`birth_year`), so it goes when the birthday does.
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { keeps, managersOf, mustGetPerson, type Person } from '../household/people';
+import { household, keeps, managersOf, mustGetPerson, type Person } from '../household/people';
 import { celebrationsOfPerson, getCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 
@@ -49,13 +49,24 @@ function lastTime(day: string, today: string): string {
 }
 
 /**
- * A birthday celebration someone made by hand before: yearly, of this person alone, called a birthday, and either on
- * that very day, named after them, or "My birthday" that they host. It becomes their birthday instead of standing beside a second one.
+ * A birthday celebration someone made by hand before: yearly, called a birthday, without a draw, and named after this
+ * person and nobody else here (or "My birthday" that they host), or theirs alone on that very day. It becomes their
+ * birthday instead of standing beside a second one.
  */
 function madeByHand(db: Db, p: Person, day: string): Celebration | undefined {
   const words = (s: string) => ` ${s.toLowerCase().replace(/[’']s\b/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const found = celebrationsOfPerson(db, p.id).filter((c) => !c.birthdayOf && c.recurrence === 'yearly' && /birthday/i.test(c.name) && peopleOf(db, c.id).length === 1);
-  return found.find((c) => dayOfYear(c) === day) ?? found.find((c) => words(c.name).includes(words(p.name)) || (c.hostId === p.id && /^\s*my birthday/i.test(c.name)));
+  const others = household(db).filter((o) => o.id !== p.id).map((o) => words(o.name)).filter((n) => n !== words(p.name));
+  const theirs = (c: Celebration) => (words(c.name).includes(words(p.name)) && !others.some((n) => words(c.name).includes(n)))
+    || (c.hostId === p.id && /^\s*my birthday/i.test(c.name));
+  const alone = (c: Celebration) => peopleOf(db, c.id).length === 1;
+  const found = celebrationsOfPerson(db, p.id).filter((c) => !c.birthdayOf && c.recurrence === 'yearly' && /birthday/i.test(c.name) && !hasDraw(db, c.id));
+  return found.find((c) => alone(c) && dayOfYear(c) === day) ?? found.find((c) => alone(c) && theirs(c)) ?? found.find(theirs);
+}
+
+/** A birthday is for one person's gifts: anyone else in it leaves, and keeps their wishes for it, now for any time. */
+function onlyTheirs(db: Db, c: Celebration, personId: string): void {
+  db.delete(t.celebrationPerson).where(and(eq(t.celebrationPerson.celebrationId, c.id), ne(t.celebrationPerson.personId, personId))).run();
+  db.update(t.wish).set({ celebrationId: null }).where(and(eq(t.wish.celebrationId, c.id), ne(t.wish.personId, personId))).run();
 }
 
 /** The celebration a new birthday would be: theirs already, or one made by hand. */
@@ -69,6 +80,7 @@ export function setBirthday(db: Db, me: Person, personId: string, birthday: stri
   const p = mustGetPerson(db, personId);
   const c = birthdayCelebration(db, p, day);
   if (c) {
+    if (!c.birthdayOf) onlyTheirs(db, c, p.id);
     db.update(t.celebration).set({ birthdayOf: p.id, birthYear, ...(dayOfYear(c) === day ? {} : { date: lastTime(day, today) }) }).where(eq(t.celebration.id, c.id)).run();
     return;
   }
@@ -103,8 +115,10 @@ export function dropBirthday(db: Db, personId: string): void {
   if (c && peopleOf(db, c.id).every((id) => id === personId) && !hasDraw(db, c.id)) db.delete(t.celebration).where(eq(t.celebration.id, c.id)).run();
 }
 
-/** A change to a celebration that is someone's birthday: it stays yearly and theirs. */
+/** A change to a celebration that is someone's birthday: it stays yearly, and nobody else joins it (their own wishes would). */
 export function checkBirthdayStays(db: Db, id: string, patch: { recurrence?: string; people?: string[] }): void {
   const of = getCelebration(db, id)?.birthdayOf;
-  if (of && (patch.recurrence === 'none' || (patch.people && !patch.people.includes(of)))) throw new Refused(409, 'it is their birthday: it stays every year, and theirs');
+  if (!of) return;
+  const now = peopleOf(db, id);
+  if (patch.recurrence === 'none' || (patch.people && (!patch.people.includes(of) || patch.people.some((p) => !now.includes(p))))) throw new Refused(409, 'it is their birthday: it stays every year, and theirs alone');
 }

@@ -64,6 +64,13 @@
       "when": 1798162739849,
       "tag": "0008_invite_cancelled",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798163699495,
+      "tag": "0009_birthdays_theirs_alone",
+      "breakpoints": true
     }
   ]
 }

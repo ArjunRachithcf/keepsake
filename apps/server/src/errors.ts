@@ -29,7 +29,7 @@ export const MESSAGES = [
   'only its host or an admin removes a celebration', 'date: a day, YYYY-MM-DD', 'people: at least one person',
   'people: someone is not in the household',
   'only the person, a kid\'s parent or an admin sets a birthday', 'birthday: a day (YYYY-MM-DD, or MM-DD without the year), or null', 'birthday: a day that has come',
-  'their birthday has a draw: remove it on its own page', 'it is their birthday: it stays every year, and theirs',
+  'their birthday has a draw: remove it on its own page', 'it is their birthday: it stays every year, and theirs alone', 'a birthday has no draw: its gifts are for one person',
   // gifts (M2): only ever said to a giver, or to the person and kids before any gift is read
   'your own wishes are for others to give', 'grown-ups claim gifts and chip in', 'only a wish on the list can be given',
   'it is not a group gift', 'it is a group gift: chip in instead', 'you have given it already',
