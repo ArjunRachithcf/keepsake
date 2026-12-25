@@ -187,18 +187,21 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
 /* One sentence about what just happened, on the kit's .toast glass. Fixed and outside #main: the page's stretch
    (elastic.ts) never moves it and it is in no card with orbs. Above the tab bar on a phone (the bar's 20px gap and 60px
    height, then 12px); at the bottom of anything wider, where the bar is on top. In a sheet on a phone, which comes up
-   from the bottom, it is at the top, clear of the sheet's buttons. It rises in on the bouncy spring and fades out; under
-   reduced motion it appears and goes without moving. */
-.ks-toasts { position: fixed; z-index: var(--z-toast); left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); display: grid; pointer-events: none; }
+   from the bottom, it is at the top, clear of the sheet's buttons; in a full sheet, below its head and Back button. It
+   rises in on the bouncy spring and fades out; under reduced motion it appears and goes without moving. Logical
+   properties, so a right-to-left page needs nothing more. */
+.ks-toasts { position: fixed; z-index: var(--z-toast); inset-inline: 0; margin-inline: auto; inset-block-end: calc(24px + env(safe-area-inset-bottom)); width: min(460px, calc(100vw - 32px)); display: grid; pointer-events: none; }
 .toast.ks-toast { align-items: center; animation: none; }
-.ks-toast > .icon { margin-top: 0; }
+.ks-toast > .icon { margin-block-start: 0; }
 .ks-toast-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: break-word; }
-.ks-toast-acts { display: flex; flex: none; gap: 2px; margin: -10px -12px -10px 0; }
+.ks-toast-acts { display: flex; flex: none; gap: 2px; margin-block: -10px; margin-inline: 0 -12px; }
 .ks-toast-act { min-height: 44px; padding: 0 12px; border: 0; border-radius: 16px; background: none; color: var(--k-link); font: inherit; font-weight: 700; cursor: pointer; }
 .ks-toast-act:active { background: var(--fill); }
 @media (max-width: 640px) {
-  :root:has(.ks-tabbar) .ks-toasts { bottom: calc(92px + env(safe-area-inset-bottom)); }
-  :root dialog.ks-dialog > .ks-toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+  :root:has(.ks-tabbar) .ks-toasts { inset-block-end: calc(92px + env(safe-area-inset-bottom)); }
+  :root dialog.ks-dialog > .ks-toasts { inset-block: calc(12px + env(safe-area-inset-top)) auto; }
+  /* a full sheet fills the screen: below its head (14px, the 44px Back button, 8px), never over Back */
+  :root dialog.ks-dialog:has(> .sheet.ks-full) > .ks-toasts { inset-block-start: calc(72px + env(safe-area-inset-top)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduce"]) .toast.ks-toast { animation: ks-toast-in var(--dur-bouncy) var(--spring-bouncy) both; }

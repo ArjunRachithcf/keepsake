@@ -20,7 +20,6 @@ export const fr: Catalogue<Messages> = {
     'toast.see': 'Voir',
     'toast.added': 'Ajouté à la liste « {list} ».',
     'toast.addedAnyTime': 'Ajouté à vos souhaits pour toute occasion.',
-    'toast.addedAnyTime@kid': 'Ajouté à tes souhaits pour toute occasion.',
     'toast.addedFor': 'Ajouté aux souhaits {name, de}.',
     'toast.suggested': 'Suggestion envoyée. {names} dit oui ou non.',
     'toast.profileSaved': 'Tailles et goûts enregistrés.',

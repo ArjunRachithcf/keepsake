@@ -40,8 +40,8 @@ function useShopPage(link: string | null, on: boolean): Read | null {
 
 /**
  * What a new wish's toast says, and where its See goes: where it went (your list for that celebration or for any time,
- * a kid's list you keep), or, for a suggestion, who says yes or no: the person, and for a kid their parents (the admins
- * while a kid has none), never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
+ * a kid's list you keep), or, for a suggestion, who says yes or no: the person, or for a kid their parents (the admins
+ * while a kid has none: a kid's own yes still waits for one of them), never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
  * toast comes with slice 5.1).
  */
 export function addedNote({ personId, me, owner, keeps, forId, forName, admins, who }: {
@@ -50,8 +50,9 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, admins, 
 }): { text: string; to?: string } | null {
   const mine = personId === me.id;
   if (!keeps) {
-    const keepers = owner?.role === 'kid' ? (owner.managers.length ? owner.managers : admins) : [];
-    const names = [personId, ...keepers].filter((x, i, all) => x !== me.id && all.indexOf(x) === i).map((x) => who(x).name);
+    // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it
+    const deciders = owner?.role === 'kid' ? (owner.managers.length ? owner.managers : admins) : [personId];
+    const names = deciders.filter((x, i, all) => x !== me.id && all.indexOf(x) === i).map((x) => who(x).name);
     return { text: t('toast.suggested', { names: eitherOf(names) }) };
   }
   if (mine && me.role === 'kid') return null;

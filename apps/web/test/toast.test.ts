@@ -3,6 +3,8 @@
 // politely, drawn on a page with no signed-in providers (a guest's), inside the topmost open sheet (everything outside a
 // modal dialog is inert), out of the page's stretch (elastic.ts) and of the orbs' cards (orbs.ts), above the phone's
 // tab bar, and still under reduced motion. Then what a new wish's toast says.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement as h, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -175,6 +177,15 @@ describe('the toast on the page', () => {
     const moved = document.body.querySelector(':scope > .ks-toasts > .ks-toast')!;
     expect(moved.textContent).toContain('Saved.');
     expect(moved.classList.contains('is-moved')).toBe(true);
+    // read out once: the moved toast is beside the page's live region, not in it, and stays out of it as it fades
+    const live = document.body.querySelector(':scope > .ks-toasts[role="status"]')!;
+    expect(live.textContent).toBe('');
+    expect(moved.parentElement!.hasAttribute('role')).toBe(false);
+    act(() => dismissToast());
+    expect(live.textContent).toBe('');
+    expect(document.body.querySelector('.ks-toast.is-leaving')?.closest('[role="status"]')).toBeNull();
+    await act(() => new Promise<void>((r) => setTimeout(r, 300)));
+    expect(document.querySelector('.ks-toast')).toBeNull();
 
     // a new toast while a sheet leaves: drawn nowhere (the page is still inert) until the sheet is gone
     act(() => root.render(h(WithSheet, { open: true })));
@@ -198,6 +209,24 @@ describe('the toast on the page', () => {
     const after = document.body.querySelector(':scope > .ks-toasts > .ks-toast')!;
     expect(after.textContent).toContain('Added to your wishes for any time.');
     expect(after.classList.contains('is-moved')).toBe(false);
+  });
+
+  it('goes when a sheet opens: never carried over a new sheet\'s Back button, and its See never runs behind a sheet', async () => {
+    const log: string[] = [];
+    act(() => root.render(h(WithSheet, { open: false })));
+    act(() => { toast({ text: 'Added to Sam’s birthday.', action: { label: 'See', run: () => log.push('see') } }); });
+    await frame();
+    expect(document.body.querySelector(':scope > .ks-toasts .ks-toast')?.textContent).toContain('Added to Sam’s birthday.');
+    act(() => root.render(h(WithSheet, { open: true })));
+    await frame();
+    expect(currentToast()).toBeNull();
+    expect(document.querySelector('dialog.ks-dialog .ks-toast')).toBeNull();
+    expect(document.querySelector('.ks-toast:not(.is-leaving)')).toBeNull();
+    expect(log).toEqual([]);
+    // one asked for while the sheet is open is drawn in it, as before
+    act(() => { toast({ text: 'Link made for Godmother.' }); });
+    await frame();
+    expect(document.querySelector('dialog.ks-dialog > .ks-toasts[role="status"] .ks-toast')?.textContent).toContain('Link made for Godmother.');
   });
 
   it('is out of the page\'s stretch and of the orbs\' cards', async () => {
@@ -258,10 +287,31 @@ describe('the toast in the stylesheet', () => {
     const gap = Number(/bottom:\s*calc\((\d+)px/.exec(bar.body)![1]), height = Number(/height:\s*(\d+)px/.exec(bar.body)![1]);
     const above = all.find((r) => r.sel === ':root:has(.ks-tabbar) .ks-toasts')!;
     expect(above.at).toEqual(['@media (max-width: 640px)']);
-    expect(Number(/bottom:\s*calc\((\d+)px/.exec(above.body)![1])).toBeGreaterThanOrEqual(gap + height + 8);
+    expect(Number(/inset-block-end:\s*calc\((\d+)px/.exec(above.body)![1])).toBeGreaterThanOrEqual(gap + height + 8);
     const sheet = all.find((r) => r.sel === ':root dialog.ks-dialog > .ks-toasts')!;
     expect(sheet.at).toEqual(['@media (max-width: 640px)']);
-    expect(sheet.body).toMatch(/bottom:\s*auto/);
+    expect(sheet.body).toMatch(/inset-block:\s*calc\(12px[^;]*\)\s+auto/);
+  });
+
+  it('in a full sheet on a phone, sits below its head, never over the Back button', () => {
+    const head = all.find((r) => r.sel === '.ks-full .sheet-head')!;
+    const top = Number(/padding:\s*calc\((\d+)px/.exec(head.body)![1]);
+    const back = all.find((r) => r.sel === '.ks-full .sheet-head .icon-btn')!;
+    const size = Number(/height:\s*(\d+)px/.exec(back.body)![1]);
+    const full = all.find((r) => r.sel === ':root dialog.ks-dialog:has(> .sheet.ks-full) > .ks-toasts')!;
+    expect(full.at).toEqual(['@media (max-width: 640px)']);
+    expect(Number(/inset-block-start:\s*calc\((\d+)px/.exec(full.body)![1])).toBeGreaterThanOrEqual(top + size + 8);
+  });
+
+  it('is laid out with logical properties (slice 0.7: a right-to-left page needs nothing more)', () => {
+    const mine = all.filter((r) => selectors(r.sel).some((s) => /\.ks-toast/.test(s)));
+    expect(mine.length).toBeGreaterThan(4);
+    for (const r of mine) {
+      expect(r.body, r.sel).not.toMatch(/(^|[;\s])(left|right|top|bottom|(margin|padding)-(left|right|top|bottom))\s*:/);
+      expect(r.body, r.sel).not.toMatch(/translateX/);
+      // a shorthand with a different start and end (four values, or three) is a physical one
+      expect(r.body, r.sel).not.toMatch(/(^|[;\s])(margin|padding)\s*:\s*[^;\s]+\s+[^;\s]+\s+[^;\s]+/);
+    }
   });
 
   it('moves only under no-preference and without data-motion="reduce", by transform and opacity, and not again when moved', () => {
@@ -296,19 +346,45 @@ describe('what a new wish\'s toast says', () => {
       .toEqual({ text: 'Added to Robin’s wishes.', to: '/family/robin' });
   });
 
-  it('says who says yes or no to a suggestion: the person, a kid\'s parents (or the admins), never the suggester', () => {
+  it('says who says yes or no to a suggestion: the person, or a kid\'s parents (or the admins), never the suggester', () => {
     expect(addedNote({ ...base, personId: 'papa', owner: { role: 'adult', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Papa says yes or no.' });
-    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })).toEqual({ text: 'Suggested. Robin, Papa or Maman says yes or no.' });
-    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Robin or Sam says yes or no.' });
-    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['me', 'papa'] }, keeps: false })?.text).toBe('Suggested. Robin or Papa says yes or no.');
+    // a kid's yes alone does not list it (wishes.ts: it then waits for a parent), so a kid is not named as deciding
+    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })).toEqual({ text: 'Suggested. Papa or Maman says yes or no.' });
+    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Sam says yes or no.' });
+    expect(addedNote({ ...base, me: { id: 'kim', role: 'kid' }, personId: 'robin', owner: { role: 'kid', managers: ['papa'] }, keeps: false })?.text).toBe('Suggested. Papa says yes or no.');
   });
 
   it('leaves a kid\'s own wish to slice 5.1, and speaks French in French', async () => {
     expect(addedNote({ ...base, me: { id: 'me', role: 'kid' }, personId: 'me', owner: { role: 'kid', managers: [] }, keeps: true })).toBeNull();
     await setLocale('fr');
     try {
-      expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })?.text).toBe('Suggestion envoyée. Robin, Papa ou Maman dit oui ou non.');
+      expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })?.text).toBe('Suggestion envoyée. Papa ou Maman dit oui ou non.');
       expect(addedNote({ ...base, personId: 'anne2', owner: { role: 'kid', managers: ['me'] }, keeps: true, who: () => ({ me: false, name: 'Anne' }) })?.text).toBe('Ajouté aux souhaits d’Anne.');
     } finally { await setLocale('en'); }
+  });
+});
+
+describe('where a save says what it did', () => {
+  // Each save point, once its call has answered: the call and its toast on one line, the toast after the call, so a save
+  // that fails says nothing and a removed toast is caught here. (A new wish's toast is shown working in
+  // add-and-when.test.ts.)
+  const src = (f: string) => readFileSync(join(import.meta.dirname, '../src', f), 'utf8');
+  const after = (f: string, call: string, key: string) => {
+    const line = src(f).split('\n').find((l) => l.includes(call) && l.includes(`t('${key}'`));
+    expect(line, `${f}: ${call} then ${key}`).toBeDefined();
+    expect(line!.indexOf(`toast({ text: t('${key}'`), `${f}: ${key}`).toBeGreaterThan(line!.indexOf(call));
+  };
+
+  it('sizes and likes, a birthday, the household\'s currency', () => {
+    after('pages/Person.tsx', '/profile`, { method: \'PUT\'', 'toast.profileSaved');
+    after('birthday.tsx', '/birthday`, { method: \'PUT\'', 'toast.birthdaySaved');
+    after('pages/HouseholdPage.tsx', 'api(\'/household\', { method: \'PATCH\'', 'toast.currencySaved');
+  });
+
+  it('a link made (share and draw), a new address, a link kept longer', () => {
+    after('links.tsx', '/links`, { method: \'POST\'', 'toast.linkMade');
+    after('links.tsx', 'api<GuestLinkMade>(make.url', 'toast.linkMade');
+    after('links.tsx', '/address`, { method: \'POST\'', 'toast.addressMade');
+    after('links.tsx', '/keep`, { method: \'POST\'', 'toast.linkKept');
   });
 });

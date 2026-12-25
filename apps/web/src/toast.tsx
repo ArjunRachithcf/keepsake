@@ -12,7 +12,8 @@
 // region from the start (a region inserted together with its words is often not read out). A new toast is placed a
 // frame after it is asked for (a Save that closes its sheet has begun closing it by then), and waits while a
 // sheet above where it goes is still leaving (at most its 420 ms), so it is never written into an inert region; one
-// already shown in a sheet that leaves stays there until the sheet is gone, then moves to <body> without coming in again.
+// already shown in a sheet that leaves stays there until the sheet is gone, then moves to <body> without coming in again
+// or being read out again. A sheet that opens takes the toast away (`layer`).
 //
 // Motion: it rises in on the bouncy spring and fades out; under reduced motion it appears and goes without moving
 // (keepsake.css). It is out of the page (fixed, outside #main), so elastic.ts never stretches it and a drag that starts
@@ -96,9 +97,14 @@ let layers: Layer[] = [];
 let layersVersion = 0;
 const layerListeners = new Set<() => void>();
 
-/** A sheet's dialog opened, started to leave, or is gone (ui.tsx's Sheet). */
+/**
+ * A sheet's dialog opened, started to leave, or is gone (ui.tsx's Sheet). A sheet that opens takes the toast away: the
+ * reader has moved on, and a toast carried into the new sheet would sit over its Back button on a phone, and its See
+ * would change the page behind a sheet that stays open.
+ */
 export function layer(el: HTMLElement, state: 'open' | 'leaving' | 'gone'): void {
   const was = layers.find((l) => l.el === el);
+  if (state === 'open' && (!was || was.leaving)) dismissToast();
   if (state === 'gone') layers = layers.filter((l) => l.el !== el);
   else if (state === 'open') layers = [...layers.filter((l) => l.el !== el), { el, leaving: false }];
   else if (was && !was.leaving) layers = layers.map((l) => (l.el === el ? { el, leaving: true } : l));
@@ -124,23 +130,32 @@ const useLayers = () => {
   return layers;
 };
 
-/** The live region in one place, with the toast in it when it is shown there. */
+/**
+ * The live region in one place, with the toast in it when it is shown there. A toast that moved here (out of a sheet that
+ * left) has been read out already: it is drawn beside the region, in the same spot, so it is not read out again.
+ */
 function Region({ shown, moved, leaving }: { shown: Toast | null; moved: boolean; leaving: boolean }) {
+  const card = shown && <Card key={shown.id} shown={shown} moved={moved} leaving={leaving} />;
   return (
-    <div className="ks-toasts" role="status" data-elastic="off">
-      {shown && (
-        <div key={shown.id} className={`toast toast-ok ks-toast${moved ? ' is-moved' : ''}${leaving ? ' is-leaving' : ''}`}
-          onPointerEnter={() => holdToast(shown.id, true)} onPointerLeave={() => holdToast(shown.id, false)}
-          onFocus={() => holdToast(shown.id, true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) holdToast(shown.id, false); }}>
-          <Icon name="check" />
-          <p className="ks-toast-text">{shown.text}</p>
-          {(shown.action || shown.undo) && (
-            <span className="ks-toast-acts">
-              {shown.action && <button type="button" className="ks-toast-act" onClick={() => { const a = shown.action!; dismissToast(shown.id); a.run(); }}>{shown.action.label}</button>}
-              {shown.undo && <button type="button" className="ks-toast-act" onClick={() => { const u = shown.undo!; dismissToast(shown.id); u(); }}>{t('toast.undo')}</button>}
-            </span>
-          )}
-        </div>
+    <>
+      <div className="ks-toasts" role="status" data-elastic="off">{!moved && card}</div>
+      {moved && card && <div className="ks-toasts" data-elastic="off">{card}</div>}
+    </>
+  );
+}
+
+function Card({ shown, moved, leaving }: { shown: Toast; moved: boolean; leaving: boolean }) {
+  return (
+    <div className={`toast toast-ok ks-toast${moved ? ' is-moved' : ''}${leaving ? ' is-leaving' : ''}`}
+      onPointerEnter={() => holdToast(shown.id, true)} onPointerLeave={() => holdToast(shown.id, false)}
+      onFocus={() => holdToast(shown.id, true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) holdToast(shown.id, false); }}>
+      <Icon name="check" />
+      <p className="ks-toast-text">{shown.text}</p>
+      {(shown.action || shown.undo) && (
+        <span className="ks-toast-acts">
+          {shown.action && <button type="button" className="ks-toast-act" onClick={() => { const a = shown.action!; dismissToast(shown.id); a.run(); }}>{shown.action.label}</button>}
+          {shown.undo && <button type="button" className="ks-toast-act" onClick={() => { const u = shown.undo!; dismissToast(shown.id); u(); }}>{t('toast.undo')}</button>}
+        </span>
       )}
     </div>
   );
@@ -154,8 +169,8 @@ export function Toasts() {
   // where the toast shown now was drawn first, and whether it came in there (a toast that moves does not come in again)
   const [at, setAt] = useState<{ id: number; el: HTMLElement | null } | null>(null);
   // the toast that just went, while it fades out
-  const [gone, setGone] = useState<{ toast: Toast; el: HTMLElement | null } | null>(null);
-  const last = useRef<{ toast: Toast; el: HTMLElement | null } | null>(null);
+  const [gone, setGone] = useState<{ toast: Toast; el: HTMLElement | null; moved: boolean } | null>(null);
+  const last = useRef<{ toast: Toast; el: HTMLElement | null; moved: boolean } | null>(null);
 
   // a toast already drawn stays in its sheet while that sheet leaves; a new one waits for it
   // A new toast is placed a frame later: what was done with it (a sheet closing on Save) has started by then, so it
@@ -179,20 +194,20 @@ export function Toasts() {
   }, [now, el, at]);
 
   useLayoutEffect(() => {
-    if (now) { if (el !== undefined) last.current = { toast: now, el }; return; }
+    if (now) { if (el !== undefined) last.current = { toast: now, el, moved: at !== null && at.id === now.id && at.el !== el }; return; }
     const was = last.current;
     last.current = null;
     if (!was || still()) return;
     setGone(was);
     const timer = setTimeout(() => setGone(null), LEAVE_MS);
     return () => clearTimeout(timer);
-  }, [now, el]);
+  }, [now, el, at]);
   useEffect(() => { if (now) setGone(null); }, [now]);
 
   const top = place.el;
   const inSheet = (target: HTMLElement | null) => {
     if (now && el === target) return { shown: now, moved: at !== null && at.id === now.id && at.el !== target, leaving: false };
-    if (!now && gone && gone.el === target) return { shown: gone.toast, moved: false, leaving: true };
+    if (!now && gone && gone.el === target) return { shown: gone.toast, moved: gone.moved, leaving: true };
     return { shown: null, moved: false, leaving: false };
   };
   // the sheet a toast is kept in while it leaves, if it is not the top one
