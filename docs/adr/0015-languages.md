@@ -87,7 +87,9 @@ screens Keepsake does not draw.
     and set on `<html data-text-size>` before the first paint, like the glass level and the motion. It is in the
     account sheet and at the foot of the guest page and of every page before an account (the welcome, sign-in and the
     one-time links). Above Default the small balls of the orbs are hidden, as at 360 px or less, because they sit at
-    px places clear of the words; `orbs.ts` measures every card again when the size changes.
+    px places clear of the words; `orbs.ts` measures every card again when the size changes. The small orb (a card's
+    `::after`) stays: the words keep clear of it by width (`max-width: calc(100% - 76px)`), which holds at any size. On
+    a phone (480 px or less) above Default the four glass levels take two rows, so none is cut.
 - **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
   ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
   changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.

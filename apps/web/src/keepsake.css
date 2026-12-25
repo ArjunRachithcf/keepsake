@@ -715,6 +715,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-text-size h2 { font-size: 0.9375rem; line-height: 1.3334; font-weight: 600; color: var(--text-2); }
 .ks-text-size .segmented button { height: auto; min-height: 44px; padding-inline: 14px; font-size: 1rem; }
 .ks-auth .ks-text-size { justify-self: center; justify-items: center; }
+@media (max-width: 640px) { .ks-auth .ks-text-size { justify-self: start; justify-items: start; } } /* a phone's words and card are start-aligned */
 .ks-auth .ks-text-size h2 { color: var(--k-soft-on-deep); }
 .ks-auth .ks-text-size .segmented { background: rgba(255, 255, 255, 0.14); }
 .ks-auth .ks-text-size .segmented button { color: #FFFFFF; }
@@ -916,6 +917,18 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .sheet.is-plain .btn-block:not(.btn-destructive, .btn-primary) { background: var(--k-plain); }
 .sheet.is-plain { --k-plain: color-mix(in srgb, var(--k-ink) 6%, var(--k-bg)); }
 :is(.ks-text-size-pick, .ks-glass-pick, .ks-motion-pick) .segmented button { height: 44px; padding: 0 6px; font-size: 1rem; }
+/* a phone's sheet is too narrow for four glass levels in a row above the Default text size, and at Default on a 320 px
+   phone ("Balanced" would be cut): two rows of two, as at 280 px */
+@media (max-width: 480px) {
+  :root[data-text-size] .ks-glass-pick .segmented { grid-template-columns: 1fr 1fr; }
+  :root[data-text-size] .ks-glass-pick .segmented-thumb { display: none; }
+  :root[data-text-size] .ks-glass-pick .segmented button[aria-checked="true"] { background: var(--segment-thumb); }
+}
+@media (max-width: 340px) {
+  .ks-glass-pick .segmented { grid-template-columns: 1fr 1fr; }
+  .ks-glass-pick .segmented-thumb { display: none; }
+  .ks-glass-pick .segmented button[aria-checked="true"] { background: var(--segment-thumb); }
+}
 
 /* everything pressed is 44 px or more */
 .sheet-close { width: 44px; height: 44px; }
@@ -926,7 +939,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* words keep clear of the small orb */
 .has-orbs :is(.ks-block-title, .ks-block-sub, .ks-draw-sub) { max-width: calc(100% - 76px); }
 @media (max-width: 640px) { .ks-page > :is(.ks-draw, .ks-hero, .ks-open, .ks-tell) + .ks-body { padding-top: 22px; } }
-@media (max-width: 360px) { .has-orbs::after { opacity: 0; } .has-orbs :is(.ks-block-title, .ks-block-sub, .ks-draw-sub) { max-width: none; } .ks-auth .ks-auth-title { font-size: 2.75rem; } }
+@media (max-width: 360px) { .has-orbs::after { opacity: 0; } .has-orbs :is(.ks-block-title, .ks-block-sub, .ks-draw-sub) { max-width: none; } .ks-auth .ks-auth-title { font-size: min(2.75rem, 16.5vw); } }
 
 /* text at twice the size on a phone (WCAG 1.4.4): the bar keeps every tab, the year is one column */
 @media (max-width: 280px) {
@@ -949,9 +962,6 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .btn, .ks-page .btn { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }
   .ks-page .row:has(> .row-trail) { flex-wrap: wrap; }
   .ks-page .row-trail { max-width: 100%; margin-left: 0; }
-  .ks-glass-pick .segmented { grid-template-columns: 1fr 1fr; }
-  .ks-glass-pick .segmented-thumb { display: none; }
-  .ks-glass-pick .segmented button[aria-checked="true"] { background: var(--segment-thumb); }
   .ks-auth .ks-auth-title { font-size: 1.6875rem; line-height: 1.1; }
   :is(.ks-text-size-pick, .ks-glass-pick, .ks-motion-pick) .segmented button { font-size: 0.875rem; }
   .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding-top: 40px; }

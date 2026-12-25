@@ -148,4 +148,30 @@ describe('the stylesheet', () => {
   it('gives each of the three a 44 px target on the guest page and the pages before an account', () => {
     expect(all.some((r) => r.sel === '.ks-text-size .segmented button' && /min-height:\s*44px/.test(r.body))).toBe(true);
   });
+
+  // review of 0.7b: at Larger on a 390 px phone "Balanced" was cut (86 px of words in an 83 px button)
+  it('puts the four glass levels in two rows on a phone above Default, and on a 320 px phone at Default', () => {
+    const twoRows = (at: string, sel: string) => all.some((r) => r.at.join() === at && selectors(r.sel).includes(sel) && /grid-template-columns:\s*1fr 1fr/.test(r.body));
+    const noThumb = (at: string, sel: string) => all.some((r) => r.at.join() === at && selectors(r.sel).includes(sel) && /display:\s*none/.test(r.body));
+    expect(twoRows('@media (max-width: 480px)', ':root[data-text-size] .ks-glass-pick .segmented')).toBe(true);
+    expect(noThumb('@media (max-width: 480px)', ':root[data-text-size] .ks-glass-pick .segmented-thumb')).toBe(true);
+    expect(twoRows('@media (max-width: 340px)', '.ks-glass-pick .segmented')).toBe(true);
+    expect(noThumb('@media (max-width: 340px)', '.ks-glass-pick .segmented-thumb')).toBe(true);
+  });
+
+  // review of 0.7b: the 360 px rule set an uncapped 2.75rem, 57.2 px at Larger, past a 320 px phone's content edge
+  it('caps the welcome title by the screen\'s width at every width where it is set in rem', () => {
+    const titles = all.filter((r) => selectors(r.sel).includes('.ks-auth .ks-auth-title') && /font-size:/.test(r.body));
+    expect(titles.length).toBeGreaterThan(1);
+    for (const r of titles) {
+      const size = /font-size:\s*([^;]+);/.exec(r.body)![1].trim();
+      if (r.at.join() === '@media (max-width: 280px)') continue; // 1.6875rem: 35 px at Larger, well inside 280 px
+      expect(size, `${r.at.join()} ${size}`).toMatch(/^min\([\d.]+rem, [\d.]+vw\)$/);
+    }
+  });
+
+  // review of 0.7b: on a phone the pages before an account are start-aligned, so their text size is too
+  it('aligns the text size on the pages before an account to the start on a phone, as their words are', () => {
+    expect(all.some((r) => r.at.join() === '@media (max-width: 640px)' && r.sel === '.ks-auth .ks-text-size' && /justify-self:\s*start/.test(r.body) && /justify-items:\s*start/.test(r.body))).toBe(true);
+  });
 });
