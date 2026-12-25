@@ -413,6 +413,49 @@ describe('invites', () => {
     expect((await call('/api/people/p_mia/invites', sessionCookie(hh, 'p_alex'))).statusCode).toBe(409);
   });
 
+  describe('a link sent to the wrong person', () => {
+    const make = async (who = 'p_alex') => (await call('/api/people/p_mia/invites', sessionCookie(hh, who))).json().url.split('#')[1] as string;
+    const cancel = (who: string, of = 'p_mia') => a.inject({ method: 'DELETE', url: `/api/people/${of}/invites`, headers: { ...H, cookie: sessionCookie(hh, who) } });
+    const opens = async (token: string) => (await call('/api/auth/enrol/options', '', { token })).statusCode === 200;
+    const waiting = async (who: string) => (await a.inject({ url: '/api/household', headers: { cookie: sessionCookie(hh, who) } })).json().people.find((p: { id: string }) => p.id === 'p_mia').invite;
+
+    it('stops when a new one is made', async () => {
+      const [first, second] = [await make(), await make()];
+      expect([await opens(first), await opens(second)]).toEqual([false, true]);
+      expect((await enrolWith(second, 'cred-mia')).statusCode).toBe(200);
+    });
+
+    it('is cancelled by an admin only, even once someone has it open; it is audited, and Mia stays', async () => {
+      const token = await make();
+      expect((await cancel('p_sam')).statusCode).toBe(403);
+      const o = (await call('/api/auth/enrol/options', '', { token })).json(); // open on the wrong person's phone
+      expect((await cancel('p_alex')).statusCode).toBe(204);
+      expect((await call('/api/auth/enrol/verify', '', { challengeId: o.challengeId, response: { id: 'cred-wrong', challenge: o.options.challenge }, label: 'Phone' })).statusCode).toBe(401);
+      expect(hh.select().from(t.passkey).where(eq(t.passkey.personId, 'p_mia')).all()).toEqual([]);
+      expect((await cancel('p_alex')).statusCode).toBe(204); // nothing left to cancel, nothing more audited
+      expect(hh.select().from(t.audit).all().map((x) => [x.action, x.subjectId])).toEqual([['invite_created', 'p_mia'], ['invite_cancelled', 'p_mia']]);
+      expect(await opens(await make())).toBe(true);
+      expect((await cancel('p_alex', 'p_nobody')).statusCode).toBe(404);
+    });
+
+    it('admins see that one waits, and until when; nobody sees its address, others nothing', async () => {
+      expect(await waiting('p_alex')).toBeNull();
+      const token = await make();
+      const w = await waiting('p_alex');
+      expect(Date.parse(w.expiresAt) - Date.parse(w.createdAt)).toBeGreaterThan(6.9 * 86_400_000);
+      expect(JSON.stringify(w)).not.toContain(token);
+      expect(await waiting('p_sam')).toBeNull();
+      await cancel('p_alex');
+      expect(await waiting('p_alex')).toBeNull();
+    });
+
+    it('leaves the person\'s own links alone', async () => {
+      const own = (await call('/api/me/passkeys/invite', sessionCookie(hh, 'p_alex'))).json().url.split('#')[1];
+      await cancel('p_alex', 'p_alex');
+      expect(await opens(own)).toBe(true);
+    });
+  });
+
   it('you add a passkey on another device with your own link; it needs a fresh sign-in', async () => {
     expect((await call('/api/me/passkeys/invite', stale('p_alex'))).statusCode).toBe(403);
     const inv = await call('/api/me/passkeys/invite', sessionCookie(hh, 'p_alex'));

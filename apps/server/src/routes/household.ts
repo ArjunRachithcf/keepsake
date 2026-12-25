@@ -77,6 +77,12 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.auth.invite(r, 'admin', r.params.personId);
   });
 
+  api.delete('/people/:personId/invites', (r) => {
+    admin(r);
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
+    data.auth.cancelInvite(r, r.params.personId);
+  });
+
   api.put('/people/:personId/profile', (r) => {
     const b = object(r.body, ['sizes', 'likes', 'pleaseNo']);
     data.people.setProfile(r, r.params.personId, {

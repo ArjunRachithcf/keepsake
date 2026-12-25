@@ -422,7 +422,7 @@ paths:
     post:
       tags: [household]
       operationId: invitePerson
-      summary: A one-time link (7 days) for someone without a passkey (admins, standalone, a sign-in of the last 10 minutes)
+      summary: A one-time link (7 days) for someone without a passkey; one made before stops working (admins, standalone, a sign-in of the last 10 minutes)
       responses:
         '201':
           description: The link (shown once)
@@ -433,6 +433,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+    delete:
+      tags: [household]
+      operationId: cancelInvite
+      summary: Ends the sign-in link made for someone, at once; nothing happens when none works (admins, standalone)
+      responses:
+        '204': { description: Ended }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /people/{personId}/profile:
     parameters:
@@ -1554,7 +1564,7 @@ components:
     Person:
       type: object
       additionalProperties: false
-      required: [id, name, role, managers, signsIn, birthday]
+      required: [id, name, role, managers, signsIn, invite, birthday]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
@@ -1566,6 +1576,16 @@ components:
         signsIn:
           description: 'Standalone: whether they have a passkey; null under HomersLab'
           type: [boolean, 'null']
+        invite:
+          description: 'Standalone, for admins only: the sign-in link waiting for them (never its address); otherwise null'
+          anyOf:
+            - type: object
+              additionalProperties: false
+              required: [createdAt, expiresAt]
+              properties:
+                createdAt: { $ref: '#/components/schemas/DateTime' }
+                expiresAt: { $ref: '#/components/schemas/DateTime' }
+            - { type: 'null' }
         birthday:
           description: 'Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD when the year is not said; null when not set'
           type: [string, 'null']

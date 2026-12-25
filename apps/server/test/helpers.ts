@@ -76,7 +76,7 @@ export const isPublic = (o: { op: Op }) => security(o).length === 0;
 /** Path parameters naming something real in household() that the admin may act on. */
 const PARAMS: Record<string, Record<string, string>> = {
   getPerson: { personId: 'p_sam' }, editPerson: { personId: 'p_robin' }, removePerson: { personId: 'p_gone' },
-  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_mia' }, invitePerson: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
+  setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_mia' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' },
   setWishOrder: { personId: 'p_alex' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
   approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' },

@@ -188,7 +188,7 @@ export const AUDIT_ACTIONS = [
   // a sheet imported; an admin released an imported reservation.
   'question_removed', 'link_created', 'link_revoked', 'imported', 'reservation_released', 'link_opened', 'link_reissued',
   // The Gate (routes M1): every step of taking over a sign-in is audited, and a reset needs a second admin or a day.
-  'role_changed', 'invite_created', 'reset_asked', 'reset_cancelled', 'reset_confirmed',
+  'role_changed', 'invite_created', 'invite_cancelled', 'reset_asked', 'reset_cancelled', 'reset_confirmed',
   // The Gate's re-attack (B1): the second admin's yes, and every person added (an admin made for the occasion shows).
   'reset_approved', 'person_created',
   // The second re-attack (C2): someone ended another's sessions (the person is told who).

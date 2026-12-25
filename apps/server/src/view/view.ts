@@ -15,6 +15,7 @@ import type * as api from '@keepsake/contracts';
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialDescriptorJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
+import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { birthdays, turns } from '../celebrations/birthdays';
@@ -172,10 +173,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   };
 
   const birthdaysSet = lazy(() => birthdays(db));
+  /** The sign-in link waiting for someone, for admins only: when it was made and until when it works, never the link. */
+  const inviteOf = (p: Person): api.Person['invite'] => {
+    const i = cfg.mode === 'standalone' && viewer.role === 'admin' ? openInvite(db, p.id) : null;
+    return i ? { createdAt: i.createdAt, expiresAt: i.expiresAt } : null;
+  };
   const person = (p: Person): api.Person => ({
     id: p.id, name: p.name, role: p.role,
     managers: p.role === 'kid' ? managersOf(db, p.id) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
+    invite: inviteOf(p),
     birthday: birthdaysSet().get(p.id) ?? null,
   });
 

@@ -52,7 +52,7 @@ export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
   if (e instanceof ApiError && e.status === 401 && e.message === LINK_GONE) {
     return kind === 'setup'
       ? 'This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.'
-      : 'This sign-in link has been used or has expired. Ask whoever made it for a new one.';
+      : 'This sign-in link was used, cancelled or replaced, or it has expired. Ask whoever made it for a new one.';
   }
   return message(e);
 }

@@ -357,9 +357,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A one-time link (7 days) for someone without a passkey (admins, standalone, a sign-in of the last 10 minutes) */
+        /** A one-time link (7 days) for someone without a passkey; one made before stops working (admins, standalone, a sign-in of the last 10 minutes) */
         post: operations["invitePerson"];
-        delete?: never;
+        /** Ends the sign-in link made for someone, at once; nothing happens when none works (admins, standalone) */
+        delete: operations["cancelInvite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1253,6 +1254,11 @@ export interface components {
             managers: components["schemas"]["Id"][];
             /** @description Standalone: whether they have a passkey; null under HomersLab */
             signsIn: boolean | null;
+            /** @description Standalone, for admins only: the sign-in link waiting for them (never its address); otherwise null */
+            invite: {
+                createdAt: components["schemas"]["DateTime"];
+                expiresAt: components["schemas"]["DateTime"];
+            } | null;
             /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD when the year is not said; null when not set */
             birthday: string | null;
         };
@@ -2731,6 +2737,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    cancelInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setProfile: {
