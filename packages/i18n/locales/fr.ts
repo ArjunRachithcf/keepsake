@@ -29,6 +29,13 @@ export const fr: Catalogue<Messages> = {
     'toast.addressMade': 'Nouvelle adresse créée pour {label}.',
     'toast.linkKept': 'Le lien pour {label} dure plus longtemps.',
 
+    'textSize.title': 'Taille du texte',
+    'textSize.default': 'Normale',
+    'textSize.large': 'Grande',
+    'textSize.larger': 'Plus grande',
+    'textSize.foot': 'La taille des mots sur cet appareil. La taille du texte de votre navigateur s’applique aussi.',
+    'textSize.foot@kid': 'La taille des mots sur cet appareil. La taille du texte de ton navigateur s’applique aussi.',
+
     'person.you': 'Vous',
     'person.you@kid': 'Toi',
     'person.someone': 'Quelqu’un',

@@ -8,6 +8,7 @@ import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
 import { Logo } from '../logo';
+import { TextSizePick } from '../text-size';
 
 export function takeToken(): string | null {
   const t = location.hash.slice(1);
@@ -59,7 +60,8 @@ export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
   return message(e);
 }
 
-/** The frame of the pages before an account: the lockup, a line about this Keepsake, the words and the card. */
+/** The frame of the pages before an account: the lockup, a line about this Keepsake, the words and the card, and the
+ *  text size on this device at its foot (slice 0.7b). */
 function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro: ReactNode; children: ReactNode; foot?: ReactNode }) {
   return (
     <main className="ks-auth tone-deep has-orbs" id="main">
@@ -75,6 +77,7 @@ function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro:
           {children}
         </div>
         {foot && <p className="footnote">{foot}</p>}
+        <TextSizePick />
       </div>
     </main>
   );

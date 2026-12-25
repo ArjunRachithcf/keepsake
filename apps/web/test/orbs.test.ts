@@ -287,7 +287,7 @@ describe('the orbs in the page', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     document.body.innerHTML = '<main id="main" class="ks-auth has-orbs" style="width:390px;height:844px;position:relative"><span class="ks-ball" style="position:absolute;width:40px;height:40px;left:200px;top:200px"></span></main>';
   });
-  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete document.documentElement.dataset.motion; document.body.innerHTML = ''; });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete document.documentElement.dataset.motion; delete document.documentElement.dataset.textSize; document.body.innerHTML = ''; });
   const ball = () => document.querySelector<HTMLElement>('.ks-ball')!;
   const settle = async () => { await new Promise((r) => setTimeout(r, 0)); };
 
@@ -325,6 +325,27 @@ describe('the orbs in the page', () => {
     await settle();
     expect(frames.size).toBe(0);
     expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+    stop();
+  });
+
+  it('measures every card again when the text size changes, so a ball the larger text hides moves no more (slice 0.7b)', async () => {
+    media(false);
+    const stop = startOrbs();
+    for (let i = 0; i < 200; i++) flush();
+    expect(ball().style.getPropertyValue('--orb-off')).toMatch(/px/);
+    // what :root[data-text-size] .has-orbs > .ks-ball does in the stylesheet
+    ball().style.display = 'none';
+    document.documentElement.dataset.textSize = 'larger';
+    await settle();
+    expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+    for (let i = 0; i < 200; i++) flush();
+    expect(ball().style.getPropertyValue('--orb-off')).toBe('');
+    // back to Default: the ball is there again and moves
+    ball().style.display = '';
+    delete document.documentElement.dataset.textSize;
+    await settle();
+    for (let i = 0; i < 200; i++) flush();
+    expect(ball().style.getPropertyValue('--orb-off')).toMatch(/px/);
     stop();
   });
 

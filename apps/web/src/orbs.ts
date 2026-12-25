@@ -488,12 +488,17 @@ export function startOrbs(): () => void {
   const motion = new MutationObserver(apply);
   motion.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
   reduced.addEventListener('change', apply);
+  // A new text size (text-size.tsx) moves the words, and above Default takes the small balls away, often without
+  // changing a card's size: every card on screen is measured again.
+  const sized = new MutationObserver(() => { if (!on) return; for (const [el, l] of live) live.set(el, build(el, l)); wake(); });
+  sized.observe(document.documentElement, { attributes: true, attributeFilter: ['data-text-size'] });
   const shown = () => { if (!document.hidden) wake(); };
   document.addEventListener('visibilitychange', shown);
   apply();
   return () => {
     stop();
     motion.disconnect();
+    sized.disconnect();
     reduced.removeEventListener('change', apply);
     document.removeEventListener('visibilitychange', shown);
   };

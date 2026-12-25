@@ -29,6 +29,13 @@ const messages = {
   'toast.addressMade': 'New address made for {label}.',
   'toast.linkKept': 'The link for {label} works longer now.',
 
+  // the text size on this device (text-size.tsx): the account sheet, the guest page and the pages before an account
+  'textSize.title': 'Text size',
+  'textSize.default': 'Default',
+  'textSize.large': 'Large',
+  'textSize.larger': 'Larger',
+  'textSize.foot': 'How large the words are on this device. Your browser’s own text size applies too.',
+
   // people as the reader reads them (household.tsx)
   'person.you': 'You',
   'person.someone': 'Someone',

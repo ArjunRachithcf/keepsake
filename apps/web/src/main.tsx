@@ -11,12 +11,16 @@ import { savedGlass, savedMotion, setGlass, setMotion } from './motion';
 import { startOrbs } from './orbs';
 import { startElastic } from './elastic';
 import { setLocale, startingLanguage } from './i18n';
+import { savedTextSize, setTextSize } from './text-size';
 
 // This device's glass level (the account sheet sets it): there at once, before the first paint glides anywhere.
 setGlass(savedGlass(), false);
 // This device's motion (the account sheet sets it): reduced before anything starts moving. (Full leaves <html> as it
 // is, so a data-motion="reduce" set by anything else stays.)
 if (savedMotion() === 'reduce') setMotion('reduce', false);
+// This device's text size (the account sheet, the guest page and the pages before an account set it): there before the
+// first paint, so nothing is drawn at one size and then another.
+setTextSize(savedTextSize(), false);
 
 // The page's language before anything is drawn (ADR 0015): its chunk loaded and <html lang dir> set, so nothing shows in
 // English first: on a page that may be theirs, the language of the person last signed in here; their saved language is
