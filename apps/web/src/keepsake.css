@@ -662,9 +662,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :is(.ks-open, .ks-hero).tone-violet > .ks-ball { width: 22px; height: 22px; right: 305px; top: 103px; }
   .ks-draw > .ks-ball { display: none; } /* the big circle fills the draw's corner on a wide screen */
 }
+/* on a wide screen the welcome page's lilac cluster hugs the big circle's left flank, as it hugs its lower edge on a
+   phone: the small orb half over it, a ball at its edge above and one beside the small orb below, clear of the logo,
+   the headline and the card at every width from 901 px (orbs.test.ts) */
 @media (min-width: 901px) {
-  .ks-auth > .ks-ball { width: 54px; height: 54px; right: 167px; top: auto; bottom: 49px; }
-  .ks-auth > .ks-ball + .ks-ball { width: 32px; height: 32px; right: 67px; top: auto; bottom: 178px; }
+  .ks-auth > .ks-ball { width: 54px; height: 54px; right: 476px; top: 175px; }
+  .ks-auth > .ks-ball + .ks-ball { width: 32px; height: 32px; right: 466px; top: 34px; }
 }
 @media (max-width: 360px) { .has-orbs > .ks-ball { display: none; } }
 .ks-auth .ks-auth-card::before, .ks-auth .ks-auth-card::after { display: none; }
@@ -690,7 +693,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .notice-error { background: #FFFFFF; color: #A3150F; }
 .ks-auth code { font-size: 15px; color: inherit; }
 @media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: left; } }
-@media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 40px; top: auto; bottom: 48px; } }
+@media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 389px; top: 70px; } }
 
 /* a page before an account comes in: its orbs grow and settle once, the small balls springing in after the big one,
    then keep moving gently (orbs.ts, below). The words rise into place with the lockup, one line after another, done in

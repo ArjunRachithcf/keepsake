@@ -3,7 +3,7 @@
 // each home, the energy stays bounded, nothing tunnels, and with the wander taken away everything settles home. The
 // stylesheet only lets orbs.ts move them where motion is welcome.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { energy, gapTo, IDLE, makeWorld, startOrbs, step, STEP, TUNING, type World } from '../src/orbs';
+import { energy, gapTo, IDLE, makeWorld, startOrbs, step, STEP, swayOf, TUNING, type World } from '../src/orbs';
 import { all, selectors } from './css-rules';
 
 const run = (w: World, seconds: number, drive = 1, each?: (w: World) => void) => {
@@ -183,16 +183,26 @@ describe('the orbs in the stylesheet', () => {
     expect(ball.body).toMatch(/pointer-events:\s*none/);
     expect(ball.body).toMatch(/z-index:\s*0/);
   });
-  it('rests the welcome page\'s balls on a wide screen close enough to the small orb that they meet it now and then', () => {
-    // the wide welcome page (1440 by 900): its small orb and the two balls, as the stylesheet places them
-    const wide = (sel: string) => {
-      const r = all.find((x) => x.sel === sel && x.at.some((a) => /min-width:\s*901px/.test(a)) && /bottom:/.test(x.body))!;
-      const n = (p: string) => parseFloat(new RegExp(`(?:^|;|\\s)${p}:\\s*(-?[\\d.]+)px`).exec(r.body)![1]!);
-      return { size: n('width'), right: n('right'), bottom: n('bottom') };
+  // the wide welcome page, as the stylesheet places its orbs from 901 px: each disc in page px for a given width (the
+  // big circle and the cluster are placed from the top right, so only the width moves them)
+  const wideRule = (sel: string) => {
+    const r = all.filter((x) => x.sel === sel && x.at.some((a) => /min-width:\s*901px/.test(a)) && /(?:^|;|\s)top:/.test(x.body)).pop()!;
+    const n = (p: string) => parseFloat(new RegExp(`(?:^|;|\\s)${p}:\\s*(-?[\\d.]+)px`).exec(r.body)![1]!);
+    expect(r.body, sel).not.toMatch(/bottom:\s*\d/);
+    return { size: n('width'), right: n('right'), top: n('top') };
+  };
+  const wide = (W: number) => {
+    const disc = (d: { size: number; right: number; top: number }) => ({ x: W - d.right - d.size / 2, y: d.top + d.size / 2, r: d.size / 2 });
+    return {
+      circle: disc(wideRule('.ks-auth.has-orbs::before')),
+      orb: disc(wideRule('.ks-auth.has-orbs::after')),
+      b1: disc(wideRule('.ks-auth > .ks-ball')),
+      b2: disc(wideRule('.ks-auth > .ks-ball + .ks-ball')),
     };
+  };
+  it('rests the welcome page\'s balls on a wide screen close enough to the small orb that they meet it now and then', () => {
     const W = 1440, H = 900;
-    const disc = (d: { size: number; right: number; bottom: number }) => ({ x: W - d.right - d.size / 2, y: H - d.bottom - d.size / 2, r: d.size / 2 });
-    const orb = disc(wide('.ks-auth.has-orbs::after')), b1 = disc(wide('.ks-auth > .ks-ball')), b2 = disc(wide('.ks-auth > .ks-ball + .ks-ball'));
+    const { circle, orb, b1, b2 } = wide(W);
     for (const b of [b1, b2]) {
       const gap = dist(b, orb) - b.r - orb.r;
       expect(gap).toBeGreaterThan(0); // clear of it at rest
@@ -200,7 +210,7 @@ describe('the orbs in the stylesheet', () => {
     }
     let touches = 0;
     for (const seed of [1, 2, 3, 4]) {
-      const w = makeWorld(W, H, { x: 1290, y: 50, r: 310 }, [orb, b1, b2], seed);
+      const w = makeWorld(W, H, circle, [orb, b1, b2], seed);
       const was = [false, false];
       run(w, 120, 1, (w) => [1, 2].forEach((j, k) => {
         const now = dist(w.balls[0]!, w.balls[j]!) < w.pair[0]![j]! + 0.3;
@@ -209,6 +219,37 @@ describe('the orbs in the stylesheet', () => {
       }));
     }
     expect(touches / 4 / 4).toBeGreaterThanOrEqual(2); // two touches or more every 30 s, on average
+  });
+  it('rests the wide welcome page\'s cluster against the big circle, as on a phone, so its balls meet it there too', () => {
+    for (const W of [901, 1024, 1280, 1440, 1920]) {
+      const { circle, orb, b1, b2 } = wide(W);
+      const w = makeWorld(W, 900, circle, [orb, b1, b2], 6);
+      const gapOf = (b: { x: number; y: number; r: number }) => dist(b, circle) - b.r - circle.r;
+      // the small orb half over the circle's edge (its centre on it, give or take a sway), as on a phone
+      expect(Math.abs(dist(orb, circle) - circle.r), `${W}`).toBeLessThan(swayOf(orb.r));
+      // the ball above rests at the circle's edge: within its contact reach (sway and the circle's drift), not across the page
+      expect(gapOf(b2), `${W}`).toBeGreaterThan(0);
+      expect(gapOf(b2), `${W}`).toBeLessThan(swayOf(b2.r));
+      // the small orb and the ball above can come up against it (the one below rests on the small orb instead)
+      [0, 2].forEach((i) => {
+        const b = w.balls[i]!;
+        expect(w.withCircle[i], `${W} ${i}`).toBeGreaterThan(0);
+        const closing = dist(b, circle) - w.withCircle[i]!; // how far it must come to bounce off the circle
+        expect(closing, `${W} ${i}`).toBeLessThanOrEqual(TUNING.room * b.amp + w.circle!.amp);
+      });
+      // clear of the logo (left of W - 595 above 232 px) and the headline and the card (from 252 px down)
+      for (const b of [orb, b1, b2]) {
+        expect(b.y + b.r + TUNING.room * swayOf(b.r), `${W}`).toBeLessThan(252 + 26);
+        expect(b.x - b.r, `${W}`).toBeGreaterThan(306 + 4);
+      }
+    }
+    // on the page (seed 6, the welcome page's), a ball comes up against the circle within seconds: a gap of nothing
+    const { circle, orb, b1, b2 } = wide(1440);
+    const w = makeWorld(1440, 900, circle, [orb, b1, b2], 6);
+    let when = -1;
+    run(w, 15, 1, (w) => { if (when < 0 && dist(w.balls[2]!, w.circle!) - w.balls[2]!.r - w.circle!.r <= 0) when = w.t; });
+    expect(when).toBeGreaterThan(0);
+    expect(when).toBeLessThan(15);
   });
 });
 
