@@ -24,6 +24,7 @@ import * as t from '../db/schema';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { Refused } from '../errors';
 import { currency, household, type Person } from '../household/people';
+import { MONEY_MAX, minorDigits } from '../money/currencies';
 import { MAX_WISHES } from '../wishes/wishes';
 import { givenFields } from '../gifts/gifts';
 import { today } from '../celebrations/dates';
@@ -81,9 +82,9 @@ const ANY = new Set(['', 'any', 'any time', 'anytime', 'any occasion', 'none', '
 
 function money(v: string, digits: number): number | null {
   const s = v.replace(/[A-Za-z$€£¥₣\s'’]/g, '').replace(',', '.');
-  if (!/^\d{1,9}(\.\d{1,4})?$/.test(s)) return null;
+  if (!/^\d{1,12}(\.\d{1,4})?$/.test(s)) return null;
   const minor = Math.round(Number(s) * 10 ** digits);
-  return minor <= 100_000_000 ? minor : null;
+  return minor <= MONEY_MAX ? minor : null;
 }
 function webLink(v: string): string | null {
   if (!v) return null;
@@ -139,7 +140,8 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     return found?.length === 1 ? { celebrationId: found[0]!, status: 'matched' } : { celebrationId: null, status: 'unmatched' };
   };
   const inCelebration = peopleByCelebration(db);
-  const digits = (() => { const c = currency(db); return c ? new Intl.NumberFormat('en', { style: 'currency', currency: c }).resolvedOptions().maximumFractionDigits ?? 2 : null; })();
+  const c = currency(db);
+  const digits = c ? minorDigits(c) : null;
   const room = new Map<string, number>();
   const roomOf = (personId: string) => {
     if (!room.has(personId)) {
@@ -239,6 +241,8 @@ export function applyImport(db: Db, me: Person, i: ImportInput, tz = 'UTC', keys
     const tx = asDb(tx0);
     const { plan, make } = planOf(tx, i);
     if (!plan.ready) throw new Refused(409, 'csv_map_names');
+    // Prices are read in the household's currency (planOf drops them without one) and keep it (ADR 0016).
+    const priceCurrency = currency(tx);
     // Only now, with the plan complete and valid: has this file been imported before?
     const seen = fingerprints(i.csv, keys);
     if (seen.some((key) => tx.select().from(t.setting).where(eq(t.setting.key, key)).get())) throw new Refused(409, 'csv_imported_already');
@@ -248,7 +252,7 @@ export function applyImport(db: Db, me: Person, i: ImportInput, tz = 'UTC', keys
       if (!next.has(w.personId)) next.set(w.personId, (tx.select({ p: max(t.wish.position) }).from(t.wish).where(eq(t.wish.personId, w.personId)).get()?.p ?? -1) + 1);
       const id = ulid();
       tx.insert(t.wish).values({
-        id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, quantity: 1, note: w.note,
+        id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceMinor === null ? null : priceCurrency, quantity: 1, note: w.note,
         mostWanted: w.mostWanted ? 1 : 0, position: next.get(w.personId)!, state: 'listed', addedBy: w.personId, createdAt: now, updatedAt: now,
       }).run();
       next.set(w.personId, next.get(w.personId)! + 1);

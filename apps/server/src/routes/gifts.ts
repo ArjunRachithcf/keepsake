@@ -5,9 +5,8 @@ import { GROUP_STATES } from '@keepsake/contracts';
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { bool, claimPatch, int, object, oneOf } from '../validate';
+import { MONEY_MAX as MONEY, bool, claimPatch, int, object, oneOf } from '../validate';
 
-const MONEY = 100_000_000;
 const required = <T>(v: T | undefined, field: Field): T => {
   if (v === undefined) throw Refused.field(field, 'required');
   return v;

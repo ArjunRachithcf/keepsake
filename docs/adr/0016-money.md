@@ -21,17 +21,26 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   budget; from 3.1 the person may pick another for a wish's price only (a currency chip beside the amount; "¥1,299" or
   "45 €" typed sets it; "$" asks which dollars unless the typist already uses one). A group gift's target stays in its
   wish's currency and a draw's budget in the household currency (below). A write is refused only when neither a currency
-  is given nor a household currency exists. Import stamps the household currency.
+  is given nor a household currency exists. Import stamps the household currency. As built in 0.3b: a wish's price is
+  stamped whenever its figure changes, and the same figure sent again (a form sends every field) keeps the currency it
+  had; no price, no currency. A group gift's currency is set when it starts and never changes (`group_gift.currency` is
+  NOT NULL; a raised target and every share are in it). A draw's budget keeps its currency while it has a budget, so an
+  edit that keeps the budget needs no household currency; removing the budget clears it, and a later one is stamped
+  afresh (CHECK `draw_budget_currency`: a budget and its currency come together). `wish.price_currency` has no CHECK
+  yet: `wish` is rebuilt in 0.3c, which can add one.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made); otherwise
   `money_columns` would stamp a NULL currency on them. An invented placeholder currency (`XXX`) was rejected: it would
   show on every price.
 - **Codes are ISO 4217, checked with `Intl`** (`money/currencies.ts`: `isCurrency`, `minorDigits`), so a currency
-  with no minor unit (JPY) or three (KWD) is stored correctly. An unknown code is refused.
+  with no minor unit (JPY) or three (KWD) is stored correctly. An unknown code is refused, the household's included
+  (`PATCH /api/household`). Minor units are Intl's (CLDR's), the same count the web formats with; for a few
+  currencies they differ from ISO 4217's table.
 - **Caps** rise to 100,000,000,000 minor units in the three CHECKs (`group_gift_target`, `share_amount`,
   `draw_budget`, three table rebuilds, safe since ADR 0021), in `validate.ts`, wherever a route or the preview writes
-  the cap, and in `openapi.yaml`.
+  the cap, and in `openapi.yaml`: one constant, `MONEY_MAX` (`money/currencies.ts`). A refusal's numbers may go up to
+  it (`errors.ts`).
 - **The preview keeps the page's currency** (amends ADR 0011, "the price kept only in the household's currency"). A page
   that gives 479.00 EUR proposes EUR 479.00 in a household that uses another currency. The look-up of the shop's page
   for a country that pays in the household's currency stays and wins when it finds a price (shops set their own prices;

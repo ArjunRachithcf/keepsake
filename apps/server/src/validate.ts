@@ -4,7 +4,10 @@ import { CLAIM_STATES, DAY_ANSWERS, LANGUAGES, MAX_DAYS, type Language } from '@
 import { LASTS, OPENS, USUAL, type Limits } from './guests/guests';
 import { Refused, type Field, type Problem } from './errors';
 import { ianaZone } from './celebrations/dates';
-import { isCurrency } from './money/currencies';
+import { MONEY_MAX, isCurrency } from './money/currencies';
+
+// Routes check amounts and currency codes through here (they import nothing else of the server's: ADR 0003).
+export { MONEY_MAX, isCurrency };
 
 export type Body = Record<string, unknown>;
 
@@ -178,7 +181,7 @@ export function wishFields(b: Body, required: boolean): Partial<WishFields> {
   const out: Partial<WishFields> = {
     name: plainText(b, 'name', 120, { required }),
     link: link(b, 'link'),
-    priceMinor: nullableInt(b, 'priceMinor', 0, 100_000_000),
+    priceMinor: nullableInt(b, 'priceMinor', 0, MONEY_MAX),
     quantity: int(b, 'quantity', 1, 99),
     note: nullableText(b, 'note', 500),
     mostWanted: bool(b, 'mostWanted'),

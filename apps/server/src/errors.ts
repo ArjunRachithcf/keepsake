@@ -11,6 +11,8 @@
 // else leaves as "something went wrong". A new refusal adds a code here; a code is never renamed or reused, since a
 // cached page may still know it by that name, and a page that does not know a code shows the English.
 
+import { MONEY_MAX } from './money/currencies';
+
 export const REFUSALS = {
   // the API's own
   something_wrong: 'something went wrong',
@@ -295,7 +297,8 @@ function problemText(problem: Problem, params: Params): string | null {
   let ok = true;
   const text = template.replace(/[#@]/g, (c) => {
     const v = params[names[i++]!];
-    if (c === '#' && typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e9) return String(v);
+    // A limit, never a value: the largest any field has is the money cap (slice 0.3b).
+    if (c === '#' && typeof v === 'number' && Number.isInteger(v) && Math.abs(v) <= MONEY_MAX) return String(v);
     if (c === '@' && Array.isArray(v) && v.length >= 1 && v.length <= 10 && v.every((w) => typeof w === 'string' && WORD.test(w))) return v.join(', ');
     ok = false;
     return '';

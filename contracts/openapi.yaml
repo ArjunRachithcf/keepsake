@@ -2388,7 +2388,7 @@ components:
           anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
         name: { type: string }
         link: { type: [string, 'null'], description: 'As typed; Keepsake never fetches it' }
-        priceMinor: { type: [integer, 'null'], description: 'In minor units of the household currency' }
+        priceMinor: { type: [integer, 'null'], description: 'In minor units of the currency it was typed in (stored with it since money_columns; until slice 3.1 sends it, the household''s for every price written since)' }
         quantity: { type: integer, minimum: 1 }
         note: { type: [string, 'null'] }
         mostWanted: { type: boolean }
@@ -2693,14 +2693,14 @@ components:
       additionalProperties: false
       required: [targetMinor]
       properties:
-        targetMinor: { type: integer, minimum: 1, maximum: 100000000 }
+        targetMinor: { type: integer, minimum: 1, maximum: 100000000000 }
 
     GroupPatch:
       type: object
       additionalProperties: false
       minProperties: 1
       properties:
-        targetMinor: { type: integer, minimum: 1, maximum: 100000000 }
+        targetMinor: { type: integer, minimum: 1, maximum: 100000000000 }
         state: { $ref: '#/components/schemas/GroupState' }
 
     ShareInput:
@@ -2708,7 +2708,7 @@ components:
       additionalProperties: false
       required: [amountMinor]
       properties:
-        amountMinor: { type: integer, minimum: 1, maximum: 100000000 }
+        amountMinor: { type: integer, minimum: 1, maximum: 100000000000 }
 
     WishInput:
       type: object
@@ -2718,7 +2718,7 @@ components:
         personId: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000, description: 'http(s) only, without credentials; stored, never fetched' }
-        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000, description: 'Needs the household''s currency' }
+        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000, description: 'A new figure needs the household''s currency and is stored with it (ADR 0016); the same figure again keeps the currency it had' }
         quantity: { type: integer, minimum: 1, maximum: 99, description: 'Default 1' }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
@@ -2732,7 +2732,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000 }
-        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000 }
+        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000 }
         quantity: { type: integer, minimum: 1, maximum: 99 }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
@@ -2768,7 +2768,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000 }
-        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000 }
+        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000 }
         quantity: { type: integer, minimum: 1, maximum: 99 }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
@@ -3270,7 +3270,7 @@ components:
         celebrationId: { $ref: '#/components/schemas/Id' }
         year: { type: integer }
         on: { $ref: '#/components/schemas/Day', description: 'Its day: the celebration''s day that year' }
-        budgetMinor: { type: [integer, 'null'], description: 'In minor units of the household''s currency' }
+        budgetMinor: { type: [integer, 'null'], description: 'In minor units of the budget''s currency, frozen with the draw (ADR 0016)' }
         kidsDraw: { type: boolean }
         notLastYear: { type: boolean }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 'Nobody opens theirs before it' }
@@ -3327,7 +3327,7 @@ components:
         exclusions: { $ref: '#/components/schemas/Exclusions' }
         kidsDraw: { type: boolean, default: false }
         notLastYear: { type: boolean, default: false }
-        budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000 }
+        budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000000 }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         revealOn: { anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }], description: 'A day after the celebration, or null (never, the default)' }
 
@@ -3339,7 +3339,7 @@ components:
         exclusions: { $ref: '#/components/schemas/Exclusions' }
         kidsDraw: { type: boolean }
         notLastYear: { type: boolean }
-        budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000 }
+        budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000000 }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         revealOn: { anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
 

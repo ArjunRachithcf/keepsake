@@ -477,7 +477,7 @@ function participantGifts(db: Db, NOW = '2026-11-01T10:00:00.000Z') {
     { id: 'cl_2', wishId: 'w_sam_book', giverId: 'p_robin', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW },
     { id: 'cl_3', wishId: 'w_mia_kite', giverId: 'p_sam', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW },
   ]).run();
-  db.insert(t.groupGift).values({ wishId: 'w_quinn_lamp', organizerId: 'p_alex', targetMinor: 5000, state: 'open', createdAt: NOW, updatedAt: NOW }).run();
+  db.insert(t.groupGift).values({ wishId: 'w_quinn_lamp', organizerId: 'p_alex', targetMinor: 5000, currency: 'CHF', state: 'open', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.share).values([
     { id: 'sh_1', wishId: 'w_quinn_lamp', giverId: 'p_sam', amountMinor: 1000, createdAt: NOW, updatedAt: NOW },
     { id: 'sh_2', wishId: 'w_quinn_lamp', giverId: 'p_robin', amountMinor: 1000, createdAt: NOW, updatedAt: NOW },

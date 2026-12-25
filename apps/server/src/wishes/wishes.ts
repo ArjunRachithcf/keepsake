@@ -75,8 +75,16 @@ function checkFor(db: Db, personId: string, celebrationId: string | null): void 
   if (celebrationId !== null && !isIn(db, celebrationId, personId)) throw new Refused(400, 'wish_celebration');
 }
 
-function checkPrice(db: Db, priceMinor: number | null): void {
-  if (priceMinor !== null && !currency(db)) throw new Refused(409, 'no_currency_yet');
+/**
+ * A price and its currency as written (ADR 0016): a new price is in the household's currency; no price, no currency;
+ * the same figure again (a form sends every field) keeps the one it had, so an edit of the note relabels nothing.
+ */
+function priced(db: Db, priceMinor: number | null, was?: Pick<Wish, 'priceMinor' | 'priceCurrency'>): { priceMinor: number | null; priceCurrency: string | null } {
+  if (priceMinor === null) return { priceMinor, priceCurrency: null };
+  if (was && was.priceMinor === priceMinor && was.priceCurrency) return { priceMinor, priceCurrency: was.priceCurrency };
+  const code = currency(db);
+  if (!code) throw new Refused(409, 'no_currency_yet');
+  return { priceMinor, priceCurrency: code };
 }
 
 /** At most this many wishes on a person's list (listed and waiting), and this many of one person's suggestions waiting for another. */
@@ -96,7 +104,7 @@ const nextPosition = (db: Db, personId: string) =>
 export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wish {
   const owner = mustGetPerson(db, personId);
   checkFor(db, owner.id, i.celebrationId);
-  checkPrice(db, i.priceMinor);
+  const price = priced(db, i.priceMinor);
   const state: WishState = owner.id === me.id ? (me.role === 'kid' ? 'awaiting_parent' : 'listed')
     : managesKid(db, me, owner) ? 'listed' : 'suggested';
   if (state === 'suggested') {
@@ -107,7 +115,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   const now = new Date().toISOString();
   const id = ulid();
   db.insert(t.wish).values({
-    id, personId: owner.id, celebrationId: i.celebrationId, name: i.name.trim(), link: i.link, priceMinor: i.priceMinor,
+    id, personId: owner.id, celebrationId: i.celebrationId, name: i.name.trim(), link: i.link, ...price,
     quantity: i.quantity, note: i.note?.trim() || null, mostWanted: i.mostWanted ? 1 : 0, position: nextPosition(db, owner.id),
     state, addedBy: me.id, createdAt: now, updatedAt: now,
   }).run();
@@ -119,13 +127,13 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
   if (patch.celebrationId !== undefined) checkFor(db, w.personId, celebrationId);
-  if (patch.priceMinor !== undefined) checkPrice(db, patch.priceMinor);
+  const price = patch.priceMinor === undefined ? {} : priced(db, patch.priceMinor, w);
   // A kid's change to a listed wish goes back to a manager before others see it again.
   const state: WishState = w.state === 'listed' && me.role === 'kid' && me.id === w.personId ? 'awaiting_parent' : w.state;
   db.update(t.wish).set({
     name: patch.name?.trim() ?? w.name,
     link: patch.link === undefined ? w.link : patch.link,
-    priceMinor: patch.priceMinor === undefined ? w.priceMinor : patch.priceMinor,
+    ...price,
     quantity: patch.quantity ?? w.quantity,
     note: patch.note === undefined ? w.note : patch.note?.trim() || null,
     mostWanted: patch.mostWanted === undefined ? w.mostWanted : patch.mostWanted ? 1 : 0,

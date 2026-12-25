@@ -208,7 +208,7 @@ export const wish = sqliteTable('wish', {
   name: text('name').notNull(),
   /** Stored as typed, never fetched (spec §8: adding from a link comes in M5 through a hardened egress). */
   link: text('link'),
-  /** In minor units of the household's currency. */
+  /** In minor units of `price_currency` (money/currencies.ts `minorDigits`). */
   priceMinor: integer('price_minor'),
   quantity: integer('quantity').notNull().default(1),
   note: text('note'),
@@ -225,6 +225,12 @@ export const wish = sqliteTable('wish', {
   wasFor: text('was_for').references(() => celebration.id, { onDelete: 'set null' }),
   /** Its picture's name, a new one with each picture (wish_picture); null without one. */
   pictureId: text('picture_id'),
+  /**
+   * The currency the price was typed in (ISO 4217, ADR 0016): the household's when it was written (slice 0.3b; a
+   * person picks another from slice 3.1). Null exactly when there is no price; never changed by a change of the
+   * household's currency. Not CHECKed: `wish` is rebuilt in 0.3c, not here.
+   */
+  priceCurrency: text('price_currency'),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
@@ -341,6 +347,7 @@ export const claim = sqliteTable('claim', {
 export const groupGift = sqliteTable('group_gift', {
   wishId: text('wish_id').primaryKey().references(() => wish.id, { onDelete: 'cascade' }),
   organizerId: text('organizer_id').references(() => person.id, { onDelete: 'set null' }),
+  /** In minor units of `currency`, as every share of it. */
   targetMinor: integer('target_minor').notNull(),
   state: text('state', { enum: ['open', 'bought', 'given'] }).notNull(),
   givenOn: text('given_on'),
@@ -350,9 +357,11 @@ export const groupGift = sqliteTable('group_gift', {
   updatedAt: text('updated_at').notNull(),
   /** The day its target last went up after someone chipped in: once a day at most (Gate re-attack 2, Q3). */
   raisedOn: text('raised_on'),
+  /** The currency of its target and shares (ISO 4217, ADR 0016): the household's when it was started; it never changes. */
+  currency: text('currency').notNull(),
 }, (t) => [
   check('group_gift_state', sql`${t.state} IN ('open', 'bought', 'given')`),
-  check('group_gift_target', sql`${t.targetMinor} BETWEEN 1 AND 100000000`),
+  check('group_gift_target', sql`${t.targetMinor} BETWEEN 1 AND 100000000000`),
   check('group_gift_given', sql`(${t.state} = 'given') = (${t.givenOn} IS NOT NULL)`),
 ]);
 
@@ -361,6 +370,7 @@ export const share = sqliteTable('share', {
   id: text('id').primaryKey(),
   wishId: text('wish_id').notNull().references(() => groupGift.wishId, { onDelete: 'cascade' }),
   giverId: text('giver_id').references(() => person.id, { onDelete: 'set null' }),
+  /** In minor units of its group gift's currency. */
   amountMinor: integer('amount_minor').notNull(),
   named: integer('named').notNull().default(0),
   createdAt: text('created_at').notNull(),
@@ -368,7 +378,7 @@ export const share = sqliteTable('share', {
 }, (t) => [
   uniqueIndex('share_wish_giver').on(t.wishId, t.giverId),
   index('share_giver').on(t.giverId),
-  check('share_amount', sql`${t.amountMinor} BETWEEN 1 AND 100000000`),
+  check('share_amount', sql`${t.amountMinor} BETWEEN 1 AND 100000000000`),
   check('share_named', sql`${t.named} IN (0, 1)`),
 ]);
 
@@ -397,6 +407,7 @@ export const draw = sqliteTable('draw', {
   celebrationId: text('celebration_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
   year: integer('year').notNull(),
   rulesVersion: integer('rules_version').notNull(),
+  /** In minor units of `budget_currency`. */
   budgetMinor: integer('budget_minor'),
   kidsDraw: integer('kids_draw').notNull().default(0),
   notLastYear: integer('not_last_year').notNull().default(0),
@@ -416,9 +427,15 @@ export const draw = sqliteTable('draw', {
   createdBy: text('created_by').references(() => person.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+  /**
+   * The budget's currency (ISO 4217, ADR 0016): the household's when a budget was first set, then frozen with the draw
+   * while it has a budget; null exactly when it has none.
+   */
+  budgetCurrency: text('budget_currency'),
 }, (t) => [
   uniqueIndex('draw_celebration_year').on(t.celebrationId, t.year),
-  check('draw_budget', sql`${t.budgetMinor} IS NULL OR ${t.budgetMinor} BETWEEN 1 AND 100000000`),
+  check('draw_budget', sql`${t.budgetMinor} IS NULL OR ${t.budgetMinor} BETWEEN 1 AND 100000000000`),
+  check('draw_budget_currency', sql`(${t.budgetMinor} IS NULL) = (${t.budgetCurrency} IS NULL)`),
   check('draw_flags', sql`${t.kidsDraw} IN (0, 1) AND ${t.notLastYear} IN (0, 1)`),
 ]);
 

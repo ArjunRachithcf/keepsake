@@ -31,6 +31,7 @@ export function openDb(file: string): Db {
   // asker). The WAL keeps older copies of a page until a checkpoint: `checkpoint` below, at every tick of the queue.
   client.pragma('secure_delete = ON');
   const db = drizzle(client, { schema });
+  amountsHaveACurrency(client);
   migrate(client, migrationsDir());
   // The household's data is for Keepsake's user only, whatever the umask was (main.ts sets 077 too).
   if (file !== ':memory:') for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600);
@@ -74,6 +75,30 @@ export function migrate(client: Database.Database, migrationsFolder: string): vo
   } finally {
     client.pragma('foreign_keys = ON');
   }
+}
+
+/**
+ * Before `money_columns` (slice 0.3b, ADR 0016) gives every amount the household's currency: stops the start, with a
+ * message for whoever runs Keepsake, when a wish price, a group gift (its target, and so its shares) or a draw budget
+ * is stored and the household has no currency (`setCurrency(null)` after they were made). Stamping them with nothing,
+ * or with an invented currency, would mislabel every one. Does nothing on a new database, or once the migration is in.
+ */
+export function amountsHaveACurrency(client: Database.Database): void {
+  const has = (table: string, column?: string) => {
+    const cols = client.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[];
+    return column === undefined ? cols.length > 0 : cols.some((c) => c.name === column);
+  };
+  if (!has('wish') || has('wish', 'price_currency')) return;
+  if (has('setting') && client.prepare("SELECT 1 FROM setting WHERE key = 'currency'").get()) return;
+  const n = (sql: string) => (client.prepare(sql).get() as { n: number }).n;
+  const prices = n('SELECT count(*) n FROM wish WHERE price_minor IS NOT NULL');
+  const gifts = has('group_gift') ? n('SELECT count(*) n FROM group_gift') : 0;
+  const budgets = has('draw', 'budget_minor') ? n('SELECT count(*) n FROM draw WHERE budget_minor IS NOT NULL') : 0;
+  if (prices + gifts + budgets === 0) return;
+  throw new Error(`Keepsake did not start: the database holds ${prices} wish price(s), ${gifts} group gift(s) and ${budgets} draw budget(s), `
+    + 'and the household has no currency. From this release every amount keeps the currency it was typed in, and these '
+    + 'were typed in the household\'s. Start the previous release, have an admin set the household\'s currency, then start '
+    + 'this release again. Nothing was changed.');
 }
 
 /** Throws, naming up to 10 of them, if any row points at a row that is not there. */
