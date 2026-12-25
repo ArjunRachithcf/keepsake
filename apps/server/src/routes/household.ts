@@ -2,7 +2,7 @@
 // are HomersLab's, so adding, changing and removing them answers 409 (kids' managers stay Keepsake's).
 import { ROLES } from '@keepsake/contracts';
 import type { Config } from '../config';
-import type { Data } from '../data';
+import { isBirthday, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Req, Router } from '../router';
 import { bool, ids, object, oneOf, plainText, sizes, strings } from '../validate';
@@ -56,6 +56,14 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     const list = ids(object(r.body, ['managerIds']), 'managerIds', { max: 20 });
     if (!list) throw Refused.field('managerIds', 'required');
     data.people.setManagers(r, r.params.personId, list);
+    return data.view(r).person(r.params.personId);
+  });
+
+  api.put('/people/:personId/birthday', (r) => {
+    const b = object(r.body, ['birthday']);
+    if (b.birthday === undefined) throw Refused.field('birthday', 'required');
+    if (b.birthday !== null && !isBirthday(b.birthday)) throw new Refused(400, 'birthday: a day (YYYY-MM-DD, or MM-DD without the year), or null');
+    data.people.setBirthday(r, r.params.personId, b.birthday);
     return data.view(r).person(r.params.personId);
   });
 

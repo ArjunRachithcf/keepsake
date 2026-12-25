@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
+import { BirthdayForm } from '../birthday';
 import { Large } from '../blocks';
 import { inDays, longDay, since } from '../format';
 import { useHousehold } from '../household';
@@ -28,7 +29,7 @@ export function Person({ id }: { id: string }) {
   const [page, setPage] = useRows<PersonPage>();
   const [all, setAll] = useState<Celebration[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | null>(null);
+  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | 'birthday' | null>(null);
   const [asking, setAsking] = useState(false);
   const { added } = useAdding();
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -59,6 +60,7 @@ export function Person({ id }: { id: string }) {
   const canAsk = Boolean(page.questions) && !page.keeps;
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = page.keeps ? `Add a wish for ${p.name}` : `Suggest a wish for ${p.name}`;
+  const setsBirthday = page.keeps || me.role === 'admin';
   const canRemove = me.role === 'admin' && household.mode === 'standalone' && !self;
 
   const signOutKid = async () => {
@@ -75,7 +77,7 @@ export function Person({ id }: { id: string }) {
   const wishes = [...page.wishes].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
   const count = `${page.wishes.length}\u00a0${page.wishes.length === 1 ? 'wish' : 'wishes'}`;
-  const line = [next ? `${next.name} ${next.daysUntil <= 31 ? inDays(next.daysUntil) : `on ${longDay(next.nextDate)}`}` : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
+  const line = [next ? `${next.birthdayOf === p.id && next.turns ? `${self ? 'Turning' : 'Turns'} ${next.turns}` : next.name} ${next.daysUntil <= 31 ? inDays(next.daysUntil) : `on ${longDay(next.nextDate)}`}` : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
 
   return (
     <>
@@ -88,10 +90,11 @@ export function Person({ id }: { id: string }) {
       </header>
       <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
-      {(canAsk || page.keeps) && (
+      {(canAsk || page.keeps || setsBirthday) && (
         <div className="ks-quick">
           {canAsk && <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="ask" />Ask {p.name} something</button>}
           {page.keeps && <button type="button" className="btn" onClick={() => setSheet('profile')}>Sizes and likes</button>}
+          {setsBirthday && <button type="button" className="btn" onClick={() => setSheet('birthday')}>{p.birthday ? 'Birthday' : self ? 'Add your birthday' : 'Add their birthday'}</button>}
         </div>
       )}
       <div className="ks-two">
@@ -132,9 +135,10 @@ export function Person({ id }: { id: string }) {
 
       </div>
       {canAsk && <AskSheet name={p.name} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet full={sheet !== 'profile'} title={sheet === 'profile' ? 'Sizes and likes' : sheet?.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? 'Your birthday' : `${p.name}’s birthday`) : sheet === 'profile' ? 'Sizes and likes' : sheet && typeof sheet === 'object' && sheet.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
-        {sheet && sheet !== 'profile' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
+        {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
+        {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
   );

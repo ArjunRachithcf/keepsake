@@ -17,6 +17,7 @@ import type { Config } from '../config';
 import type { Db } from '../db/open';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
+import { birthdays, turns } from '../celebrations/birthdays';
 import { daysBetween, nextDate, today } from '../celebrations/dates';
 import { currency, hasPasskey, household, keeps, managersOf, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
@@ -170,10 +171,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return p ? { id: p.id, name: p.name } : null;
   };
 
+  const birthdaysSet = lazy(() => birthdays(db));
   const person = (p: Person): api.Person => ({
     id: p.id, name: p.name, role: p.role,
     managers: p.role === 'kid' ? managersOf(db, p.id) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
+    birthday: birthdaysSet().get(p.id) ?? null,
   });
 
   /**
@@ -285,7 +288,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const days = daysBetween(now, next);
     return {
       id: c.id, name: c.name, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
-      poster: c.poster, recurrence: c.recurrence, host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
+      poster: c.poster, recurrence: c.recurrence, birthdayOf: c.birthdayOf, turns: turns(c, next), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
       canEdit: canChange(viewer, c),
       draw: drawSummary(c),

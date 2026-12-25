@@ -40,7 +40,7 @@ function OnTheYear({ c, tone }: { c: Celebration; tone: Tone }) {
   const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : ''].filter(Boolean);
   return (
     <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
-      <b>{c.name}</b><span>{longDay(c.nextDate)}</span>{more.map((x) => <span key={x}>{x}</span>)}
+      <b>{c.name}</b><span>{longDay(c.nextDate)}</span>{c.turns !== null && <span>Turns {c.turns}</span>}{more.map((x) => <span key={x}>{x}</span>)}
     </Link>
   );
 }
@@ -99,7 +99,7 @@ export function Celebrations() {
 }
 
 export function CelebrationView({ id }: { id: string }) {
-  const { me, person } = useHousehold();
+  const { me, person, reload } = useHousehold();
   const go = useGo();
   const ask = useConfirm();
   const [page, setPage] = useRows<CelebrationPage>();
@@ -123,8 +123,8 @@ export function CelebrationView({ id }: { id: string }) {
   return <CelebrationBody page={page} all={all} error={error} setError={setError} load={load} sheet={sheet} setSheet={setSheet} h1={h1}
     remove={async () => {
       const c = page.celebration;
-      if (!(await ask({ title: `Remove ${c.name}?`, body: 'Its wishes stay, for any time. Its draw goes with it.', confirm: `Remove ${c.name}`, dismiss: 'Keep it', destructive: true }))) return;
-      try { await api(`/celebrations/${c.id}`, { method: 'DELETE' }); go('/celebrations'); } catch (e) { setError(message(e)); }
+      if (!(await ask({ title: `Remove ${c.name}?`, body: `Its wishes stay, for any time. Its draw goes with it.${c.birthdayOf ? ' The birthday is no longer set.' : ''}`, confirm: `Remove ${c.name}`, dismiss: 'Keep it', destructive: true }))) return;
+      try { await api(`/celebrations/${c.id}`, { method: 'DELETE' }); if (c.birthdayOf) await reload(); go('/celebrations'); } catch (e) { setError(message(e)); }
     }}
     meId={me.id} known={(pid) => Boolean(person(pid))} />;
 }
@@ -138,7 +138,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
-  const more = [c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
+  const more = [c.turns !== null ? `turns ${c.turns}` : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? `Add a wish for ${c.name}` : null, () => setSheet('wish'));
   const back = { to: '/celebrations', label: 'The year' };
@@ -207,7 +207,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
 const YEARLY = /birthday|christmas|xmas|anniversary|name day|hanukkah|diwali|eid/i;
 
 function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; onDone: (c?: Celebration) => void }) {
-  const { household, me } = useHousehold();
+  const { household, me, reload } = useHousehold();
   const id = useId();
   const [name, setName] = useState(celebration?.name ?? '');
   const [date, setDate] = useState(celebration?.date ?? '');
@@ -237,6 +237,7 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
       if (!celebration && drawBody) {
         try { await api(`/celebrations/${c.id}/draw`, { method: 'POST', body: drawBody }); } catch (err) { setMade({ c, why: message(err) }); return; }
       }
+      if (celebration?.birthdayOf) await reload();
       onDone(celebration ? undefined : c);
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
@@ -261,13 +262,14 @@ function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; o
         <Field label="Date" id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="Place" id={`${id}-p`} hint="Optional."><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
       </div>
-      <Switch label="Every year" hint={yearly ? 'On: it comes back each year, and its wishes follow.' : 'Off: once, on this day.'} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />
+      {/* a birthday stays yearly, and theirs */}
+      {!celebration?.birthdayOf && <Switch label="Every year" hint={yearly ? 'On: it comes back each year, and its wishes follow.' : 'Off: once, on this day.'} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
       <fieldset className="ks-checks">
         <legend className="field-label">For whom</legend>
         <p className="hint">Whose wishes it has: the birthday person, or everyone at Christmas.</p>
         <span className="ks-checks-row">
           {household.people.map((p) => (
-            <Check key={p.id} label={p.id === me.id ? `${p.name} (you)` : p.name} checked={people.includes(p.id)} onChange={(on) => {
+            <Check key={p.id} label={p.id === me.id ? `${p.name} (you)` : p.name} checked={people.includes(p.id)} disabled={p.id === celebration?.birthdayOf} onChange={(on) => {
               setPeople(on ? [...people, p.id] : people.filter((x) => x !== p.id));
               if (on && (p.role !== 'kid' || draw.kidsDraw)) setDraw({ ...draw, people: [...draw.people, p.id] });
             }} />

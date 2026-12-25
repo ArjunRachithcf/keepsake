@@ -3,6 +3,7 @@
 // Keepsake's own in both modes (HomersLab's household API may give them later).
 import { and, count, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { ulid } from 'ulid';
+import { dropBirthday, renameBirthday } from '../celebrations/birthdays';
 import type { Db } from '../db/open';
 import { asDb } from '../db/open';
 import * as t from '../db/schema';
@@ -91,6 +92,7 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
   const id = p.id;
   db.transaction((tx) => {
     tx.update(t.person).set({ name, role }).where(eq(t.person.id, id)).run();
+    if (name !== p.name) renameBirthday(asDb(tx), id, p.name, name);
     // Since when they are an admin (Gate re-attack B1): a second admin's yes to a reset counts after a week only.
     if (role === 'admin' && p.role !== 'admin') tx.update(t.person).set({ adminSince: new Date().toISOString() }).where(eq(t.person.id, id)).run();
     if (role !== 'admin') tx.update(t.person).set({ adminSince: null }).where(eq(t.person.id, id)).run();
@@ -127,6 +129,7 @@ export function removePerson(db: Db, id: string, by: string): void {
     if (notGiven.length) tx.delete(t.share).where(and(eq(t.share.giverId, id), inArray(t.share.wishId, notGiven))).run();
     tx.update(t.claim).set({ named: 0 }).where(eq(t.claim.giverId, id)).run();
     tx.update(t.share).set({ named: 0 }).where(eq(t.share.giverId, id)).run();
+    dropBirthday(asDb(tx), id);
     tx.delete(t.person).where(eq(t.person.id, id)).run();
   });
 }

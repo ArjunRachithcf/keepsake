@@ -4,12 +4,13 @@
 // their own page (Family › their name › Remove).
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
-import { dateTime, weekdayDate } from '../format';
+import { BirthdayForm } from '../birthday';
+import { birthdayText, dateTime, weekdayDate } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
-import { Avatar, Check, MadeLink, Notice, PageHead, TopLine, useConfirm } from '../ui';
+import { Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -28,6 +29,7 @@ export function HouseholdPage() {
   const [error, setError] = useState<string | null>(null);
   /** What appears under one person's row: their new sign-in link, or what a reset is waiting for. */
   const [under, setUnder] = useState<{ person: string; link?: OneTimeLink; text?: string } | null>(null);
+  const [birthday, setBirthday] = useState<Person | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState<Person['role']>('adult');
   const [currency, setCurrency] = useState(household.currency ?? '');
@@ -118,6 +120,7 @@ export function HouseholdPage() {
                 <span className="row-main">
                   <span className="row-title">{p.id === me.id ? `${p.name} (you)` : p.name}</span>
                   <span className="row-sub">{roleLabel(p)}{standalone ? (p.signsIn === false ? ' · no passkey yet' : ' · signs in with a passkey') : ''}</span>
+                  {p.birthday && <span className="row-sub">Birthday {birthdayText(p.birthday)}</span>}
                   {p.role === 'kid' && (
                     <fieldset className="ks-checks" style={{ marginTop: 10 }}>
                       <legend className="row-sub wrap">Parents approve {p.name}’s wishes (none ticked: the admins)</legend>
@@ -131,8 +134,9 @@ export function HouseholdPage() {
                     </fieldset>
                   )}
                 </span>
-                {standalone && (
-                  <span className="row-trail">
+                <span className="row-trail">
+                  <button type="button" className="btn btn-sm" onClick={() => setBirthday(p)}>{p.birthday ? 'Change birthday' : 'Add birthday'}<span className="sr-only"> ({p.name})</span></button>
+                  {standalone && <>
                     {p.signsIn === false && (
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => void run(async () => setUnder({ person: p.id, link: await api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }) }))}>
                         Make a sign-in link<span className="sr-only"> for {p.name}</span>
@@ -140,8 +144,8 @@ export function HouseholdPage() {
                     )}
                     {p.id !== me.id && p.signsIn && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>Sign out their devices<span className="sr-only"> ({p.name})</span></button>}
                     {p.signsIn && p.role !== 'admin' && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>Reset passkeys<span className="sr-only"> ({p.name})</span></button>}
-                  </span>
-                )}
+                  </>}
+                </span>
               </li>,
               under?.person === p.id && under.link ? (
                 <MadeLink key={`${p.id}-link`} indented title={`A one-time link for ${p.name}`} url={under.link.url}>
@@ -163,6 +167,9 @@ export function HouseholdPage() {
           <ImportWizard celebrations={celebrations} />
         </Sec>
       </div>
+      <Sheet title={birthday?.id === me.id ? 'Your birthday' : `${birthday?.name ?? ''}’s birthday`} open={birthday !== null} onClose={() => setBirthday(null)}>
+        {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
+      </Sheet>
     </>
   );
 }
