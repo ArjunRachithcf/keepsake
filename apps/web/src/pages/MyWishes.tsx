@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { Block, Large, Strip, titled, tones, type Tone } from '../blocks';
+import { Block, Large, listsWords, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, Orbs } from '../countdown';
 import { day, shortMoney } from '../format';
 import { useHousehold } from '../household';
@@ -40,7 +40,7 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>): List[] {
 }
 
 export function MyWishes({ list: open }: { list?: string }) {
-  const { me } = useHousehold();
+  const { me, name } = useHousehold();
   const { add, added } = useAdding();
   const [home, setHome, setHomeNow] = useRows<Home>();
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +198,7 @@ export function MyWishes({ list: open }: { list?: string }) {
           </> : <p className="ks-step-title">What would you like?</p>}
         </div>
         {next && <Link to={`/celebrations/${next.id}`} className={`ks-next-link${draw === 'ready' ? ' is-draw' : ''}`}>
-          <span>{draw === 'ready' ? 'The names are drawn. See yours' : draw === 'opened' ? 'See who you give to' : `See everyone’s lists for ${next.name}`}</span><Icon name="chevronRight" />
+          <span>{draw === 'ready' ? 'The names are drawn. See yours' : draw === 'opened' ? 'See who you give to' : listsWords(next, me.id, name).go}</span><Icon name="chevronRight" />
         </Link>}
       </header>
       <div className="ks-first">
