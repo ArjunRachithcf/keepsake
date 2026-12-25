@@ -1,5 +1,5 @@
 // The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, the glass level
-// on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
+// and the motion on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { YourBirthday } from './birthday';
 import { day, weekdayDate } from './format';
 import { useFreshSignIn } from './fresh';
 import { roleLabel, useHousehold } from './household';
-import { GLASS_LEVELS, savedGlass, setGlass, type GlassLevel } from './motion';
+import { currentMotion, GLASS_LEVELS, MOTION_LEVELS, savedGlass, setGlass, setMotion, type GlassLevel, type MotionLevel } from './motion';
 import { PushSwitch, unsubscribeThisDevice } from './notify';
 import { Avatar, Group, MadeLink, Notice, Sheet, useConfirm } from './ui';
 
@@ -22,6 +22,7 @@ export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onCl
     <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
       <YourBirthday />
       <GlassLevel />
+      <MotionPick />
       <PushSwitch />
       {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}
     </Sheet>
@@ -69,6 +70,25 @@ export function GlassLevel() {
         ))}
       </div>
       <p className="group-foot">How much the bars and sheets let through on this device. Words stay readable at every level; Solid has no glass at all.</p>
+    </section>
+  );
+}
+
+/** Motion on this device: Full or Reduced (kept in this browser only); the system's Reduce motion always wins. */
+export function MotionPick() {
+  const [level, setLevel] = useState<MotionLevel>(currentMotion);
+  const pick = (v: MotionLevel) => { setLevel(v); setMotion(v); };
+  const pos = MOTION_LEVELS.findIndex((l) => l.id === level);
+  return (
+    <section className="ks-section ks-motion-pick" aria-labelledby="motion-level">
+      <div className="group-head"><h2 id="motion-level">Motion</h2></div>
+      <div className="segmented" role="radiogroup" aria-labelledby="motion-level" style={{ '--n': 2, '--pos': pos } as React.CSSProperties}>
+        <span className="segmented-thumb" aria-hidden="true" />
+        {MOTION_LEVELS.map((l) => (
+          <button key={l.id} type="button" role="radio" aria-checked={l.id === level} onClick={() => pick(l.id)}>{l.label}</button>
+        ))}
+      </div>
+      <p className="group-foot">Reduced keeps the orbs still and stops the stretch at a page's edge on this device. Your device's own Reduce motion setting always applies.</p>
     </section>
   );
 }

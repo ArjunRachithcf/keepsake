@@ -8,6 +8,8 @@ import type { DayPlan } from '../src/api';
 import { firstToday, untilWords } from '../src/countdown';
 import { counted, ranked } from '../src/days';
 import { HoldToOpen } from '../src/hold';
+import { MotionPick } from '../src/account';
+import { currentMotion, savedMotion, setMotion } from '../src/motion';
 import { inPlaces, landing, moved } from '../src/reorder';
 import { FAR, follow } from '../src/swipe';
 import { CountUp, Typed } from '../src/typed';
@@ -116,4 +118,37 @@ it('a name that writes itself and a price that counts up are read whole at once,
   expect([...host.querySelectorAll('.sr-only')].map((x) => x.textContent)).toEqual(['Espresso cups', 'CHF 129.50']);
   await wait(1100);
   expect([...host.querySelectorAll('p')].map((x) => x.textContent)).toEqual(['Espresso cups', 'CHF 129.50']);
+});
+
+describe('the motion on this device', () => {
+  afterEach(() => { delete document.documentElement.dataset.motion; });
+  it('keeps Reduced in this browser and says so on <html>, which everything that moves watches; Full takes it away', () => {
+    expect(savedMotion()).toBe('full');
+    setMotion('reduce');
+    expect(document.documentElement.dataset.motion).toBe('reduce');
+    expect(savedMotion()).toBe('reduce');
+    setMotion('full');
+    expect(document.documentElement.dataset.motion).toBeUndefined();
+    expect(savedMotion()).toBe('full');
+  });
+  it('shows Reduced where <html> already asks for it, even if this device never chose', () => {
+    document.documentElement.dataset.motion = 'reduce';
+    expect(currentMotion()).toBe('reduce');
+  });
+  it('leaves a data-motion="reduce" that something else set before the app started (only Reduced is applied at start)', async () => {
+    const [{ readFileSync }, { join }] = await Promise.all([import('node:fs'), import('node:path')]);
+    const main = readFileSync(join(import.meta.dirname, '../src/main.tsx'), 'utf8');
+    expect(main).toMatch(/if \(savedMotion\(\) === 'reduce'\) setMotion\('reduce', false\)/);
+    expect(main).not.toMatch(/setMotion\(savedMotion\(\)/);
+  });
+  it('is a switch in the account sheet: Reduced stops the motion at once', () => {
+    act(() => root.render(h(MotionPick)));
+    const [full, reduced] = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(full!.getAttribute('aria-checked')).toBe('true');
+    act(() => reduced!.click());
+    expect(reduced!.getAttribute('aria-checked')).toBe('true');
+    expect(document.documentElement.dataset.motion).toBe('reduce');
+    act(() => full!.click());
+    expect(document.documentElement.dataset.motion).toBeUndefined();
+  });
 });
