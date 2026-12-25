@@ -17,7 +17,7 @@ const WARNINGS: Record<ImportPlan['warnings'][number]['kind'], string> = {
   link_dropped: 'a link that is not a web address (left out)', price_dropped: 'a price that is not a number, or no currency yet (left out)',
   buyer_unknown: '“Bought by” is nobody who could claim it (no claim made)', not_in_celebration: 'a celebration the person is not part of (any time instead)', note_cut: 'a note cut to 500 characters',
 };
-const counted = <K extends string>(xs: K[], words: Record<K, string>) =>
+export const counted = <K extends string>(xs: K[], words: Record<K, string>) =>
   // a reason or warning this release has no words for is left out, not written as "undefined" (slice 0.8)
   Object.entries(xs.reduce<Record<string, number>>((m, k) => ({ ...m, [k]: (m[k] ?? 0) + 1 }), {}))
     .filter(([k]) => Object.hasOwn(words, k)).map(([k, n]) => `${n} with ${words[k as K]}`);

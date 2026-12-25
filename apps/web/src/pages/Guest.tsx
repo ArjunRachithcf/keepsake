@@ -13,7 +13,7 @@ import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, sin
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
-import { AskSheet } from '../questions';
+import { AskSheet, knownQuestions } from '../questions';
 import type { Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
@@ -298,12 +298,13 @@ function GuestWish({ wish, to, occasion, currency, named, onChanged }: { wish: W
   );
 }
 
-function GuestQuestions({ questions, name, onAsk }: { questions: AskedQuestion[]; name: string; onAsk: () => void }) {
+export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQuestion[]; name: string; onAsk: () => void }) {
   return (
     <section className="ks-section" aria-labelledby="g-q">
       <h2 className="group-head" id="g-q">Questions and answers</h2>
       <ul className="group glass">
-        {questions.map((q) => (
+        {/* a newer server's question state renders no row (slice 0.8) */}
+        {knownQuestions(questions).map((q) => (
           <li key={q.id} className="row is-top">
             <span className="row-main">
               <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
