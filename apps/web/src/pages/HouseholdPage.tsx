@@ -183,7 +183,7 @@ export function HouseholdPage() {
           <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : `Someone leaves the household in ${edge}. A child added here is removed from their own page.`}</p>
         </Sec>
 
-        <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; revoking one stops it at once.">
+        <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; Stop ends one at once.">
           <LinksList plain title="Guest links" />
         </Sec>
 

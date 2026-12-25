@@ -120,13 +120,13 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     return g;
   };
   /** Under homerslab, guests reach Keepsake only once its edge promises to let them in (KEEPSAKE_EDGE_GUESTS). */
-  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guest links are off on this home server'); };
+  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guest links are off until guests can reach Keepsake'); };
   /** Whoever holds a link and no session yet, with the browser's own household session, if any: one the link is not for is refused (H1, defence in depth). */
   const stranger = (r: Req) => {
     guestsOn();
     const req = fastifyRequestOf(r);
     // The edge's other promise: whose try it is. Without a client's address every guest would share one limit.
-    if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guest links are off on this home server');
+    if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guest links are off until guests can reach Keepsake');
     const c = callerOf(cfg, db, req);
     return { req, by: c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person ?? null };
   };
@@ -467,7 +467,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
     calendar: {
       make: (r: Req, i: FeedInput) => {
-        if (!cfg.calendarLinks) throw new Refused(409, 'calendar links are off on this home server');
+        if (!cfg.calendarLinks) throw new Refused(409, 'calendar links are off until calendars can reach Keepsake');
         return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
       },
       change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },

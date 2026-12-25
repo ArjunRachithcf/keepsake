@@ -77,9 +77,9 @@ export const MESSAGES = [
   // guest links (M4, ADR 0009)
   'a kid\'s parent shares their wishes', 'another grown-up shares someone\'s wishes, never they themselves',
   'at most 20 links for one person', 'at most 100 celebrations for one host', 'no such link', 'a draw holds at most 50 guests', 'tell us your name first',
-  'someone in the household has that name: add something to tell them apart', 'guest links are off on this home server',
+  'someone in the household has that name: add something to tell them apart', 'guest links are off until guests can reach Keepsake',
   // the calendar link
-  'calendar links are off on this home server', 'a grown-up makes a calendar link', 'no calendar link yet',
+  'calendar links are off until calendars can reach Keepsake', 'a grown-up makes a calendar link', 'no calendar link yet',
   'choose at least one thing to show',
   'admins release an imported reservation', 'no such reservation',
   'this link has ended', 'token or link: one of them', 'a draw link ends with its draw\'s day',

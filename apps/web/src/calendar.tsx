@@ -1,6 +1,6 @@
 // Keepsake in the person's own calendar: the family's year at a link their calendar follows (one per grown-up, shown once,
 // theirs to replace and stop), and one celebration added once. The two differ in one thing, said where either is
-// chosen: a followed one moves by itself. Where the home server lets no calendar in (household.calendarLinks), no link is made.
+// chosen: a followed one moves by itself. Where the edge lets no calendar in (household.calendarLinks), no link is made.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, saveGuestFile, type CalendarLink, type CalendarLinkMade, type CalendarShows } from './api';
 import { dateTime, timeZone } from './format';

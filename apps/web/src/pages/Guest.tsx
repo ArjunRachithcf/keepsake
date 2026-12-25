@@ -26,6 +26,10 @@ const linkInAddress = () => new URLSearchParams(location.search).get('link');
 /** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
 let exchanged: Promise<GuestPage> | undefined;
 type Key = { token: string } | { link: string };
+/** The server's refusal while guests cannot reach Keepsake (KEEPSAKE_EDGE_GUESTS unset, or no client address from the
+ * edge): not the link's fault, so it is not "opened on two devices", and the link stays in the address for later. */
+export const GUESTS_OFF = 'guest links are off until guests can reach Keepsake';
+const guestsOff = (e: unknown) => e instanceof ApiError && e.status === 409 && e.message === GUESTS_OFF;
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
 /** The guest's frame before there is a list to show. */
@@ -39,7 +43,7 @@ export function Guest() {
   const [page, setPage] = useState<GuestPage | null>(null);
   // the household's days and times, before anything on the page writes one
   if (page) setTimeZone(page.timeZone);
-  const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | null>(null);
+  const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +53,7 @@ export function Guest() {
     if (e instanceof EdgeRedirect) setError(message(e));
     else if (e instanceof ApiError && e.status === 401) setEnded('gone');
     else if (e instanceof ApiError && e.status === 410) setEnded('ended');
+    else if (guestsOff(e)) setEnded('off');
     else if (e instanceof ApiError && e.status === 409) setEnded('elsewhere');
     else setError(message(e));
   };
@@ -77,7 +82,7 @@ export function Guest() {
       setKey({ link: p.link });
       setPage(p);
     } catch (e) {
-      if (e instanceof ApiError && [401, 409, 410].includes(e.status)) history.replaceState(null, '', location.pathname);
+      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !guestsOff(e)) history.replaceState(null, '', location.pathname);
       failed(e);
     }
   };
@@ -90,13 +95,21 @@ export function Guest() {
       </Frame>
     );
   }
+  if (ended === 'off') {
+    return (
+      <Frame>
+        <PageHead title="Guests can’t come in yet" />
+        <Notice title="Nothing is wrong with your link">This household hasn’t opened its door to guests yet. Keep the link and try it again later, or tell whoever sent it.</Notice>
+      </Frame>
+    );
+  }
   if (ended) {
     return (
       <Frame>
         <PageHead title={ended === 'elsewhere' ? 'Opened on two devices already' : 'This link does not open'} />
         {ended === 'elsewhere'
           ? <Notice title="A link opens on two devices">It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
-          : <Notice title="It opens nothing (any more)">It may have been revoked, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
+          : <Notice title="It opens nothing (any more)">It may have been stopped, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
         {ended === 'elsewhere' && <section className="ks-stack ks-guest-first"><AskForLink link={key} /></section>}
       </Frame>
     );

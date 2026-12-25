@@ -47,7 +47,7 @@ describe('guests through the edge', () => {
     const made = await send('POST', '/api/people/p_robin/links', ALEX, { label: 'Godmother' });
     expect(made.statusCode, made.body).toBe(201);
     const token = made.json().url.split('#')[1];
-    const off = [409, { error: 'guest links are off on this home server' }];
+    const off = [409, { error: 'guest links are off until guests can reach Keepsake' }];
     for (const [headers, from] of [[{}, PROXY], [via('not an address'), PROXY], [via('198.51.100.7'), '203.0.113.9']] as const) {
       const r = await send('POST', '/api/guest/session', headers, { token }, from);
       expect([r.statusCode, r.json()]).toEqual(off);

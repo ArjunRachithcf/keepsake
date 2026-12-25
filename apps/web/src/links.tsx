@@ -4,7 +4,7 @@
 // longer gives it both again on the same address. New address (the same link, a new token) is the way back for a guest
 // who lost it or used up the two devices it opens on; Stop ends it and frees what they only said they would get. A new
 // link's address is shown to its maker once: only its hash is kept.
-// Where the home server lets no guest in (household.guestLinks), no link is made.
+// Where the edge lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
 import { ago, day, longDay, numericDate, until } from './format';
