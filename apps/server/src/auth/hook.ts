@@ -17,7 +17,7 @@ export type AuthMode = 'public' | 'person' | 'guest';
 export interface Caller { person: Person; via: 'homerslab' | 'session'; session?: Session }
 
 declare module 'fastify' {
-  interface FastifyContextConfig { auth?: AuthMode; signIn?: boolean }
+  interface FastifyContextConfig { auth?: AuthMode; signIn?: boolean; calendar?: boolean }
   interface FastifyRequest { caller?: Caller; guest?: GuestLink }
 }
 

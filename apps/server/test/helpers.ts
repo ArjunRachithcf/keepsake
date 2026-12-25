@@ -17,6 +17,8 @@ import { nextDate } from '../src/celebrations/dates';
 export const ORIGIN = 'http://localhost:8080';
 /** A guest link's token in the tests (made up; 43 characters like every token). */
 export const GUEST_TOKEN = 'G'.repeat(43);
+/** Sam's calendar link (withM4). */
+export const CALENDAR_TOKEN = 'C'.repeat(43);
 
 /** The tests' sealing key (made up for them; never a real one). */
 export const TEST_KEY = Buffer.alloc(32, 7).toString('base64');
@@ -85,6 +87,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   nameOnGift: { wishId: 'w_robin_scarf' },
   startGroupGift: { wishId: 'w_mia_bike' }, editGroupGift: { wishId: 'w_mia_bike' }, endGroupGift: { wishId: 'w_mia_bike' },
   chipIn: { wishId: 'w_sam_pan' }, withdrawShare: { wishId: 'w_sam_pan' },
+  readCalendar: { token: CALENDAR_TOKEN }, celebrationFile: { celebrationId: 'c_xmas' },
   getCelebration: { celebrationId: 'c_xmas' }, editCelebration: { celebrationId: 'c_xmas' }, removeCelebration: { celebrationId: 'c_old' },
   mergeBirthdays: { celebrationId: 'c_b1' }, splitBirthdays: { celebrationId: 'c_b3' }, // withM4()
   askDays: { celebrationId: 'c_b3' }, pickDay: { celebrationId: 'c_b2' }, answerDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, remindDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, dropDay: { celebrationId: 'c_b1', planId: 'dp_b1' },
@@ -103,6 +106,7 @@ const PARAMS: Record<string, Record<string, string>> = {
 
 /** Bodies that name something real where a bare sample would be refused. */
 const BODIES: Record<string, unknown> = {
+  makeCalendarLink: { celebrations: true, birthdays: true, giftDays: false }, changeCalendarLink: { celebrations: true, birthdays: false, giftDays: true },
   addPerson: { name: 'Jordan', role: 'adult' },
   addChild: { name: 'Nora', birthday: '2021-06-04', guardian: true, managerIds: ['p_sam'] },
   editHousehold: { currency: 'CHF' },
@@ -260,6 +264,7 @@ export function withM4(db: Db): Db {
   // Robin's is asked about, by Alex, without Robin.
   db.insert(t.dayPlan).values({ id: 'dp_b1', celebrationId: 'c_b1', forDate: '2026-12-01', was: '2026-12-01', hidden: 1, open: 1, askedBy: 'p_alex', createdAt: NOW }).run();
   db.insert(t.dayOption).values({ id: 'do_b1', planId: 'dp_b1', date: '2026-12-05' }).run();
+  db.insert(t.calendarFeed).values([['p_sam', CALENDAR_TOKEN], ['p_alex', 'c'.repeat(43)]].map(([personId, token]) => ({ personId: personId!, tokenHash: hashToken(token!), celebrations: 1, birthdays: 1, giftDays: 0, createdAt: NOW }))).run();
   // M5: a mug Sam gave Alex last Christmas (received: Alex writes its thank-you).
   db.insert(t.wish).values({ id: 'w_alex_mug', personId: 'p_alex', name: 'A blue mug', state: 'listed', position: 6, addedBy: 'p_alex', createdAt: NOW, updatedAt: NOW }).run();
   db.insert(t.claim).values({ id: 'cl_mug', wishId: 'w_alex_mug', giverId: 'p_sam', quantity: 1, state: 'given', givenOn: '2025-12-24', createdAt: NOW, updatedAt: NOW }).run();

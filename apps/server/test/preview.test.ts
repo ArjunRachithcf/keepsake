@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import * as t from '../src/db/schema';
 import { EgressError, createEgress, type Egress } from '../src/net/egress';
-import { minorUnits, plain, proposal, readPage } from '../src/wishes/preview';
+import { minorUnits, pageFor, plain, proposal, readPage } from '../src/wishes/preview';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
 
 describe('reading a page', () => {
@@ -41,6 +41,41 @@ describe('reading a page', () => {
     const offers = ld({ '@type': 'Product', name: 'Set', offers: [{ price: '1', priceCurrency: 'EUR', sku: 'small' }, { price: '2', priceCurrency: 'EUR', sku: 'large' }] });
     expect(read(offers, 'https://shop.test/set?sku=large').amount).toBe('2');
   });
+  it('what it costs now: not a crossed-out price, not a 0, a sale before the price it was', () => {
+    const spec = (...x: unknown[]) => ld({ '@type': 'Product', name: 'Kite', offers: { '@type': 'Offer', priceSpecification: x } });
+    expect(read(spec({ priceType: 'https://schema.org/ListPrice', price: '99', priceCurrency: 'CHF' }, { price: '79', priceCurrency: 'CHF' })).amount).toBe('79');
+    expect(read(spec({ priceType: 'https://schema.org/ListPrice', price: '99', priceCurrency: 'CHF' })).amount).toBe('99');
+    const meta = (k: string, v: string) => `<meta property="product:${k}" content="${v}">`;
+    const price = meta('price:amount', '99') + meta('price:currency', 'CHF');
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '0', priceCurrency: 'EUR' } }) + price)).toEqual({ name: 'Kite', amount: '99', currency: 'CHF' });
+    expect(read(price + meta('sale_price:amount', '79')).amount).toBe('79');
+    // a sale with dates may be over
+    expect(read(price + meta('sale_price:amount', '79') + meta('sale_price_dates', '2020-01-01/2020-02-01')).amount).toBe('99');
+  });
+  it('the product the page is about: never the price of another one beside it', () => {
+    const kite = { '@type': 'Product', name: 'Kite', url: '/p/kite/', offers: { price: '34', priceCurrency: 'CHF' } };
+    const rope = { '@type': 'Product', name: 'Rope', url: '/p/rope', offers: { price: '5', priceCurrency: 'CHF' } };
+    const list = (...x: unknown[]) => ({ '@type': 'ItemList', itemListElement: x.map((item) => ({ '@type': 'ListItem', item })) });
+    expect(read(ld(list(rope), kite))).toEqual({ name: 'Kite', amount: '34', currency: 'CHF' });
+    expect(read(ld(rope, kite), 'https://shop.test/p/kite?from=mail').name).toBe('Kite');
+    expect(read(ld({ '@type': 'Product', name: 'Kite' }, rope))).toEqual({ name: 'Kite', amount: null, currency: null });
+    // written twice, once without its price
+    expect(read(ld({ '@type': 'Product', name: 'Kite' }, kite)).amount).toBe('34');
+    // a page of many products names none of them
+    expect(read(`<title>All toys</title>${ld(list(rope, kite))}`)).toEqual({ name: 'All toys', amount: null, currency: null });
+  });
+  it('a price in the page\'s visible parts, when it says only one; line breaks inside a JSON-LD text', () => {
+    const cur = '<meta itemprop="priceCurrency" content="CHF">';
+    expect(read(`<title>Kite</title>${cur}<span class="p" itemprop="price" content="19.90">now 19.90</span>`)).toEqual({ name: 'Kite', amount: '19.90', currency: 'CHF' });
+    expect(read(`<title>Kite</title>${cur}<b itemprop="price"> 19.90 </b><b itemprop="price">19.90</b>`).amount).toBe('19.90');
+    expect(read(`<title>Kite</title>${cur}<b itemprop="price">19.90</b><b itemprop="price">5.00</b>`).amount).toBeNull();
+    expect(read('<script type="application/ld+json">{"@type":"Product","name":"Kite","description":"a\nb","offers":{"price":"9","priceCurrency":"CHF"}}</script>')).toEqual({ name: 'Kite', amount: '9', currency: 'CHF' });
+  });
+  it('a currency said beside the price, or in it; "$" alone is many countries\'', () => {
+    expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '9' } }) + '<meta property="og:price:currency" content="CHF">').currency).toBe('CHF');
+    const minor = (amount: string) => proposal('l', { name: 'Kite', amount, currency: null }, 'CHF').pagePrice;
+    expect([minor('CHF 25.–'), minor('25,50 €'), minor('$25'), minor('25'), minor('CHFX 25')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'EUR', amountMinor: 2550 }, null, null, null]);
+  });
   it('a page that keeps robots out names no wish; a product called so does', () => {
     for (const title of ['Just a moment...', 'Attention Required! | Cloudflare', 'Access Denied', 'Robot Check', '404 Not Found', 'Are you a human?']) expect(read(`<title>${title}</title>`).name, title).toBeNull();
     expect(read(ld({ '@type': 'Product', name: 'Just a moment (a novel)' })).name).toBe('Just a moment (a novel)');
@@ -57,7 +92,7 @@ describe('reading a page', () => {
   });
 
   it('a page made to be slow to read is not: no pattern runs over the page, tags are counted and bounded', () => {
-    for (const html of ['<script'.repeat(150_000), `<script type="application/ld+json">${'['.repeat(90_000)}</script>`, '<meta '.repeat(170_000) + '>', `<meta content="${'"'.repeat(900_000)}`, '<title>'.repeat(140_000), `<${'a'.repeat(1 << 20)}`]) {
+    for (const html of ['<script'.repeat(150_000), `<script type="application/ld+json">${'['.repeat(90_000)}</script>`, '<meta '.repeat(170_000) + '>', `<meta content="${'"'.repeat(900_000)}`, '<title>'.repeat(140_000), 'itemprop '.repeat(200_000) + '>', '<' + ' itemprop=price'.repeat(130_000) + '>', '<b itemprop=price>'.repeat(110_000), `<${'a'.repeat(1 << 20)}`]) {
       const t = performance.now();
       readPage(html);
       expect(performance.now() - t, html.slice(0, 20)).toBeLessThan(500);
@@ -128,6 +163,37 @@ describe('POST /api/link-preview', () => {
     expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 } });
     expect(asked).toEqual(['shop https://shop.test/kite?ref=1']);
     unchanged();
+  });
+
+  // As www.motelamiio.com writes it (2026-12-25): euros at the pasted address, francs at the shop's page for Switzerland.
+  const alt = (lang: string, href: string) => `<link rel="alternate" hreflang="${lang}" href="${href}">`;
+  const set = (price: string, currency: string, more = '') => `<html lang="de">${more}<script type="application/ld+json">${JSON.stringify({ '@context': 'http://schema.org/', '@id': '/products/set#product', '@type': 'Product', name: 'Azure set', offers: { '@type': 'Offer', price, priceCurrency: currency } })}</script>
+    <script type="application/ld+json">{"@type":"Product","@id":"/products/set#product","color":"azur"}</script>`;
+  const PASTED = 'https://shop.test/products/set?variant=46646558949689';
+  const euros = set('479.00', 'EUR', alt('de', 'https://shop.test/products/set') + alt('en-CH', 'https://shop.test/en-ch/products/set') + alt('de-CH', 'https://shop.test/de-ch/products/set'));
+  it('a shop that answers in another money is asked for its page where the household pays, once', async () => {
+    const swiss = 'https://shop.test/de-ch/products/set?variant=46646558949689';
+    const pages: Record<string, string> = { [PASTED]: euros, [swiss]: set('619.00', 'CHF') };
+    const seen: string[] = [];
+    const egress: Egress = { request: async (url) => { seen.push(url); if (!pages[url]) throw new EgressError('network', 'x'); return { status: 200, type: 'text/html', body: Buffer.from(pages[url]), url }; } };
+    const { post, unchanged } = await start(SHOP, egress);
+    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, pagePrice: { currency: 'CHF', amountMinor: 61900 } });
+    expect(seen).toEqual([PASTED, swiss]);
+    // Its page there cannot be read, or says no francs either: the euros it said stand, and nothing else is asked.
+    for (const there of [undefined, set('479.00', 'EUR', alt('de-CH', 'https://shop.test/another'))]) {
+      seen.length = 0;
+      if (there) pages[swiss] = there; else delete pages[swiss];
+      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 47900 } });
+      expect(seen).toEqual([PASTED, swiss]);
+    }
+    unchanged();
+  });
+  it('the page for a country: the page\'s language first, the same shop only', () => {
+    expect(pageFor(euros, PASTED, 'CHF')).toContain('/de-ch/');
+    expect(pageFor(euros.replace('lang="de"', 'lang="en"'), PASTED, 'CHF')).toContain('/en-ch/');
+    expect(pageFor(euros, PASTED, 'GBP')).toBeNull();
+    expect(pageFor(alt('de-CH', 'https://www.shop.ch/set'), 'https://shop.de/set', 'CHF')).toBe('https://www.shop.ch/set');
+    for (const bad of ['https://elsewhere.test/set', 'http://shop.test/set', 'https://192.168.1.1/', 'javascript:alert(1)', PASTED]) expect(pageFor(alt('de-CH', bad), PASTED, 'CHF'), bad).toBeNull();
   });
 
   it('turned off, or with egress off: nothing is fetched', async () => {

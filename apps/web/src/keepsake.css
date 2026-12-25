@@ -563,6 +563,26 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 
 /* ======================================================================== the new look: the year, the draw, a guest's page */
 .ks-year-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ks-year-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+/* your own calendar */
+.ks-cal-shows { margin-top: 14px; }
+.ks-cal-shows .ks-switch-row { min-height: 66px; padding: 9px 0; border-bottom: 1px solid var(--k-rule); }
+.ks-cal-shows .hint, dialog .ks-cal-every .hint { font-size: 16px; line-height: 21px; }
+.ks-cal-shows .ks-switch-row label, .ks-cal-every .ks-switch-row label { min-height: 0; font-weight: 600; }
+.ks-cal-add + .ks-hero-edit { margin-left: 18px; }
+.ks-cal-warn { scroll-margin-bottom: 130px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--k-soft); color: var(--k-on-soft); font-size: 16px; line-height: 22px; }
+.ks-cal-ways { margin-top: 10px; }
+.ks-cal-way { display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 68px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.ks-cal-way > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ks-cal-way b { font-weight: 600; }
+.ks-cal-way small { font-size: 16px; line-height: 21px; color: var(--k-mute); }
+.ks-cal-way .icon { flex: none; width: 20px; height: 20px; }
+.ks-cal-link { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 12px 12px 16px; border-radius: 20px; background: var(--k-key); }
+.ks-cal-link code { flex: 1; min-width: 0; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; user-select: all; }
+.ks-cal-link .btn { flex: none; }
+.ks-cal-ends { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.ks-cal-done { margin-top: 20px; }
+.ks-cal-add { justify-self: start; min-height: 48px; margin-top: 14px; padding: 8px 22px; border: 0; border-radius: 24px; background: #FFFFFF; color: #1D1D1F; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .ks-year-cols, .ks-year li { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; }
 .ks-year-cols { padding-bottom: 8px; font-size: 16px; font-weight: 600; color: var(--k-mute); }
 .ks-year ol { margin: 0; padding: 0; list-style: none; }

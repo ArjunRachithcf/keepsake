@@ -20,6 +20,7 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns } from '../celebrations/birthdays';
 import { daysBetween, occurrence, today } from '../celebrations/dates';
+import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
@@ -160,7 +161,7 @@ const byMorning = (a: Question, b: Question) => b.deliverAt.localeCompare(a.deli
 /** A one-time link, from what createInvite returned (data.ts hands it over; routes never get one to pass). */
 export const linkAnswer = (owner: object, i: { url: string; expiresAt: Date }): Viewed<api.OneTimeLink> => mark(owner, { url: str(i.url), expiresAt: i.expiresAt.toISOString() });
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'signOutUrl' | 'inviteUrl'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'signOutUrl' | 'inviteUrl' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -619,6 +620,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const ns = noticesOf(db, viewer.id).flatMap(noticeOf);
       return answer({ notices: ns, unread: ns.filter((n) => !n.read).length });
     },
+    /** The viewer's own calendar link: what it shows and when it was last read, never its address again. */
+    calendar: (): Viewed<api.CalendarLink> => answer({ link: feedOf(db, viewer.id) }),
+    /** A calendar link just made, with its address: shown this once. */
+    calendarMade: (url: string): Viewed<api.CalendarLinkMade> => answer({ link: feedOf(db, viewer.id)!, url: str(url) }),
+    /** What the viewer's calendar reads: the dates they may see (celebrations/calendar.ts), nothing about gifts or draws. */
+    calendarFile: () => answer({ ics: calendarText(feedEvents(db, viewer, now, cfg.origin ?? ''), cfg.timezone, instant) }),
+    /** One celebration for the viewer's calendar: the next time it comes, or every year on its own day. */
+    celebrationFile: (id: string, yearly: boolean) => answer({ ics: calendarText([oneEvent(db, viewer, mustGetCelebration(db, shownAs(db, id)), now, cfg.origin ?? '', yearly)], cfg.timezone, instant) }),
     /** Whether this server sends pushes, and its public key for the browser's subscription. */
     push: (): Viewed<api.PushInfo> => {
       const v = cfg.egress === false ? null : usableVapid({ vapidKey: cfg.vapidKey ?? null });
@@ -748,5 +757,11 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       return answer(wishOf(w, giftsOf(db, [w.id]).get(w.id) ?? NO_GIFTS));
     },
     question: (id: string): Viewed<api.AskedQuestion> => answer(one(getQuestion(db, id), reachNow())),
+    /** A draw link's celebration for the guest's calendar: what their page says of it, on the draw's day. */
+    celebrationFile: () => {
+      const place = l.kind === 'draw' ? guestPlace(db, l.id) : null;
+      if (!place) throw new Refused(404, 'no such celebration');
+      return answer({ ics: calendarText([guestEvent(place.c, drawDay(place.c, place.d))], cfg.timezone, instant) });
+    },
   };
 }

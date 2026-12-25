@@ -49,12 +49,19 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     if (!isPublic(o)) {
       if (mode === 'homerslab' && elsewhere.has(o.op.operationId)) expect([404, 409], res.body).toContain(res.statusCode);
       // A share-link guest has no draw to open: the spec's 404.
-      else if (o.op.operationId === 'openGuestDraw') expect(res.statusCode, res.body).toBe(404);
+      else if (['openGuestDraw', 'guestCelebrationFile'].includes(o.op.operationId)) expect(res.statusCode, res.body).toBe(404);
       // Nobody reset Alex: nothing to confirm (Gate routes M1), the spec's 404.
       else if (o.op.operationId === 'confirmPasskeyReset') expect(res.statusCode, res.body).toBe(404);
       // Guest links wait for HomersLab's edge (Homeward #317): refused there.
       else if (mode === 'homerslab' && ['shareLink', 'inviteGuest', 'reissueLink'].includes(o.op.operationId)) expect(res.statusCode, res.body).toBe(409);
+      // Calendar links wait for its edge as well: none is made there.
+      else if (mode === 'homerslab' && o.op.operationId === 'makeCalendarLink') expect(res.statusCode, res.body).toBe(409);
       else expect(res.statusCode, res.body).toBeLessThan(300);
+    }
+    if (res.headers['content-type']?.toString().startsWith('text/calendar')) {
+      expect(o.op.responses[String(res.statusCode)]!.content).toHaveProperty(['text/calendar']);
+      expect(res.body).toMatch(/^BEGIN:VCALENDAR\r\n[^]*END:VCALENDAR\r\n$/);
+      return;
     }
     expectValid(o, res.statusCode, res.body ? res.json() : undefined);
     if (o.op.operationId === 'health') expect(res.json().mode).toBe(mode);
@@ -66,7 +73,7 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     const isAnonymous = (sec: unknown) => !Array.isArray(sec) || sec.length === 0 || sec.some((r) => Object.keys(r as object).length === 0);
     expect(isAnonymous(spec.security), 'top-level security').toBe(false);
     const open = ops.filter((o) => isAnonymous(o.op.security ?? spec.security)).map((o) => o.op.operationId).sort();
-    expect(open).toEqual(['authSession', 'enrolOptions', 'enrolVerify', 'health', 'signInOptions', 'signInVerify', 'signOut', 'startGuest']);
+    expect(open).toEqual(['authSession', 'enrolOptions', 'enrolVerify', 'health', 'readCalendar', 'signInOptions', 'signInVerify', 'signOut', 'startGuest']);
     for (const o of ops.filter((x) => !isPublic(x))) expect(Object.keys(o.op.responses), o.op.operationId).toEqual(expect.arrayContaining(['401', '403']));
   });
 

@@ -3,7 +3,7 @@
 // - Any public shop, or only those the household listed (KEEPSAKE_SHOP_HOSTS), https on 443, public addresses only,
 //   each redirect checked the same way, 2 MB, 10 s, no compression (net/egress.ts). Nothing at all when it is off.
 // - The page is read as text: nothing in it runs (no DOM, no scripts, no styles), nothing it names is fetched (no
-//   pictures, no links followed), so there is no decoder or renderer to attack. Only a few fields are taken from it:
+//   pictures, no links but the shop's own page for the household's country, `pageFor`), so there is no decoder or renderer to attack. Only a few fields are taken from it:
 //   the product's name and price from its JSON-LD (schema.org Product) or its meta tags (Open Graph), else its title.
 // - Nothing is stored: the answer is a proposal the person reads, changes and saves as any typed wish (POST /wishes),
 //   and the link they keep is the one they pasted.
@@ -46,14 +46,20 @@ const listed = (v: unknown): Json[] => (Array.isArray(v) ? v.slice(0, 500) : [v]
 /** Whether a JSON-LD type is one of these, written "Product", "schema:Product" or "http(s)://schema.org/Product". */
 const isA = (v: unknown, names: string[]) => (Array.isArray(v) ? v : [v]).some((x) => typeof x === 'string' && x.length < 100 && names.includes(x.replace(/^(?:https?:\/\/schema\.org\/|schema:)/, '')));
 
-/** A Product (or a ProductGroup: one product in several variants) in a JSON-LD value, depth-first, bounded. */
-function product(v: unknown, depth = 0, seen = { n: 0 }): Json | null {
-  if (depth > 6 || ++seen.n > 500 || !v || typeof v !== 'object') return null;
-  if (Array.isArray(v)) { for (const x of v) { const p = product(x, depth + 1, seen); if (p) return p; } return null; }
+interface Named { p: Json; inList: boolean }
+/** The Products (and ProductGroups: one product in several variants) in a JSON-LD value, in order, bounded; and whether each stands in a list (others the shop shows beside it). */
+function products(v: unknown, out: Named[], inList = false, depth = 0, seen = { n: 0 }): void {
+  if (depth > 6 || ++seen.n > 500 || !v || typeof v !== 'object') return;
+  if (Array.isArray(v)) { for (const x of v) products(x, out, inList, depth + 1, seen); return; }
   const o = v as Json;
-  if (isA(o['@type'], ['Product', 'ProductGroup'])) return o;
-  for (const k of ['@graph', 'mainEntity', 'itemListElement', 'item']) { const p = product(o[k], depth + 1, seen); if (p) return p; }
-  return null;
+  if (isA(o['@type'], ['Product', 'ProductGroup'])) { out.push({ p: o, inList }); return; }
+  for (const k of ['@graph', 'mainEntity', 'item']) products(o[k], out, inList, depth + 1, seen);
+  products(o.itemListElement, out, true, depth + 1, seen);
+}
+/** A JSON-LD block's value: as it stands, else with the line breaks some shops leave inside their texts taken out. */
+function jsonOf(text: string): unknown {
+  try { return JSON.parse(text); } catch { /* once more, without control characters */ }
+  try { return JSON.parse(text.replace(/\p{Cc}/gu, ' ')); } catch { return null; }
 }
 /** A JSON-LD value as text, cut to 2000 characters before anything reads it (PR #12 review, M1). */
 const scalar = (v: unknown): string | null => (typeof v === 'string' ? v.slice(0, 2000) : typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
@@ -71,12 +77,17 @@ function isVariant(o: Json, id: string): boolean {
   if (['sku', 'productID', 'mpn'].some((k) => scalar(o[k]) === id)) return true;
   return ['@id', 'url'].some((k) => (scalar(o[k]) ?? '').split(/[^\w.-]+/).includes(id));
 }
-/** An offer's price and currency: its own, its lowest, its price specification's, or its first inner offer's. */
+/** Whether an amount says something: shops write 0 for "not known". */
+const isPrice = (v: string | null | undefined): v is string => Boolean(v) && /[1-9]/.test(v!.slice(0, 40));
+/** A price that is crossed out, or only recommended: not what the thing costs. */
+const isOldPrice = (o: Json) => isA(o.priceType, ['ListPrice', 'SRP', 'MSRP', 'StrikethroughPrice', 'RegularPrice']);
+/** An offer's price and currency: its own, its lowest, its price specification's (a crossed-out one last), or its first inner offer's. */
 function priceOf(offer: Json | undefined, depth = 0): { amount: string; currency: string | null } | null {
   if (!offer || depth > 2) return null;
   const own = scalar(offer.price) ?? scalar(offer.lowPrice);
-  if (own) return { amount: own, currency: scalar(offer.priceCurrency) };
-  for (const x of [...listed(offer.priceSpecification).slice(0, 5), ...listed(offer.offers).slice(0, 5)]) {
+  if (isPrice(own)) return { amount: own, currency: scalar(offer.priceCurrency) };
+  const specs = listed(offer.priceSpecification).slice(0, 5);
+  for (const x of [...specs.filter((o) => !isOldPrice(o)), ...specs.filter(isOldPrice), ...listed(offer.offers).slice(0, 5)]) {
     const p = priceOf(x, depth + 1);
     if (p) return { amount: p.amount, currency: p.currency ?? scalar(offer.priceCurrency) };
   }
@@ -90,6 +101,18 @@ function fromProduct(p: Json, variant: string | null): Found {
   const offer = (variant ? offers.find((o) => isVariant(o, variant)) : undefined) ?? offers[0];
   const price = (named && priceOf(listed(named.offers)[0])) ?? priceOf(offer) ?? priceOf(listed(variants[0]?.offers)[0]);
   return { name: (named && scalar(named.name)) || scalar(p.name) || scalar(variants[0]?.name), amount: price?.amount ?? null, currency: price?.currency ?? null };
+}
+
+const pathOf = (v: string | null): string | null => { try { return v ? new URL(v, 'https://x.invalid').pathname.replace(/\/+$/, '') : null; } catch { return null; } };
+/**
+ * The product a page is about, of all it names: the one with the link's own address, else the first that does not stand
+ * in a list, else the only one of a list. A list of several is a page of many products: none of them.
+ */
+function mainOf(all: Named[], link: string): Json | null {
+  const path = pathOf(link);
+  const own = path ? all.find(({ p }) => pathOf(scalar(p.url)) === path || pathOf(scalar(p['@id'])) === path) : undefined;
+  const single = all.filter((x) => !x.inList);
+  return (own ?? single[0] ?? (all.length === 1 ? all[0] : undefined))?.p ?? null;
 }
 
 /** What a page that keeps robots out calls itself: no product's name. */
@@ -117,12 +140,41 @@ function* tagsOf(page: string, lower: string, name: string): Generator<{ tag: st
   }
 }
 
+/**
+ * What a page writes into its visible parts (schema.org microdata: `<span itemprop="price" content="19.90">` or
+ * `<span itemprop="price">19.90</span>`). Only when the page says one thing: with several prices on it, none is sure.
+ */
+function itemprop(page: string, lower: string, name: string, good: (v: string) => boolean): string | null {
+  let only: string | null = null;
+  let i = 0;
+  for (let n = 0; n < MAX_TAGS; n++) {
+    const at = lower.indexOf('itemprop', i);
+    if (at < 0) break;
+    i = at + 8;
+    // Looked for in reach only, both ways: a page without brackets cannot make each look run over all of it.
+    const back = page.slice(Math.max(0, at - 300), at).lastIndexOf('<');
+    const ahead = page.slice(at, at + MAX_TAG).indexOf('>');
+    if (back < 0 || ahead < 0) continue;
+    const start = Math.max(0, at - 300) + back;
+    const end = at + ahead;
+    const a = attrs(page.slice(start, end + 1));
+    if ((a.itemprop ?? '').toLowerCase() !== name) continue;
+    const text = page.slice(end + 1, end + 1 + 200);
+    const v = plain(a.content ?? text.slice(0, Math.max(0, text.indexOf('<'))));
+    if (!good(v)) continue;
+    if (only !== null && only !== v) return null;
+    only = v;
+  }
+  return only;
+}
+
 /** What a page says of its product (exported for the tests: pages from files, never the network). */
 export function readPage(html: string, link = ''): Found {
   const page = html.slice(0, 2 << 20);
   const lower = page.toLowerCase();
   let found: Found = { name: null, amount: null, currency: null };
   // The close found last is kept: openers before it share it, so it is looked for once, not once per opener (Gate routes L4).
+  const all: Named[] = [];
   let close = -1;
   for (const { tag, end } of tagsOf(page, lower, 'script')) {
     if ((attrs(tag).type ?? '').trim().toLowerCase() !== 'application/ld+json') continue;
@@ -130,11 +182,21 @@ export function readPage(html: string, link = ''): Found {
     // No end after this one: none after the later ones either (PR #12 review, L1).
     if (close < 0) break;
     if (close - end > 100_000) continue;
-    let p: Json | null = null;
-    try { p = product(JSON.parse(page.slice(end, close))); } catch { /* not JSON: ignored */ }
-    if (!p) continue;
-    found = fromProduct(p, variantIn(link));
-    break;
+    products(jsonOf(page.slice(end, close)), all);
+    if (all.length > 500) break;
+  }
+  const main = mainOf(all, link);
+  if (main) {
+    const variant = variantIn(link);
+    found = fromProduct(main, variant);
+    // The same product written twice, once without its price: never another product's price.
+    if (found.amount === null) {
+      const name = scalar(main.name);
+      for (const { p } of all) {
+        const twin = p !== main && name !== null && scalar(p.name) === name ? fromProduct(p, variant) : null;
+        if (twin?.amount) { found.amount = twin.amount; found.currency = twin.currency; break; }
+      }
+    }
   }
   const meta: Record<string, string> = {};
   for (const { tag } of tagsOf(page, lower, 'meta')) {
@@ -144,7 +206,19 @@ export function readPage(html: string, link = ''): Found {
   }
   const inProduct = found.name !== null;
   found.name ??= meta['og:title'] ?? meta['twitter:title'] ?? null;
-  found.amount ??= meta['product:price:amount'] ?? meta['og:price:amount'] ?? meta.price ?? null;
+  if (found.amount === null) {
+    // What it costs now before what it cost; a sale with dates may be over, so it is not taken.
+    const sale = meta['product:sale_price_dates'] === undefined && meta['product:sale_price:amount'];
+    const pairs: [string | false | undefined, string | undefined][] = [
+      [sale, meta['product:sale_price:currency'] ?? meta['product:price:currency']],
+      [meta['product:price:amount'], meta['product:price:currency']],
+      [meta['og:price:amount'], meta['og:price:currency']],
+      [meta.price, meta.pricecurrency],
+    ];
+    const pair = pairs.find(([a]) => a && isPrice(a)) ?? [];
+    found.amount = pair[0] || itemprop(page, lower, 'price', isPrice);
+    found.currency = (pair[1] ?? null) || (found.amount ? itemprop(page, lower, 'pricecurrency', (v) => /^[a-z]{3}$/i.test(v)) : null);
+  }
   found.currency ??= meta['product:price:currency'] ?? meta['og:price:currency'] ?? meta.pricecurrency ?? null;
   if (found.name === null) {
     const [t] = tagsOf(page, lower, 'title');
@@ -198,13 +272,53 @@ export function minorUnits(amount: string, currency: string): number | null {
   return Number.isSafeInteger(n) && n >= 0 && n <= MONEY ? n : null;
 }
 
+const writtenCurrency = (amount: string): string | null => /^[^A-Za-z]{0,20}(CHF|EUR|GBP|USD)(?![A-Za-z])/i.exec(amount.slice(0, MAX_AMOUNT))?.[1]?.toUpperCase()
+  ?? (amount.includes('\u20ac') ? 'EUR' : amount.includes('\u00a3') ? 'GBP' : null);
+
 /** The page's proposal: its name (cleaned, at most 120 characters) and price (in the household's currency only). */
 export function proposal(link: string, f: Found, householdCurrency: string | null): Preview {
   const name = f.name ? plain(f.name).slice(0, NAME_MAX).trim() || null : null;
-  const currency = f.currency ? plain(f.currency).toUpperCase() : null;
+  // A price that names its own currency ("CHF 25.–", "25 €") needs no second word for it; "$" is many countries'.
+  const currency = f.currency ? plain(f.currency).toUpperCase() : f.amount ? writtenCurrency(plain(f.amount)) : null;
   const amountMinor = f.amount && currency && /^[A-Z]{3}$/.test(currency) ? minorUnits(plain(f.amount), currency) : null;
   const pagePrice = amountMinor !== null && currency ? { currency, amountMinor } : null;
   return { link, name, priceMinor: pagePrice && pagePrice.currency === householdCurrency ? pagePrice.amountMinor : null, pagePrice };
+}
+
+/** Where a currency is paid with, as shops name countries in their pages' other versions (hreflang "de-CH"). */
+const PAID_IN: Record<string, readonly string[]> = {
+  CHF: ['CH', 'LI'], GBP: ['GB', 'UK'], USD: ['US'], SEK: ['SE'], NOK: ['NO'], DKK: ['DK'], PLN: ['PL'], CZK: ['CZ'], HUF: ['HU'], RON: ['RO'],
+  CAD: ['CA'], AUD: ['AU'], NZD: ['NZ'], JPY: ['JP'],
+  EUR: ['DE', 'AT', 'FR', 'IT', 'ES', 'NL', 'BE', 'IE', 'PT', 'FI', 'LU', 'GR', 'SK', 'SI', 'EE', 'LV', 'LT', 'CY', 'MT', 'HR', 'BG'],
+};
+/** A host without its ending: a shop's .de and .ch are one shop. */
+const shopName = (host: string) => host.replace(/^www\./, '').split('.').slice(0, -1).join('.');
+/**
+ * The same product's page for a country that pays in this currency, as the page itself names it (`<link rel="alternate"
+ * hreflang="de-CH">`), in the page's language when it has it: on the same shop only, with the variant the link names.
+ */
+export function pageFor(html: string, link: string, currency: string): string | null {
+  const places = PAID_IN[currency];
+  if (!places) return null;
+  const page = html.slice(0, 2 << 20);
+  const lower = page.toLowerCase();
+  const [root] = tagsOf(page, lower, 'html');
+  const language = (root ? attrs(root.tag).lang ?? '' : '').slice(0, 2).toLowerCase();
+  const found: { language: string; place: string; url: string }[] = [];
+  let here: URL;
+  try { here = new URL(link); } catch { return null; }
+  for (const { tag } of tagsOf(page, lower, 'link')) {
+    const a = attrs(tag);
+    const m = /^([a-z]{2})-([a-z]{2})$/i.exec(a.hreflang ?? '');
+    if (!m || !a.href || !places.includes(m[2]!.toUpperCase())) continue;
+    let u: URL;
+    try { u = new URL(plain(a.href), here); } catch { continue; }
+    if (u.protocol !== 'https:' || shopName(u.hostname) !== shopName(here.hostname)) continue;
+    for (const k of ['variant', 'sku', 'pid']) { const v = here.searchParams.get(k); if (v && !u.searchParams.has(k)) u.searchParams.set(k, v); }
+    if (u.href !== here.href) found.push({ language: m[1]!.toLowerCase(), place: m[2]!.toUpperCase(), url: u.href });
+  }
+  const order = (f: (typeof found)[number]) => (f.language === language ? 0 : 100) + places.indexOf(f.place);
+  return found.sort((a, b) => order(a) - order(b))[0]?.url ?? null;
 }
 
 /** Which pages this server reads: null when it reads none (no shops, or KEEPSAKE_EGRESS=off). */
@@ -212,6 +326,8 @@ export function shopRules(cfg: Pick<Config, 'egress' | 'shopHosts' | 'rpId'>): R
   if (!cfg.egress || !cfg.shopHosts.length) return null;
   return { name: 'shop', hosts: cfg.shopHosts.includes(ANY_SHOP) ? { own: cfg.rpId } : cfg.shopHosts };
 }
+
+const textOf = (body: Buffer) => new TextDecoder('utf-8', { fatal: false }).decode(body);
 
 /** Reads a shop's page for a wish. Every failure is one of two refusals, never the page's own words. */
 export async function previewLink(egress: Egress, rules: Rules | null, link: string, householdCurrency: string | null): Promise<Preview> {
@@ -232,5 +348,14 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
     }
     throw new Refused(409, 'the page could not be read: type the wish instead');
   }
-  return proposal(link, readPage(new TextDecoder('utf-8', { fatal: false }).decode(body), link), householdCurrency);
+  const html = textOf(body);
+  const p = proposal(link, readPage(html, link), householdCurrency);
+  // A shop that answered in another money, and has a page for where this household pays: its price there. One page more
+  // at most; when it cannot be read or says nothing better, the first answer stands.
+  const local = householdCurrency && p.pagePrice && p.priceMinor === null ? pageFor(html, link, householdCurrency) : null;
+  if (!local) return p;
+  try {
+    const there = proposal(link, readPage(textOf((await egress.request(local, rules, 'html')).body), local), householdCurrency);
+    return there.priceMinor === null ? p : { ...there, name: p.name ?? there.name };
+  } catch { return p; }
 }

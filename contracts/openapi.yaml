@@ -1198,6 +1198,86 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /calendar:
+    get:
+      tags: [celebrations]
+      operationId: getCalendarLink
+      summary: 'The caller''s own calendar link: what it shows and when a calendar last read it (null: none); never its address again'
+      responses:
+        '200':
+          description: The link, or none
+          content: { application/json: { schema: { $ref: '#/components/schemas/CalendarLink' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [celebrations]
+      operationId: makeCalendarLink
+      summary: 'A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode until its edge lets calendars in'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CalendarShows' } } }
+      responses:
+        '201':
+          description: The link and its address
+          content: { application/json: { schema: { $ref: '#/components/schemas/CalendarLinkMade' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    put:
+      tags: [celebrations]
+      operationId: changeCalendarLink
+      summary: What the caller's calendar link shows; its address stays
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CalendarShows' } } }
+      responses:
+        '200':
+          description: The link
+          content: { application/json: { schema: { $ref: '#/components/schemas/CalendarLink' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [celebrations]
+      operationId: endCalendarLink
+      summary: Ends the caller's calendar link at once (also when there is none)
+      responses:
+        '204': { description: Ended }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /calendar/{token}/keepsake.ics:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [celebrations]
+      operationId: readCalendar
+      summary: 'What a calendar reads at a link: the dates its maker may see, and nothing of gifts or draws. The token is all it needs; one 404 for every link that opens nothing'
+      security: []
+      responses:
+        '200':
+          description: iCalendar text
+          content: { text/calendar: { schema: { type: string } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /celebrations/{celebrationId}/event.ics:
+    parameters:
+      - { $ref: '#/components/parameters/celebrationId' }
+      - { name: every, in: query, required: false, schema: { enum: [year] }, description: 'One that comes every year: its own day, every year' }
+    get:
+      tags: [celebrations]
+      operationId: celebrationFile
+      summary: One celebration as a calendar file, on the day the caller knows
+      responses:
+        '200':
+          description: iCalendar text
+          content: { text/calendar: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /links:
     get:
       tags: [links]
@@ -1346,6 +1426,21 @@ paths:
         '200': { $ref: '#/components/responses/GuestAnswer' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /guest/event.ics:
+    get:
+      tags: [guest]
+      operationId: guestCelebrationFile
+      summary: A draw link's celebration as a calendar file, on the draw's day (404 for a share link)
+      security: [ { guestSession: [] } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      responses:
+        '200':
+          description: iCalendar text
+          content: { text/calendar: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /guest/name:
     put:
@@ -2401,6 +2496,41 @@ components:
       properties:
         link: { $ref: '#/components/schemas/GuestLink' }
         url: { type: string, description: 'Shown this once: the token is in the #fragment and only its hash is kept' }
+
+    CalendarShows:
+      type: object
+      additionalProperties: false
+      required: [celebrations, birthdays, giftDays]
+      properties:
+        celebrations: { type: boolean, description: 'Those the person is part of or hosts' }
+        birthdays: { type: boolean, description: 'Everyone''s in the household' }
+        giftDays: { type: boolean, description: 'The days they said they give a gift: the day only, never what or for whom' }
+
+    CalendarLink:
+      type: object
+      additionalProperties: false
+      required: [link]
+      properties:
+        link: { anyOf: [{ $ref: '#/components/schemas/CalendarLinkInfo' }, { type: 'null' }] }
+
+    CalendarLinkInfo:
+      type: object
+      additionalProperties: false
+      required: [celebrations, birthdays, giftDays, createdAt, lastReadAt]
+      properties:
+        celebrations: { type: boolean }
+        birthdays: { type: boolean }
+        giftDays: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        lastReadAt: { description: 'When a calendar last read it', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+
+    CalendarLinkMade:
+      type: object
+      additionalProperties: false
+      required: [link, url]
+      properties:
+        link: { $ref: '#/components/schemas/CalendarLinkInfo' }
+        url: { type: string, description: 'Shown this once: only the hash of its token is kept' }
 
     ShareLinkInput:
       type: object

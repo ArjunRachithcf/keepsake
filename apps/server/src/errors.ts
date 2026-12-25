@@ -77,6 +77,9 @@ export const MESSAGES = [
   'a kid\'s parent shares their wishes', 'another grown-up shares someone\'s wishes, never they themselves',
   'at most 20 links for one person', 'at most 100 celebrations for one host', 'no such link', 'a draw holds at most 50 guests', 'tell us your name first',
   'someone in the household has that name: add something to tell them apart', 'guest links work once HomersLab lets guests in',
+  // the calendar link
+  'calendar links work once HomersLab lets calendars in', 'a grown-up makes a calendar link', 'no calendar link yet',
+  'choose at least one thing to show',
   'admins release an imported reservation', 'no such reservation',
   'this link was opened on two devices: ask whoever sent it for a new address',
   'a guest by link has that name: add something to tell them apart, or confirm',
@@ -98,7 +101,7 @@ export type Message = (typeof MESSAGES)[number];
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
-  'quantity', 'note', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
+  'quantity', 'note', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label',
   'targetMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

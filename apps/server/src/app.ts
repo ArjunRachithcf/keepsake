@@ -22,6 +22,7 @@ import { questionRoutes } from './routes/questions';
 import { linkRoutes } from './routes/links';
 import { guestRoutes } from './routes/guest';
 import { importRoutes } from './routes/import';
+import { calendarRoutes } from './routes/calendar';
 import { noticeRoutes } from './routes/notices';
 import { createEgress, type Egress } from './net/egress';
 import { Pusher, webPushTransport, type Transport } from './push/push';
@@ -50,9 +51,13 @@ export interface AppOptions {
 /** Headers the logger never writes (Fastify's request serializer logs none today; this holds if that changes). */
 export const REDACTED = ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-homerslab-person"]', 'req.headers["x-homerslab-name"]', 'req.headers["x-homerslab-role"]'];
 
+/** A calendar link's token is in its address (calendars send nothing else): no log line has it. */
+export const loggedUrl = (url: string): string => url.replace(/^(\/+api\/+calendar\/+)[^/?]+/i, '$1…');
+const loggedRequest = (req: FastifyRequest) => ({ method: req.method, url: loggedUrl(req.url), host: req.host, remoteAddress: req.ip, remotePort: req.socket.remotePort });
+
 export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Promise<BuiltApp> {
   const app = Fastify({
-    logger: opts.logger ? { redact: REDACTED } : false,
+    logger: opts.logger ? { redact: REDACTED, serializers: { req: loggedRequest } } : false,
     trustProxy: false,
     bodyLimit: 64 * 1024,
   });
@@ -114,6 +119,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
     guestRoutes(router, data);
     importRoutes(router, data);
     noticeRoutes(router, data);
+    calendarRoutes(router, data);
   }, { prefix: '/api' });
   const notFound = { error: 'not found' };
   const webDir = cfg.webDir && existsSync(cfg.webDir) ? cfg.webDir : null;

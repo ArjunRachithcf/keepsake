@@ -38,9 +38,10 @@ export type Handler<P extends string> = (r: Req<P>, res: Res) => Answer | Promis
 
 /**
  * A route's options: public (no person needed); a sign-in step (rate limited, docs/security.md); a guest's route (the
- * guest session instead of a person, ADR 0009); a larger body (the sheet import).
+ * guest session instead of a person, ADR 0009); a larger body (the sheet import); a calendar (its answer leaves as
+ * text/calendar, src/seam.ts).
  */
-export interface RouteOptions { public?: true; signIn?: true; guest?: true; bodyLimit?: number }
+export interface RouteOptions { public?: true; signIn?: true; guest?: true; bodyLimit?: number; calendar?: true }
 
 /** The path parameters a path names (`/people/:personId` → 'personId'). */
 type ParamsOf<S extends string> = S extends `${string}:${infer P}/${infer R}` ? P | ParamsOf<`/${R}`> : S extends `${string}:${infer P}` ? P : never;
@@ -86,7 +87,7 @@ export function routerFor(api: FastifyInstance, signInLimit: object): Router {
     HANDLERS.add(handler);
     api.route({
       method, url: path, handler, exposeHeadRoute: false, ...(o.bodyLimit ? { bodyLimit: o.bodyLimit } : {}),
-      config: { auth: o.public ? 'public' : o.guest ? 'guest' : 'person', signIn: Boolean(o.signIn), ...(o.signIn ? { rateLimit: signInLimit } : {}) },
+      config: { auth: o.public ? 'public' : o.guest ? 'guest' : 'person', signIn: Boolean(o.signIn), calendar: Boolean(o.calendar), ...(o.signIn ? { rateLimit: signInLimit } : {}) },
     });
   }) as Add;
   return Object.freeze({ get: add('GET'), post: add('POST'), put: add('PUT'), patch: add('PATCH'), delete: add('DELETE') });

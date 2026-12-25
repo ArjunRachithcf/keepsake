@@ -28,6 +28,18 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
+/** A guest's file: fetched, since a guest's request names their link, then handed to the device. */
+export async function saveGuestFile(path: string, name: string): Promise<void> {
+  const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} });
+  if (!res.ok) throw new ApiError(res.status, 'That did not work. Try again.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 // The server writes its messages in lower case, to fit in a sentence; on their own they start with a capital.
 export const message = (e: unknown) => {
   const m = e instanceof Error && e.message ? e.message : 'Something went wrong.';

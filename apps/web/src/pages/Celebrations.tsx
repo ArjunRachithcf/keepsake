@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type CelebrationPage, type Celebrations as List } from '../api';
 import { usePlus } from '../adding';
 import { Large, isOwnDay, tones, turnsText, type Tone } from '../blocks';
+import { AddToCalendar, YearInCalendar } from '../calendar';
 import { DaySection } from '../days';
 import { celebrationLine, inDays, longDay, longWeekday, monthName, slotTime, today } from '../format';
 import { useHousehold } from '../household';
@@ -68,7 +69,10 @@ export function Celebrations() {
     <>
       <header className="ks-year-head">
         <h1 className="ks-step-title" ref={h1} tabIndex={-1}>The family’s year</h1>
-        {canAdd && <button type="button" className="btn" onClick={() => setAdding(true)}>New celebration</button>}
+        <div className="ks-year-acts">
+          {canAdd && <button type="button" className="btn" onClick={() => setAdding(true)}>New celebration</button>}
+          <YearInCalendar />
+        </div>
       </header>
       {error && <Notice kind="error">{error}</Notice>}
       {!list && !error && <Loading />}
@@ -160,6 +164,8 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         <div className="ks-inner">
           <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{c.name}</Large></h1>
           <p className="ks-block-title">{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
+          {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
+            yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? `Repeats on ${inIt ? 'your' : `${name(c.birthdays[0]!.personId)}’s`} own day, all day` : 'Repeats on its own day, all day' } : undefined} />}
           {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>Change<span className="sr-only">{c.birthdays.length ? '' : ' or remove'} {c.name}</span></button>}
         </div>
       </header>
