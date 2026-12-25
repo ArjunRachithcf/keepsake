@@ -43,9 +43,10 @@ export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]):
 /** "Christmas, 24 December" */
 export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
 
-/** Words as large as they fit one line of the screen, at most `max` px. */
+/** Words as large as they fit one line of the screen, at most `max` px at the browser's default text size (set in rem,
+ *  so the cap follows the reader's text size; the fit to the screen's width does not). */
 export function Large({ children, max, as: As = 'span', wide = max }: { children: string | number; max: number; wide?: number; as?: 'span' | 'p' }) {
-  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max}px`, '--wide': `${wide}px` } as React.CSSProperties}>{typeof children === 'number' ? <Rolling n={children} /> : children}</As>;
+  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max / 16}rem`, '--wide': `${wide / 16}rem` } as React.CSSProperties}>{typeof children === 'number' ? <Rolling n={children} /> : children}</As>;
 }
 
 /** A number that counts: when it changes, the new one rolls in from the side it comes from. */
