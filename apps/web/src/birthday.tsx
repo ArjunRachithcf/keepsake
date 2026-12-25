@@ -4,7 +4,8 @@ import { useEffect, useId, useState } from 'react';
 import { api, message, type Person } from './api';
 import { birthdayText, MONTHS_LONG, today } from './format';
 import { useHousehold } from './household';
-import { Field, Logo, Notice, tabTitle, useBusy } from './ui';
+import { Field, Notice, tabTitle, useBusy } from './ui';
+import { Logo } from './logo';
 
 /** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not. */
 export function readBirthday(day: string, month: string, year: string, now = today()): { birthday: string } | { error: string } {

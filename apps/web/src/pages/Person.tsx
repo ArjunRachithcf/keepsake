@@ -3,19 +3,21 @@
 // (gift.tsx); the server sends the gifts to givers only. Givers also see the person's answers (and ask anonymously)
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
 // admin removes someone here, on their own page. On a desktop: the list on the left, the rest beside it.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
-import { comingLine, Large } from '../blocks';
+import { comingLine, Large, type Tone } from '../blocks';
 import { since } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
-import { nextOf } from './Family';
+import { familySeen, nextOf, toneOf } from './Family';
+import { rise } from '../fold';
 import { useGo } from '../router';
-import { AddRow, Chips, Field, Group, Loading, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
+import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, TopLine, useBusy, useConfirm, usePageTitle } from '../ui';
+import { Loading } from '../logo';
 import { WishRow } from '../wish';
 import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
@@ -23,7 +25,7 @@ import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
 
 export function Person({ id }: { id: string }) {
-  const { me, reload } = useHousehold();
+  const { me, reload, household, person } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const [chip, setChip] = useState('all');
@@ -34,6 +36,9 @@ export function Person({ id }: { id: string }) {
   const [asking, setAsking] = useState(false);
   const { added } = useAdding();
   const h1 = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const loaded = page !== null;
+  useLayoutEffect(() => { if (loaded) rise(body.current); }, [loaded]);
   usePageTitle(page?.person.name ?? 'Family', h1);
   const load = useCallback(async () => {
     try {
@@ -51,6 +56,14 @@ export function Person({ id }: { id: string }) {
 
   const back = { to: '/family', label: 'Family' };
   if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title="Family" /><Notice kind="error">{error}</Notice></div></>;
+  // Opened from the family's page, who they are is known already: their header is there while the list still loads.
+  const early = familySeen(me.id);
+  const known = person(id);
+  if (!page && early?.upcoming && known) {
+    const next = nextOf(id, early.upcoming), n = early.wishes[id];
+    const line = [next ? comingLine(next, id, id === me.id) : null, n === undefined ? null : countText(n)].filter(Boolean).join('. ');
+    return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? `You. ${line}` : line} /><div className="ks-body"><Loading /></div></>;
+  }
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
   const self = p.id === me.id;
@@ -76,19 +89,14 @@ export function Person({ id }: { id: string }) {
   const mineFirst = (w: Wish) => (w.gift?.claims.some((c) => c.mine && c.state !== 'given') ? 0 : 1);
   const wishes = [...page.wishes].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
-  const count = `${page.wishes.length}\u00a0${page.wishes.length === 1 ? 'wish' : 'wishes'}`;
+  const count = countText(page.wishes.length);
   const line = [next ? comingLine(next, p.id, self) : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
 
   return (
     <>
       <TopLine back={back} />
-      <header className="ks-hero tone-violet has-orbs">
-        <div className="ks-inner">
-          <h1 ref={h1} tabIndex={-1}><Large max={88} wide={136}>{p.name}</Large></h1>
-          <p className="ks-block-title">{self ? `You. ${line}` : line}</p>
-        </div>
-      </header>
-      <div className="ks-body">
+      <Hero h1={h1} name={p.name} tone={toneOf(p.id, me.id, household.people, all)} line={self ? `You. ${line}` : line} />
+      <div className="ks-body" ref={body}>
       {error && <Notice kind="error">{error}</Notice>}
       {(canAsk || page.keeps) && (
         <div className="ks-quick">
@@ -142,6 +150,26 @@ export function Person({ id }: { id: string }) {
         {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
+  );
+}
+
+const countText = (n: number) => `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`;
+
+/** Their name on their block's colour. The same spot that opened it closes it: the name, or anywhere on the colour. */
+function Hero({ h1, name, tone, line }: { h1: React.RefObject<HTMLHeadingElement | null>; name: string; tone: Tone; line: string }) {
+  const go = useGo();
+  const close = (e: React.MouseEvent) => {
+    // choosing its words to copy them is not a press
+    if (e.defaultPrevented || String(getSelection() ?? '')) return;
+    go('/family');
+  };
+  return (
+    <header className={`ks-hero tone-${tone}${tone === 'soft' ? '' : ' has-orbs'} is-closing`} onClick={close}>
+      <div className="ks-inner">
+        <h1 ref={h1} tabIndex={-1}><button type="button" className="ks-hero-name"><Large max={88} wide={136}>{name}</Large><span className="sr-only">, back to the family</span></button></h1>
+        <p className="ks-block-title">{line}</p>
+      </div>
+    </header>
   );
 }
 

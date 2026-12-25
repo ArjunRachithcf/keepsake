@@ -1,8 +1,9 @@
 // A small router over the History API: /, /wishes/:list, /family, /family/:id, /household, /celebrations, /celebrations/:id, and the
 // one-time links /setup and /enrol, and the guest page /guest (ADR 0009). The server answers every one of them with
 // the page (apps/server/src/paths.ts). A move pushes deeper (a list to its detail), pops back, or fades between tabs,
-// on motion.js's screen transitions.
+// on motion.js's screen transitions; a person's page unfolds from their block and folds back into it (fold.ts).
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { fold, unfold } from './fold';
 import { screen, type ScreenMove } from './motion';
 
 export type Route =
@@ -53,15 +54,24 @@ export const takeMoved = () => { const m = moved; moved = false; return m; };
 /** The page shown now (the last one moved to), to know how the next move goes. */
 let at = typeof location === 'undefined' ? '/' : location.pathname;
 
+/** Shows the next page the way it moves there. */
+function change(from: string, to: string, update: () => void): void {
+  const how = move(from, to);
+  const a = parse(from), b = parse(to);
+  if (how === 'push' && b.tab === 'family' && b.person && unfold(to, update)) return;
+  if (how === 'pop' && a.tab === 'family' && a.person && b.tab === 'family' && fold(from, update)) return;
+  screen(update, how);
+}
+
 export function useRouter() {
   const [path, setPath] = useState(() => location.pathname);
   useEffect(() => {
     const pop = () => {
       const to = location.pathname;
-      const how = move(at, to);
+      const from = at;
       at = to;
       moved = true;
-      screen(() => setPath(to), how);
+      change(from, to, () => setPath(to));
     };
     addEventListener('popstate', pop);
     return () => removeEventListener('popstate', pop);
@@ -71,7 +81,7 @@ export function useRouter() {
     if (to !== from) history.pushState(null, '', to);
     at = to;
     moved = true;
-    screen(() => { setPath(to); scrollTo({ top: 0 }); }, move(from, to));
+    change(from, to, () => { setPath(to); scrollTo({ top: 0 }); });
   }, []);
   return { route: parse(path), path, go };
 }

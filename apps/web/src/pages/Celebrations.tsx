@@ -11,7 +11,8 @@ import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
-import { AddRow, Check, Field, Group, Link, Loading, Notice, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
+import { AddRow, Check, Field, Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle, useConfirm, useBusy } from '../ui';
+import { Loading } from '../logo';
 import { WishForm } from '../wish-form';
 import { DrawCard, DrawFields, DrawRest, defaultDrawOptions, drawInput, useDraw, useManagesDraw, type DrawOptions } from '../draw';
 

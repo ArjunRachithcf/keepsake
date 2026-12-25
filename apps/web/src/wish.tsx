@@ -6,13 +6,14 @@ import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { useHousehold } from './household';
 import { Icon, Star } from './icons';
+import type { Grip } from './reorder';
 import { useBusy } from './ui';
 
 const STATE_LABEL: Record<Wish['state'], string | null> = { listed: null, awaiting_parent: 'Waiting for a parent', suggested: 'Suggestion' };
 
 export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: {
   wish: Wish; celebrations: Celebration[]; onEdit?: (w: Wish) => void; onChanged: () => void; showFor?: boolean;
-  move?: { up?: () => void; down?: () => void };
+  move?: { up?: () => void; down?: () => void; grip: Grip };
   /** On the guest page: a guest's claims go to /guest/wishes/…, and there are no group gifts to start. */
   guest?: boolean;
 }) {
@@ -71,6 +72,7 @@ export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true,
         )}
       </span>
       {!wish.gift && (price || opens) && <span className="ks-wish-price">{price}{opens && <Icon name="chevronRight" />}</span>}
+      {move && <button type="button" className="ks-grip" {...move.grip} aria-label={`Move ${wish.name}: drag it, or use the arrow keys. A press moves it up`} />}
     </li>
   );
 }

@@ -5,6 +5,7 @@ import { api, message, type Celebration, type DayPlan, type DaySlot } from './ap
 import { addDays, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, ordinal, slotTime, today, WEEK } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
+import { glide, play, SPRING } from './motion';
 import { Level, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
 
 type Option = DayPlan['options'][number];
@@ -34,6 +35,14 @@ export function bestOf(options: Option[]): Option | null {
   const best = [...options].sort((a, b) => score(b) - score(a) || b.yes.length - a.yes.length || a.date.localeCompare(b.date))[0];
   return best && score(best) > 0 ? best : null;
 }
+/** A day with the answers being given on this device in place of the ones sent before: what the family would see. */
+export function counted(o: Option, given: Record<string, Answer | undefined>): Option {
+  const without = (xs: string[], a: Answer) => [...xs.filter((id) => !given[id]), ...Object.keys(given).filter((id) => given[id] === a)];
+  return { ...o, yes: without(o.yes, 'yes'), maybe: without(o.maybe, 'maybe'), no: without(o.no, 'no') };
+}
+/** The days with the one that suits most on top; alike, the earlier one. */
+export const ranked = (options: Option[]): Option[] => [...options].sort((a, b) => b.yes.length + b.maybe.length / 2 - a.yes.length - a.maybe.length / 2 || b.yes.length - a.yes.length || a.date.localeCompare(b.date));
+
 /** "3 can, 1 maybe, 1 can’t" */
 export const countsText = (o: Option) => [o.yes.length ? `${o.yes.length} can` : null, o.maybe.length ? `${o.maybe.length} maybe` : null, o.no.length ? `${o.no.length} can’t` : null].filter(Boolean).join(', ') || 'No answers yet';
 
@@ -154,6 +163,13 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
     if (days.length >= MAX_DAYS) return setError(`At most ${MAX_DAYS} days.`);
     setDays([...days, d].sort());
   };
+  /** A stroke over the days sets each one it crosses the same way; one day at a time as a day is picked. */
+  const paint = (d: string, on: boolean) => {
+    setError(null);
+    if (!asking) return setDays([d]);
+    setDays((now) => (now.includes(d) === on ? now : !on ? now.filter((x) => x !== d) : now.length >= MAX_DAYS ? now : [...now, d].sort()));
+    if (on && !days.includes(d) && days.length >= MAX_DAYS) setError(`At most ${MAX_DAYS} days.`);
+  };
   const send = async (f: () => Promise<unknown>) => {
     if (!guard.start()) return;
     setError(null);
@@ -207,8 +223,8 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
           <button type="button" aria-pressed={asking} onClick={() => { setAsking(true); setError(null); }}>Ask the family</button>
           <button type="button" aria-pressed={!asking} onClick={() => { setAsking(false); setDays(days.slice(0, 1)); setError(null); }}>I’ll pick it</button>
         </div>
-        <p className="ks-step-sub ks-days-say">{asking ? 'Tap the days that could work.' : 'Tap the day.'} {c.birthdays.length ? (theirs.mine ? 'Your day is ringed.' : `${theirs.names}’s day is ringed.`) : 'Its own day is ringed.'}</p>
-        <DaysCalendar days={picks} own={c.ownDate} first={first} last={last} onTap={tap} />
+        <p className="ks-step-sub ks-days-say">{asking ? 'Tap the days that could work, or draw across them.' : 'Tap the day.'} {c.birthdays.length ? (theirs.mine ? 'Your day is ringed.' : `${theirs.names}’s day is ringed.`) : 'Its own day is ringed.'}</p>
+        <DaysCalendar days={picks} own={c.ownDate} first={first} last={last} onTap={tap} onPaint={asking ? paint : undefined} />
         <div className="ks-days-who">
           {mayHide && <div className="ks-step-row is-switch"><Switch label={`${theirs.names} can see ${asking ? 'the poll' : 'the day'}`} checked={visible} onChange={setVisible}
             hint={visible ? (asking ? `${theirs.names} ${theirs.many ? 'are' : 'is'} asked too, and ${theirs.many ? 'see' : 'sees'} the answers.` : `${theirs.names} ${theirs.many ? 'know' : 'knows'} when you celebrate.`) : `Hidden from ${theirs.names}. You tell them when you like.`} /></div>}
@@ -224,11 +240,12 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
   );
 }
 
-function DaysCalendar({ days, own, first, last, onTap }: { days: string[]; own: string; first: string; last: string; onTap: (d: string) => void }) {
+function DaysCalendar({ days, own, first, last, onTap, onPaint }: { days: string[]; own: string; first: string; last: string; onTap: (d: string) => void; onPaint?: (d: string, on: boolean) => void }) {
   const id = useId();
   const start = days[0] ?? (own < first ? first : own);
   const [month, setMonth] = useState(start.slice(0, 7));
   const step = (n: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)); };
+  const stroke = useStroke(days, onPaint);
   return (
     <div className="ks-cal is-days">
       <div className="ks-cal-head">
@@ -236,16 +253,62 @@ function DaysCalendar({ days, own, first, last, onTap }: { days: string[]; own: 
         <b aria-live="polite" id={`${id}-m`}>{monthName(month)}</b>
         <button type="button" aria-label="The next month" disabled={month >= last.slice(0, 7)} onClick={() => step(1)}><Icon name="chevronRight" /></button>
       </div>
-      <div className="ks-cal-grid" role="group" aria-labelledby={`${id}-m`}>
+      <div className="ks-cal-grid" role="group" aria-labelledby={`${id}-m`} {...stroke}>
         {WEEK.map((w) => <span key={w} className="ks-cal-week" aria-hidden="true">{w}</span>)}
         {monthDays(month).map((d, i) => (
-          <button key={d.date} type="button" disabled={d.date < first || d.date > last} aria-pressed={days.includes(d.date)} aria-label={`${dayOf(d.date)}${d.date === own ? ', its own day' : ''}`}
+          <button key={d.date} type="button" data-day={d.date} disabled={d.date < first || d.date > last} aria-pressed={days.includes(d.date)} aria-label={`${dayOf(d.date)}${d.date === own ? ', its own day' : ''}`}
             className={[days.includes(d.date) ? 'is-day' : '', d.date === own ? 'is-own' : ''].filter(Boolean).join(' ') || undefined}
             style={i === 0 ? { gridColumnStart: d.column } : undefined} onClick={() => onTap(d.date)}>{Number(d.date.slice(8))}</button>
         ))}
       </div>
     </div>
   );
+}
+
+/**
+ * A finger drawn sideways over the calendar chooses every day it crosses, and over chosen ones clears them (whichever the
+ * first one was). An up or down stroke still scrolls, and a tap stays a tap.
+ */
+function useStroke(days: string[], paint?: (d: string, on: boolean) => void) {
+  const s = useRef<{ id: number; x: number; y: number; from: string; on: boolean; last: string; drew: boolean } | null>(null);
+  const spent = useRef(false);
+  if (!paint) return {};
+  const dayAt = (grid: Element, x: number, y: number) => {
+    const b = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('button[data-day]');
+    return b && !b.disabled && grid.contains(b) ? b : null;
+  };
+  const set = (b: HTMLElement, on: boolean) => { paint(b.dataset.day!, on); if (on) play(b, [{ transform: 'scale(.7)' }, { transform: 'none' }], 320, { easing: SPRING }); };
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      spent.current = false;
+      const b = e.button === 0 && e.isPrimary ? dayAt(e.currentTarget, e.clientX, e.clientY) : null;
+      s.current = b ? { id: e.pointerId, x: e.clientX, y: e.clientY, from: b.dataset.day!, on: !days.includes(b.dataset.day!), last: b.dataset.day!, drew: false } : null;
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const t = s.current;
+      if (!t || e.pointerId !== t.id) return;
+      const grid = e.currentTarget;
+      const [dx, dy] = [e.clientX - t.x, e.clientY - t.y];
+      // a quick stroke skips over days: every one between the last point and this one counts
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 12));
+      for (let i = 1; i <= steps; i++) {
+        const b = dayAt(grid, t.x + (dx * i) / steps, t.y + (dy * i) / steps);
+        if (!b || b.dataset.day === t.last) continue;
+        if (!t.drew) {
+          t.drew = true;
+          grid.setPointerCapture?.(e.pointerId);
+          const first = grid.querySelector<HTMLElement>(`[data-day="${t.from}"]`);
+          if (first) set(first, t.on);
+        }
+        t.last = b.dataset.day!;
+        set(b, t.on);
+      }
+      t.x = e.clientX; t.y = e.clientY;
+    },
+    onPointerUp: () => { spent.current = Boolean(s.current?.drew); s.current = null; },
+    onPointerCancel: () => { s.current = null; },
+    onClickCapture: (e: React.MouseEvent) => { if (spent.current) { spent.current = false; e.preventDefault(); e.stopPropagation(); } },
+  };
 }
 
 function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => void }) {
@@ -275,6 +338,16 @@ function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => voi
 
 const answerOf = (o: Option, id: string): Answer | undefined => (o.yes.includes(id) ? 'yes' : o.maybe.includes(id) ? 'maybe' : o.no.includes(id) ? 'no' : undefined);
 
+/** How long after the last press the days change places: no button slips away under a finger. */
+const CLIMB_MS = 500;
+
+/** Who said what about a day, as letters. */
+function Letters({ o, order }: { o: Option; order: string[] }) {
+  const { person } = useHousehold();
+  const said = order.flatMap((id) => { const a = answerOf(o, id); return a ? [[id, a] as const] : []; });
+  return <span className="ks-days-letters" aria-hidden="true">{said.slice(0, 6).map(([id, a]) => <i key={`${id}-${a}`} className={`is-${a}`}>{(person(id)?.name ?? '?').slice(0, 1).toUpperCase()}</i>)}{said.length > 6 && <i className="is-more">+{said.length - 6}</i>}</span>;
+}
+
 function AnswerForm({ c, p, onDone }: { c: Celebration; p: DayPlan; onDone: () => Promise<void> }) {
   const { me, name } = useHousehold();
   const said = (id: string) => Object.fromEntries(p.options.flatMap((o) => { const a = answerOf(o, id); return a ? [[o.id, a]] : []; })) as Record<string, Answer>;
@@ -298,6 +371,25 @@ function AnswerForm({ c, p, onDone }: { c: Celebration; p: DayPlan; onDone: () =
   };
   const picker = p.askedBy ? (p.askedBy.id === me.id ? 'you pick' : `${p.askedBy.name} picks`) : 'the day is picked';
   const left = p.options.filter((o) => !given[who]?.[o.id]).length;
+  // Each day with the answers as they are being given; a moment after the last press, the one that suits most climbs up.
+  const live = p.options.map((o) => counted(o, Object.fromEntries(Object.entries(given).map(([id, a]) => [id, a[o.id]]))));
+  const [place, setPlace] = useState<{ ids: string[]; best: string | null }>(() => ({ ids: p.options.map((o) => o.id), best: bestOf(p.options)?.id ?? null }));
+  const list = useRef<HTMLDivElement>(null);
+  const now = useRef(live);
+  now.current = live;
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    const t = setTimeout(() => {
+      const held = document.activeElement as HTMLElement | null;
+      const order = ranked(now.current);
+      glide(list.current?.querySelectorAll<HTMLElement>('.ks-days-answer') ?? [], () => setPlace({ ids: order.map((o) => o.id), best: bestOf(now.current)?.id ?? null }));
+      if (held?.isConnected && held !== document.activeElement) held.focus({ preventScroll: true });
+    }, CLIMB_MS);
+    return () => clearTimeout(t);
+  }, [given]);
+  const shown = place.ids.flatMap((id) => live.find((o) => o.id === id) ?? []);
+  const best = live.find((o) => o.id === place.best);
   return (
     <div className="ks-steps">
       <div className="ks-step">
@@ -306,16 +398,21 @@ function AnswerForm({ c, p, onDone }: { c: Celebration; p: DayPlan; onDone: () =
         {p.answersFor.length > 1 && <div className="ks-pick is-many ks-days-gap" role="group" aria-label="Who you answer for">
           {p.answersFor.map((id) => <button key={id} type="button" aria-pressed={who === id} onClick={() => setWho(id)}>{name(id)}</button>)}
         </div>}
-        {p.options.map((o) => (
-          <div key={o.id} className="ks-days-answer" role="group" aria-label={`${dayOf(o.date)}, ${timeText(o)}`}>
-            <b>{dayOf(o.date)}</b><span>{timeText(o)}</span>
+        <p className="sr-only" aria-live="polite">{best ? `Best so far: ${dayOf(best.date)}` : ''}</p>
+        <div className="ks-days-list" ref={list}>
+        {shown.map((o) => (
+          <div key={o.id} className={`ks-days-answer${o.id === place.best ? ' is-best' : ''}`} role="group" aria-label={`${dayOf(o.date)}, ${timeText(o)}`}>
+            {o.id === place.best && <em aria-hidden="true">Best so far</em>}
+            <span className="ks-days-top"><b>{dayOf(o.date)}</b><Letters o={o} order={p.asked} /></span><span>{timeText(o)}. {countsText(o)}</span>
+            <Bar o={o} asked={p.asked.length} />
             <div>
               {([['yes', own ? 'I can' : 'Can'], ['maybe', 'Maybe'], ['no', own ? 'I can’t' : 'Can’t']] as const).map(([a, label]) => (
-                <button key={a} type="button" className={`is-${a}`} aria-pressed={given[who]?.[o.id] === a} onClick={() => { setGiven({ ...given, [who]: { ...given[who], [o.id]: a } }); setError(null); }}>{label}</button>
+                <button key={a} type="button" className={`is-${a}`} aria-pressed={given[who]?.[o.id] === a} onClick={() => { pressed.current = true; setGiven({ ...given, [who]: { ...given[who], [o.id]: a } }); setError(null); }}>{label}</button>
               ))}
             </div>
           </div>
         ))}
+        </div>
         <p className="ks-step-hint">The others see {own ? 'your' : 'these'} answers. You can change them until {picker}.</p>
       </div>
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>

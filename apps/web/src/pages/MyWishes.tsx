@@ -5,18 +5,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
 import { Block, Large, Strip, titled, tones, type Tone } from '../blocks';
-import { day, inDays, shortMoney, today } from '../format';
+import { Countdown, Orbs } from '../countdown';
+import { day, shortMoney } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
-import { useRows } from '../motion';
-import { Group, Link, Loading, Notice, Sheet, Switch, TopLine, usePageTitle } from '../ui';
+import { glide, still, useRows } from '../motion';
+import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle } from '../ui';
+import { Loading } from '../logo';
 import { WishRow } from '../wish';
 import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
 import { NoticesGroup, ThankYou } from '../notify';
+import { inPlaces, moved, useReorder } from '../reorder';
+import { isFresh, isWrapped, keepUnwrapped, Unwrap, unwrapped, useFrom } from '../unwrap';
 
-/** How long what you received stays the first thing here. */
-const RECEIVED_DAYS = 14;
 /** "A kite, Wool socks and 2 more" */
 export function andMore(names: string[], shown = 2): string {
   const rest = names.length - shown;
@@ -40,11 +42,15 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>): List[] {
 export function MyWishes({ list: open }: { list?: string }) {
   const { me } = useHousehold();
   const { add, added } = useAdding();
-  const [home, setHome] = useRows<Home>();
+  const [home, setHome, setHomeNow] = useRows<Home>();
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Wish | null>(null);
   const [reorder, setReorder] = useState(false);
   const [loaded, setLoaded] = useState(0);
+  // gifts unwrapped on this device, and the one just opened
+  const [opened, setOpened] = useState(unwrapped);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [said, setSaid] = useState('');
   const load = useCallback(async () => {
     setLoaded((n) => n + 1);
     try { setHome(await api<Home>('/home')); setError(null); } catch (e) { setError(message(e)); }
@@ -55,6 +61,19 @@ export function MyWishes({ list: open }: { list?: string }) {
   const list = lists.find((l) => l.id === open);
   const forList = list ? (list.id === 'any' || list.id === 'earlier' ? null : list.id) : undefined;
   usePlus(list ? 'Add a wish' : null, () => add(forList));
+  const ul = useRef<HTMLUListElement>(null);
+  // the order is one order over all your wishes: a move within a list changes only the places of that list
+  const put = (from: number, to: number) => {
+    if (!home || !list) return;
+    const part = moved(list.wishes, from, to);
+    const ids = inPlaces(home.wishes.map((w) => w.id), part.map((w) => w.id));
+    const by = new Map(home.wishes.map((w) => [w.id, w]));
+    setHomeNow({ ...home, wishes: ids.map((x) => by.get(x)!) });
+    setSaid(`${list.wishes[from]!.name} is number ${to + 1}.`);
+    saving.current = saving.current.then(() => api(`/people/${me.id}/wish-order`, { method: 'PUT', body: { wishIds: ids } })).then(() => undefined, async (e) => { await load(); setError(message(e)); });
+  };
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const grip = useReorder(ul, put);
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(list ? list.title : open === 'received' ? 'Received' : open === 'given' ? 'Gifts you gave' : 'My wishes', h1);
 
@@ -70,13 +89,7 @@ export function MyWishes({ list: open }: { list?: string }) {
 
   if (list) {
     const n = list.wishes.length;
-    // the order is one order over all your wishes: a move within a list swaps the two in it
-    const swap = async (i: number, j: number) => {
-      const ids = home.wishes.map((w) => w.id);
-      const a = ids.indexOf(list.wishes[i]!.id), b = ids.indexOf(list.wishes[j]!.id);
-      [ids[a], ids[b]] = [ids[b]!, ids[a]!];
-      try { await api(`/people/${me.id}/wish-order`, { method: 'PUT', body: { wishIds: ids } }); await load(); } catch (e) { setError(message(e)); }
-    };
+    const step = (from: number, to: number) => glide(ul.current?.querySelectorAll<HTMLElement>(':scope > [data-row]') ?? [], () => put(from, to));
     return (
       <>
         {back}
@@ -85,10 +98,11 @@ export function MyWishes({ list: open }: { list?: string }) {
             <h1 ref={h1} tabIndex={-1} className="ks-block-title">{list.title}<span className="sr-only">: {n} {n === 1 ? 'wish' : 'wishes'}</span></h1>
             <div aria-hidden="true"><Large max={92} wide={136}>{n}</Large></div>
             {problem}
-            <ul className="ks-rows">
+            <p className="sr-only" aria-live="polite">{said}</p>
+            <ul className="ks-rows" ref={ul}>
               {list.wishes.map((w, i) => (
                 <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} showFor={false}
-                  move={reorder ? { up: i > 0 ? () => void swap(i, i - 1) : undefined, down: i < n - 1 ? () => void swap(i, i + 1) : undefined } : undefined} />
+                  move={reorder ? { up: i > 0 ? () => step(i, i - 1) : undefined, down: i < n - 1 ? () => step(i, i + 1) : undefined, grip: grip(i) } : undefined} />
               ))}
               {list.id !== 'earlier' && <li><button type="button" className="ks-row-button" onClick={() => add(forList)}><span>{list.id === 'any' ? 'Add a wish for any time' : `Add a wish for ${list.short}`}</span><Icon name="plus" /></button></li>}
             </ul>
@@ -102,7 +116,11 @@ export function MyWishes({ list: open }: { list?: string }) {
     );
   }
 
+  const wrapped = home.thanks.filter((x) => isWrapped(x, opened));
   if (open === 'received') {
+    const now = home.thanks.find((x) => x.wish.id === current) ?? null;
+    const shown = home.thanks.filter((x) => x !== now && !wrapped.includes(x));
+    const keep = (ids: string[]) => { keepUnwrapped(ids); setOpened((o) => [...o, ...ids]); };
     return (
       <>
         {back}
@@ -110,8 +128,10 @@ export function MyWishes({ list: open }: { list?: string }) {
           <div className="ks-inner">
             <h1 ref={h1} tabIndex={-1} className="ks-block-title">You received<span className="sr-only"> {home.thanks.length}</span></h1>
             <div aria-hidden="true"><Large max={150} wide={180}>{home.thanks.length}</Large></div>
+            {(wrapped.length > 0 || now) && <p className="ks-block-title" role="status">{wrapped.length ? `${wrapped.length} still wrapped` : 'All unwrapped'}</p>}
+            {(wrapped.length > 0 || now) && <Unwrap gifts={wrapped} current={now} onOpen={(id) => { setCurrent(id); keep([id]); }} onNext={() => setCurrent(null)} onAll={() => { setCurrent(null); keep(wrapped.map((x) => x.wish.id)); }} onChanged={load} />}
             <ul className="ks-rows">
-              {home.thanks.map((x) => <ReceivedRow key={x.wish.id} x={x} onChanged={load} />)}
+              {shown.map((x) => <ReceivedRow key={x.wish.id} x={x} onChanged={load} />)}
             </ul>
             <p className="ks-foot">Gifts for you, and for your kids. A giver who did not put their name on it stays a surprise.</p>
           </div>
@@ -151,7 +171,8 @@ export function MyWishes({ list: open }: { list?: string }) {
   const next = home.next;
   const draw = next?.draw?.mine;
   const last = home.thanks.map((x) => x.on.slice(0, 10)).sort().at(-1);
-  const fresh = last !== undefined && (Date.parse(today()) - Date.parse(last)) / 86_400_000 <= RECEIVED_DAYS;
+  const fresh = last !== undefined && isFresh(last);
+  const isToday = next?.daysUntil === 0;
   const waiting = home.thanks.filter((x) => !x.sent).length;
   const big = lists.filter((l) => l.id !== 'any' && l.wishes.length > 0).slice(0, 2);
   const any = lists.at(-1)!;
@@ -167,12 +188,13 @@ export function MyWishes({ list: open }: { list?: string }) {
   );
   return (
     <>
-      <header className="ks-next">
+      <header className={`ks-next${isToday ? ' tone-deep' : ''}`}>
+        {isToday && !still() && <Orbs />}
         <h1 className="sr-only" ref={h1} tabIndex={-1}>My wishes</h1>
         <div>
           {next ? <>
             <p className="ks-block-title">{next.name} is{next.daysUntil > 1 ? ' in' : ''}</p>
-            <Large as="p" max={88} wide={180}>{next.daysUntil > 1 ? `${next.daysUntil} days` : inDays(next.daysUntil)}</Large>
+            <Countdown key={next.id} id={next.id} days={next.daysUntil} />
           </> : <p className="ks-step-title">What would you like?</p>}
         </div>
         {next && <Link to={`/celebrations/${next.id}`} className={`ks-next-link${draw === 'ready' ? ' is-draw' : ''}`}>
@@ -200,7 +222,7 @@ export function MyWishes({ list: open }: { list?: string }) {
         )}
       </div>
       <nav className="ks-blocks" aria-label="Your lists">
-        {fresh && <Block to="/wishes/received" tone="teal" title="You received" large={home.thanks.length} sub={waiting ? `${waiting} to say thank you for` : 'All thanked'} />}
+        {fresh && <Block to="/wishes/received" tone="teal" title="You received" large={home.thanks.length} sub={wrapped.length ? `${wrapped.length} still wrapped` : waiting ? `${waiting} to say thank you for` : 'All thanked'} />}
         {big.map(block)}
         {rest.map((l) => <Strip key={l.id} to={`/wishes/${l.id}`} tone={l.tone} title={l.title} count={l.wishes.length} />)}
         {home.gave.length > 0 && <Strip to="/wishes/given" tone="deep" title="Gifts you gave" count={home.gave.length} />}
@@ -218,12 +240,12 @@ function Peek({ wish }: { wish: Wish }) {
 }
 
 function ReceivedRow({ x, onChanged }: { x: Home['thanks'][number]; onChanged: () => void }) {
-  const { me, name } = useHousehold();
+  const from = useFrom();
   return (
     <li className="row" data-row={`t-${x.wish.id}`}>
       <span className="row-main">
         <span className="row-title wrap">{x.wish.name}</span>
-        <span className="row-sub wrap">{x.from.length ? `From ${x.from.map((p) => p.name).join(', ')}` : 'The giver stays a surprise'}{x.wish.personId === me.id ? '' : `, for ${name(x.wish.personId)}`}</span>
+        <span className="row-sub wrap">{from(x)}</span>
         <ThankYou thanks={x} onChanged={onChanged} />
       </span>
     </li>

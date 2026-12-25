@@ -13,9 +13,6 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 
 /* the logo: the kit's files, the light cut or the white one as the theme says (never the name retyped) */
 .ks-logo { display: flex; align-items: center; flex: none; }
-.ks-logo img { display: block; height: auto; }
-.ks-logo-sm img { width: 108px; }
-.ks-logo-lg img { width: 290px; max-width: 100%; }
 
 /* the phone and the wider screens each show their own parts */
 @media (max-width: 640px) { .ks-wide { display: none !important; } }
@@ -120,7 +117,6 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 /* the reveal: the card gives a little and springs back, its light swells, the name comes into focus. Short: under a
    second, and nothing under reduced motion (the kit's rule sets every duration to 0) */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes ks-draw-name { from { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(10px); letter-spacing: 0.04em; } }
   @keyframes ks-draw-line { from { opacity: 0; transform: translateY(6px); } }
 }
 
@@ -218,7 +214,6 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
 /* ======================================================================== motion: lists and screens */
 /* a page's rows insert and leave on motion.js's list transition (the kit's ::view-transition rules); the screen
    pushes and pops between a list and its detail. Under reduced motion the kit cross-fades or cuts. */
-.loading { color: var(--text-2); padding: 12px var(--row-pad-x); }
 
 @media print { .ks-tabbar, .ks-side { display: none !important; } }
 
@@ -593,20 +588,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-draw .ks-cta .icon { width: 20px; height: 20px; stroke-width: 2.2; }
 .ks-draw.tone-teal .ks-cta, .ks-draw .ks-cta { color: #1D1D1F; }
 /* the name sits in the circle */
-.ks-draw.is-open { min-height: 520px; display: grid; align-items: end; }
-.ks-draw.is-open::before, .ks-draw.is-open::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
-.ks-draw.is-open::before { width: 560px; height: 560px; left: 50%; top: -20px; margin-left: -325px; background: var(--k-teal); }
-.ks-draw.is-open::after { width: 88px; height: 88px; right: 16px; top: 16px; background: var(--k-lilac); }
 .ks-draw-name .ks-large { font-variant-numeric: normal; line-height: 1.08; }
 .ks-draw-do { display: grid; gap: 8px; max-width: 420px; margin-top: 30px; }
 .ks-draw-do > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .ks-draw-do button { flex: 1 1 140px; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 26px; background: #2E5B56; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
-@media (min-width: 641px) { .ks-draw.is-open::before { left: 0; margin-left: -140px; width: 720px; height: 720px; top: -90px; } .ks-draw.is-open::after { right: auto; left: 600px; } .ks-draw { padding-top: 36px; padding-bottom: 40px; } }
+@media (min-width: 641px) { .ks-draw { padding-top: 36px; padding-bottom: 40px; } }
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes ks-draw-grow { from { transform: scale(0.2); } }
-  .ks-draw.is-revealing::before { animation: ks-draw-grow 700ms var(--ease-out) both; }
-  .ks-draw.is-revealing::after { animation: ks-draw-grow 500ms var(--ease-out) 250ms both; }
-  .ks-draw.is-revealing .ks-draw-name { animation: ks-draw-name 620ms var(--ease-out) 90ms both; }
   .ks-draw.is-revealing :is(.ks-draw-lead, .ks-draw-sub, .ks-draw-do) { animation: ks-draw-line var(--dur-base) var(--ease-out) 260ms both; }
 }
 :root[data-motion="reduce"] .ks-draw.is-revealing, :root[data-motion="reduce"] .ks-draw.is-revealing::before, :root[data-motion="reduce"] .ks-draw.is-revealing::after, :root[data-motion="reduce"] .ks-draw.is-revealing * { animation: none !important; }
@@ -623,7 +610,6 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-name-first h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; }
 .ks-page .input, .ks-page .select { min-height: 44px; font-size: 17px; }
 @media (max-width: 640px) { .ks-page.is-guest .ks-body { padding-top: 0; } }
-@media (max-width: 640px) { .ks-draw.is-open { padding-top: 112px; } }
 .ks-page.is-guest .group-head { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.025em; color: var(--k-ink, var(--text)); }
 
 /* sign-in and setup: flat, like every other page */
@@ -705,7 +691,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-year-cols { display: none; }
   .ks-year li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .ks-year li.is-empty { display: none; }
-  .ks-hero.has-orbs::after, .ks-draw.is-open::after { opacity: 0; }
+  .ks-hero.has-orbs::after { opacity: 0; }
   .ks-auth-bar { flex-wrap: wrap; }
   .ks-auth-bar .pill { max-width: 100%; height: auto; min-height: 32px; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; }
   .ks-auth-inner, .ks-auth-split, .ks-auth-card, .ks-auth-card > * { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
@@ -814,3 +800,156 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-bar .is-yes { background: #1B6E66; } .ks-days-bar .is-maybe { background: var(--k-lilac); } .ks-days-bar .is-no { background: var(--k-rule); }
 .ks-days-best .ks-days-bar .is-yes { background: #FFFFFF; } .ks-days-best .ks-days-bar .is-no { background: rgba(255, 255, 255, 0.28); }
 .ks-days-foot { display: grid; gap: 10px; padding: 16px 0 calc(24px + env(safe-area-inset-bottom)); }
+
+/* ======================================================================== motion (approved 2026-12-25) */
+/* Every movement has a plain way beside it (a tap, a button), plays only where motion is welcome, and none of them
+   stops the page from scrolling: only the two lines of a row take the finger for themselves. */
+.ks-page { overflow-x: clip; }
+
+/* the logo, in parts that move */
+.ks-orbed { overflow: visible; }
+.ks-orbed * { transform-box: fill-box; transform-origin: center; }
+.ks-orbed .ks-logo-k { transform-origin: 50% 100%; }
+.ks-logo svg { display: block; height: auto; }
+.ks-logo-sm svg { width: 108px; }
+.ks-logo-lg svg { width: 290px; max-width: 100%; }
+.ks-mark-tap { display: contents; }
+.loading { display: flex; min-height: 72px; align-items: center; color: var(--k-link); }
+.loading svg { width: 44px; height: 44px; }
+.ks-auth > .loading { min-height: 100vh; min-height: 100dvh; justify-content: center; }
+.ks-auth > .loading svg { width: 72px; height: 72px; }
+@keyframes ks-late { from { opacity: 0; } }
+@keyframes ks-slip { 50% { transform: translateX(46px) scale(0.8); } }
+@keyframes ks-breathe { 50% { opacity: 0.45; } }
+.loading svg { animation: ks-late 200ms 250ms both; }
+.is-waiting .ks-mark-orb { animation: ks-breathe 2200ms ease-in-out infinite; }
+@media (prefers-reduced-motion: no-preference) { :root:not([data-motion="reduce"]) .is-waiting .ks-mark-orb { animation: ks-slip 1300ms ease-in-out infinite; } }
+
+/* a person's block opens into their page, and the page's colour closes it */
+.ks-hero.is-closing { cursor: pointer; }
+.ks-hero-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ks-hero :is(.ks-large, .ks-block-title) { transform-origin: 0 0; }
+.ks-hero.is-closing:active .ks-hero-name { opacity: 0.8; }
+.ks-page.is-folding { position: relative; z-index: 1; background: var(--k-bg); }
+:is(.is-folding, .ks-ghost > .ks-page) > .ks-hero { position: relative; z-index: 2; }
+.ks-ghost { position: fixed; z-index: 0; inset: 0; overflow: clip; pointer-events: none; }
+.ks-ghost.is-over { z-index: 2; }
+.ks-ghost > .ks-page { position: absolute; left: 0; right: 0; background: var(--k-bg); }
+@media (min-width: 641px) { :root:has(.ks-page > .ks-hero.tone-soft) .ks-mark { color: var(--k-on-soft); } }
+
+/* a number that changes rolls in */
+.ks-rolling { display: inline-block; transform-origin: 0 60%; }
+
+/* the draw: the orb waits in the middle, grows while its button is held, and fills the card */
+.ks-draw-orb { position: absolute; z-index: 0; left: 50%; top: 200px; width: 112px; height: 112px; margin: -56px; border-radius: 50%; background: var(--k-violet); pointer-events: none; }
+.ks-draw.is-sealed { min-height: 372px; display: grid; }
+.ks-draw.is-sealed .ks-inner { grid-template-rows: auto auto 1fr; }
+.ks-draw.is-sealed .ks-cta { align-self: end; margin-top: 130px; }
+.ks-hold { justify-content: center; text-align: center; touch-action: pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ks-draw.is-open .ks-inner { width: 100%; justify-items: center; text-align: center; margin-inline: auto; }
+.ks-draw.is-open .ks-draw-sub { max-width: 340px; }
+.ks-draw.is-open .ks-draw-name { max-width: 100%; }
+.ks-draw.is-open .ks-draw-name .ks-large { margin-left: 0; font-size: min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.68)); transform-origin: 50% 60%; }
+.ks-draw.is-open .ks-draw-do { width: 100%; }
+.ks-draw-do button { background: #3F2DB0; }
+.ks-draw.is-open { align-items: center; min-height: 480px; padding-top: 40px; padding-bottom: 40px; }
+.ks-draw.is-open .ks-draw-orb { transform: scale(14); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .ks-draw-orb { transition: transform 300ms var(--ease-out); }
+  :root:not([data-motion="reduce"]) .ks-draw:has(.is-holding) .ks-draw-orb { transform: scale(2.3); transition: transform 850ms cubic-bezier(0.45, 0, 0.75, 0.6); }
+  :root:not([data-motion="reduce"]) .ks-draw.is-open .ks-draw-orb { transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes ks-draw-fill { from { background: var(--k-teal); } }
+  @keyframes ks-draw-out { from { transform: translateY(10px) scale(0.5); } }
+  @keyframes ks-draw-in { from { opacity: 0; } }
+  .ks-draw.is-revealing { animation: ks-draw-fill 420ms step-end both; }
+  .ks-draw.is-revealing .ks-draw-name { animation: ks-draw-in 220ms linear 120ms both; }
+  .ks-draw.is-revealing .ks-draw-name .ks-large { animation: ks-draw-out 600ms cubic-bezier(0.3, 1.4, 0.5, 1) 120ms both; }
+}
+
+/* a wish slid to the right: its colour follows the finger from the edge of the screen */
+@property --x { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.ks-page .row.ks-wish.is-swiping { position: relative; touch-action: pan-y; }
+.ks-page .row.ks-wish.is-sliding { transform: translateX(var(--x)); -webkit-user-select: none; user-select: none; }
+.ks-page .ks-wish > .row-main > :is(.ks-swipe, .ks-fill) { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.ks-page .ks-wish > .row-main > .ks-swipe { display: none; }
+.ks-page .ks-wish.is-sliding > .row-main > .ks-swipe { display: flex; align-items: center; left: calc(-1 * var(--k-side) - var(--x)); width: var(--x); padding-left: var(--k-side); box-sizing: border-box; background: var(--k-teal); color: #FFFFFF; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: clip; }
+.ks-page .ks-wish.is-far > .row-main > .ks-swipe { background: var(--k-violet); }
+/* said: the colour of "yours" fills the row from its button */
+.ks-page .ks-wish > .row-main > .ks-fill { z-index: -1; left: calc(-1 * var(--k-side)); right: calc(-1 * var(--k-side)); background: var(--k-teal); }
+.ks-page .row.ks-wish:has(> .row-main > .ks-fill) { position: relative; isolation: isolate; color: #FFFFFF; --k-mute: #FFFFFF; --k-link: #FFFFFF; --text: #FFFFFF; --text-2: #FFFFFF; --orange: #FFFFFF; }
+.ks-wish:has(> .row-main > .ks-fill) .ks-wish-do .btn { background: #FFFFFF; color: var(--k-deep); }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ks-fill { from { clip-path: circle(0 at calc(100% - 70px) 50%); } to { clip-path: circle(130% at calc(100% - 70px) 50%); } }
+  .ks-fill { animation: ks-fill 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}
+@media (min-width: 641px) { .ks-page .ks-wish > .row-main > .ks-fill { left: 0; right: 0; border-radius: 24px; } }
+
+/* moving a wish by its two lines */
+.ks-grip { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; margin-right: -10px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; touch-action: none; cursor: grab; -webkit-touch-callout: none; }
+.ks-grip::before { content: ""; width: 22px; height: 12px; box-sizing: border-box; border-block: 3px solid currentColor; }
+.ks-page .row.ks-wish:has(> .ks-grip) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ks-wish > .ks-grip { grid-column: 3; grid-row: 1 / span 2; }
+.ks-rows.is-sorting > li { transition: transform 260ms cubic-bezier(0.3, 1.2, 0.5, 1); }
+.ks-rows.is-sorting { -webkit-user-select: none; user-select: none; }
+.ks-page .ks-rows > .row.ks-wish.is-held { position: relative; z-index: 3; transition: none; margin-inline: -14px; padding-inline: 14px; border-top-color: transparent; border-radius: 22px; background: var(--k-soft); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28); color: var(--k-on-soft); --k-mute: var(--k-on-soft); --k-link: var(--k-on-soft); --text: var(--k-on-soft); --text-2: var(--k-on-soft); --orange: var(--k-on-soft); }
+.is-held .ks-grip { cursor: grabbing; }
+
+/* the countdown */
+.ks-reel { position: relative; }
+.ks-reel.is-rolling { clip-path: inset(0 -40px -0.7em); }
+.ks-reel-was { position: absolute; inset: 0 auto auto 0; }
+.ks-next.tone-deep { position: relative; overflow: clip; padding-bottom: 24px; }
+.ks-next.tone-deep > :not(.ks-rising, .sr-only) { position: relative; z-index: 1; }
+.ks-next.tone-deep + .ks-first:not(:empty) { padding-top: 22px; }
+:root:has(.ks-page > .ks-next.tone-deep) .ks-mark { color: #FFFFFF; }
+:root:has(.ks-page > .ks-next.tone-deep) .ks-mark-orb { fill: #A99BFF; }
+.ks-rising { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+.ks-rising i { position: absolute; bottom: -70px; border-radius: 50%; opacity: 0; }
+@media (min-width: 641px) { :root:has(.ks-page > .ks-next.tone-deep) .ks-plus { background: #FFFFFF; color: var(--k-deep); } :root:has(.ks-page > .ks-next.tone-deep) .ks-tabbar a[aria-current="page"] { background: var(--k-lens); } }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ks-rise { from { transform: none; opacity: 1; } to { transform: translateY(-420px); opacity: 0; } }
+  .ks-rising i { animation: ks-rise 2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}
+
+/* a gift in its paper */
+.ks-unwrap { position: relative; display: grid; align-content: center; justify-items: center; gap: 14px; min-height: 300px; margin-top: 18px; padding: 26px 20px; overflow: clip; border-radius: 28px; }
+.ks-unwrapped { display: grid; align-content: center; justify-items: start; gap: 10px; width: 100%; }
+.ks-unwrapped > * { min-width: 0; max-width: 100%; }
+.ks-unwrapped .ks-draw-title { font-size: min(44px, 11vw); overflow-wrap: anywhere; }
+.ks-unwrapped .ks-draw-title:focus { outline: none; }
+.ks-unwrapped form { width: 100%; }
+.ks-gift { position: relative; width: 176px; height: 176px; padding: 0; border: 0; border-radius: 34px; background: var(--paper); cursor: pointer; }
+.ks-gift.is-0 { --paper: #0B3F3A; --ribbon: #6F5BEA; } .ks-gift.is-1 { --paper: #1B6E66; --ribbon: #A99BFF; } .ks-gift.is-2 { --paper: #5B45D9; --ribbon: #A99BFF; }
+.ks-gift i { position: absolute; background: var(--ribbon); }
+.ks-gift .is-down { left: 74px; top: 0; width: 28px; height: 100%; } .ks-gift .is-across { left: 0; top: 74px; width: 100%; height: 28px; }
+[class*="tone-"] .ks-gift:focus-visible { outline: 3px solid var(--on); outline-offset: 4px; }
+
+/* the calendar takes a sideways stroke; the answers with their bars, the best day ringed */
+.ks-cal.is-days .ks-cal-grid, .ks-cal.is-days .ks-cal-grid button { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.ks-days-list { display: grid; }
+.ks-days-list .ks-days-answer { position: relative; background: var(--k-bg); }
+.ks-days-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ks-days-top b { min-width: 0; }
+.ks-days-letters { flex: none; display: flex; padding-left: 5px; }
+.ks-days-letters i { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--k-bg); font-size: 13px; font-style: normal; font-weight: 700; }
+.ks-days-letters .is-yes { background: #1B6E66; color: #FFFFFF; }
+.ks-days-letters .is-maybe { background: #5B45D9; color: #FFFFFF; }
+.ks-days-letters :is(.is-no, .is-more) { background: color-mix(in srgb, var(--k-ink) 12%, var(--k-bg)); color: var(--k-mute); }
+.ks-days-letters .is-no { text-decoration: line-through; }
+.ks-days-answer.is-best { z-index: 1; margin: 8px -12px 10px; padding: 16px 12px 14px; border-top-color: transparent; border-radius: 24px; box-shadow: 0 0 0 2px var(--k-violet-2); }
+.ks-days-answer > em { position: absolute; right: 14px; top: -13px; padding: 2px 10px; border-radius: 12px; background: var(--k-violet); color: #FFFFFF; font-size: 13px; line-height: 20px; font-style: normal; font-weight: 600; }
+.ks-days-bar i { transition: flex-grow 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 360px) { .ks-days-top { flex-wrap: wrap; } }
+
+/* small presses */
+.ks-star.ks-pop { flex: none; width: 0; height: 22px; margin: 0 -14px 0 0; opacity: 0; transform: scale(0.3) rotate(-40deg); }
+.ks-star.ks-pop.is-on { width: 22px; margin-right: 0; opacity: 1; transform: none; }
+.ks-copy.is-copied, .ks-page .ks-copy.is-copied { background: #1B6E66; color: #FFFFFF; }
+@media (prefers-reduced-motion: no-preference) {
+  .ks-star.ks-pop { transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 300ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms, transform 500ms cubic-bezier(0.3, 1.8, 0.5, 1); }
+  @keyframes ks-tick { from { clip-path: inset(0 100% 0 0); } }
+  @keyframes ks-drop { from { transform: translateY(-16px) scale(0.4); opacity: 0; } }
+  .ks-copy.is-copied .icon { animation: ks-tick 320ms ease-out both; }
+  .ks-copy { transition: background-color 250ms, color 250ms; }
+  .ks-days-letters i { animation: ks-drop 420ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+}

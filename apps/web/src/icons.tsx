@@ -20,6 +20,11 @@ export function Icon({ name, className = 'icon' }: { name: IconName; className?:
   return <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: markup(name) }} />;
 }
 
+/** The star that pops in as "Most wanted" is turned on: the switch beside it says it. */
+export function PopStar({ on }: { on: boolean }) {
+  return <svg className={`ks-star ks-pop${on ? ' is-on' : ''}`} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={STAR} /></svg>;
+}
+
 /** The most-wanted star, with its words for a screen reader. */
 export function Star() {
   return <svg className="ks-star" viewBox="0 0 16 16" fill="currentColor" role="img" aria-label="Most wanted"><path d={STAR} /></svg>;

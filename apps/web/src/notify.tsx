@@ -8,6 +8,7 @@ import { b64uToBytes, browserOwner, freshSubscription, syncSubscription, type Pu
 import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
 import { Icon } from './icons';
+import { play } from './motion';
 
 function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text: string; to: string | null } {
   const c = n.celebration;
@@ -46,10 +47,18 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
   useEffect(() => { void load(); }, [load, refresh]);
   if (!data || (!data.unread && !all)) return data?.notices.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
   const shown = all ? data.notices : data.notices.filter((n) => !n.read);
-  const seen = async () => { await api('/notices/read', { method: 'POST' }).catch(() => undefined); setAll(false); await load(); };
+  // read, they fold away one after another
+  const seen = async (e: React.MouseEvent<HTMLElement>) => {
+    const rows = [...(e.currentTarget.closest('.ks-section')?.querySelectorAll<HTMLElement>('li[data-row]') ?? [])];
+    const folding = rows.slice(0, 8).map((r, i) => play(r, [{ height: `${r.offsetHeight}px`, opacity: 1, overflow: 'clip' }, { opacity: 0, offset: 0.5, overflow: 'clip' }, { height: '0px', opacity: 0, overflow: 'clip' }], 320, { delay: i * 80, fill: 'both' }));
+    await Promise.all([api('/notices/read', { method: 'POST' }).catch(() => undefined), ...folding.map((a) => a?.finished.catch(() => undefined))]);
+    setAll(false);
+    await load();
+    folding.forEach((a) => a?.cancel());
+  };
   return (
     <Group title={all ? 'News' : `New · ${data.unread}`} lead="sm"
-      head={data.unread ? <button type="button" className="btn btn-plain" onClick={() => void seen()}>Mark seen</button> : undefined}>
+      head={data.unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>Mark seen</button> : undefined}>
       {shown.map((n) => {
         const t = noticeText(n, (id) => (id ? name(id) : ''));
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).

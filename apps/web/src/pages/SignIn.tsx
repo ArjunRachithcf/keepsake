@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, message, type AuthSession } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
-import { Field, Logo, Notice, tabTitle, useBusy } from '../ui';
+import { Field, Notice, tabTitle, useBusy } from '../ui';
+import { Logo } from '../logo';
 
 export function takeToken(): string | null {
   const t = location.hash.slice(1);

@@ -15,7 +15,8 @@ import { Person } from './pages/Person';
 import { Enrol, SignIn, takeToken } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
-import { ConfirmHost, Link, Loading, Logo, Mark, Notice } from './ui';
+import { ConfirmHost, Link, Notice } from './ui';
+import { hop, Loading, Logo, Mark } from './logo';
 import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
@@ -101,7 +102,7 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
   const deep = place(pathOf(route)).depth > 0;
   return (
     <header className={`ks-bar${deep ? ' is-deep' : ''}`}>
-      <Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link>
+      <span className="ks-mark-tap" onClick={(e) => hop(e.currentTarget)}><Link to="/" className="ks-mark" aria-label="Keepsake, my wishes"><Mark /></Link></span>
       <nav className="ks-tabbar vt-tabs" aria-label="Keepsake">
         {TABS.map((t) => <Link key={t.tab} to={t.to} aria-current={tabOf(route) === t.tab ? 'page' : undefined}>{t.label}</Link>)}
       </nav>
