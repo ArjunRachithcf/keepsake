@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { StartRefused, migrate, openDb } from '../src/db/open';
+import { StartRefused, migrate, migrationsDir, openDb } from '../src/db/open';
 import * as schema from '../src/db/schema';
 
 function checks(sql: string): string[] {
@@ -296,17 +296,26 @@ describe('migrations', () => {
     }
   });
 
-  it('0017 stops, and changes nothing, on a price stored without its currency', () => {
+  it.each([
+    ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
+    ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
+  ])('0017 does not start, with a written message, and changes nothing, on %s; the migration alone stops on its CHECK', (_what, set, message) => {
     const { file, cleanup } = head(16);
     try {
       const c = openDb(file).$client;
       seedChildren(c);
-      c.prepare("update wish set price_minor = 2500, price_currency = null where id = 'w1'").run();
+      c.prepare(`update wish set ${set} where id = 'w1'`).run();
       const before = everyRow(c);
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR;
-      expect(() => openDb(file)).toThrow(/wish_price_currency/);
+      let refused: unknown;
+      try { openDb(file); } catch (e) { refused = e; }
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect((refused as Error).message).toMatch(message);
       const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
+      // Without the check in front (migrate on its own), the CHECK stops it, rolled back: the guard is the database's.
+      expect(() => migrate(raw, migrationsDir())).toThrow(/wish_price_currency/);
       expect(everyRow(raw)).toEqual(before);
       expect(raw.prepare("select count(*) n from pragma_table_info('question') where name = 'kind'").get()).toEqual({ n: 0 });
       raw.close();

@@ -58,8 +58,9 @@ for each new action.
   `wish_price_currency`: a price and its currency come together) and `question` (new `kind`, `anonymous` or `named`,
   every existing question `anonymous`). Every row is copied as it is. drizzle-kit wrote `"kind"` in the copy's
   `SELECT` from the old `question`, which has no such column; the migration copies the literal `'anonymous'` instead
-  (the header comment of the file says so). A price stored without a currency (possible only by hand since
-  `money_columns`) stops the migration and changes nothing.
+  (the header comment of the file says so). A price stored without a currency, or a currency without a price
+  (possible only by hand since `money_columns`), stops the start before the migration with a written message giving
+  the counts (`pricesComeWithACurrency` in `db/open.ts`), and changes nothing; the CHECK would stop the migration too.
 - The constants are in `db/schema.ts`: `WISH_STATES`, `WISH_TOMBSTONES`, `WISH_ON_LIST`, `WISH_LIVE`, `RECURRENCES`,
   `QUESTION_KINDS`, next to `NOTICE_KINDS` and `AUDIT_ACTIONS`; each CHECK is built from its constant.
 - **Tombstones are seen by nobody until their slice.** `canSee` (`wishes/wishes.ts`) has a branch for every state, a
@@ -68,6 +69,17 @@ for each new action.
   counts `WISH_ON_LIST` only, a new wish's position comes after the last wish that is not a tombstone (a tombstone
   keeps its place), and a list's order neither needs nor takes one. `shownState` narrows a wish's state for an answer
   and stops the answer if a tombstone ever gets that far, so no answer carries a value a cached shell may not know.
+- **A notice of an unknown kind renders nothing.** `noticeOf` (`view/view.ts`) has the same exhaustive switch with a
+  run-time default: a kind written by a newer server is left out of `/api/notices` and of `unread`, and the answer is
+  still 200. A pending notice of an unknown kind has no resolver and tells nobody (`push.ts`).
+- **Left for the slices that write tombstones (1.13, 5.1, 5.5).** Each opens its own branch in `canSee`, and, until
+  0.8 has been live for a release, `shownState` keeps refusing tombstones in answers. A tombstone's position is not
+  kept: a new wish takes the place after the last live one, and saving a list's order renumbers the wishes it orders from
+  0, so a tombstone may share its old position with a live wish; whoever restores one ("Put it back", 1.13) gives it a
+  new position rather than trusting the old. Some reads do not go through `canSee` and find a wish in any state:
+  `computeRevealed` and `settleDue` (`gifts`), `writeThanks` through `thanksFor` and `revealed` (`thanks.ts`), and
+  a guest's claim kept on a wish no longer listed (`guests.ts`). A tombstone that carries claims (1.13, 5.5) would
+  reveal, settle or take a thank-you instead of answering as for a missing wish: those slices test each of them.
 - **`movable` is in the CHECK, not yet in the TypeScript type.** The column's type stays `none | yearly`
   (`Recurrence`) until slice 6.2 writes and reads movable dates, so no code can store one before the one function that
   gives a movable celebration's date exists.

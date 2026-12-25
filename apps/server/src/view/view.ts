@@ -168,6 +168,11 @@ function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (i
   };
 }
 /** Newest morning first; within a morning by id (random, so the order says nothing about who asked or when). */
+/** A type-level check that every notice kind has its branch; at run time, a kind from a newer server renders nothing. */
+function unknownKind(_k: never): [] {
+  return [];
+}
+
 const byMorning = (a: Question, b: Question) => b.deliverAt.localeCompare(a.deliverAt) || a.id.localeCompare(b.id);
 
 /** A one-time link, from what createInvite returned (data.ts hands it over; routes never get one to pass). */
@@ -504,6 +509,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const mine = ty ? thankedList().find((x) => x.id === ty.id) : undefined;
         return mine ? [{ ...base, person: mine.from }] : [];
       }
+      // A kind written by a newer server (no CHECK since enum_rebuild, ADR 0021): shown to nobody, counted in no unread.
+      default: return unknownKind(n.kind);
     }
   };
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).

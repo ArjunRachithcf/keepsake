@@ -472,3 +472,20 @@ describe('notices on every route are the caller\'s own', () => {
     expect((await h.built.app.inject({ method: 'POST', url: '/api/notices/read', headers: { origin: ORIGIN } })).statusCode).toBe(401);
   });
 });
+
+describe('a notice of a kind this release does not know (no CHECK since enum_rebuild, ADR 0021)', () => {
+  it('is left out of the notices and of unread, and the answer is still 200; marking read still works', async () => {
+    const h = await home();
+    const before = await notices(h, 'alex');
+    const raw = h.db.$client.prepare('INSERT INTO notice (id, person_id, kind, subject_id, about_id, day, read_at) VALUES (?, ?, ?, ?, NULL, ?, NULL)');
+    raw.run('n_later', 'p_alex', 'later_kind', 'x', '2026-12-01');
+    raw.run('n_thanks', 'p_alex', 'say_thanks', 'any', '2026-11-30');
+    const r = await as(h, 'alex').get('/api/notices');
+    expect(r.statusCode, r.body).toBe(200);
+    const after = r.json() as Awaited<ReturnType<typeof notices>>;
+    expect(after.notices.map((n) => n.kind)).toEqual([...before.notices.map((n) => n.kind), 'say_thanks']);
+    expect(after.unread).toBe(before.unread + 1);
+    expect((await as(h, 'alex').send('POST', '/api/notices/read', {})).statusCode).toBeLessThan(300);
+    expect((await notices(h, 'alex')).unread).toBe(0);
+  });
+});
