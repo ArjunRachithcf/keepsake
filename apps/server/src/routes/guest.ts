@@ -1,4 +1,4 @@
-// A guest's routes (ADR 0009): the token from the link's #fragment is exchanged (a POST, rate limited like a sign-in,
+// A guest's routes (ADR 0009): the token from the link's #fragment is exchanged (a POST, rate limited apart from the family's sign-ins,
 // only after the guest taps Open) for a guest session on this device (two at most), which lasts as long as the link; after that a
 // guest sees what their link reaches (each request names it: X-Keepsake-Link), gives their name, claims, opens their
 // draw and asks. Nothing else: these routes take the guest session only, and no other route takes it.
@@ -13,7 +13,7 @@ const required = <T>(v: T | undefined, field: Field): T => {
 };
 
 export function guestRoutes(api: Router, data: Data) {
-  api.post('/guest/session', { public: true, signIn: true }, (r, res) => {
+  api.post('/guest/session', { public: true, budget: 'guest' }, (r, res) => {
     const s = data.guest.start(r, object(r.body, ['token']).token);
     res.startGuest(s.cookie, s.maxAge);
     return s.page;

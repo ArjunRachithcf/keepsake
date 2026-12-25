@@ -94,8 +94,8 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
     return (
       <AuthFrame intro={intro}>
         <section className="glass-thick ks-auth-card" aria-labelledby="si-h">
-          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from HomersLab</h2></div>
-          <p className="ks-auth-lede">HomersLab signs you in; Keepsake has no sign-in of its own here.</p>
+          <div className="ks-card-head"><h2 className="title" id="si-h">Open Keepsake from your home server</h2></div>
+          <p className="ks-auth-lede">Your home server signs you in; Keepsake has no sign-in of its own here.</p>
         </section>
       </AuthFrame>
     );

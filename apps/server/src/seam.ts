@@ -87,7 +87,7 @@ export function installSeam(api: FastifyInstance): void {
     for (const k of ROUTE_LEVEL) if ((r as unknown as Record<string, unknown>)[k]) throw new Error(`${r.url}: no route-level ${k}`);
     if (r.schema?.response) throw new Error(`${r.url}: no response schema (Fastify would serialize the answer itself)`);
     // The only route-level onRequest is the rate limit's, on the sign-in steps.
-    if (r.onRequest && !r.config?.signIn) throw new Error(`${r.url}: no route-level onRequest`);
+    if (r.onRequest && !r.config?.budget) throw new Error(`${r.url}: no route-level onRequest`);
     // On the route itself: route-level hooks run after every scope's, and no other route-level one exists, so the
     // recording is the last preSerialization and the guard the last onSend, whatever hooks the scopes add.
     r.preSerialization = [record];

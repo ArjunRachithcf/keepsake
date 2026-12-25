@@ -168,7 +168,7 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
   return { image };
 };
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'signOutUrl' | 'inviteUrl' | 'origin'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -486,6 +486,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone,
+      guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
       signOutUrl: cfg.mode === 'homerslab' ? cfg.signOutUrl ?? null : null,
       inviteUrl: cfg.mode === 'homerslab' && viewer.role === 'admin' ? cfg.inviteUrl ?? null : null,

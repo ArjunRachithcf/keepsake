@@ -34,7 +34,7 @@ import {
 } from './draws/draws';
 import { keyring, sealingKeys } from './draws/sealed';
 import { asDb } from './db/open';
-import { clientKey } from './identity';
+import { clientKey, clientSeen } from './identity';
 import { fastifyRequestOf, type Req } from './router';
 import { isId } from './validate';
 import { guestViewFor, linkAnswer, publicViewFor, viewFor, type ListFor } from './view/view';
@@ -119,8 +119,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (!g) throw new Refused(401, 'this link is unknown, used or expired');
     return g;
   };
-  /** Guests reach Keepsake only standalone until HomersLab's edge lets them in (Homeward #317). */
-  const homersLabWaits = () => { if (cfg.mode === 'homerslab') throw new Refused(409, 'guest links work once HomersLab lets guests in'); };
+  /** Under homerslab, guests reach Keepsake only once its edge promises to let them in (KEEPSAKE_EDGE_GUESTS). */
+  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guest links are off on this home server'); };
   const viewOf = (r: Req) => viewFor(db, cfg, me(r), fastifyRequestOf(r));
 
   /** Notices (ADR 0010): made in the changing request, pushed from the queue after it. */
@@ -433,14 +433,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** Guest links (guests/guests.ts): a new link's address is built here and shown once. */
     links: {
       share: (r: Req, personId: string, label: string) => {
-        homersLabWaits();
+        guestsOn();
         const made = createShareLink(db, me(r), personId, label);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
       },
       /** A personal draw link: the guest joins the draw in the same transaction (a re-draw once drawn). */
       invite: (r: Req, celebrationId: string, name: string) => {
         const out: { id?: string; token?: string } = {};
-        homersLabWaits();
+        guestsOn();
         drawsTold(r, () => { addGuest(db, me(r), celebrationId, drawLinkWriter(me(r), celebrationId, name, out), day(), keyring(cfg)); settled(0); });
         return viewOf(r).linkMade(out.id!, linkUrl(cfg, out.token!));
       },
@@ -448,7 +448,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /** A new address for a link (review M-b): the same guest, a new token shown once. */
       reissue: (r: Req, id: string) => {
         // A link left from a standalone past waits for the edge too (Gate routes L5).
-        homersLabWaits();
+        guestsOn();
         const made = reissueLink(db, me(r), id);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
       },
@@ -456,14 +456,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
     calendar: {
       make: (r: Req, i: FeedInput) => {
-        if (cfg.mode === 'homerslab') throw new Refused(409, 'calendar links work once HomersLab lets calendars in');
+        if (!cfg.calendarLinks) throw new Refused(409, 'calendar links are off on this home server');
         return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
       },
       change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },
       stop: (r: Req) => dropFeed(db, me(r)),
       /** What a calendar reads: as whoever made the link, and only its dates. One answer for every link that opens nothing. */
       read: (r: Req, token: string) => {
-        const p = cfg.mode === 'homerslab' ? null : calendarReader(db, token);
+        const p = cfg.calendarLinks ? calendarReader(db, token) : null;
         if (!p) throw new Refused(404, 'not found');
         return viewFor(db, cfg, p, fastifyRequestOf(r)).calendarFile();
       },
@@ -482,9 +482,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        * guest. The browser's own guest session of that link goes on; another exchange of an opened link is refused.
        */
       start: (r: Req, token: unknown) => {
-        homersLabWaits();
+        guestsOn();
         // The browser's own household session, if any: one the link is not for is refused (H1, defence in depth).
         const req = fastifyRequestOf(r);
+        // The edge's other promise: whose try it is. Without a client's address every guest would share one limit.
+        if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guest links are off on this home server');
         const c = callerOf(cfg, db, req);
         const by = c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person ?? null;
         const now = new Date();

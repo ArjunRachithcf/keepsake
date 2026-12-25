@@ -13,7 +13,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     if (data.me(r).role !== 'admin') throw new Refused(403, 'admins only');
   };
   const standalone = () => {
-    if (cfg.mode !== 'standalone') throw new Refused(409, 'people are managed in HomersLab');
+    if (cfg.mode !== 'standalone') throw new Refused(409, 'people are managed on your home server');
   };
 
   api.get('/household', (r) => data.view(r).household());
@@ -86,7 +86,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.post('/people/:personId/invites', (r, res) => {
     data.auth.mayInvite(r, r.params.personId);
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'your home server signs people in');
     // Once someone has a passkey, only they add more (an admin cannot slip a passkey into someone's account).
     if (data.people.hasPasskey(r.params.personId)) throw new Refused(409, 'they already sign in; they add passkeys themselves');
     data.fresh(r);
@@ -96,7 +96,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.delete('/people/:personId/invites', (r) => {
     data.auth.mayInvite(r, r.params.personId);
-    if (cfg.mode !== 'standalone') throw new Refused(404, 'HomersLab signs people in');
+    if (cfg.mode !== 'standalone') throw new Refused(404, 'your home server signs people in');
     data.auth.cancelInvite(r, r.params.personId);
   });
 

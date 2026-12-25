@@ -115,7 +115,7 @@ export function HouseholdPage() {
           </ul>
         </Sec>
 
-        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : 'People and roles come from HomersLab. Children can be added here, and kids’ parents are set here.'}>
+        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : 'People and roles come from your home server. Children can be added here, and kids’ parents are set here.'}>
           {standalone && (
             <ul className="group glass">
               <li className="row">
@@ -178,7 +178,7 @@ export function HouseholdPage() {
               ) : null,
             ])}
           </ul>
-          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : 'Someone leaves the household in HomersLab. A child added here is removed from their own page.'}</p>
+          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : 'Someone leaves the household on your home server. A child added here is removed from their own page.'}</p>
         </Sec>
 
         <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; revoking one stops it at once.">
@@ -204,7 +204,7 @@ export function InviteRow({ url }: { url: string }) {
       <li>
         <a className="row row-link row-action" href={url} target="_blank" rel="noopener noreferrer">
           <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="plus" className="icon icon-md" /></span>
-          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">In HomersLab, in a new tab. They appear here once they open Keepsake.</span></span>
+          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">On your home server, in a new tab. They appear here once they open Keepsake.</span></span>
           <Icon name="external" className="icon row-chev" />
         </a>
       </li>

@@ -161,7 +161,8 @@ a share link is made by another grown-up (a kid's: a parent), never by the perso
 its maker, once; the person's pages list no link for them; a household session a link is not for cannot open it; a
 guest's only-made claims go when they can no longer manage them; guests are marked as guests and never carry a
 household member's name; a Reserved row with an unknown buyer is an imported reservation an admin can release; ideas
-show only their day; no guest link under HomersLab until Homeward #317.
+show only their day; under a home server's edge, no guest link until
+that edge promises to let guests in (`contracts/edge-paths-v1.md`).
 After its second review: a link opens on one device (the first exchange spends it, the session lasts as long as the
 link, another device is told it was opened elsewhere, its maker sees "opened"); a guest session left in a browser
 never opens with a household session it is not for.
@@ -183,7 +184,7 @@ the PWA's service worker keeps the offline shell and never touches `/api`.
 
 2026-12-24 (decided by the user; ADR 0003, 0009, 0011): a giver may say the day they give a gift and change it up to
 and on that day; from the next day its person has it, for good. "Add from a link" reads any public shop unless
-`KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under HomersLab: the listed ones). A link opens on two devices; the
+`KEEPSAKE_SHOP_HOSTS` lists some or says `off` (under a home server's edge: the listed ones, or `*` for any). A link opens on two devices; the
 guest's page and its maker see the second one. Adding a wish starts with one box for a link or plain words: a pasted
 link is read at once, without a press, what someone typed is never replaced, and a shop that does not answer stops
 nobody. "I'll get it" asks for the day, with "I don't know the day yet".

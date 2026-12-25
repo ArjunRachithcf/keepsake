@@ -3,7 +3,7 @@
 // host), and the links you made with New address (the same link, a new token: the way back for a guest who used up
 // the two devices it opens on) and Revoke. A new link's address is shown to its maker once, right where it was made
 // (under the field that made it, or under its row for a new address): only its hash is kept.
-// Under HomersLab, guests cannot reach Keepsake yet (Homeward #317): no link is made there.
+// Where the home server lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, message, type GuestLink, type GuestLinkMade, type GuestLinks } from './api';
 import { day, numericDate } from './format';
@@ -34,7 +34,7 @@ export function LinksList({ title, filter, make, footer, plain }: {
 }) {
   const id = useId();
   const ask = useConfirm();
-  const homersLab = useContext(HouseholdContext)?.household.mode === 'homerslab';
+  const off = useContext(HouseholdContext)?.household.guestLinks === false;
   const [links, setLinks] = useState<GuestLink[] | null>(null);
   const shown = useRef(false);
   /** The address just made, and where: under a link's row (a new address) or under the field ('new'). */
@@ -81,8 +81,8 @@ export function LinksList({ title, filter, make, footer, plain }: {
           </li>,
           made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
         ])}
-        {make && homersLab && <li className="row"><span className="row-sub wrap">Links for guests work once HomersLab lets guests in (Homeward #317). Until then nobody outside the household can open one.</span></li>}
-        {make && !homersLab && (
+        {make && off && <li className="row"><span className="row-sub wrap">Links for guests are off on this home server: nobody outside the household could open one. Whoever runs it can turn them on.</span></li>}
+        {make && !off && (
           <li className="row">
             <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade({ at: 'new', made: await api<GuestLinkMade>(make.url, { method: 'POST', body: { [make.field]: text.trim() } }) }); setText(''); }); }}>
               <label className="sr-only" htmlFor={`${id}-l`}>{make.label}</label>

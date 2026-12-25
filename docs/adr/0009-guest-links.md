@@ -51,8 +51,10 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   itself is removed, its draw links go and such a claim becomes nobody's for good (it still counts; nothing releases
   it but removing the wish).
 - **Under HomersLab** no guest link is made, given a new address or exchanged for a session (409, and the screens say
-  so; a link left from a standalone past included, Gate routes L5) until HomersLab's edge lets guests through to
-  `guest_paths` (Homeward #317).
+  so; a link left from a standalone past included, Gate routes L5) until whoever runs the edge says it lets guests
+  through to `guest_paths` as `contracts/edge-paths-v1.md` asks (`KEEPSAKE_EDGE_GUESTS=homerslab-guests-v1`, 2026-12-25;
+  unset is off, any other value refuses to start). Switched on, an exchange still needs the client's address from the
+  edge: without it every guest would share one limit, so it is refused.
 
 **Review of PR #11, decided 2026-11-25 (H1)**: the person, and kids, never hold a working link to their own wishes.
 

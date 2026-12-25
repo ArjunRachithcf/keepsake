@@ -10,6 +10,7 @@ import { getPerson, syncHomersLabPerson, type Person } from '../household/people
 import { resolveIdentity } from '../identity';
 import { SESSION_COOKIE, liveSession, type Session } from './sessions';
 import { GUEST_COOKIE, LINK_HEADER, endGuestSession, liveGuest, mayOpenAsGuest, type GuestLink } from '../guests/guests';
+import type { Budget } from '../router';
 import { today } from '../celebrations/dates';
 
 export type AuthMode = 'public' | 'person' | 'guest';
@@ -17,7 +18,7 @@ export type AuthMode = 'public' | 'person' | 'guest';
 export interface Caller { person: Person; via: 'homerslab' | 'session'; session?: Session }
 
 declare module 'fastify' {
-  interface FastifyContextConfig { auth?: AuthMode; signIn?: boolean; calendar?: boolean }
+  interface FastifyContextConfig { auth?: AuthMode; budget?: Budget; calendar?: boolean }
   interface FastifyRequest { caller?: Caller; guest?: GuestLink }
 }
 

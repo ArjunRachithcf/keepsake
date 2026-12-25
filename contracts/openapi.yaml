@@ -1270,7 +1270,7 @@ paths:
     post:
       tags: [celebrations]
       operationId: makeCalendarLink
-      summary: 'A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode until its edge lets calendars in'
+      summary: 'A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode unless its edge lets calendars in (KEEPSAKE_EDGE_CALENDARS)'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CalendarShows' } } }
@@ -1319,6 +1319,7 @@ paths:
           description: iCalendar text
           content: { text/calendar: { schema: { type: string } } }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
   /celebrations/{celebrationId}/event.ics:
     parameters:
@@ -1367,7 +1368,7 @@ paths:
     post:
       tags: [links]
       operationId: reissueLink
-      summary: 'A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused under HomersLab until its edge lets guests in (Homeward #317)'
+      summary: 'A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS)'
       responses:
         '200':
           description: The new address
@@ -1383,7 +1384,7 @@ paths:
     post:
       tags: [links]
       operationId: shareLink
-      summary: 'A share link to the person''s wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode until HomersLab lets guests in (Homeward #317)'
+      summary: 'A share link to the person''s wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS)'
       requestBody:
         required: true
         content:
@@ -1403,7 +1404,7 @@ paths:
     post:
       tags: [links]
       operationId: inviteGuest
-      summary: 'A personal draw link for one named guest (the host; refused in homerslab mode until HomersLab lets guests in): they join the celebration''s draw (once drawn, a re-draw under its rules) and the link ends with the draw''s day. Shown once'
+      summary: 'A personal draw link for one named guest (the host; refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS)): they join the celebration''s draw (once drawn, a re-draw under its rules) and the link ends with the draw''s day. Shown once'
       requestBody:
         required: true
         content:
@@ -1517,6 +1518,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
   /guest/draw/open:
     post:
@@ -1529,6 +1531,7 @@ paths:
         '200': { $ref: '#/components/responses/GuestAnswer' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -1567,6 +1570,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     patch:
@@ -1585,6 +1589,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
@@ -1597,6 +1602,7 @@ paths:
         '204': { description: Taken back }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -1617,6 +1623,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -1631,6 +1638,7 @@ paths:
         '204': { description: Ended }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooMany' }
 
   /notices:
     get:
@@ -2038,7 +2046,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, addFromLink, timeZone, signOutUrl, inviteUrl]
+      required: [mode, me, people, currency, addFromLink, timeZone, guestLinks, calendarLinks, signOutUrl, inviteUrl]
       properties:
         signOutUrl:
           description: 'homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge''s sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out)'
@@ -2046,6 +2054,8 @@ components:
         inviteUrl:
           description: 'homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge''s invitation); a path on this origin (/…) or an https:// address. null otherwise'
           type: [string, 'null']
+        guestLinks: { type: boolean, description: 'Whether people outside the household can open a link here (ADR 0009): standalone, or an edge that lets guests in (KEEPSAKE_EDGE_GUESTS)' }
+        calendarLinks: { type: boolean, description: 'Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS)' }
         timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device''s' }
         addFromLink: { type: boolean, description: 'Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on)' }
         mode: { $ref: '#/components/schemas/Mode' }

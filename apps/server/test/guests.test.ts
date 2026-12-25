@@ -907,7 +907,7 @@ describe('under HomersLab, guest links wait for the edge (Gate routes L5)', () =
     const send = (url: string, headers: Record<string, string>, payload?: object) => built.app.inject({ method: 'POST', url, headers, payload, remoteAddress: '127.0.0.1' });
     expect((await send('/api/people/p_robin/links', alex, { label: 'Friends' })).statusCode).toBe(409);
     const reissue = await send('/api/links/l_leo/address', alex);
-    expect([reissue.statusCode, reissue.json()]).toEqual([409, { error: 'guest links work once HomersLab lets guests in' }]);
+    expect([reissue.statusCode, reissue.json()]).toEqual([409, { error: 'guest links are off on this home server' }]);
     expect((await send('/api/guest/session', { origin: ORIGIN }, { token: 'b'.repeat(43) })).statusCode).toBe(409);
   });
 });

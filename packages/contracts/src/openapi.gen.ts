@@ -999,7 +999,7 @@ export interface paths {
         get: operations["getCalendarLink"];
         /** What the caller's calendar link shows; its address stays */
         put: operations["changeCalendarLink"];
-        /** A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode until its edge lets calendars in */
+        /** A new calendar link for the caller (a grown-up): its address is shown this once, and the one before it ends. Refused in homerslab mode unless its edge lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
         post: operations["makeCalendarLink"];
         /** Ends the caller's calendar link at once (also when there is none) */
         delete: operations["endCalendarLink"];
@@ -1096,7 +1096,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused under HomersLab until its edge lets guests in (Homeward #317) */
+        /** A new address for the same link (its managers, as for revoking): a new token, shown this once; the old address and every session of it end, and no device holds it until the new one is opened. A draw guest keeps their place, pair and claims. Audited. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS) */
         post: operations["reissueLink"];
         delete?: never;
         options?: never;
@@ -1115,7 +1115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode until HomersLab lets guests in (Homeward #317) */
+        /** A share link to the person's wishes, made by another grown-up (for a kid, a parent), never by the person: the address is shown to its maker this once. Refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS) */
         post: operations["shareLink"];
         delete?: never;
         options?: never;
@@ -1134,7 +1134,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A personal draw link for one named guest (the host; refused in homerslab mode until HomersLab lets guests in): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
+        /** A personal draw link for one named guest (the host; refused in homerslab mode unless its edge lets guests in (KEEPSAKE_EDGE_GUESTS)): they join the celebration's draw (once drawn, a re-draw under its rules) and the link ends with the draw's day. Shown once */
         post: operations["inviteGuest"];
         delete?: never;
         options?: never;
@@ -1606,6 +1606,10 @@ export interface components {
             signOutUrl: string | null;
             /** @description homerslab only (KEEPSAKE_INVITE_URL), and only for admins: where to invite someone into the household (the edge's invitation); a path on this origin (/…) or an https:// address. null otherwise */
             inviteUrl: string | null;
+            /** @description Whether people outside the household can open a link here (ADR 0009): standalone, or an edge that lets guests in (KEEPSAKE_EDGE_GUESTS) */
+            guestLinks: boolean;
+            /** @description Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
+            calendarLinks: boolean;
             /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
             timeZone: string;
             /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on) */
@@ -4537,6 +4541,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooMany"];
         };
     };
     celebrationFile: {
@@ -4823,6 +4828,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooMany"];
         };
     };
     openGuestDraw: {
@@ -4842,6 +4848,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestPicture: {
@@ -4893,6 +4900,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestUnclaim: {
@@ -4920,6 +4928,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestEditClaim: {
@@ -4946,6 +4955,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
         };
     };
     guestAsk: {
@@ -4970,6 +4980,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooMany"];
         };
     };
     endGuest: {
@@ -4993,6 +5004,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooMany"];
         };
     };
     listNotices: {

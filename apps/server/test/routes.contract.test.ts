@@ -121,7 +121,7 @@ describe('the HomersLab manifest: what the edge lets through without a sign-in',
   const shell = readdirSync(new URL('../../web/public/', import.meta.url)).filter((f) => !f.startsWith('.')).map((f) => `/${f}`);
 
   it('guest_paths are complete and nothing more: the guest page, the build, the guest API and the web shell\'s static files', () => {
-    expect([...m.guest_paths].sort()).toEqual(['/guest', '/assets/*', '/api/guest', '/api/guest/*', ...shell].sort());
+    expect([...m.guest_paths].sort()).toEqual(['/guest', '/assets/*', '/api/guest', '/api/guest/*', '/api/calendar/*/keepsake.ics', ...shell].sort());
     // the shell's files are the build's own, none a page of the household's
     for (const f of shell) expect(f).toMatch(/^\/[a-z0-9-]+\.(?:ico|svg|png|webmanifest|js)$/);
   });
