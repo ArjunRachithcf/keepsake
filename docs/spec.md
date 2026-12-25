@@ -190,3 +190,7 @@ Buying, payment, shop integrations, price tracking, public registries for strang
 - Hide on the server, not in the interface; test the raw responses (page data and live updates) as the owner.
 - Never let the first visitor become admin; never let a security setting live only in an editable database row.
 - A sign-in through the identity provider must work on an empty install (Wishlist's first OIDC sign-in looped).
+
+2026-12-25, decided by Arjun: any grown-up adds a child from Family (`POST /children`), under HomersLab too, and is one of
+their parents; the form says it is for parents and legal guardians only, and nothing is added until they confirm they are
+one. The child has a birthday from the start. A parent, not only an admin, makes and cancels their kid's sign-in link.

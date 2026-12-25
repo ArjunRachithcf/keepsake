@@ -21,7 +21,7 @@ import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
   addPerson, currency, editPerson, hasPasskey, household, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setupNeeded,
-  type Person, type PersonInput,
+  keptHere, type Person, type PersonInput,
 } from './household/people';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
@@ -88,6 +88,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   const admin = (r: Req): Person => {
     const p = me(r);
     if (p.role !== 'admin') throw new Refused(403, 'admins only');
+    return p;
+  };
+  /** Whoever may hand someone their first sign-in link: an admin, or the parent of a kid. */
+  const invites = (r: Req, personId: string): Person => {
+    const p = me(r);
+    if (p.role !== 'admin' && !managesKid(db, p, mustGetPerson(db, personId))) throw new Refused(403, 'a kid\'s parent or an admin only');
     return p;
   };
   const day = () => today(cfg.timezone);
@@ -201,9 +207,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     auth: {
       findInvite: (token: unknown) => findInvite(db, token),
       invitee: (token: unknown) => { const i = findInvite(db, token); return i ? invitePersonOf(db, i) ?? null : null; },
-      /** A one-time link from the request's person: for another device of their own, or (admins) for someone's first passkey. */
+      mayInvite: (r: Req, personId: string) => { invites(r, personId); },
+      /** A one-time link from the request's person: for another device of their own, or (admins, a kid's parent) for someone's first passkey. */
       invite: (r: Req, kind: 'self' | 'admin', personId: string) => {
-        const p = kind === 'admin' ? admin(r) : me(r);
+        const p = kind === 'admin' ? invites(r, personId) : me(r);
         if (kind === 'self' && personId !== p.id) throw new Refused(403, 'not allowed');
         fresh(r);
         // Audited (Gate routes M1): whoever holds an invite link can put a passkey on that account.
@@ -218,9 +225,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           return linkAnswer(fastifyRequestOf(r), made);
         });
       },
-      /** An admin ends the sign-in link made for someone; nothing happens when none works. */
+      /** An admin, or a kid's parent, ends the sign-in link made for someone; nothing happens when none works. */
       cancelInvite: (r: Req, personId: string) => {
-        const by = admin(r);
+        const by = invites(r, personId);
         const p = mustGetPerson(db, personId);
         atomically(() => {
           if (cancelInvites(db, p.id)) db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: by.id, action: 'invite_cancelled', subjectId: p.id }).run();
@@ -290,6 +297,24 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           return p.id;
         });
       },
+      /**
+       * A child, by any grown-up who says they are the parent or legal guardian (the route refuses without it): the
+       * child, their parents (whoever adds them always is one) and their birthday, all or nothing. Audited like anyone added.
+       */
+      addChild: (r: Req, i: { name: string; birthday: string; managerIds: string[] }, confirmed: boolean) => {
+        const by = me(r);
+        if (by.role === 'kid') throw new Refused(403, 'only a grown-up adds a child');
+        if (!confirmed) checkMemberName(db, by, i.name);
+        return atomically(() => {
+          const p = addPerson(db, { name: i.name, role: 'kid' });
+          setManagers(db, p.id, [by.id, ...i.managerIds]);
+          setBirthday(db, by, p.id, i.birthday, day());
+          db.insert(t.audit).values({ id: ulid(), at: p.createdAt, actorId: by.id, action: 'person_created', subjectId: p.id }).run();
+          return changed(p.id);
+        });
+      },
+      /** Under HomersLab people come and go there, but for the kids added here. */
+      isKeptHere: (id: string) => cfg.mode === 'standalone' || keptHere(mustGetPerson(db, id)),
       edit: (r: Req, id: string, patch: Partial<PersonInput>, confirmed: boolean) => {
         const by = admin(r);
         if (patch.name !== undefined && !confirmed && !sameName(mustGetPerson(db, id).name, patch.name)) checkMemberName(db, by, patch.name, id);

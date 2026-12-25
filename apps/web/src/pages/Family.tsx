@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAdding } from '../adding';
 import { api, type Celebration, type Home, type Person, type PersonPage } from '../api';
+import { AddChild } from '../child';
+import { Icon } from '../icons';
+import { useGo } from '../router';
 import { Block, isOwnDay, Strip, turning, type Tone } from '../blocks';
 import { inDays, longDay } from '../format';
 import { useHousehold } from '../household';
@@ -23,6 +26,8 @@ export function Family() {
   const [upcoming, setUpcoming] = useState<Celebration[] | null>(null);
   const [waiting, setWaiting] = useState<Record<string, number>>({});
   const [wishes, setWishes] = useState<Record<string, number>>({});
+  const [adding, setAdding] = useState(false);
+  const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle('Family', h1);
   const others = household.people.filter((p) => p.id !== me.id);
@@ -63,9 +68,15 @@ export function Family() {
       </header>
       {upcoming && <nav className="ks-blocks is-people" aria-label="The family">
         {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % 4]!} large={p.name} sub={sub(p) || (p.role === 'kid' ? 'Kid' : 'Grown-up')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
+        {me.role !== 'kid' && (
+          <button type="button" className="ks-add-child" onClick={() => setAdding(true)}>
+            <Icon name="plus" /><span><b>Add a child</b>{household.mode === 'standalone' ? 'With or without their own phone' : 'For their parents and legal guardians'}</span>
+          </button>
+        )}
         {me.role === 'admin' && <Strip to="/household" tone="deep" title="Household: people, links and roles" />}
         <Strip to={`/family/${me.id}`} tone="soft" title="You: your sizes and likes" />
       </nav>}
+      <AddChild open={adding} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); go(`/family/${id}`); }} />
     </>
   );
 }

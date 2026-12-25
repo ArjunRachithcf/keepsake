@@ -5,13 +5,14 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { api, ApiError, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
+import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
 import { birthdayText, dateTime, day, weekdayDate } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
-import { Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
+import { AddRow, Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -32,6 +33,7 @@ export function HouseholdPage() {
   /** What appears under one person's row: their new sign-in link, or what a reset is waiting for. */
   const [under, setUnder] = useState<{ person: string; link?: OneTimeLink; text?: string } | null>(null);
   const [birthday, setBirthday] = useState<Person | null>(null);
+  const [child, setChild] = useState(false);
   const [name, setName] = useState('');
   const [role, setRole] = useState<Person['role']>('adult');
   const [currency, setCurrency] = useState(household.currency ?? '');
@@ -113,7 +115,7 @@ export function HouseholdPage() {
           </ul>
         </Sec>
 
-        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : 'People and roles come from HomersLab. Kids’ parents are set here.'}>
+        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : 'People and roles come from HomersLab. Children can be added here, and kids’ parents are set here.'}>
           {standalone && (
             <ul className="group glass">
               <li className="row">
@@ -122,13 +124,14 @@ export function HouseholdPage() {
                   <input className="input" id={`${id}-name`} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" />
                   <label className="sr-only" htmlFor={`${id}-role`}>Role</label>
                   <select className="select" style={{ width: 140, height: 36, flex: 'none' }} id={`${id}-role`} value={role} onChange={(e) => setRole(e.target.value as Person['role'])}>
-                    <option value="adult">Grown-up</option><option value="kid">Kid</option><option value="admin">Admin</option>
+                    <option value="adult">Grown-up</option><option value="admin">Admin</option>
                   </select>
                   <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>Add</button>
                 </form>
               </li>
             </ul>
           )}
+          <ul className="group glass"><AddRow label="Add a child" onClick={() => setChild(true)} /></ul>
           {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} />}
           <ul className="group glass lead-md">
             {household.people.map((p) => [
@@ -175,7 +178,7 @@ export function HouseholdPage() {
               ) : null,
             ])}
           </ul>
-          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : 'Someone leaves the household in HomersLab.'}</p>
+          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : 'Someone leaves the household in HomersLab. A child added here is removed from their own page.'}</p>
         </Sec>
 
         <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; revoking one stops it at once.">
@@ -186,6 +189,7 @@ export function HouseholdPage() {
           <ImportWizard celebrations={celebrations} />
         </Sec>
       </div>
+      <AddChild open={child} onClose={() => setChild(false)} onAdded={() => { setChild(false); void reload(); }} />
       <Sheet title={birthday?.id === me.id ? 'Your birthday' : `${birthday?.name ?? ''}’s birthday`} open={birthday !== null} onClose={() => setBirthday(null)}>
         {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
       </Sheet>

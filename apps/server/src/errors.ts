@@ -15,6 +15,7 @@ export const MESSAGES = [
   'a kid\'s parent or an admin only',
   // household
   'admins only', 'no such person', 'people are managed in HomersLab', 'only kids have managers',
+  'only a grown-up adds a child', 'guardian: only a parent or legal guardian adds a child',
   'the household needs an admin who can sign in', 'you cannot remove yourself', 'managerIds: a kid cannot manage a kid',
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
   'sizes: up to 30 { label, value } of 1 to 40 characters', 'only the person (or a kid\'s manager) keeps their profile',

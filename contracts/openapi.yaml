@@ -315,6 +315,27 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /children:
+    post:
+      tags: [household]
+      operationId: addChild
+      summary: Adds a child to the household (any grown-up who says they are the parent or legal guardian; under HomersLab too)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChildInput' }
+      responses:
+        '201':
+          description: Added, with their birthday; the caller is one of their parents
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Person' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /people/{personId}:
     parameters:
       - { $ref: '#/components/parameters/personId' }
@@ -1601,7 +1622,7 @@ components:
     Person:
       type: object
       additionalProperties: false
-      required: [id, name, role, managers, signsIn, invite, birthday, setsBirthday]
+      required: [id, name, role, managers, signsIn, invite, birthday, setsBirthday, canInvite, canRemove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
@@ -1614,7 +1635,7 @@ components:
           description: 'Standalone: whether they have a passkey; null under HomersLab'
           type: [boolean, 'null']
         invite:
-          description: 'Standalone, for admins only: the sign-in link waiting for them (never its address); otherwise null'
+          description: 'Standalone, for admins and a kid''s parents only: the sign-in link waiting for them (never its address); otherwise null'
           anyOf:
             - type: object
               additionalProperties: false
@@ -1628,6 +1649,8 @@ components:
           type: [string, 'null']
           pattern: '^(\d{4}-)?\d{2}-\d{2}$'
         setsBirthday: { type: boolean, description: Whether the viewer sets it (their own, or a kid's who has never signed in and whom they manage) }
+        canInvite: { type: boolean, description: 'Whether the viewer may make them a sign-in link: standalone, an admin or the kid''s parent, while they have no passkey' }
+        canRemove: { type: boolean, description: 'Whether the viewer may remove them: an admin, never themselves; under HomersLab only a kid added in Keepsake' }
 
     BirthdayInput:
       type: object
@@ -1749,6 +1772,21 @@ components:
         name: { type: string, minLength: 1, maxLength: 60 }
         role: { $ref: '#/components/schemas/Role' }
         confirmName: { type: boolean, description: 'true: the name is like a guest''s by link (409 without it), and that is meant' }
+
+    ChildInput:
+      type: object
+      additionalProperties: false
+      required: [name, birthday, guardian]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        birthday: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        guardian: { type: boolean, const: true, description: The caller says they are the child's parent or legal guardian; refused without it }
+        managerIds:
+          description: Other grown-ups who approve the child's wishes too (the caller always does)
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/Id' }
+        confirmName: { type: boolean, description: 'true: the name is like someone else''s (409 without it), and that is meant' }
 
     PersonPatch:
       type: object

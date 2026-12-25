@@ -19,14 +19,40 @@ export function readBirthday(day: string, month: string, year: string, now = tod
   return { birthday: `${y}-${md}` };
 }
 
+export interface Boxes { day: string; month: string; year: string }
+
+/** The three boxes; `hint` is read out with the year. */
+export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChange: (v: Boxes) => void; hint: string }) {
+  const id = useId();
+  return (
+    <>
+      <div className="ks-birthday">
+        <Field label="Day" id={`${id}-d`}>
+          <select className="select" id={`${id}-d`} value={value.day} onChange={(e) => onChange({ ...value, day: e.target.value })}>
+            <option value="">–</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+          </select>
+        </Field>
+        <Field label="Month" id={`${id}-m`}>
+          <select className="select" id={`${id}-m`} value={value.month} onChange={(e) => onChange({ ...value, month: e.target.value })}>
+            <option value="">–</option>{MONTHS_LONG.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+          </select>
+        </Field>
+        <Field label="Year" id={`${id}-y`}>
+          <input className="input" id={`${id}-y`} inputMode="numeric" maxLength={4} autoComplete="off" value={value.year} onChange={(e) => onChange({ ...value, year: e.target.value })} aria-describedby={`${id}-hint`} />
+        </Field>
+      </div>
+      <p className="hint" id={`${id}-hint`}>{hint}</p>
+    </>
+  );
+}
+
 /** Theirs to set, or a parent's for a kid who has never signed in (`setsBirthday`: the server decides). */
 export function BirthdayForm({ person, onDone, save: saveWord = 'Save' }: { person: Person; onDone: () => void; save?: string }) {
   const { me, reload } = useHousehold();
-  const id = useId();
   const was = person.birthday;
-  const [day, setDay] = useState(was ? String(Number(was.slice(-2))) : '');
-  const [month, setMonth] = useState(was ? String(Number(was.slice(-5, -3))) : '');
-  const [year, setYear] = useState(was?.length === 10 ? was.slice(0, 4) : '');
+  const [boxes, setBoxes] = useState<Boxes>({
+    day: was ? String(Number(was.slice(-2))) : '', month: was ? String(Number(was.slice(-5, -3))) : '', year: was?.length === 10 ? was.slice(0, 4) : '',
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const self = person.id === me.id;
@@ -38,27 +64,12 @@ export function BirthdayForm({ person, onDone, save: saveWord = 'Save' }: { pers
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const r = readBirthday(day, month, year);
+    const r = readBirthday(boxes.day, boxes.month, boxes.year);
     if ('error' in r) setError(r.error); else void put(r.birthday);
   };
   return (
     <form className="ks-birthday-form" onSubmit={save} noValidate>
-      <div className="ks-birthday">
-        <Field label="Day" id={`${id}-d`}>
-          <select className="select" id={`${id}-d`} value={day} onChange={(e) => setDay(e.target.value)}>
-            <option value="">–</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-          </select>
-        </Field>
-        <Field label="Month" id={`${id}-m`}>
-          <select className="select" id={`${id}-m`} value={month} onChange={(e) => setMonth(e.target.value)}>
-            <option value="">–</option>{MONTHS_LONG.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-          </select>
-        </Field>
-        <Field label="Year" id={`${id}-y`}>
-          <input className="input" id={`${id}-y`} inputMode="numeric" maxLength={4} autoComplete="off" value={year} onChange={(e) => setYear(e.target.value)} aria-describedby={`${id}-hint`} />
-        </Field>
-      </div>
-      <p className="hint" id={`${id}-hint`}>It becomes a celebration every year. The family sees the day and the age {self ? 'you turn' : 'they turn'}; guests never do.</p>
+      <BirthdayBoxes value={boxes} onChange={setBoxes} hint={`It becomes a celebration every year. The family sees the day and the age ${self ? 'you turn' : 'they turn'}; guests never do.`} />
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{saveWord}</button>
     </form>

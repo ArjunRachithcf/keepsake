@@ -74,6 +74,9 @@ export function addPerson(db: Db, i: PersonInput): Person {
   return getPerson(db, p.id)!;
 }
 
+/** A kid Keepsake itself keeps, not HomersLab: added here by a parent, so removed here too. */
+export const keptHere = (p: Pick<Person, 'role' | 'externalId'>) => p.role === 'kid' && !p.externalId;
+
 export function editPerson(db: Db, id: string, patch: Partial<PersonInput>): Person {
   const p = mustGetPerson(db, id);
   const role = patch.role ?? p.role;
