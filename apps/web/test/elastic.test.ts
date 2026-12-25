@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // The elastic edges (elastic.ts): the rubber band's resistance, the edge a drag pushes into, the spread of the blocks
-// (gaps open, never close, the block under the finger moves most), and that nothing runs without a touch screen or
-// under reduced motion, where the browser's own overscroll stays.
+// (the block under the finger moves most, and each coloured block grows to meet the next, so no gap ever shows), and
+// that nothing runs without a touch screen or under reduced motion, where the browser's own overscroll stays.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { blocksOf, edgeOf, LAG, REACH, RUBBER, rubber, scrolls, spread, startElastic, STRETCH, unrubber } from '../src/elastic';
+import { blocksOf, edgeOf, LAG, painted, REACH, ready, RUBBER, rubber, scrolls, SEAM, spread, startElastic, unrubber } from '../src/elastic';
 import { all, selectors } from './css-rules';
 
 describe('the rubber band', () => {
@@ -72,22 +72,95 @@ describe('the blocks spreading', () => {
     const q = spread([{ start: 190, size: 20 }, { start: 500, size: 20 }], 510, 100, 600, 200);
     expect(q[0]!.t).toBeCloseTo(100 * (1 - LAG), 1);
   });
-  it('opens gaps and never closes one: no block runs into the next, its stretch included', () => {
-    for (const [finger, pull] of [[520, 60], [40, 90], [800, 120], [300, -80], [820, -40], [100, -150]] as const) {
-      const p = spread(blocks, finger, pull, view);
-      for (let i = 0; i + 1 < blocks.length; i++) {
-        // with the scale's origin at the edge's side, a block grows away from it
-        const endOfThis = blocks[i]!.start + p[i]!.t + (pull > 0 ? blocks[i]!.size * p[i]!.s : blocks[i]!.size);
-        const startOfNext = blocks[i + 1]!.start + p[i + 1]!.t + (pull < 0 ? blocks[i + 1]!.size * (1 - p[i + 1]!.s) : 0);
-        expect(endOfThis, `${finger} ${pull} ${i}`).toBeLessThanOrEqual(startOfNext + 0.02);
+  // where block i ends and block i + 1 starts once moved and scaled, with the scale's origin on the edge's side
+  const ends = (b: { start: number; size: number }[], p: { t: number; s: number }[], pull: number, i: number) => {
+    const end = pull >= 0 ? b[i]!.start + p[i]!.t + b[i]!.size * p[i]!.s : b[i]!.start + p[i]!.t + b[i]!.size;
+    const start = pull < 0 ? b[i + 1]!.start + p[i + 1]!.t + b[i + 1]!.size * (1 - p[i + 1]!.s) : b[i + 1]!.start + p[i + 1]!.t;
+    return { end, start };
+  };
+  it('grows each block into the room it opens, so two blocks meet with no gap at any pull, at either edge', () => {
+    const uneven = [{ start: 0, size: 120 }, { start: 120, size: 40 }, { start: 160, size: 260 }, { start: 420, size: 90 }, { start: 510, size: 334 }];
+    for (const set of [blocks, uneven]) {
+      for (let pull = -340; pull <= 340; pull += 7) {
+        for (const finger of [5, 150, 333, 520, 700, 839]) {
+          const p = spread(set, finger, pull, view);
+          for (let i = 0; i + 1 < set.length; i++) {
+            const { end, start } = ends(set, p, pull, i);
+            // never a gap, and never more than the seam over the next block
+            expect(end, `${finger} ${pull} ${i}`).toBeGreaterThanOrEqual(start - 1e-6);
+            expect(end - start, `${finger} ${pull} ${i}`).toBeLessThanOrEqual(SEAM + 1e-6);
+          }
+          for (const q of p) expect(q.s).toBeGreaterThanOrEqual(1);
+        }
       }
     }
   });
-  it('stretches a little, more with the pull, never past STRETCH, and not at all with no pull', () => {
-    const small = spread(blocks, 700, 20, view), big = spread(blocks, 700, 400, view);
-    expect(Math.max(...small.map((p) => p.s))).toBeLessThan(Math.max(...big.map((p) => p.s)));
-    for (const p of big) { expect(p.s).toBeGreaterThanOrEqual(1); expect(p.s).toBeLessThanOrEqual(1 + STRETCH + 1e-9); }
+  it('keeps the space the design leaves between blocks, no more and no less', () => {
+    const spaced = [0, 162, 324, 486].map((start) => ({ start, size: 150 })); // 12 px apart
+    for (const [finger, pull] of [[600, 120], [40, 60], [100, -150], [500, -40]] as const) {
+      const p = spread(spaced, finger, pull, view);
+      for (let i = 0; i + 1 < spaced.length; i++) {
+        const { end, start } = ends(spaced, p, pull, i);
+        expect(start - end, `${finger} ${pull} ${i}`).toBeGreaterThanOrEqual(12 - SEAM - 1e-6);
+        expect(start - end, `${finger} ${pull} ${i}`).toBeLessThanOrEqual(12 + 1e-6);
+      }
+    }
+  });
+  it('grows nothing with no pull, nothing that moves the whole pull, and no block without a colour of its own', () => {
     for (const p of spread(blocks, 700, 0, view)) expect(p).toEqual({ t: 0, s: 1 });
+    const p = spread(blocks, 520, 120, view);
+    expect(p[3]!.s).toBe(1); expect(p[4]!.s).toBe(1); expect(p[5]!.s).toBe(1); // under the finger and beyond it
+    expect(p[0]!.s).toBeGreaterThan(1);
+    const plain = spread(blocks.map((b, i) => ({ ...b, fill: i !== 1 })), 520, 120, view);
+    expect(plain[1]!.s).toBe(1);
+    expect(plain[1]!.t).toBe(p[1]!.t); // it still moves with the chain
+  });
+});
+
+describe('a block getting ready to grow', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  const rect = (el: Element, top: number, height: number) => {
+    (el as HTMLElement).getBoundingClientRect = () => ({ top, bottom: top + height, left: 0, right: 390, width: 390, height, x: 0, y: top, toJSON() {} }) as DOMRect;
+  };
+  it('tells a colour of its own from none', () => {
+    document.body.innerHTML = '<div id="a" style="background-color: rgb(11, 63, 58)"></div><div id="b" style="background-color: rgba(0, 0, 0, 0)"></div><div id="c"></div><div id="d" style="background-image: linear-gradient(red, blue)"></div>';
+    expect(['a', 'b', 'c', 'd'].map((id) => painted(document.getElementById(id)!))).toEqual([true, false, false, true]);
+  });
+  it('marks what is in a coloured block to be scaled back, and leaves a block of plain words alone', () => {
+    document.body.innerHTML = '<a id="tone" style="background-color: rgb(11, 63, 58)"><h2>Christmas</h2><p>2</p><span class="ks-ball" style="background-color: rgb(167, 139, 250)"></span></a>'
+      + '<header id="words"><h1>Christmas is in</h1><p>6 days</p></header>'
+      + '<section id="wrap"><h3>Lists</h3><div class="card" style="background-color: rgb(255, 255, 255)"><p>a</p><p>b</p></div></section>';
+    const [tone, words, wrap] = ['tone', 'words', 'wrap'].map((id) => document.getElementById(id)!);
+    rect(tone!, 0, 180); rect(words!, 180, 200); rect(wrap!, 380, 300);
+    rect(wrap!.querySelector('h3')!, 380, 30); rect(wrap!.querySelector('.card')!, 410, 270);
+    expect(ready([tone!, words!, wrap!], 'y')).toEqual([true, false, true]);
+    expect(tone!.dataset.stretch).toBe('y');
+    expect([...tone!.children].every((c) => (c as HTMLElement).dataset.unstretch === '')).toBe(true); // the ball too
+    expect(words!.dataset.stretch).toBeUndefined();
+    expect(words!.querySelector('[data-unstretch]')).toBe(null);
+    // a card that fills most of a plain wrapper is its colour: the card grows, what is in it and beside it is scaled back
+    const card = wrap!.querySelector<HTMLElement>('.card')!;
+    expect(card.dataset.surface).toBe('');
+    expect(card.dataset.unstretch).toBeUndefined();
+    expect([...card.children].every((c) => (c as HTMLElement).dataset.unstretch === '')).toBe(true);
+    expect(wrap!.querySelector('h3')!.dataset.unstretch).toBe('');
+  });
+  it('does not grow a block whose colour has words straight in it (a button, a pill): they would stretch', () => {
+    document.body.innerHTML = '<div id="pill" style="background-color: rgb(240, 240, 240)">20 January 1986</div>'
+      + '<section id="sec"><h3>Your birthday</h3><button style="background-color: rgb(240, 240, 240)">20 January 1986</button></section>';
+    const pill = document.getElementById('pill')!, sec = document.getElementById('sec')!;
+    rect(pill, 0, 68); rect(sec, 68, 110); rect(sec.querySelector('h3')!, 68, 30); rect(sec.querySelector('button')!, 108, 70);
+    expect(ready([pill, sec], 'y')).toEqual([false, false]);
+    expect(document.querySelector('[data-stretch], [data-surface], [data-unstretch]')).toBe(null);
+  });
+  it('scales back what is in a growing block, and its orbs, only by --ks-un, only while it runs and motion is welcome', () => {
+    const back = all.filter((r) => /scale:[^;]*var\(--ks-un/.test(r.body));
+    expect(back.length).toBe(2);
+    for (const r of back) {
+      expect(r.at.some((a) => /prefers-reduced-motion:\s*no-preference/.test(a))).toBe(true);
+      for (const s of selectors(r.sel)) expect(s.startsWith(':root.ks-elastic:not([data-motion="reduce"])'), s).toBe(true);
+    }
+    expect(all.some((r) => r.sel === '@property --ks-un' && /syntax:\s*'<number>'/.test(r.body))).toBe(true);
   });
 });
 
@@ -172,6 +245,26 @@ describe('a finger at an edge', () => {
     expect(rows[0]!.style.transition).toMatch(/16ms/);
     expect(rows[1]!.style.transition).toMatch(/ 0ms/);
     stop();
+  });
+
+  it('grows a coloured row into the room it opens, scales back what is in it, and springs both back together', () => {
+    rows.forEach((r) => { r.style.backgroundColor = 'rgb(11, 63, 58)'; r.innerHTML = '<h2>A list</h2><p>2</p>'; });
+    const stop = startElastic();
+    list.scrollTop = 0;
+    touch('touchstart', rows[2]!, 380); touch('touchmove', rows[2]!, 400); touch('touchmove', rows[2]!, 500);
+    // the row nearest the edge lags most and grows the most; the one under the finger only moves
+    const sc = (r: HTMLElement) => parseFloat(r.style.scale.split(' ')[1]!);
+    expect(sc(rows[0]!)).toBeGreaterThan(1);
+    expect(sc(rows[2]!)).toBe(1);
+    expect(rows[0]!.dataset.stretch).toBe('y');
+    expect(parseFloat(rows[0]!.style.getPropertyValue('--ks-un'))).toBeCloseTo(1 / sc(rows[0]!), 6);
+    expect(rows[0]!.querySelector('h2')!.dataset.unstretch).toBe('');
+    touch('touchend', rows[2]!, 500);
+    expect(rows[0]!.style.transition).toMatch(/--ks-un var\(--dur-smooth\) var\(--spring-smooth\)/);
+    expect(rows[0]!.style.getPropertyValue('--ks-un')).toBe('1');
+    stop();
+    expect(document.querySelector('[data-stretch], [data-surface], [data-unstretch]')).toBe(null);
+    expect(rows[0]!.style.getPropertyValue('--ks-un')).toBe('');
   });
 
   it('a touch on a spring back stops each block where it is, not where it is going', () => {

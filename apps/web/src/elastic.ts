@@ -1,17 +1,23 @@
 // On a phone, a drag past the start or the end of anything that scrolls stretches it: the page, a sheet's list, a
 // strip that scrolls sideways. The blocks follow the finger 1:1 at first, then with growing resistance (rubber()); those
-// between the finger and the edge lag a little behind it and stretch a touch, so the gaps open like a spring chain
-// (spread()), and on release they spring back on the Keepsake smooth spring, one after another from the finger toward
-// the edge. A new touch catches them where they are. A fling that runs into the edge gives the blocks a small bump
-// there instead (the browser's own bounce is off while this runs, see below).
+// between the finger and the edge lag a little behind it, the more the nearer the edge, like a spring chain, and each
+// coloured block grows into the room it opens behind it, so no gap ever shows between two blocks (spread()). On release
+// they spring back on the Keepsake smooth spring, one after another from the finger toward the edge. A new touch
+// catches them where they are. A fling that runs into the edge gives the blocks a small bump there instead (the
+// browser's own bounce is off while this runs, see below).
+//
+// A block grows by a scale along the axis from its side toward the edge, so it stays a compositor transform; what is in
+// it is scaled back by as much (--ks-un, in the stylesheet), so its words, numbers and orbs keep their shape and only
+// spread a little with it. A block with no colour of its own (words on the page) does not grow: the room it opens is
+// the page's own colour, like the block itself, and its words are never stretched.
 //
 // Only at an edge and only for a finger: a drag that scrolls is never touched. touchstart and touchend are passive;
 // touchmove is not, because it must stop the browser from also scrolling the content while the finger brings a stretch
 // back (it calls preventDefault only while stretched, and only where the browser still lets it). That listener is only
 // there while it can matter (the page at an edge, a dialog open, a stretch on), so a scroll in the middle of the page
-// never waits for the main thread. The movement is transforms only (translate and scale, which do not inherit, so
-// nothing but the block itself is restyled, each block on its own layer while it moves), written once a frame; the
-// blocks are measured once, as a stretch starts.
+// never waits for the main thread. The movement is transforms only (translate and scale on the block, and the scale
+// back on what is directly in it, through --ks-un: no layout, each block on its own layer while it moves), written
+// once a frame; the blocks are measured once, as a stretch starts.
 //
 // The browser's own overscroll (iOS's rubber band on the page, Chrome's stretch on Android) would bounce the same
 // drag a second time, so while this runs the page and the lists it handles say overscroll-behavior: none (the
@@ -29,8 +35,8 @@ export const REACH = 0.4;
 export const RUBBER = 1;
 /** How much less the block at the edge moves than the one under the finger. */
 export const LAG = 0.45;
-/** The most a block stretches, at full reach. */
-export const STRETCH = 0.05;
+/** How far (px) a growing block reaches over the next one, so no hairline of the page shows at the seam. */
+export const SEAM = 0.5;
 /** The spring back: each block this much after the one before it, from the finger toward the edge, at most MAX_DELAY. */
 export const DELAY = 16;
 export const MAX_DELAY = 64;
@@ -54,18 +60,20 @@ export function edgeOf(pos: number, size: number, view: number, delta: number): 
   return null;
 }
 
-export interface Span { start: number; size: number }
+/** A block along the axis; `fill`: it grows into the room it opens (a block with a colour of its own; the default). */
+export interface Span { start: number; size: number; fill?: boolean }
 export interface Place { t: number; s: number }
 
 /**
  * Where each block goes for a stretch of `pull` px (positive toward the end) with the finger at `finger`, the blocks
  * given in order along the axis, in the same coordinates. The block under the finger and those beyond it (away from the
- * edge) move the whole pull; those between it and the edge lag, the more the farther, so gaps open and never close, and
- * each grows into the gap it opened, never past it. `view` is the scroller's size and `from` where it starts, so the
- * lag is counted over the way from the finger to the edge.
+ * edge) move the whole pull; those between it and the edge lag, the more the farther, so room opens between them, and
+ * each block that fills grows into the room on its far side from the edge (its scale `s`, from its side toward the
+ * edge) to meet the next block exactly, SEAM px over it; whatever space the design leaves between two blocks stays as
+ * it is. `view` is the scroller's size and `from` where it starts, so the lag is counted over the way from the finger
+ * to the edge.
  */
 export function spread(items: Span[], finger: number, pull: number, view: number, from = 0): Place[] {
-  const d = view * REACH;
   const edge: Edge = pull >= 0 ? 'start' : 'end';
   const edgeAt = edge === 'start' ? from : from + view;
   const w = items.map((it) => {
@@ -75,14 +83,13 @@ export function spread(items: Span[], finger: number, pull: number, view: number
     const toEdge = edge === 'start' ? finger - edgeAt : edgeAt - finger;
     return 1 - LAG * Math.max(0, Math.min(1, behind / Math.max(1, toEdge)));
   });
-  const t = w.map((k) => pull * k);
-  const most = 1 + STRETCH * Math.min(1, Math.abs(pull) / Math.max(1, d));
+  const t = w.map((k) => Math.round(pull * k * 100) / 100 || 0);
   return items.map((it, i) => {
-    // the gap this block opened on its far side from the edge ('start': below it, 'end': above it)
-    const gap = edge === 'start' ? (i + 1 < items.length ? t[i + 1]! - t[i]! : Infinity) : (i > 0 ? t[i]! - t[i - 1]! : Infinity);
-    const room = it.size > 0 ? 1 + Math.max(0, gap) / it.size : 1;
-    const s = Math.min(most, room);
-    return { t: Math.round(t[i]! * 100) / 100 || 0, s: Math.round(s * 10000) / 10000 };
+    // the room this block opened on its far side from the edge ('start': below it, 'end': above it), from the rounded
+    // moves, so it meets the next block exactly as drawn
+    const room = Math.max(0, edge === 'start' ? (i + 1 < items.length ? t[i + 1]! - t[i]! : 0) : (i > 0 ? t[i]! - t[i - 1]! : 0));
+    const s = it.fill !== false && it.size >= 1 && room > 0 ? 1 + (room + Math.min(room, SEAM)) / it.size : 1;
+    return { t: t[i]!, s };
   });
 }
 
@@ -150,6 +157,47 @@ export function blocksOf(scroller: HTMLElement, axis: Axis): HTMLElement[] {
   return out;
 }
 
+/** Whether an element has a colour of its own: a background colour that shows, or a background image. */
+export function painted(el: Element): boolean {
+  const s = getComputedStyle(el);
+  const c = (s.backgroundColor || '').replace(/\s/g, '');
+  return (!!c && c !== 'transparent' && !/^rgba\(\d+,\d+,\d+,0(\.0+)?\)$/.test(c)) || (!!s.backgroundImage && s.backgroundImage !== 'none');
+}
+
+/**
+ * Gets blocks ready to grow along `axis`, measured without any stretch; says which do. A block grows if it has a colour
+ * of its own, or holds one that covers nearly all of it (a card in a wrapper): that colour is its surface. What is in a
+ * surface, and the rest of the block, is marked to be scaled back (data-unstretch, --ks-un in the stylesheet), so its
+ * words, numbers and orbs keep their shape. A block with no colour of its own does not grow, nor one whose surface has
+ * words straight in it (they could not be scaled back), and nothing in it is marked.
+ */
+export function ready(items: HTMLElement[], axis: Axis): boolean[] {
+  return items.map((el) => {
+    const r = el.getBoundingClientRect();
+    const size = axis === 'y' ? r.height : r.width;
+    const kids = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+    const surfaces = painted(el) ? [el] : kids.filter((c) => { const q = c.getBoundingClientRect(); return (axis === 'y' ? q.height : q.width) >= size * 0.8 && painted(c); });
+    // (words written straight into a surface could not be scaled back: such a block does not grow, like a button)
+    if (!surfaces.length || surfaces.some(bare)) return false;
+    el.dataset.stretch = axis;
+    for (const sf of surfaces) {
+      sf.dataset.surface = '';
+      for (const c of sf.children) if (c instanceof HTMLElement) c.dataset.unstretch = '';
+    }
+    if (surfaces[0] !== el) for (const c of kids) if (!surfaces.includes(c)) c.dataset.unstretch = '';
+    return true;
+  });
+}
+
+/** Whether an element has words straight in it, not in an element of their own. */
+const bare = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 && !!n.textContent?.trim());
+
+/** Takes every trace of ready() off a block. */
+function unready(el: HTMLElement): void {
+  delete el.dataset.stretch; delete el.dataset.surface;
+  for (const c of el.querySelectorAll<HTMLElement>('[data-surface], [data-unstretch]')) { delete c.dataset.surface; delete c.dataset.unstretch; }
+}
+
 interface Stretch {
   scroller: HTMLElement;
   axis: Axis;
@@ -192,10 +240,12 @@ export function startElastic(): () => void {
       const p = places[i]!;
       el.style.translate = ax === 'y' ? `0 ${p.t}px` : `${p.t}px 0`;
       el.style.scale = ax === 'y' ? `1 ${p.s}` : `${p.s} 1`;
+      // what is in it is scaled back by as much, so it keeps its shape
+      if (el.dataset.stretch) el.style.setProperty('--ks-un', String(1 / p.s));
       el.style.transformOrigin = ax === 'y' ? (edge === 'start' ? 'top' : 'bottom') : (edge === 'start' ? 'left' : 'right');
     });
   };
-  const wipe = (items: HTMLElement[]) => { for (const el of items) for (const p of ['translate', 'scale', 'transform-origin', 'transition', 'will-change']) el.style.removeProperty(p); };
+  const wipe = (items: HTMLElement[]) => { for (const el of items) { for (const p of ['translate', 'scale', 'transform-origin', 'transition', 'will-change', '--ks-un']) el.style.removeProperty(p); unready(el); } };
   const draw = () => {
     frame = 0;
     if (!st) return;
@@ -217,9 +267,10 @@ export function startElastic(): () => void {
     const first = lead >= 0 ? lead : sign > 0 ? items.length - 1 : 0;
     items.forEach((el, i) => {
       const delay = Math.min(MAX_DELAY, Math.max(0, (first - i) * sign) * DELAY);
-      el.style.transition = `translate var(--dur-smooth) var(--spring-smooth) ${delay}ms, scale var(--dur-smooth) var(--spring-smooth) ${delay}ms`;
+      el.style.transition = ['translate', 'scale', '--ks-un'].map((p) => `${p} var(--dur-smooth) var(--spring-smooth) ${delay}ms`).join(', ');
       el.style.translate = '0 0';
       el.style.scale = '1 1';
+      if (el.dataset.stretch) el.style.setProperty('--ks-un', '1');
     });
     const timer = window.setTimeout(() => { wipe(items); back = null; arm(); }, BACK + MAX_DELAY + 60);
     back = { items, scroller: sc, axis: ax, timer };
@@ -238,6 +289,9 @@ export function startElastic(): () => void {
       el.style.transition = 'none';
       el.style.translate = tr === 'none' ? '0 0' : tr;
       el.style.scale = sc === 'none' ? '1 1' : sc;
+      // what is in it, scaled back by as much as the block is scaled where it stopped
+      const k = sc === 'none' ? 1 : parseFloat(sc.split(' ')[back!.axis === 'y' ? 1 : 0] ?? sc) || 1;
+      if (el.dataset.stretch) el.style.setProperty('--ks-un', String(1 / k));
     });
     caught = { pull, scroller: back.scroller, axis: back.axis, items: back.items };
     back = null;
@@ -259,7 +313,8 @@ export function startElastic(): () => void {
     // measured without the stretch (a caught one is still on them): the transform is taken off for the measure
     const saved = items.map((el) => [el.style.translate, el.style.scale] as const);
     for (const el of items) { el.style.translate = ''; el.style.scale = ''; }
-    const spans = items.map((el) => { const r = el.getBoundingClientRect(); return ax === 'y' ? { start: r.top, size: r.height } : { start: r.left, size: r.width }; });
+    const fills = ready(items, ax);
+    const spans = items.map((el, i) => { const r = el.getBoundingClientRect(); return ax === 'y' ? { start: r.top, size: r.height, fill: fills[i] } : { start: r.left, size: r.width, fill: fills[i] }; });
     items.forEach((el, i) => { el.style.translate = saved[i]![0]; el.style.scale = saved[i]![1]; });
     const sign = edge === 'start' ? 1 : -1;
     const d = v.size * REACH;
@@ -335,10 +390,11 @@ export function startElastic(): () => void {
     const items = blocksOf(sc, 'y');
     if (!items.length) return;
     const view = viewOf(sc, 'y');
-    const spans = items.map((el) => { const r = el.getBoundingClientRect(); return { start: r.top, size: r.height }; });
+    const fills = ready(items, 'y');
+    const spans = items.map((el, i) => { const r = el.getBoundingClientRect(); return { start: r.top, size: r.height, fill: fills[i] }; });
     const amp = Math.min(Math.abs(v) * 0.012, view.size * 0.12) * (edge === 'start' ? 1 : -1);
     const finger = edge === 'start' ? view.from : view.from + view.size;
-    for (const el of items) { el.style.willChange = 'translate, scale'; el.style.transition = 'translate 120ms cubic-bezier(0.2, 0.8, 0.3, 1), scale 120ms cubic-bezier(0.2, 0.8, 0.3, 1)'; }
+    for (const el of items) { el.style.willChange = 'translate, scale'; el.style.transition = ['translate', 'scale', '--ks-un'].map((p) => `${p} 120ms cubic-bezier(0.2, 0.8, 0.3, 1)`).join(', '); }
     put(items, spread(spans, finger, amp, view.size, view.from), 'y', edge);
     back = { items, scroller: sc, axis: 'y', timer: window.setTimeout(() => { back = null; release(items, sc, 'y'); }, 120) };
   };

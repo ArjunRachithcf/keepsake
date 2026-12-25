@@ -772,6 +772,22 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   :root.ks-elastic:not([data-motion="reduce"]), :root.ks-elastic:not([data-motion="reduce"]) body { overscroll-behavior-y: none; }
   :root.ks-elastic:not([data-motion="reduce"]) .sheet-body { overscroll-behavior: none; }
 }
+/* a coloured block grows into the room a stretch opens behind it (a scale along the drag, elastic.ts); what is in it,
+   and its orbs, are scaled back by as much (--ks-un, 1 / its scale), so the words keep their shape and only spread a
+   little with the block. Registered, so the scale back springs back with the block. */
+@property --ks-un { syntax: '<number>'; inherits: true; initial-value: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="y"] [data-unstretch],
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="y"].has-orbs[data-surface]::before,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="y"].has-orbs[data-surface]::after,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="y"] .has-orbs[data-surface]::before,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="y"] .has-orbs[data-surface]::after { scale: 1 var(--ks-un, 1); }
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="x"] [data-unstretch],
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="x"].has-orbs[data-surface]::before,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="x"].has-orbs[data-surface]::after,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="x"] .has-orbs[data-surface]::before,
+  :root.ks-elastic:not([data-motion="reduce"]) [data-stretch="x"] .has-orbs[data-surface]::after { scale: var(--ks-un, 1) 1; }
+}
 /* a tab under a mouse: a soft highlight; with motion it also lifts toward the pointer and leans with it, a few degrees
    (tilt.ts sets --tilt-x and --tilt-y, once a frame), and springs back when the pointer leaves. Keyboard focus lifts it
    the same way without the lean. Only where a fine pointer hovers; the current tab keeps its colour, a press its give.
