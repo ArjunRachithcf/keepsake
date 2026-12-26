@@ -1441,6 +1441,8 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-page.is-guest .group-head,
   .ks-text-size h2,
   .ks-text-size .segmented button,
+  .ks-text-size-pick .segmented button,
+  .ks-auth .ks-auth-card .btn,
   .ks-auth .ks-auth-lede,
   .ks-auth .row-title,
   .ks-auth :is(.row-sub, .hint, .footnote),
