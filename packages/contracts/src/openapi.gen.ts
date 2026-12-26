@@ -680,7 +680,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes a wish a group gift with a target (a giver; not a wish someone has claimed; the household's currency first) */
+        /** Makes a wish a group gift with a target (a giver; not a wish someone has claimed; in the wish's currency, or the household's for a wish without a price) */
         post: operations["startGroupGift"];
         /** Back to a plain wish, while nobody else has chipped in */
         delete: operations["endGroupGift"];
@@ -1848,7 +1848,7 @@ export interface components {
             name: string;
             /** @description As typed; Keepsake never fetches it */
             link: string | null;
-            /** @description In minor units of the household currency */
+            /** @description In minor units of the currency it was typed in (stored with it since money_columns; until slice 3.1 sends it, the household's for every price written since) */
             priceMinor: number | null;
             quantity: number;
             note: string | null;
@@ -2080,7 +2080,7 @@ export interface components {
             name: string;
             /** @description http(s) only, without credentials; stored, never fetched */
             link?: string | null;
-            /** @description Needs the household's currency */
+            /** @description A new figure needs the household's currency and is stored with it (ADR 0016); the same figure again keeps the currency it had */
             priceMinor?: number | null;
             /** @description Default 1 */
             quantity?: number;
@@ -2536,7 +2536,7 @@ export interface components {
             year: number;
             /** @description Its day: the celebration's day that year */
             on: components["schemas"]["Day"];
-            /** @description In minor units of the household's currency */
+            /** @description In minor units of the budget's currency, frozen with the draw (ADR 0016) */
             budgetMinor: number | null;
             kidsDraw: boolean;
             notLastYear: boolean;

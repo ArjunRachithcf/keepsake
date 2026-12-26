@@ -22,7 +22,7 @@ import * as t from '../db/schema';
 import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
-import { currency, getPerson, type Person } from '../household/people';
+import { stampCurrency, getPerson, type Person } from '../household/people';
 import { today as dayIn } from '../celebrations/dates';
 import { keyId, openRow, sealReceiver, type Keyring } from './sealed';
 
@@ -174,7 +174,6 @@ function checked(db: Db, c: Celebration, i: DrawInput, d: Pick<Draw, 'year' | 'o
     if (!seen.has(k)) { seen.add(k); exclusions.push([a, b]); }
   }
   if (exclusions.length > MAX_EXCLUSIONS) throw Refused.field('exclusions', 'pairs', MAX_EXCLUSIONS);
-  if (i.budgetMinor !== null && !currency(db)) throw new Refused(409, 'no_currency_yet');
   if (i.revealOn !== null && i.revealOn <= occasionOf(c, d)) throw new Refused(400, 'reveal_on_after');
   return { ...i, people, exclusions };
 }
@@ -199,6 +198,19 @@ function writeRules(db: Db, drawId: string, i: DrawInput): void {
   }
 }
 
+/**
+ * A budget's currency (ADR 0016), as a wish's price is stamped: none without a budget; the same figure again (the form
+ * sends every field) keeps the one it has, so a change of household currency relabels nothing; a figure typed now
+ * (a new budget or a changed one) is typed in the household's currency, as the form labels it, and takes it.
+ */
+function budgetCurrency(db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null): string | null {
+  if (budgetMinor === null) return null;
+  if (was?.budgetMinor === budgetMinor && was.budgetCurrency) return was.budgetCurrency;
+  const code = stampCurrency(db);
+  if (!code) throw new Refused(409, 'no_currency_yet');
+  return code;
+}
+
 const settings = (i: DrawInput) => ({
   budgetMinor: i.budgetMinor, kidsDraw: i.kidsDraw ? 1 : 0, notLastYear: i.notLastYear ? 1 : 0,
   drawTogetherAt: i.drawTogetherAt, revealOn: i.revealOn,
@@ -218,10 +230,11 @@ export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInp
   const latest = latestDraw(db, c.id);
   if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'draw_exists');
   const input = checked(db, c, i, d0);
+  const budget = budgetCurrency(db, input.budgetMinor, null);
   const id = ulid();
   db.transaction((tx0) => {
     const tx = asDb(tx0);
-    tx.insert(t.draw).values({ id, celebrationId: c.id, year, rulesVersion: 1, ...settings(input), createdBy: me.id, createdAt: ts(), updatedAt: ts() }).run();
+    tx.insert(t.draw).values({ id, celebrationId: c.id, year, rulesVersion: 1, ...settings(input), budgetCurrency: budget, createdBy: me.id, createdAt: ts(), updatedAt: ts() }).run();
     writeRules(tx, id, input);
     audit(tx, me.id, 'draw_created', id);
   });
@@ -418,6 +431,7 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
   if (!d) throw new Refused(404, 'no_draw');
   const before = inputOf(db, d);
   const next = checked(db, c, { ...before, ...patch }, d);
+  const budget = budgetCurrency(db, next.budgetMinor, d);
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])
     === JSON.stringify(k === 'people' ? [...before.people].sort() : k === 'exclusions' ? before.exclusions.map((e) => [...e].sort().join()).sort() : before[k]);
   const rulesChange = RULE_FIELDS.some((k) => !same(k));
@@ -435,7 +449,7 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
   try {
     db.transaction((tx0) => {
       const tx = asDb(tx0);
-      tx.update(t.draw).set({ ...settings(next), updatedAt: ts() }).where(eq(t.draw.id, d.id)).run();
+      tx.update(t.draw).set({ ...settings(next), budgetCurrency: budget, updatedAt: ts() }).where(eq(t.draw.id, d.id)).run();
       if (rulesChange) { veil(tx, d, today); writeRules(tx, d.id, next); }
       audit(tx, me.id, 'draw_changed', d.id);
       if (!same('revealOn')) audit(tx, me.id, 'reveal_set', d.id);

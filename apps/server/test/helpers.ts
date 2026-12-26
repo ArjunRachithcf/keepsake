@@ -236,7 +236,7 @@ export function household(): Db {
     w('w_sam_pan', 'p_sam', 'A cast-iron pan', 'listed', { position: 1 }),
   ]).run();
   db.insert(t.claim).values({ id: 'cl_scarf', wishId: 'w_robin_scarf', giverId: 'p_alex', quantity: 1, state: 'given', givenOn: '2025-12-24', createdAt: NOW, updatedAt: NOW }).run();
-  db.insert(t.groupGift).values({ wishId: 'w_sam_pan', organizerId: 'p_alex', targetMinor: 8000, state: 'open', createdAt: NOW, updatedAt: NOW }).run();
+  db.insert(t.groupGift).values({ wishId: 'w_sam_pan', organizerId: 'p_alex', targetMinor: 8000, currency: 'CHF', state: 'open', createdAt: NOW, updatedAt: NOW }).run();
   return db;
 }
 

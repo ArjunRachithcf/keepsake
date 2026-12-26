@@ -6,10 +6,9 @@ import type { Data, DrawInput } from '../data';
 import { MAX_EXCLUSIONS } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { bool, idPairs, ids, nullableDateTime, nullableDay, nullableInt, object, type Body } from '../validate';
+import { MONEY_MAX as MONEY, bool, idPairs, ids, nullableDateTime, nullableDay, nullableInt, object, type Body } from '../validate';
 
 const FIELDS = ['people', 'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn'];
-const MONEY = 100_000_000;
 
 function fields(b: Body): Partial<DrawInput> {
   const out: Partial<DrawInput> = {

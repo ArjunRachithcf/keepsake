@@ -6,7 +6,7 @@ import type { Config } from '../config';
 import { isBirthday, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Req, Router } from '../router';
-import { bool, ids, object, oneOf, plainText, sizes, strings } from '../validate';
+import { bool, ids, isCurrency, object, oneOf, plainText, sizes, strings } from '../validate';
 
 export function householdRoutes(api: Router, cfg: Config, data: Data) {
   const admin = (r: Req) => {
@@ -22,7 +22,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     admin(r);
     const b = object(r.body, ['currency']);
     if (!('currency' in b)) throw Refused.field('currency', 'required');
-    if (b.currency !== null && (typeof b.currency !== 'string' || !/^[A-Z]{3}$/.test(b.currency))) throw new Refused(400, 'currency_code');
+    if (b.currency !== null && !isCurrency(b.currency)) throw new Refused(400, 'currency_code');
     data.people.setCurrency(r, b.currency as string | null);
     return data.view(r).household();
   });

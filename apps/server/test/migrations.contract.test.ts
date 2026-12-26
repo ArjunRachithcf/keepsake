@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { migrate, openDb } from '../src/db/open';
+import { StartRefused, migrate, openDb } from '../src/db/open';
 import * as schema from '../src/db/schema';
 
 function checks(sql: string): string[] {
@@ -219,6 +219,108 @@ describe('migrations', () => {
     }
   });
 
+  it('0016 (money_columns) rebuilds group_gift, share and draw keeping every row and every row pointing at them', () => {
+    const { file, cleanup } = head(15);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'CHF')").run();
+      c.prepare("update wish set price_minor = 2500 where id = 'w1'").run();
+      c.prepare("update draw set budget_minor = 99999999 where id = 'd1'").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0016 comes next
+      const now = openDb(file).$client;
+      const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency' };
+      const after = Object.fromEntries(Object.entries(everyRow(now)).map(([table, rows]) => [table, NEW[table]
+        ? rows.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o[NEW[table]!]; return JSON.stringify(o); }).sort() : rows]));
+      expect(after).toEqual(before);
+      expect(now.prepare('select id, price_currency from wish order by id').all()).toEqual([{ id: 'w1', price_currency: 'CHF' }, { id: 'w2', price_currency: null }]);
+      expect(now.prepare('select currency from group_gift').all()).toEqual([{ currency: 'CHF' }]);
+      expect(now.prepare('select budget_currency from draw').all()).toEqual([{ budget_currency: 'CHF' }]);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      // The new caps hold: 100,000,000,000 minor units, not one more.
+      expect(() => now.prepare("update draw set budget_minor = 100000000000 where id = 'd1'").run()).not.toThrow();
+      expect(() => now.prepare("update draw set budget_minor = 100000000001 where id = 'd1'").run()).toThrow(/draw_budget/);
+      expect(() => now.prepare("update share set amount_minor = 100000000001").run()).toThrow(/share_amount/);
+      expect(() => now.prepare("update group_gift set target_minor = 100000000001").run()).toThrow(/group_gift_target/);
+      expect(() => now.prepare("update draw set budget_currency = null where id = 'd1'").run()).toThrow(/draw_budget_currency/);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([
+    ['a wish price', "delete from group_gift; update wish set price_minor = 2500 where id = 'w1'", /1 wish price\(s\), 0 group gift\(s\) and 0 draw budget\(s\)/],
+    ['a group gift', null, /0 wish price\(s\), 1 group gift\(s\) and 0 draw budget\(s\)/],
+    ['a draw budget', "update draw set budget_minor = 5000 where id = 'd1'", /0 wish price\(s\), 1 group gift\(s\) and 1 draw budget\(s\)/],
+  ])('before 0016, %s and no household currency stops the start, and nothing changes', (_what, extra, message) => {
+    const { file, cleanup } = head(15);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      if (extra) c.exec(extra);
+      if (!extra) c.prepare("update wish set price_minor = null").run();
+      const before = everyRow(c);
+      const applied = c.prepare('select count(*) n from __drizzle_migrations').get();
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR;
+      expect(() => openDb(file)).toThrow(message);
+      expect(() => openDb(file)).toThrow(/has no currency.*set the household's currency.*Nothing was changed/);
+      const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
+      expect(raw.prepare('select count(*) n from __drizzle_migrations').get()).toEqual(applied);
+      expect(raw.prepare("select count(*) n from pragma_table_info('wish') where name = 'price_currency'").get()).toEqual({ n: 0 });
+      raw.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('before 0016, a household currency that is no ISO 4217 code (taken before codes were checked) stops the start too', () => {
+    const { file, cleanup } = head(15);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'XYZ')").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR;
+      let refused: unknown;
+      try { openDb(file); } catch (e) { refused = e; }
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect((refused as Error).message).toMatch(/the household's currency, "XYZ", is not an ISO 4217 code.*Nothing was changed/);
+      const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
+      expect(raw.prepare("select count(*) n from pragma_table_info('wish') where name = 'price_currency'").get()).toEqual({ n: 0 });
+      raw.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('before 0016, no amount and no household currency: it migrates, and nothing has a currency', () => {
+    const { file, cleanup } = head(15);
+    try {
+      const c = openDb(file).$client;
+      const at = '2026-11-01T10:00:00.000Z';
+      c.prepare("insert into person (id, name, role, created_at) values ('p1','A','admin',?)").run(at);
+      c.prepare("insert into celebration (id, name, date, poster, recurrence, created_at) values ('c1','X','2026-12-24','pine','yearly',?)").run(at);
+      c.prepare("insert into wish (id, person_id, name, position, state, created_at, updated_at) values ('w1','p1','Kite',0,'listed',?,?)").run(at, at);
+      c.prepare("insert into draw (id, celebration_id, year, rules_version, created_at, updated_at) values ('d1','c1',2026,1,?,?)").run(at, at);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0016 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select price_currency from wish').all()).toEqual([{ price_currency: null }]);
+      expect(now.prepare('select budget_currency from draw').all()).toEqual([{ budget_currency: null }]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it('the latest snapshot is in sync with the schema', async () => {
     const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number }[] };
     const snapshot = JSON.parse(readFileSync(join(drizzleDir, 'meta', `${String(journal.entries.at(-1)!.idx).padStart(4, '0')}_snapshot.json`), 'utf8'));
@@ -230,10 +332,11 @@ describe('migrations', () => {
  * A data folder at the head of drizzle/, and a way to add one more migration to its journal (as `pnpm db:generate`
  * would, the next number and a later `when`).
  */
-function head() {
+function head(upTo = Infinity) {
   const dir = mkdtempSync(join(tmpdir(), 'keepsake-mig-'));
   mkdirSync(join(dir, 'meta'));
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number; version: string; breakpoints: boolean }[] };
+  journal.entries = journal.entries.filter((e) => e.idx <= upTo);
   for (const e of journal.entries) copyFileSync(join(drizzleDir, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
   writeFileSync(join(dir, 'meta/_journal.json'), JSON.stringify(journal));
   process.env.KEEPSAKE_MIGRATIONS_DIR = dir;
@@ -306,7 +409,10 @@ function seedChildren(c: Database.Database) {
   const claim = c.prepare("insert into claim (id, wish_id, giver_id, guest_id, quantity, state, created_at, updated_at) values (?,?,?,?,1,'claimed',?,?)");
   claim.run('cl1', 'w1', 'p2', null, at, at);
   claim.run('cl2', 'w1', null, 'g1', at, at);
-  c.prepare("insert into group_gift (wish_id, organizer_id, target_minor, state, created_at, updated_at) values ('w2','p2',5000,'open',?,?)").run(at, at);
+  // With its currency from money_columns (0016) on; before, the household's (`seedChildren` seeds the database as
+  // a release before it left it, too).
+  const stamped = (c.prepare("select count(*) n from pragma_table_info('group_gift') where name = 'currency'").get() as { n: number }).n === 1;
+  c.prepare(`insert into group_gift (wish_id, organizer_id, target_minor, state, created_at, updated_at${stamped ? ', currency' : ''}) values ('w2','p2',5000,'open',?,?${stamped ? ",'CHF'" : ''})`).run(at, at);
   c.prepare("insert into share (id, wish_id, giver_id, amount_minor, created_at, updated_at) values ('s1','w2','p2',2500,?,?)").run(at, at);
   c.prepare("insert into share_change (wish_id, giver_id, day, changes) values ('w2','p2','2026-11-01',1)").run();
   c.prepare("insert into thank_you (id, wish_id, written_by, text, day) values ('ty1','w1','p1','Thanks','2026-12-26')").run();
@@ -359,6 +465,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0013_wish_pictures': { sha256: '70e3f7063c4e4dc53a78e8fa14ac260d44a20887fd2131f26cb91490c4162f7e', when: 1798183781877 },
   '0014_link_ends': { sha256: '63909f43a2d537b49f1240090d1ff361bf54e656d1febc837be4db768c833d07', when: 1798191594292 },
   '0015_people_settings': { sha256: '52fae2984e309549576316693e96d7e488c9cf320df1b60fec17140c18092228', when: 1798222056797 },
+  '0016_money_columns': { sha256: '71b19a1aa3938820f195ed0434f4e24012eac33db9c1c85c0659a565167f442e', when: 1798225941803 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
