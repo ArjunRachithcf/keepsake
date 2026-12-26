@@ -9,7 +9,7 @@ const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people'];
 const RECURRENCES = ['none', 'yearly'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
-  if (b.date !== undefined && !isDate(b.date)) throw new Refused(400, 'date: a day, YYYY-MM-DD');
+  if (b.date !== undefined && !isDate(b.date)) throw new Refused(400, 'date_day');
   if (required && b.date === undefined) throw Refused.field('date', 'required');
   const people = ids(b, 'people', { min: 1, max: 100 });
   if (required && !people) throw Refused.field('people', 'required');
@@ -26,7 +26,7 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
 
 function replaces(b: Body): string | null {
   if (b.replaces === undefined || b.replaces === null) return null;
-  if (!isId(b.replaces)) throw new Refused(400, 'replaces: a day plan');
+  if (!isId(b.replaces)) throw new Refused(400, 'replaces_day_plan');
   return b.replaces;
 }
 
@@ -49,9 +49,9 @@ export function celebrationRoutes(api: Router, data: Data) {
 
   api.post('/celebrations/:celebrationId/day', (r) => {
     const b = object(r.body, ['options', 'hidden', 'kids', 'replaces']);
-    if (!Array.isArray(b.options) || b.options.length < 1 || b.options.length > MAX_DAYS) throw new Refused(400, 'options: 1 to 12 days');
+    if (!Array.isArray(b.options) || b.options.length < 1 || b.options.length > MAX_DAYS) throw new Refused(400, 'options_count');
     const options = b.options.map((o) => daySlot(object(o, ['date', 'from', 'to'])));
-    if (new Set(options.map((o) => `${o.date} ${o.from} ${o.to}`)).size !== options.length) throw new Refused(400, 'options: each once');
+    if (new Set(options.map((o) => `${o.date} ${o.from} ${o.to}`)).size !== options.length) throw new Refused(400, 'options_each_once');
     data.celebrations.askDays(r, r.params.celebrationId, { options, hidden: bool(b, 'hidden') ?? false, kids: bool(b, 'kids') ?? true, replaces: replaces(b) });
     return data.view(r).celebration(r.params.celebrationId);
   });
@@ -70,7 +70,7 @@ export function celebrationRoutes(api: Router, data: Data) {
   api.put('/celebrations/:celebrationId/day/:planId/answers', (r) => {
     const b = object(r.body, ['answers', 'personId']);
     const answers = dayAnswers(b.answers);
-    if (b.personId !== undefined && !isId(b.personId)) throw new Refused(400, 'personId: someone of the household');
+    if (b.personId !== undefined && !isId(b.personId)) throw new Refused(400, 'person_in_household');
     data.celebrations.answerDays(r, r.params.celebrationId, r.params.planId, (b.personId as string | undefined) ?? null, answers);
     return data.view(r).celebration(r.params.celebrationId);
   });

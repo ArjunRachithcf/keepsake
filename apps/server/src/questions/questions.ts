@@ -67,17 +67,17 @@ export function questionsFor(db: Db, personIds: string[]): Question[] {
 export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role'] }, personId: string, text: string, now = new Date()): string {
   const p = mustGetPerson(db, personId);
   if ('personId' in who) {
-    if (who.role === 'kid') throw new Refused(403, 'grown-ups and guests ask questions');
-    if (who.personId === p.id) throw new Refused(403, 'your own wishes are for others to ask about');
-    if (managesKid(db, { id: who.personId, role: who.role ?? 'adult' }, p)) throw new Refused(403, 'you keep their list: you know it already');
+    if (who.role === 'kid') throw new Refused(403, 'asks_grown_up');
+    if (who.personId === p.id) throw new Refused(403, 'own_wish_ask');
+    if (managesKid(db, { id: who.personId, role: who.role ?? 'adult' }, p)) throw new Refused(403, 'keeper_knows');
   }
   const open = and(eq(t.question.personId, p.id), eq(t.question.state, 'open'));
   const mine = 'personId' in who ? eq(t.question.askerId, who.personId) : eq(t.question.askerGuestId, who.guestId);
   if ((db.select({ n: count() }).from(t.question).where(and(open, mine)).get()?.n ?? 0) >= MAX_OPEN_PER_ASKER) {
-    throw new Refused(409, 'you have 3 questions waiting for them: wait for an answer');
+    throw new Refused(409, 'questions_waiting_yours');
   }
   if ((db.select({ n: count() }).from(t.question).where(and(open, lte(t.question.deliverAt, now.toISOString()))).get()?.n ?? 0) >= MAX_OPEN_PER_PERSON) {
-    throw new Refused(409, 'they have many questions waiting: try again later');
+    throw new Refused(409, 'questions_waiting_many');
   }
   const id = randomId();
   db.insert(t.question).values({
@@ -92,10 +92,10 @@ const get = (db: Db, id: string) => db.select().from(t.question).where(eq(t.ques
 /** A delivered, open question the caller answers (the person, a kid's parent); 404 for one they cannot see. */
 function answerable(db: Db, me: Person, id: string, now: Date): Question {
   const q = get(db, id);
-  if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no such question');
+  if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no_such_question');
   const p = mustGetPerson(db, q.personId);
-  if (!isDelivered(q, now) || !answersFor(db, me, p)) throw new Refused(403, 'only they answer their questions');
-  if (q.state !== 'open') throw new Refused(409, 'it is answered already');
+  if (!isDelivered(q, now) || !answersFor(db, me, p)) throw new Refused(403, 'answer_theirs');
+  if (q.state !== 'open') throw new Refused(409, 'answered_already');
   return q;
 }
 
@@ -146,13 +146,13 @@ export function answerWithWish(db: Db, me: Person, id: string, i: WishInput, now
  */
 export function removeQuestion(db: Db, me: Person, id: string, now = new Date()): void {
   const q = get(db, id);
-  if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no such question');
+  if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no_such_question');
   const mine = isAsker(q, { personId: me.id });
   if (mine && !isDelivered(q, now)) {
     db.delete(t.question).where(eq(t.question.id, q.id)).run();
     return;
   }
-  if (me.role !== 'admin') throw new Refused(mine ? 409 : 403, mine ? 'it has reached them: it stays' : 'admins remove questions');
+  if (me.role !== 'admin') throw new Refused(mine ? 409 : 403, mine ? 'question_reached' : 'questions_admins_remove');
   db.transaction((tx) => {
     tx.delete(t.question).where(eq(t.question.id, q.id)).run();
     tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId: me.id, action: 'question_removed', subjectId: q.id }).run();

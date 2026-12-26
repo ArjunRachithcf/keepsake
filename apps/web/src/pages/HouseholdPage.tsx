@@ -3,7 +3,7 @@
 // the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
 // their own page (Family › their name › Remove).
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { api, ApiError, DEFAULT_EDGE_NAME, message, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
+import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
@@ -56,7 +56,7 @@ export function HouseholdPage() {
     try {
       await api('/people', { method: 'POST', body: { name: n, role } });
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 409 && e.message.startsWith('a guest by link has that name'))) throw e;
+      if (!refused(e, 409, 'member_name_guest_like')) throw e;
       if (!(await ask({ title: `Add ${n} anyway?`, body: `A guest by link is called ${n} too, so their claims would read alike.`, confirm: `Add ${n}`, dismiss: 'Change the name' }))) return;
       await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
     }

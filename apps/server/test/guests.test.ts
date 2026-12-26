@@ -15,6 +15,7 @@ import * as t from '../src/db/schema';
 import { ORIGIN, hl, homerslab, household, inDays, sessionCookie, standalone, withDraws, withM4 } from './helpers';
 import { as, makeHome, ok, pin, reads, setNow, tokenOf, type Home } from './m4';
 import { openLink } from '../src/guests/guests';
+import { refusal } from '../src/errors';
 
 const apps: BuiltApp[] = [];
 const homes: Home[] = [];
@@ -127,7 +128,7 @@ describe('share links', () => {
     const db = withDraws(household());
     const s = await start(db);
     const bad = await s.exchange('x#' + 'z'.repeat(43));
-    expect([bad.statusCode, bad.json()]).toEqual([401, { error: 'this link is unknown, used or expired' }]);
+    expect([bad.statusCode, bad.json()]).toEqual([401, refusal('link_gone')]);
     const robin = (await s.person('p_alex').send('POST', '/api/people/p_robin/links', { label: 'Godmother' })).json();
     const mia = (await s.person('p_sam').send('POST', '/api/people/p_mia/links', { label: 'Granny' })).json();
     const cousin = (await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/guests', { name: 'Cousin Ada' })).json();
@@ -199,7 +200,7 @@ describe('share links', () => {
     // A third browser, with or without a household session that may open it: refused, no session made.
     for (const who of [undefined, 'p_sam']) {
       const again = await s.exchange(made.url, who);
-      expect([again.statusCode, again.json(), again.headers['set-cookie']]).toEqual([409, { error: 'this link was opened on two devices: ask whoever sent it for a new address' }, undefined]);
+      expect([again.statusCode, again.json(), again.headers['set-cookie']]).toEqual([409, refusal('link_two_devices'), undefined]);
     }
     expect(db.select().from(t.guestSession).all()).toHaveLength(2);
     // The same browser following the link again: its own session goes on (the same cookie, no new session).
@@ -836,6 +837,20 @@ describe('guests\' names (review M2)', () => {
     expect((await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/guests', { name: 'sam' })).json().error).toBe('someone in the household has that name: add something to tell them apart');
     expect(db.select().from(t.guestLink).all()).toEqual([]);
   });
+
+  it('never "Someone" in any language while a person nobody named reads so, a member neither; once all are named it is free', async () => {
+    const h = await home();
+    h.db.update(t.person).set({ name: '' }).where(eq(t.person.id, 'p_leo')).run();
+    expect((await ok(as(h, 'alex').get('/api/household'))).json().people.find((p: { id: string }) => p.id === 'p_leo').name).toBe('Someone');
+    for (const name of ['Someone', 'someone', 'Quelqu’un', "Quelqu'un", 'quelqu‘un', 'Jemand', 'कोई', 'ഒരാൾ']) {
+      const r = await as(h, 'gR').send('PUT', '/api/guest/name', { name });
+      expect([name, r.statusCode, r.json()]).toEqual([name, 409, refusal('guest_name_household')]);
+    }
+    const r = await as(h, 'alex').send('POST', '/api/people', { name: 'Jemand', role: 'adult' });
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('member_name_like')]);
+    h.db.update(t.person).set({ name: 'Leo' }).where(eq(t.person.id, 'p_leo')).run();
+    expect((await ok(as(h, 'gR').send('PUT', '/api/guest/name', { name: 'Someone' }))).json().name).toBe('Someone');
+  });
 });
 
 describe('names that show nothing, and members named like guests (review L-b)', () => {
@@ -909,7 +924,7 @@ describe('under HomersLab, guest links wait for the edge (Gate routes L5)', () =
     const send = (url: string, headers: Record<string, string>, payload?: object) => built.app.inject({ method: 'POST', url, headers, payload, remoteAddress: '127.0.0.1' });
     expect((await send('/api/people/p_robin/links', alex, { label: 'Friends' })).statusCode).toBe(409);
     const reissue = await send('/api/links/l_leo/address', alex);
-    expect([reissue.statusCode, reissue.json()]).toEqual([409, { error: 'guest links are off until guests can reach Keepsake' }]);
+    expect([reissue.statusCode, reissue.json()]).toEqual([409, refusal('guests_off')]);
     expect((await send('/api/guest/session', { origin: ORIGIN }, { token: 'b'.repeat(43) })).statusCode).toBe(409);
   });
 });

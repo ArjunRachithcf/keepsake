@@ -9,6 +9,7 @@ import { EgressError } from '../src/net/egress';
 import { cleanJpeg, shopPictures } from '../src/wishes/pictures';
 import { pictureUrl, readPage } from '../src/wishes/preview';
 import { asImage, fakeWebAuthn, GUEST_TOKEN, household, jpeg, ORIGIN, sessionCookie, standalone, withM4, withDraws } from './helpers';
+import { refusal } from '../src/errors';
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('a picture')]);
 let built: BuiltApp;
@@ -84,7 +85,7 @@ describe('a kid’s own photos', () => {
   it('only when a parent lets them; each goes back to the parent; the shop’s come either way', async () => {
     const mine = (await send('mia', 'POST', '/wishes', { personId: 'p_mia', name: 'A kite', celebrationId: null })).body.id as string;
     expect((await send('sam', 'POST', `/wishes/${mine}/approve`)).status).toBe(200);
-    expect(await put('mia', mine)).toMatchObject({ status: 403, body: { error: 'a parent decides whether you add photos of your own' } });
+    expect(await put('mia', mine)).toMatchObject({ status: 403, body: refusal('own_photos_parent') });
     expect((await put('sam', mine)).body.state).toBe('listed');
     const ticket = await read('mia');
     expect((await put('mia', mine, jpeg(), ticket)).status).toBe(403); // not fetched
@@ -116,7 +117,7 @@ describe('the shop’s picture', () => {
   it('what is no picture, or does not come, is one refusal', async () => {
     for (const p of [Buffer.from('<svg onload="x()">'), new EgressError('status', 'cdn answered 403', 403), new EgressError('size', 'too large')]) {
       shop.picture = p;
-      expect(await send('alex', 'POST', '/link-preview/picture', { ticket: await read('alex') })).toMatchObject({ status: 409, body: { error: 'the picture could not be read' } });
+      expect(await send('alex', 'POST', '/link-preview/picture', { ticket: await read('alex') })).toMatchObject({ status: 409, body: refusal('picture_unreadable') });
     }
   });
   it('a ticket lasts ten minutes, and few are kept', () => {

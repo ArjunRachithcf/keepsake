@@ -34,8 +34,8 @@ export function thankRecipients(db: Db, thankYouId: string, today: string): stri
  * that is not in the caller's thank-yous is a 404, as for none.
  */
 export function writeThanks(db: Db, me: Person, wishId: string, text: string, today: string): string {
-  if (!thanksFor(db, me, today).some((x) => x.wishId === wishId)) throw new Refused(404, 'no such wish');
-  if (db.select().from(t.thankYou).where(eq(t.thankYou.wishId, wishId)).get()) throw new Refused(409, 'it is thanked for already');
+  if (!thanksFor(db, me, today).some((x) => x.wishId === wishId)) throw new Refused(404, 'no_such_wish');
+  if (db.select().from(t.thankYou).where(eq(t.thankYou.wishId, wishId)).get()) throw new Refused(409, 'thanked_already');
   const id = randomId();
   db.insert(t.thankYou).values({ id, wishId, writtenBy: me.id, text: text.trim(), day: today }).run();
   return id;

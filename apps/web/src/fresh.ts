@@ -1,12 +1,12 @@
 // Some things need a sign-in of the last few minutes (a stolen, old session must not make sign-in links). Rather than
 // only saying so, Keepsake asks for the passkey right there and goes on with what was pressed.
-import { ApiError } from './api';
+import { refused } from './api';
 import { useHousehold } from './household';
 import { keepSubscription } from './notify';
 import { signIn } from './passkeys';
 import { useConfirm } from './ui';
 
-export const needsFreshSignIn = (e: unknown) => e instanceof ApiError && e.status === 403 && e.message === 'sign in again to do this';
+export const needsFreshSignIn = (e: unknown) => refused(e, 403, 'fresh_sign_in');
 
 /** Runs `f`; when it needs a fresh sign-in, asks for the passkey and runs it once more. Undefined: they left it. */
 export function useFreshSignIn(): <T>(f: () => Promise<T>) => Promise<T | undefined> {

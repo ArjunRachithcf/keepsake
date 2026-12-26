@@ -26,7 +26,7 @@ export function getCelebration(db: Db, id: string): Celebration | undefined {
 
 export function mustGetCelebration(db: Db, id: string): Celebration {
   const c = getCelebration(db, id);
-  if (!c) throw new Refused(404, 'no such celebration');
+  if (!c) throw new Refused(404, 'no_such_celebration');
   return c;
 }
 
@@ -54,9 +54,9 @@ export function isIn(db: Db, celebrationId: string, personId: string): boolean {
 
 function checkPeople(db: Db, ids: string[]): string[] {
   const unique = [...new Set(ids)];
-  if (!unique.length) throw new Refused(400, 'people: at least one person');
+  if (!unique.length) throw new Refused(400, 'people_at_least_one');
   const found = db.select({ id: t.person.id }).from(t.person).where(inArray(t.person.id, unique)).all();
-  if (found.length !== unique.length) throw new Refused(400, 'people: someone is not in the household');
+  if (found.length !== unique.length) throw new Refused(400, 'people_not_in_household');
   return unique;
 }
 
@@ -69,9 +69,9 @@ export function canChange(me: Pick<Person, 'id' | 'role'>, c: Pick<Celebration, 
 export const MAX_HOSTED = 100; // the message says it
 
 export function addCelebration(db: Db, me: Person, i: CelebrationInput): Celebration {
-  if (me.role === 'kid') throw new Refused(403, 'grown-ups host celebrations');
+  if (me.role === 'kid') throw new Refused(403, 'hosts_grown_up');
   const hosted = db.select({ id: t.celebration.id }).from(t.celebration).where(eq(t.celebration.hostId, me.id)).all().length;
-  if (hosted >= MAX_HOSTED) throw new Refused(409, 'at most 100 celebrations for one host');
+  if (hosted >= MAX_HOSTED) throw new Refused(409, 'celebrations_full');
   const people = checkPeople(db, i.people);
   const id = ulid();
   db.transaction((tx) => {
@@ -92,7 +92,7 @@ export const changesDays = (c: Celebration, patch: { date?: string; recurrence?:
 
 export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>): Celebration {
   const c = mustGetCelebration(db, id);
-  if (!canChange(me, c)) throw new Refused(403, 'only its host or an admin changes a celebration');
+  if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
   const people = patch.people ? checkPeople(db, patch.people) : null;
   db.transaction((tx) => {
     tx.update(t.celebration).set({
@@ -116,7 +116,7 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Partial<C
 /** Its wishes stay, for any time (the foreign key sets them free). */
 export function removeCelebration(db: Db, me: Person, id: string): void {
   const c = mustGetCelebration(db, id);
-  if (!canChange(me, c)) throw new Refused(403, 'only its host or an admin removes a celebration');
+  if (!canChange(me, c)) throw new Refused(403, 'celebration_remove_not_yours');
   db.delete(t.celebration).where(eq(t.celebration.id, id)).run();
 }
 

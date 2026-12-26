@@ -5,6 +5,7 @@ import { buildApp, type BuiltApp } from '../src/app';
 import { daysBetween, isDate, nextDate, today } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
+import { refusal } from '../src/errors';
 
 describe('dates', () => {
   it('a one-off keeps its date; a yearly one comes back, never before its first date', () => {
@@ -100,7 +101,7 @@ describe('a cap on celebrations (Gate routes, Info)', () => {
     const hosted = db.$client.prepare('SELECT count(*) AS n FROM celebration WHERE host_id = ?').get('p_robin') as { n: number };
     for (let i = hosted.n; i < 100; i++) expect((await add('p_robin', i)).statusCode).toBe(201);
     const r = await add('p_robin', 100);
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'at most 100 celebrations for one host' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('celebrations_full')]);
     expect((await add('p_alex', 0)).statusCode).toBe(201);
   });
 });

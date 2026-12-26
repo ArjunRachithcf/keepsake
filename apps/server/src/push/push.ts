@@ -31,12 +31,12 @@ const PUSH_RULES = { name: 'push service', hosts: PUSH_HOSTS };
 export interface SubscriptionInput { endpoint: string; p256dh: string; auth: string }
 export function checkSubscription(i: SubscriptionInput): SubscriptionInput {
   let u: URL;
-  try { u = new URL(i.endpoint); } catch { throw new Refused(400, 'endpoint: a push service this Keepsake knows'); }
-  if (i.endpoint.length > 1000 || !allowed(u, PUSH_RULES)) throw new Refused(400, 'endpoint: a push service this Keepsake knows');
+  try { u = new URL(i.endpoint); } catch { throw new Refused(400, 'push_endpoint'); }
+  if (i.endpoint.length > 1000 || !allowed(u, PUSH_RULES)) throw new Refused(400, 'push_endpoint');
   const key = Buffer.from(i.p256dh, 'base64url');
   const auth = Buffer.from(i.auth, 'base64url');
   if (!/^[A-Za-z0-9_-]{80,100}$/.test(i.p256dh) || !validClientKey(key) || !/^[A-Za-z0-9_-]{16,32}$/.test(i.auth) || auth.length !== 16) {
-    throw new Refused(400, 'keys: the subscription\'s p256dh and auth');
+    throw new Refused(400, 'push_keys');
   }
   return { endpoint: u.href, p256dh: i.p256dh, auth: i.auth };
 }

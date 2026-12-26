@@ -14,7 +14,7 @@ import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
@@ -84,20 +84,20 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   /** The person behind a request (the auth hook has refused requests without one, except on public routes). */
   const me = (r: Req): Person => {
     const c = fastifyRequestOf(r).caller;
-    if (!c) throw new Refused(401, 'sign in required');
+    if (!c) throw new Refused(401, 'signed_out');
     return c.person;
   };
   const cookie = (r: Req) => fastifyRequestOf(r).cookies?.[SESSION_COOKIE];
   const publicView = (r: Req) => publicViewFor(db, cfg, fastifyRequestOf(r));
   const admin = (r: Req): Person => {
     const p = me(r);
-    if (p.role !== 'admin') throw new Refused(403, 'admins only');
+    if (p.role !== 'admin') throw new Refused(403, 'admins_only');
     return p;
   };
   /** Whoever may hand someone their first sign-in link: an admin, or the parent of a kid. */
   const invites = (r: Req, personId: string): Person => {
     const p = me(r);
-    if (p.role !== 'admin' && !managesKid(db, p, mustGetPerson(db, personId))) throw new Refused(403, 'a kid\'s parent or an admin only');
+    if (p.role !== 'admin' && !managesKid(db, p, mustGetPerson(db, personId))) throw new Refused(403, 'kid_parent_or_admin');
     return p;
   };
   const day = () => today(cfg.timezone);
@@ -111,23 +111,23 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   const settled = <T>(v: T): T => { settleGuestClaims(db, keyring(cfg), day(), cfg.timezone); return changed(v); };
   const fresh = (r: Req, minutes?: number) => {
     const s = fastifyRequestOf(r).caller?.session;
-    if (!s || !isFresh(s, new Date(), minutes)) throw new Refused(403, 'sign in again to do this');
+    if (!s || !isFresh(s, new Date(), minutes)) throw new Refused(403, 'fresh_sign_in');
   };
 
   /** The guest behind a guest route's request (the auth hook has refused requests without one). */
   const guestOf = (r: Req): GuestLink => {
     const g = fastifyRequestOf(r).guest;
-    if (!g) throw new Refused(401, 'this link is unknown, used or expired');
+    if (!g) throw new Refused(401, 'link_gone');
     return g;
   };
   /** Under homerslab, guests reach Keepsake only once its edge promises to let them in (KEEPSAKE_EDGE_GUESTS). */
-  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guest links are off until guests can reach Keepsake'); };
+  const guestsOn = () => { if (!cfg.guestLinks) throw new Refused(409, 'guests_off'); };
   /** Whoever holds a link and no session yet, with the browser's own household session, if any: one the link is not for is refused (H1, defence in depth). */
   const stranger = (r: Req) => {
     guestsOn();
     const req = fastifyRequestOf(r);
     // The edge's other promise: whose try it is. Without a client's address every guest would share one limit.
-    if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guest links are off until guests can reach Keepsake');
+    if (!clientSeen(cfg, req.socket.remoteAddress, req.headers)) throw new Refused(409, 'guests_off');
     const c = callerOf(cfg, db, req);
     return { req, by: c === 'no-role' ? { id: '', role: 'kid' as const } : c?.person ?? null };
   };
@@ -151,12 +151,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   const onWish = (r: Req, wishId: string): Person => {
     const p = me(r);
     const w = getWish(db, wishId);
-    if (w && sealedMate(p, w.personId)) throw new Refused(404, 'no such wish');
+    if (w && sealedMate(p, w.personId)) throw new Refused(404, 'no_such_wish');
     return p;
   };
   const about = (r: Req, personId: string): Person => {
     const p = me(r);
-    if (sealedMate(p, personId)) throw new Refused(404, 'no such person');
+    if (sealedMate(p, personId)) throw new Refused(404, 'no_such_person');
     return p;
   };
   pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
@@ -228,7 +228,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       const v = (q as { for?: unknown } | undefined)?.for;
       if (v === undefined) return null;
       if (v === 'any') return 'any';
-      if (!isId(v) || !getCelebration(db, v)) throw new Refused(400, 'for: a celebration\'s id, or any');
+      if (!isId(v) || !getCelebration(db, v)) throw new Refused(400, 'for_celebration_or_any');
       return { celebration: v };
     },
     auth: {
@@ -238,7 +238,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /** A one-time link from the request's person: for another device of their own, or (admins, a kid's parent) for someone's first passkey. */
       invite: (r: Req, kind: 'self' | 'admin', personId: string) => {
         const p = kind === 'admin' ? invites(r, personId) : me(r);
-        if (kind === 'self' && personId !== p.id) throw new Refused(403, 'not allowed');
+        if (kind === 'self' && personId !== p.id) throw new Refused(403, 'not_allowed');
         fresh(r);
         // Audited (Gate routes M1): whoever holds an invite link can put a passkey on that account.
         return atomically(() => {
@@ -280,11 +280,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       endSessionsOf: (r: Req, personId: string) => {
         const p = mustGetPerson(db, personId);
         const by = me(r);
-        if (by.role !== 'admin' && !managesKid(db, by, p)) throw new Refused(403, 'a kid\'s parent or an admin only');
+        if (by.role !== 'admin' && !managesKid(db, by, p)) throw new Refused(403, 'kid_parent_or_admin');
         // Gate re-attack 2, C2: ending someone's sessions silenced their phone before a reset. Never while a reset of
         // them waits; their devices' subscriptions stay (only their own sign-out, a removed passkey or a reset carried
         // out ends those); and they are told who signed them out, at once.
-        if (openReset(db, p.id)) throw new Refused(409, 'a reset of their sign-in waits: it is carried out or called off first');
+        if (openReset(db, p.id)) throw new Refused(409, 'reset_waits');
         atomically(() => {
           db.update(t.pushSubscription).set({ sessionId: null }).where(eq(t.pushSubscription.personId, p.id)).run();
           endAllSessions(db, p.id);
@@ -304,7 +304,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /** The person themselves (a device they still have) or any admin calls off a reset that waits. */
       cancelReset: (r: Req, personId: string) => {
         const by = me(r);
-        if (by.id !== personId && by.role !== 'admin') throw new Refused(403, 'admins only');
+        if (by.id !== personId && by.role !== 'admin') throw new Refused(403, 'admins_only');
         fresh(r);
         cancelReset(db, by.id, mustGetPerson(db, personId).id);
       },
@@ -334,7 +334,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        */
       addChild: (r: Req, i: { name: string; birthday: string; managerIds: string[] }, confirmed: boolean) => {
         const by = me(r);
-        if (by.role === 'kid') throw new Refused(403, 'only a grown-up adds a child');
+        if (by.role === 'kid') throw new Refused(403, 'child_by_grown_up');
         if (!confirmed) checkMemberName(db, by, i.name);
         return atomically(() => {
           const p = addPerson(db, { name: i.name, role: 'kid' });
@@ -371,7 +371,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       setBirthday: (r: Req, personId: string, birthday: string) => {
         const by = me(r);
         const p = mustGetPerson(db, personId);
-        if (!maySetBirthday(db, by, p)) throw new Refused(403, 'only they set their own birthdate');
+        if (!maySetBirthday(db, by, p)) throw new Refused(403, 'birthdate_theirs');
         drawsTold(r, () => {
           const on = birthday.slice(-5);
           const c = birthdayCelebration(db, p, on);
@@ -432,7 +432,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answered', id)))),
       remove: (r: Req, id: string) => {
         const q = getQuestion(db, id);
-        if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no such question');
+        if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no_such_question');
         removeQuestion(db, me(r), id);
       },
     },
@@ -440,7 +440,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       add: (r: Req, personId: string, text: string) => addIdea(db, about(r, personId), personId, text),
       remove: (r: Req, id: string) => {
         const i = getIdea(db, id);
-        if (i && sealedMate(me(r), i.personId)) throw new Refused(404, 'no such idea');
+        if (i && sealedMate(me(r), i.personId)) throw new Refused(404, 'no_such_idea');
         removeIdea(db, me(r), id);
       },
     },
@@ -472,7 +472,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
     calendar: {
       make: (r: Req, i: FeedInput) => {
-        if (!cfg.calendarLinks) throw new Refused(409, 'calendar links are off until calendars can reach Keepsake');
+        if (!cfg.calendarLinks) throw new Refused(409, 'calendar_links_off');
         return viewOf(r).calendarMade(`${cfg.origin}/api/calendar/${makeFeed(db, me(r), i)}/keepsake.ics`);
       },
       change: (r: Req, i: FeedInput) => { setFeed(db, me(r), i); return viewOf(r).calendar(); },
@@ -480,7 +480,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /** What a calendar reads: as whoever made the link, and only its dates. One answer for every link that opens nothing. */
       read: (r: Req, token: string) => {
         const p = cfg.calendarLinks ? calendarReader(db, token) : null;
-        if (!p) throw new Refused(404, 'not found');
+        if (!p) throw new Refused(404, 'not_found');
         return viewFor(db, cfg, p, fastifyRequestOf(r)).calendarFile();
       },
     },
@@ -533,7 +533,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       ask: (r: Req, text: string) => {
         const g = guestOf(r);
         const reach = reachOf(db, g, keyring(cfg));
-        if (!reach) throw new Refused(409, 'open your draw first: then you can ask your person');
+        if (!reach) throw new Refused(409, 'open_draw_first');
         return ask(db, cfg.timezone, { guestId: g.id }, reach.personId, text);
       },
     },
@@ -551,7 +551,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       remind: (r: Req, personId: string, days: number | null) => {
         const by = about(r, personId);
         const p = mustGetPerson(db, personId);
-        if (p.id === by.id) throw new Refused(403, 'your own celebrations remind you a week before');
+        if (p.id === by.id) throw new Refused(403, 'own_celebration_reminder');
         if (days === null) db.delete(t.reminder).where(and(eq(t.reminder.personId, by.id), eq(t.reminder.aboutId, p.id))).run();
         else db.insert(t.reminder).values({ personId: by.id, aboutId: p.id, days }).onConflictDoUpdate({ target: [t.reminder.personId, t.reminder.aboutId], set: { days } }).run();
       },
@@ -568,7 +568,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** This device's Web Push subscription (push/push.ts): the caller's own; a standalone one ends with this session. */
     push: {
       subscribe: (r: Req, i: SubscriptionInput & { sync?: boolean }) => {
-        if (!cfg.egress || !usableVapid(cfg)) throw new Refused(409, 'push is off on this server');
+        if (!cfg.egress || !usableVapid(cfg)) throw new Refused(409, 'push_off');
         const c = fastifyRequestOf(r).caller;
         subscribe(db, me(r).id, c?.session?.id ?? null, i, new Date(), { sync: i.sync });
       },
@@ -582,7 +582,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       const p = me(r);
       const now = Date.now();
       const recent = (previews.recent.get(p.id) ?? []).filter((x) => now - x < 3_600_000);
-      if (recent.length >= PREVIEWS_AN_HOUR || previews.inFlight.has(p.id) || previews.all >= PREVIEWS_AT_ONCE) throw new Refused(409, 'too many pages read: wait a few minutes');
+      if (recent.length >= PREVIEWS_AN_HOUR || previews.inFlight.has(p.id) || previews.all >= PREVIEWS_AT_ONCE) throw new Refused(409, 'preview_too_many');
       previews.recent.set(p.id, [...recent, now]);
       previews.inFlight.add(p.id);
       previews.all++;
@@ -599,7 +599,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     pictures: {
       /** The shop's picture a page just read names, for this person's device to draw: at most four at once in all. */
       fromShop: async (r: Req, ticket: string) => {
-        if (previews.pictures >= PREVIEWS_AT_ONCE) throw new Refused(409, 'too many pages read: wait a few minutes');
+        if (previews.pictures >= PREVIEWS_AT_ONCE) throw new Refused(409, 'preview_too_many');
         previews.pictures++;
         try { return viewOf(r).shopPicture(await fetchPicture(egress, shopRules(cfg), pictures.take(me(r).id, ticket))); } finally { previews.pictures--; }
       },
@@ -614,10 +614,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i).id),
       edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
-        if (!canChange(me(r), mustGetCelebration(db, id))) throw new Refused(403, 'only its host or an admin changes a celebration');
+        if (!canChange(me(r), mustGetCelebration(db, id))) throw new Refused(403, 'celebration_change_not_yours');
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);
+        // A birthday's form sends back the name it was shown, in the reader's language: Keepsake keeps naming it.
+        if (patch.name !== undefined && isGivenName(db, id, patch.name)) patch = { ...patch, name: undefined };
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {

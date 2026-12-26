@@ -9,6 +9,8 @@
 //   and nothing else. It is the person's alone to make, replace (the old one ends) and end; it goes with them.
 // - Each time a celebration comes is an event of its own, not a rule that repeats: a moved day is then just that
 //   event's day, which every calendar understands. A rolling window, since calendars read again.
+// - Written in the language of the person whose link or file it is (ADR 0015): a birthday Keepsake names, "Gift day".
+//   A guest's file is in their link's language.
 import { and, eq, gte, isNotNull } from 'drizzle-orm';
 import { hashToken, looksLikeToken, newToken } from '../auth/tokens';
 import type { Db } from '../db/open';
@@ -16,6 +18,8 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { getPerson, type Person } from '../household/people';
 import { allCelebrations, peopleByCelebration, type Celebration } from './celebrations';
+import { languageOf, WORDS } from '../words';
+import { shownName } from './birthdays';
 import { addDays, atHour, occurrence, onYear } from './dates';
 import { asSeenBy, timeOn } from './days';
 
@@ -25,8 +29,8 @@ export interface CalendarEvent { uid: string; name: string; day: string; time: {
 const row = (db: Db, personId: string) => db.select().from(t.calendarFeed).where(eq(t.calendarFeed.personId, personId)).get();
 const flags = (i: FeedInput) => ({ celebrations: i.celebrations ? 1 : 0, birthdays: i.birthdays ? 1 : 0, giftDays: i.giftDays ? 1 : 0 });
 function checked(me: Person, i: FeedInput): FeedInput {
-  if (me.role === 'kid') throw new Refused(403, 'a grown-up makes a calendar link');
-  if (!i.celebrations && !i.birthdays && !i.giftDays) throw new Refused(400, 'choose at least one thing to show');
+  if (me.role === 'kid') throw new Refused(403, 'calendar_grown_up');
+  if (!i.celebrations && !i.birthdays && !i.giftDays) throw new Refused(400, 'calendar_choose_one');
   return i;
 }
 
@@ -38,7 +42,7 @@ export function makeFeed(db: Db, me: Person, i: FeedInput): string {
   return token;
 }
 export function setFeed(db: Db, me: Person, i: FeedInput): void {
-  if (!db.update(t.calendarFeed).set(flags(checked(me, i))).where(eq(t.calendarFeed.personId, me.id)).run().changes) throw new Refused(404, 'no calendar link yet');
+  if (!db.update(t.calendarFeed).set(flags(checked(me, i))).where(eq(t.calendarFeed.personId, me.id)).run().changes) throw new Refused(404, 'no_calendar_link');
 }
 export function dropFeed(db: Db, me: Person): void {
   db.delete(t.calendarFeed).where(eq(t.calendarFeed.personId, me.id)).run();
@@ -62,7 +66,8 @@ const addressOf = (origin: string, c: Celebration) => `${origin}/celebrations/${
 /** Each time a celebration comes in the window, as this person knows it: the last year's, the next, and two after. */
 function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: string): CalendarEvent[] {
   const seen = asSeenBy(db, c, me.id);
-  const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name: c.name, day, time: timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c) });
+  const name = shownName(db, c, languageOf(me.language));
+  const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name, day, time: timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c) });
   if (c.recurrence === 'none') return c.date >= addDays(today, -366) ? [{ ...event(c.date, c.date), uid: c.id }] : [];
   const year = Number(today.slice(0, 4));
   return [year - 1, year, year + 1, year + 2].map((y) => onYear(c.date, y)).filter((on) => on >= c.date && on >= addDays(today, -366))
@@ -79,7 +84,7 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string): C
   const days = f.giftDays ? db.select({ on: t.claim.giveOn }).from(t.claim).where(and(eq(t.claim.giverId, me.id), isNotNull(t.claim.giveOn), gte(t.claim.giveOn, today))).all().map((x) => x.on!) : [];
   return [
     ...shown.flatMap((c) => timesOf(db, me, c, today, origin)),
-    ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: 'Gift day', day, time: null, place: null, url: null })),
+    ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: WORDS[languageOf(me.language)].giftDay, day, time: null, place: null, url: null })),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.uid.localeCompare(b.uid));
 }
 
@@ -87,11 +92,11 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string): C
 export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean): CalendarEvent {
   const { on, day } = occurrence(asSeenBy(db, c, me.id), today);
   const every = yearly && c.recurrence === 'yearly';
-  return { uid: `${c.id}-file`, name: c.name, day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };
+  return { uid: `${c.id}-file`, name: shownName(db, c, languageOf(me.language)), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };
 }
 
-/** A draw's celebration for one of its guests: what their page says of it, all day, without the household's address of it. */
-export const guestEvent = (c: Celebration, day: string): CalendarEvent => ({ uid: `${c.id}-file`, name: c.name, day, time: null, place: c.place, url: null });
+/** A draw's celebration for one of its guests: what their page says of it (`name`, as their page reads it), all day, without the household's address of it. */
+export const guestEvent = (c: Celebration, day: string, name: string): CalendarEvent => ({ uid: `${c.id}-file`, name, day, time: null, place: c.place, url: null });
 
 /** Text as RFC 5545 wants it: its own marks escaped, no line of its own. */
 const text = (s: string) => s.replace(/[\\;,]/g, (m) => `\\${m}`).replace(/[\p{Cc}]+/gu, ' ');

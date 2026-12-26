@@ -66,22 +66,22 @@ const jpegIn = (image: string): Buffer | null => (image.startsWith(HEAD) && /^[A
 export const mayAddPhotos = (p: Person) => p.role !== 'kid' || p.ownPhotos === 1;
 export function letPhotos(db: Db, me: Person, kidId: string, allowed: boolean): void {
   const kid = mustGetPerson(db, kidId);
-  if (!managesKid(db, me, kid)) throw new Refused(403, 'a kid\'s parent decides about their photos');
+  if (!managesKid(db, me, kid)) throw new Refused(403, 'kid_photos_parent');
   db.update(t.person).set({ ownPhotos: allowed ? 1 : 0 }).where(eq(t.person.id, kidId)).run();
 }
 
 function changeable(db: Db, me: Person, wishId: string) {
   const w = seeWish(db, me, wishId);
-  if (!canEdit(db, me, w)) throw new Refused(403, 'this wish is not yours to change');
+  if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
   return w;
 }
 const changedBy = (me: Person, w: ReturnType<typeof changeable>) => ({ state: w.state === 'listed' && me.role === 'kid' && me.id === w.personId ? 'awaiting_parent' as const : w.state, updatedAt: new Date().toISOString() });
 
 export function setPicture(db: Db, me: Person, wishId: string, image: string, fromShop: boolean): void {
   const w = changeable(db, me, wishId);
-  if (!fromShop && !mayAddPhotos(me)) throw new Refused(403, 'a parent decides whether you add photos of your own');
+  if (!fromShop && !mayAddPhotos(me)) throw new Refused(403, 'own_photos_parent');
   const jpeg = jpegIn(image);
-  if (!jpeg) throw new Refused(400, 'image: a small JPEG picture');
+  if (!jpeg) throw new Refused(400, 'image_jpeg');
   db.transaction((tx) => {
     tx.insert(t.wishPicture).values({ wishId, jpeg }).onConflictDoUpdate({ target: t.wishPicture.wishId, set: { jpeg } }).run();
     tx.update(t.wish).set({ pictureId: ulid(), ...changedBy(me, w) }).where(eq(t.wish.id, wishId)).run();
@@ -140,11 +140,11 @@ function kindOf(b: Buffer): string | null {
   return null;
 }
 export async function fetchPicture(egress: Egress, rules: Rules | null, url: string | null): Promise<string> {
-  if (!rules || !url) throw new Refused(409, 'the picture could not be read');
+  if (!rules || !url) throw new Refused(409, 'picture_unreadable');
   try {
     const { body } = await egress.request(url, rules, 'image');
     const kind = kindOf(body);
     if (kind) return `data:${kind};base64,${body.toString('base64')}`;
   } catch (e) { if (!(e instanceof EgressError)) throw e; }
-  throw new Refused(409, 'the picture could not be read');
+  throw new Refused(409, 'picture_unreadable');
 }

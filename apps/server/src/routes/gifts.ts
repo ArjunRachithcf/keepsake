@@ -42,7 +42,7 @@ export function giftRoutes(api: Router, data: Data) {
     const b = object(r.body, ['targetMinor', 'state']);
     const targetMinor = int(b, 'targetMinor', 1, MONEY);
     const state = oneOf(b, 'state', GROUP_STATES);
-    if (targetMinor === undefined && state === undefined) throw new Refused(400, 'targetMinor or state: one of them');
+    if (targetMinor === undefined && state === undefined) throw new Refused(400, 'target_or_state');
     return data.view(r).wish(data.gifts.editGroup(r, r.params.wishId, { targetMinor, state }));
   });
 

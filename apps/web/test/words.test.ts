@@ -9,7 +9,8 @@ import { count, rowsLeftOut } from '../src/import';
 import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
 import { deviceWord, linkWords, NO_PASSKEY, passkeyName, signInWords } from '../src/pages/SignIn';
-import { ApiError } from '../src/api';
+import { ApiError, message } from '../src/api';
+import { REFUSALS } from '../../server/src/errors';
 import { PasskeyNotUsed } from '../src/passkeys';
 
 describe('dates, day first', () => {
@@ -124,15 +125,29 @@ describe('a group gift says only enough or not, and your own share (ADR 0003)', 
 describe('sign-in and one-time links say what went wrong (Arjun\'s click-through)', () => {
   it('no passkey here matched anyone, or the browser used none: no passkey for Keepsake on this device yet', () => {
     expect(NO_PASSKEY).toBe('No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.');
-    expect(signInWords(new ApiError(401, 'that passkey did not sign you in'))).toBe(NO_PASSKEY);
+    expect(signInWords(new ApiError(401, 'that passkey did not sign you in', 'passkey_no_match'))).toBe(NO_PASSKEY);
+    // Decided by the code, never the English: its words may change, and an answer without the code is not this one.
+    expect(signInWords(new ApiError(401, 'other words', 'passkey_no_match'))).toBe(NO_PASSKEY);
+    expect(signInWords(new ApiError(401, 'that passkey did not sign you in'))).toBe('That passkey did not sign you in');
     expect(signInWords(new PasskeyNotUsed('The passkey was not used.'))).toBe(`${NO_PASSKEY} If there is one, try again.`);
-    expect(signInWords(new ApiError(401, 'this sign-in step expired; start again'))).toBe('This sign-in step expired; start again');
-    expect(signInWords(new ApiError(429, 'too many tries; wait a minute'))).toBe('Too many tries; wait a minute');
+    expect(signInWords(new ApiError(401, 'this sign-in step expired; start again', 'sign_in_step_expired'))).toBe('This sign-in step expired; start again');
+    expect(signInWords(new ApiError(429, 'too many tries; wait a minute', 'too_many_tries'))).toBe('Too many tries; wait a minute');
   });
   it('a replaced or used setup link points to the newest one in keys/setup-link.txt', () => {
-    const gone = new ApiError(401, 'this link is unknown, used or expired');
+    const gone = new ApiError(401, 'this link is unknown, used or expired', 'link_gone');
     expect(linkWords('setup', gone)).toBe('This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.');
     expect(linkWords('enrol', gone)).toBe('This sign-in link was used, cancelled or replaced, or it has expired. Ask whoever made it for a new one.');
-    expect(linkWords('setup', new ApiError(400, 'name: required'))).toBe('Name: required');
+    expect(linkWords('setup', new ApiError(400, 'name: required', 'field_required', { field: 'name' }))).toBe('Name: required');
+  });
+  it('the codes the page decides by are the server\'s', () => {
+    for (const code of ['passkey_no_match', 'link_gone', 'fresh_sign_in', 'member_name_guest_like', 'member_name_like', 'reveal_on_after']) expect(Object.keys(REFUSALS)).toContain(code);
+  });
+});
+
+describe('a refusal that names a request field is said in words (persona review 3.5 M)', () => {
+  it('the reveal day of a draw', () => {
+    const e = new ApiError(400, 'revealOn: a day after the celebration, or never', 'reveal_on_after');
+    expect(message(e)).toBe('Choose a day after the celebration to show who drew whom, or keep it secret for good.');
+    expect(message(e)).not.toMatch(/revealOn/i);
   });
 });

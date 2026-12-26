@@ -48,7 +48,10 @@ screens Keepsake does not draw.
   which stays for logs and old shells; the page shows the catalogue's sentence for the code. A birthday's name is made
   when it is read, in the reader's language ("Anne's birthday", "L'anniversaire d'Anne"), never stored; a renamed one
   keeps the name typed. The calendar feed is written in its maker's language. A name nobody gave reads "Someone" in the
-  reader's language.
+  reader's language. Until slice 6.2a's `name_auto`, a birthday's stored name is the English one Keepsake gives, kept
+  only as the mark that Keepsake names it (`Celebration.autoName`); a change that sends back the name in any of the
+  languages keeps it so. The server writes English for someone who chose no language, and for a guest link without one,
+  since it cannot know the device's (slice 0.5).
 - **Dates, numbers and money come from `Intl`**, never from the catalogue: long and medium dates, `ListFormat`,
   `hourCycle: 'h23'`, Latin digits, and one money format per language (a currency is written one way in each). Dates are
   day first, weeks start on Monday and clocks are 24-hour for everyone (as today; decided 2026-12-25); where a

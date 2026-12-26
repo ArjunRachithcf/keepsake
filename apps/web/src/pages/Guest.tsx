@@ -6,7 +6,7 @@
 // guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
 // (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, EdgeRedirect, message, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { dateTime, day, host, longDay, numericDate, setTimeZone, shortMoney, since, until } from '../format';
@@ -26,11 +26,11 @@ const linkInAddress = () => new URLSearchParams(location.search).get('link');
 /** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
 let exchanged: Promise<GuestPage> | undefined;
 type Key = { token: string } | { link: string };
-/** The server's refusal while guests cannot reach Keepsake (KEEPSAKE_EDGE_GUESTS unset, or no client address from the
+/** The server's code while guests cannot reach Keepsake (KEEPSAKE_EDGE_GUESTS unset, or no client address from the
  * edge): not the link's fault, so it is not "opened on two devices", and the link stays in the address for later. The
- * server's catalogue holds the same words (apps/server/src/errors.ts), and test/guest-off.test.ts keeps the two equal. */
-export const GUESTS_OFF = 'guest links are off until guests can reach Keepsake';
-const guestsOff = (e: unknown) => e instanceof ApiError && e.status === 409 && e.message === GUESTS_OFF;
+ * server's catalogue holds the same code (apps/server/src/errors.ts), and test/guest-off.test.ts keeps the two equal. */
+export const GUESTS_OFF = 'guests_off';
+const guestsOff = (e: unknown) => refused(e, 409, GUESTS_OFF);
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
 /** The guest's frame before there is a list to show. */

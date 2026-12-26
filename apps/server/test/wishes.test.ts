@@ -7,6 +7,7 @@ import * as t from '../src/db/schema';
 import { MAX_SUGGESTIONS, MAX_WISHES } from '../src/wishes/wishes';
 import type { Db } from '../src/db/open';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
+import { refusal } from '../src/errors';
 
 let built: BuiltApp;
 let db: Db;
@@ -254,7 +255,7 @@ describe('names and entries shown to others (Gate routes L6)', () => {
   it('a new member named like another (case, accents and characters that show nothing aside) waits for a confirmation', async () => {
     const add = (name: string, confirmName?: boolean) => as('alex').send('POST', '/api/people', { name, role: 'adult', ...(confirmName ? { confirmName } : {}) });
     const r = await add('SÀM');
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'someone in the household has a name like that: add something to tell them apart, or confirm' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('member_name_like')]);
     expect((await as('alex').send('PATCH', '/api/people/p_robin', { name: 'sam' })).statusCode).toBe(409);
     expect((await add('Sam K.')).statusCode).toBe(201);
     expect((await add('Sàm', true)).statusCode).toBe(201);

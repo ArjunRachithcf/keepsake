@@ -15,7 +15,7 @@ const required = <T>(v: T | undefined, field: Field): T => {
 /** A link by its token, or by its id on a device that opened it. */
 function keyOf(body: unknown): unknown {
   const b = object(body, ['token', 'link']);
-  if (b.token !== undefined && b.link !== undefined) throw new Refused(400, 'token or link: one of them');
+  if (b.token !== undefined && b.link !== undefined) throw new Refused(400, 'token_or_link');
   return b.link !== undefined ? { link: b.link } : b.token;
 }
 

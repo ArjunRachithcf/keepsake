@@ -21,10 +21,10 @@ export function ideasFor(db: Db, personIds: string[]): Idea[] {
 
 export function addIdea(db: Db, me: Person, personId: string, text: string): string {
   const p = mustGetPerson(db, personId);
-  if (me.id === p.id) throw new Refused(403, 'ideas are kept by others, for you');
-  if (me.role === 'kid') throw new Refused(403, 'grown-ups keep ideas');
+  if (me.id === p.id) throw new Refused(403, 'ideas_for_others');
+  if (me.role === 'kid') throw new Refused(403, 'ideas_grown_up');
   if ((db.select({ n: count() }).from(t.idea).where(eq(t.idea.personId, p.id)).get()?.n ?? 0) >= MAX_IDEAS) {
-    throw new Refused(409, 'at most 50 ideas for one person');
+    throw new Refused(409, 'ideas_full');
   }
   // Random, not a ULID: an id carries no moment (review L4).
   const id = randomId();
@@ -35,8 +35,8 @@ export function addIdea(db: Db, me: Person, personId: string, text: string): str
 /** Its author or an admin removes it; for the person themselves and for kids it does not exist (404). */
 export function removeIdea(db: Db, me: Person, id: string): string {
   const i = db.select().from(t.idea).where(eq(t.idea.id, id)).get();
-  if (!i || !seesIdeas(me, i.personId)) throw new Refused(404, 'no such idea');
-  if (i.authorId !== me.id && me.role !== 'admin') throw new Refused(403, 'only whoever wrote it removes an idea');
+  if (!i || !seesIdeas(me, i.personId)) throw new Refused(404, 'no_such_idea');
+  if (i.authorId !== me.id && me.role !== 'admin') throw new Refused(403, 'idea_remove_not_yours');
   db.delete(t.idea).where(and(eq(t.idea.id, i.id))).run();
   return i.personId;
 }

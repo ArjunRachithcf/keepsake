@@ -6,6 +6,7 @@ import { createSession } from '../src/auth/sessions';
 import * as t from '../src/db/schema';
 import { ORIGIN, fakeWebAuthn, household, sessionCookie, standalone, withDraws } from './helpers';
 import { as, makeHome, ok, pin, setNow, type Home } from './m4';
+import { refusal } from '../src/errors';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 beforeAll(() => pin(T0));
@@ -24,13 +25,13 @@ describe('R3: an imported reservation that was given stays given', () => {
     const scarf = named('A scarf');
     // Before the day, as after it, a given one stays: only one nobody has given yet is released.
     const teapot = named('A teapot');
-    expect((await as(h, 'alex').send('DELETE', `/api/wishes/${teapot}/imported-claim`)).json()).toEqual({ error: 'it was given: the reservation stays' });
+    expect((await as(h, 'alex').send('DELETE', `/api/wishes/${teapot}/imported-claim`)).json()).toEqual(refusal('reservation_stays'));
     setNow(new Date('2026-12-26T10:00:00.000Z'));
     for (const p of ['alex', 'robin'] as const) h.cookies[p] = sessionCookie(h.db, `p_${p}`);
     const before = (await ok(as(h, 'robin').get('/api/home'))).body;
     expect(JSON.parse(before).thanks.some((x: { wish: { id: string } }) => x.wish.id === teapot)).toBe(true);
     const rel = await as(h, 'alex').send('DELETE', `/api/wishes/${teapot}/imported-claim`);
-    expect([rel.statusCode, rel.json()]).toEqual([409, { error: 'it was given: the reservation stays' }]);
+    expect([rel.statusCode, rel.json()]).toEqual([409, refusal('reservation_stays')]);
     expect((await ok(as(h, 'robin').get('/api/home'))).body).toBe(before);
     expect((await as(h, 'alex').send('DELETE', `/api/wishes/${scarf}/imported-claim`)).statusCode).toBe(204);
   });
@@ -102,7 +103,7 @@ describe('R1: "enough" is no quick oracle: the target is locked once anyone chip
     while (lo < hi) {
       const mid = Math.floor((lo + hi) / 2);
       const r = await as(h, 'alex').send('PUT', '/api/wishes/w_sam_pan/group/share', { amountMinor: mid });
-      if (r.statusCode !== 200) { refused++; expect(r.json()).toEqual({ error: 'you changed your share 3 times today: again tomorrow' }); break; }
+      if (r.statusCode !== 200) { refused++; expect(r.json()).toEqual(refusal('share_changes_today')); break; }
       writes++;
       if ((await group(h)).enough) hi = mid; else lo = mid + 1;
     }
@@ -118,7 +119,7 @@ describe('R1: "enough" is no quick oracle: the target is locked once anyone chip
     const h = await home();
     await ok(as(h, 'robin').send('PUT', '/api/wishes/w_sam_pan/group/share', { amountMinor: robin }));
     const r = await as(h, 'alex').send('PATCH', '/api/wishes/w_sam_pan/group', { targetMinor: 4000 });
-    expect([r.statusCode, r.json()]).toEqual([409, { error: 'someone has chipped in: only whoever started it raises the target' }]);
+    expect([r.statusCode, r.json()]).toEqual([409, refusal('target_raise_starter')]);
     // Only up, and only by whoever started it.
     expect((await as(h, 'robin').send('PATCH', '/api/wishes/w_sam_pan/group', { targetMinor: 9000 })).statusCode).toBe(403);
     expect((await ok(as(h, 'alex').send('PATCH', '/api/wishes/w_sam_pan/group', { targetMinor: 9000 }))).json().gift.group.targetMinor).toBe(9000);
@@ -133,7 +134,7 @@ describe('re-attack 2, Q3: the organizer raises the target once a day, and the s
     await ok(as(h, 'alex').send('PUT', '/api/wishes/w_sam_pan/group/share', { amountMinor: 6000 }));
     expect((await as(h, 'alex').send('PATCH', '/api/wishes/w_sam_pan/group', { targetMinor: 8100 })).statusCode).toBe(200);
     const again = await as(h, 'alex').send('PATCH', '/api/wishes/w_sam_pan/group', { targetMinor: 8200 });
-    expect([again.statusCode, again.json()]).toEqual([409, { error: 'the target went up today already: again tomorrow' }]);
+    expect([again.statusCode, again.json()]).toEqual([409, refusal('target_raised_today')]);
     const told = async (who: 'robin' | 'alex') => (await ok(as(h, who).get('/api/notices'))).json().notices.filter((n: { kind: string }) => n.kind === 'target_raised').map((n: { person: { id: string } }) => n.person.id);
     await h.built.pusher.idle();
     expect(await told('robin')).toEqual([]);

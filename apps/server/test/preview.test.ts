@@ -6,6 +6,7 @@ import * as t from '../src/db/schema';
 import { EgressError, createEgress, type Egress } from '../src/net/egress';
 import { minorUnits, pageFor, plain, proposal, readPage } from '../src/wishes/preview';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
+import { refusal } from '../src/errors';
 
 describe('reading a page', () => {
   it('a schema.org Product in JSON-LD first: its name, price and currency', () => {
@@ -213,11 +214,11 @@ describe('POST /api/link-preview', () => {
     const { post } = await start({ KEEPSAKE_EGRESS: 'on' }, createEgress({ resolve: async (h) => { looked.push(h); return [{ address: '192.168.1.1', family: 4 }]; }, test: { httpsPort: 1 } }));
     for (const u of ['https://nas.local/', 'https://router/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data/', 'https://localhost/', 'http://shop.test/kite', 'https://shop.test:8443/']) {
       const r = await post(u);
-      expect([r.statusCode, r.json()], u).toEqual([409, { error: 'Keepsake reads only https pages of public shops: type the wish instead' }]);
+      expect([r.statusCode, r.json()], u).toEqual([409, refusal('preview_public_https')]);
     }
     expect(looked).toEqual([]);
     // A public name that points home is looked up, and refused before any connection.
-    expect((await post('https://sneaky.example/')).json()).toEqual({ error: 'the page could not be read: type the wish instead' });
+    expect((await post('https://sneaky.example/')).json()).toEqual(refusal('preview_unreadable'));
     expect(looked).toEqual(['sneaky.example']);
   });
 
@@ -225,10 +226,10 @@ describe('POST /api/link-preview', () => {
     const { post } = await start(SHOP, { request: async () => { throw new EgressError('status', 'shop.test answered 500: <h1>secret stack trace</h1>', 500); } });
     const r = await post('https://shop.test/kite');
     expect(r.statusCode).toBe(409);
-    expect(r.json()).toEqual({ error: 'the page could not be read: type the wish instead' });
+    expect(r.json()).toEqual(refusal('preview_unreadable'));
     const notListed = await start(SHOP, { request: async () => { throw new EgressError('not-allowed', 'evil.test is not on the list'); } });
-    expect((await notListed.post('https://evil.test/kite')).json()).toEqual({ error: 'Keepsake reads pages only from the shops on its list: type the wish instead' });
-    expect((await notListed.post('http://shop.test/kite')).json()).toEqual({ error: 'Keepsake reads only https pages of public shops: type the wish instead' });
+    expect((await notListed.post('https://evil.test/kite')).json()).toEqual(refusal('preview_shop_list'));
+    expect((await notListed.post('http://shop.test/kite')).json()).toEqual(refusal('preview_public_https'));
     for (const bad of ['javascript:alert(1)', 'https://u:p@shop.test/', 'x'.repeat(3000), 42]) expect((await notListed.post(bad)).statusCode, String(bad)).toBe(400);
   });
 
@@ -247,7 +248,7 @@ describe('POST /api/link-preview', () => {
     const { post, db } = await start(SHOP, slow);
     const first = post('https://shop.test/a');
     await new Promise((ok) => setTimeout(ok, 20));
-    expect((await post('https://shop.test/b')).json()).toEqual({ error: 'too many pages read: wait a few minutes' });
+    expect((await post('https://shop.test/b')).json()).toEqual(refusal('preview_too_many'));
     release();
     expect((await first).statusCode).toBe(200);
     const anon = await built!.app.inject({ method: 'POST', url: '/api/link-preview', payload: { url: 'https://shop.test/a' }, headers: { origin: ORIGIN } });

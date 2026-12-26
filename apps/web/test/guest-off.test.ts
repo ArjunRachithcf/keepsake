@@ -6,7 +6,7 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MESSAGES } from '../../server/src/errors';
+import { REFUSALS } from '../../server/src/errors';
 import { Guest, GUESTS_OFF } from '../src/pages/Guest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,8 +21,10 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); history.replaceState(null, '', '/'); });
 
-const openWith = async (error: string, type = 'basic') => {
-  vi.stubGlobal('fetch', async () => ({ status: type === 'opaqueredirect' ? 0 : 409, ok: false, type, json: async () => ({ error }) }));
+/** Opens the link against an exchange refused with this code (and its English, as the server sends it). */
+const openWith = async (code: string, type = 'basic') => {
+  const error = (REFUSALS as Record<string, string>)[code] ?? '';
+  vi.stubGlobal('fetch', async () => ({ status: type === 'opaqueredirect' ? 0 : 409, ok: false, type, json: async () => ({ error, code }) }));
   await act(async () => { root.render(h(Guest)); });
   const open = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Open')!;
   await act(async () => { open.click(); });
@@ -41,7 +43,7 @@ describe('a guest link while guests cannot reach Keepsake', () => {
   });
 
   it('a link opened on two devices already still says so', async () => {
-    const text = await openWith('this link was opened on two devices: ask whoever sent it for a new address');
+    const text = await openWith('link_two_devices');
     expect(text).toContain('Opened on two devices already');
     expect(location.hash).toBe('');
   });
@@ -53,7 +55,16 @@ describe('a guest link while guests cannot reach Keepsake', () => {
     expect(location.hash).toBe(`#${TOKEN}`);
   });
 
-  it('the page knows the words the server refuses with', () => {
-    expect(MESSAGES as readonly string[]).toContain(GUESTS_OFF);
+  it('the page knows the code the server refuses with', () => {
+    expect(Object.keys(REFUSALS)).toContain(GUESTS_OFF);
+  });
+
+  it('decides by the code, not the English: the same words without the code are another 409', async () => {
+    vi.stubGlobal('fetch', async () => ({ status: 409, ok: false, type: 'basic', json: async () => ({ error: REFUSALS.guests_off }) }));
+    await act(async () => { root.render(h(Guest)); });
+    const open = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Open')!;
+    await act(async () => { open.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(host.textContent).not.toContain('Guests can’t come in yet');
   });
 });

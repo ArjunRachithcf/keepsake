@@ -18,7 +18,8 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, turns, type SameDay } from '../celebrations/birthdays';
+import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
+import { languageOf, personName } from '../words';
 import { daysBetween, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
@@ -174,7 +175,7 @@ export const linkAnswer = (owner: object, i: { url: string; expiresAt: Date }): 
 
 const pictureAnswer = (db: Db, wishId: string): api.Picture => {
   const image = pictureOf(db, wishId);
-  if (!image) throw new Refused(404, 'no picture');
+  if (!image) throw new Refused(404, 'no_picture');
   return { image };
 };
 
@@ -186,9 +187,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   // (`view(req).wish(editWish(...))` makes the view first).
   const lazy = <T>(f: () => T) => { let v: T | undefined; return () => (v ??= f()); };
   const people = lazy(() => new Map(household(db).map((p) => [p.id, p])));
+  /** The viewer's language (ADR 0015): the names Keepsake gives (a birthday's, "Someone") are written in it. */
+  const lang = languageOf(viewer.language);
+  const nameOf = (p: Pick<Person, 'name'>) => personName(lang, p.name);
   const ref = (id: string | null): api.PersonRef | null => {
     const p = id ? people().get(id) : undefined;
-    return p ? { id: p.id, name: p.name } : null;
+    return p ? { id: p.id, name: nameOf(p) } : null;
   };
 
   const birthdaysSet = lazy(() => birthdays(db));
@@ -199,7 +203,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return i ? { createdAt: i.createdAt, expiresAt: i.expiresAt } : null;
   };
   const person = (p: Person): api.Person => ({
-    id: p.id, name: p.name, role: p.role,
+    id: p.id, name: nameOf(p), role: p.role,
     managers: p.role === 'kid' ? managersOf(db, p.id) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
@@ -339,7 +343,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   };
   /** Another birthday on the same day, as one that could be celebrated together: whose each is, and who asked. */
   const together = (s: SameDay): api.SameDay => ({
-    mine: s.mine.id, id: s.other.id, name: s.other.name, date: occurrence(asSeenBy(db, s.mine, viewer.id), now).on, ask: s.ask, both: s.both,
+    mine: s.mine.id, id: s.other.id, name: shownName(db, s.other, lang), date: occurrence(asSeenBy(db, s.mine, viewer.id), now).on, ask: s.ask, both: s.both,
     ours: birthdaysIn(db, s.mine).map((b) => b.birthdayOf!), theirs: birthdaysIn(db, s.other).map((b) => b.birthdayOf!),
   });
   const celebration = (c: Celebration, approvals = waiting()): api.Celebration => {
@@ -350,7 +354,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, name: c.name, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
+      id: c.id, ...naming(db, c, lang), date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
       poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
       sameDay: sameDay(db, viewer, c).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
@@ -358,7 +362,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       draw: drawSummary(c),
     };
   };
-  const celebrationNames = lazy(() => new Map(allCelebrations(db).map((c) => [c.id, c.name])));
+  const celebrationNames = lazy(() => new Map(allCelebrations(db).map((c) => [c.id, shownName(db, c, lang)])));
   const celebrationRef = (id: string | null): api.CelebrationRef | null => {
     const name = id ? celebrationNames().get(id) : undefined;
     return id && name ? { id, name } : null;
@@ -384,7 +388,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. */
   const shareUntil = (personId: string): api.ShareUntil => {
     const { day, celebration: c } = usualEnd(db, personId, now);
-    return { day, celebration: c ? c.name : null };
+    return { day, celebration: c ? shownName(db, c, lang) : null };
   };
   const link = (l: GuestLink): api.GuestLink => ({
     id: l.id, kind: l.kind, label: l.label, guestName: l.guestName,
@@ -398,7 +402,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   });
   const mustLink = (id: string) => {
     const l = getLink(db, id);
-    if (!l || l.revokedAt || !managesLink(db, viewer, l)) throw new Refused(404, 'no such link');
+    if (!l || l.revokedAt || !managesLink(db, viewer, l)) throw new Refused(404, 'no_such_link');
     return l;
   };
 
@@ -455,16 +459,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       case 'day_asked': case 'day_set': {
         const c = getCelebration(db, n.subjectId);
         const ps = c ? plansFor(db, viewer, c, now) : [];
-        return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: c.name } }] : [];
+        return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: shownName(db, c, lang) } }] : [];
       }
       // While the ask waits for the viewer's yes; once they are one celebration with whoever they asked.
       case 'birthday_asked': {
         const s = asksFor(db, viewer).find((x) => x.other.id === n.subjectId);
-        return s ? [{ ...base, celebration: { id: s.mine.id, name: s.mine.name }, person: ref(s.other.birthdayOf) }] : [];
+        return s ? [{ ...base, celebration: { id: s.mine.id, name: shownName(db, s.mine, lang) }, person: ref(s.other.birthdayOf) }] : [];
       }
       case 'birthday_joined': {
         const c = getCelebration(db, n.subjectId);
-        return c && birthdaysIn(db, c).length > 1 ? [{ ...base, celebration: { id: c.id, name: c.name } }] : [];
+        return c && birthdaysIn(db, c).length > 1 ? [{ ...base, celebration: { id: c.id, name: shownName(db, c, lang) } }] : [];
       }
       // Still waiting: a link kept longer, or with a new address, is answered.
       case 'link_asked': {
@@ -517,7 +521,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** A passkey reset of this person as an admin sees it (Gate routes M1): asked (waiting for what) or done. */
     passkeyReset: (personId: string): Viewed<api.PasskeyReset> => {
       const x = db.select().from(t.passkeyReset).where(eq(t.passkeyReset.personId, personId)).orderBy(desc(t.passkeyReset.askedAt)).limit(1).get();
-      if (!x) throw new Refused(404, 'no reset is waiting');
+      if (!x) throw new Refused(404, 'no_reset_waiting');
       return answer({
         state: x.doneAt ? 'done' : 'asked', waitsFor: x.doneAt ? null : x.approvedBy ? 'an_hour' : 'a_day',
         notBefore: x.doneAt ? null : resetNotBefore(x), askedBy: x.askedBy ? ref(x.askedBy) : null, approvedBy: x.approvedBy ? ref(x.approvedBy) : null,
@@ -539,7 +543,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
      *  only for a kid with no parent set); nobody else's. */
     settings: (personId: string): Viewed<api.Settings> => {
       const p = mustGetPerson(db, personId);
-      if (!keeps(db, viewer, p)) throw new Refused(403, 'only the person (or whoever keeps them) sees their settings');
+      if (!keeps(db, viewer, p)) throw new Refused(403, 'settings_read_not_yours');
       return answer(settingsOf(p));
     },
     profile: (personId: string): Viewed<api.Profile> => answer(profile(getProfile(db, mustGetPerson(db, personId).id))),
@@ -576,7 +580,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
           const mine = [...people().values()].filter((p) => answersFor(db, viewer, p));
           const byId = new Map(mine.map((p) => [p.id, p]));
           return questionsFor(db, mine.map((p) => p.id)).filter((q) => q.state === 'open' && isDelivered(q, instant)).sort(byMorning)
-            .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: byId.get(q.personId)!.name } }));
+            .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) } }));
         })(),
       });
     },
@@ -612,7 +616,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     draw: (celebrationId: string): Viewed<api.Draw> => {
       const c = mustGetCelebration(db, celebrationId);
       const d = latestDraw(db, c.id);
-      if (!d) throw new Refused(404, 'this celebration has no draw');
+      if (!d) throw new Refused(404, 'no_draw');
       const ps = participantsOf(db, [d.id]);
       const byId = new Map(ps.map((p) => [p.id, p]));
       // A guest (M4) by their name, with their participant id: they have no page in the household.
@@ -658,12 +662,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** A question the viewer asked or may see (404 otherwise). */
     question: (id: string): Viewed<api.AskedQuestion> => {
       const q = getQuestion(db, id);
-      if (!q || !seesQ(q)) throw new Refused(404, 'no such question');
+      if (!q || !seesQ(q)) throw new Refused(404, 'no_such_question');
       return answer(asked(q));
     },
     idea: (id: string): Viewed<api.Idea> => {
       const i = getIdea(db, id);
-      if (!i || !seesIdeas(viewer, i.personId)) throw new Refused(404, 'no such idea');
+      if (!i || !seesIdeas(viewer, i.personId)) throw new Refused(404, 'no_such_idea');
       return answer(ideasOf(i.personId).find((x) => x.id === id)!);
     },
     links: (): Viewed<api.GuestLinks> => {
@@ -702,7 +706,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** One received gift's thank-you entry (after writing it): the same as in `home`. */
     thanks: (wishId: string): Viewed<api.Thanks> => {
       const x = thanksList().find((y) => y.wish.id === wishId);
-      if (!x) throw new Refused(404, 'no such wish');
+      if (!x) throw new Refused(404, 'no_such_wish');
       return answer(x);
     },
     /** A shop page's proposal for a wish (ADR 0011): nothing stored, the person's to change and save. */
@@ -718,7 +722,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       return answer({
         celebration: view,
         lists: view.people.map((pid) => people().get(pid)).filter((p): p is Person => Boolean(p))
-          .sort((a, b) => a.name.localeCompare(b.name))
+          .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
           .map((p) => ({ person: person(p), wishes: listOf(p.id, { celebration: id }) })),
       });
     },
@@ -741,6 +745,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   let cal: ReturnType<typeof calendarOf> | undefined;
   const calendar = () => (cal ??= calendarOf(db));
   const reachNow = () => reachOf(db, l, ring);
+  /** The link's language (ADR 0015; null: English, since the server cannot know the device's): the names Keepsake gives. */
+  const lang = languageOf(l.language);
 
   const gift = (w: Wish, g: Gifts): api.Gift => {
     const byTime = <T extends { createdAt: string; id: string }>(xs: T[]) => [...xs].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -783,7 +789,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   };
   const one = (q: Question | undefined, reach: ReturnType<typeof reachNow>) => {
     const found = q && questions(reach).find((x) => x.id === q.id);
-    if (!found) throw new Refused(404, 'no such question');
+    if (!found) throw new Refused(404, 'no_such_question');
     return found;
   };
 
@@ -797,10 +803,10 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       const person = reach ? mustGetPerson(db, reach.personId) : null;
       return answer({
         link: l.id, kind: l.kind, name: l.guestName, currency: currency(db), timeZone: cfg.timezone,
-        person: person ? { id: person.id, name: person.name } : null,
+        person: person ? { id: person.id, name: personName(lang, person.name) } : null,
         // A godmother buying clothes needs the sizes: the reached person's only (a draw guest's once opened).
         profile: person ? profile(getProfile(db, person.id)) : null,
-        celebration: place ? { id: place.c.id, name: place.c.name, date: drawDay(place.c, place.d), place: place.c.place, poster: place.c.poster } : null,
+        celebration: place ? { id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), place: place.c.place, poster: place.c.poster } : null,
         draw: place ? {
           drawn: place.d.drawnAt !== null, opened: place.me.openedAt !== null, canOpen: place.me.openedAt === null && opensNow(place.d, instant),
           total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor, drawTogetherAt: place.d.drawTogetherAt,
@@ -811,7 +817,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         lastDay: lastDayOf(db, l),
         endsAt: l.endsAt, opensLeft: l.maxOpens === null ? null : Math.max(0, l.maxOpens - l.opensUsed),
         // Only the name they are called by, of whoever made it: their guest knows them.
-        sharedBy: l.kind === 'share' ? (l.createdBy ? getPerson(db, l.createdBy)?.name.split(' ')[0] : undefined) ?? null : null,
+        sharedBy: l.kind === 'share' ? (() => { const by = l.createdBy ? getPerson(db, l.createdBy) : undefined; return by ? personName(lang, by.name.split(' ')[0]!) : null; })() : null,
         // Open on a second device: the guest is told since when, so someone else opening it shows (ADR 0009).
         secondDeviceOn: l.secondAt ? dayOfInstant(cfg.timezone, l.secondAt) : null,
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by
@@ -823,21 +829,21 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     wish: (id: string): Viewed<api.Wish> => {
       const reach = reachNow();
       const w = getWish(db, id);
-      if (!w || !reaches(reach, w)) throw new Refused(404, 'no such wish');
+      if (!w || !reaches(reach, w)) throw new Refused(404, 'no_such_wish');
       return answer(wishOf(w, giftsOf(db, [w.id]).get(w.id) ?? NO_GIFTS));
     },
     /** The picture of a wish the guest reaches. */
     picture: (id: string): Viewed<api.Picture> => {
       const w = getWish(db, id);
-      if (!w || !reaches(reachNow(), w)) throw new Refused(404, 'no such wish');
+      if (!w || !reaches(reachNow(), w)) throw new Refused(404, 'no_such_wish');
       return answer(pictureAnswer(db, w.id));
     },
     question: (id: string): Viewed<api.AskedQuestion> => answer(one(getQuestion(db, id), reachNow())),
     /** A draw link's celebration for the guest's calendar: what their page says of it, on the draw's day. */
     celebrationFile: () => {
       const place = l.kind === 'draw' ? guestPlace(db, l.id) : null;
-      if (!place) throw new Refused(404, 'no such celebration');
-      return answer({ ics: calendarText([guestEvent(place.c, drawDay(place.c, place.d))], cfg.timezone, instant) });
+      if (!place) throw new Refused(404, 'no_such_celebration');
+      return answer({ ics: calendarText([guestEvent(place.c, drawDay(place.c, place.d), shownName(db, place.c, lang))], cfg.timezone, instant) });
     },
   };
 }

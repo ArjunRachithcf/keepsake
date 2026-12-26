@@ -25,6 +25,7 @@
 //   only on the one person or draw their link reaches. Revoking a link ends its sessions at once.
 import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
+import { LANGUAGES } from '@keepsake/contracts';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -33,6 +34,7 @@ import { celebrationsOfPerson, getCelebration, type Celebration } from '../celeb
 import { addDays, atHour, nextDay, today as todayIn } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
 import { Refused } from '../errors';
+import { WORDS } from '../words';
 import { getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
@@ -108,9 +110,9 @@ export const endedBy = (l: GuestLink, now = new Date()): 'time' | 'opens' | null
 /** A share link to a person's wishes, by another grown-up (a kid's: a parent). The token is shown to its maker once. */
 export function createShareLink(db: Db, me: Person, personId: string, label: string, tz: string, limits: Limits = USUAL, now = new Date()): { id: string; token: string } {
   const owner = mustGetPerson(db, personId);
-  if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'a kid\'s parent shares their wishes' : 'another grown-up shares someone\'s wishes, never they themselves');
+  if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'share_kid_parent' : 'share_other_grown_up');
   const open = db.select().from(t.guestLink).where(and(eq(t.guestLink.personId, owner.id), isNull(t.guestLink.revokedAt))).all().filter((l) => endedBy(l, now) !== 'time').length;
-  if (open >= MAX_SHARE_LINKS) throw new Refused(409, 'at most 20 links for one person');
+  if (open >= MAX_SHARE_LINKS) throw new Refused(409, 'links_full');
   const made = insertLink(db, { kind: 'share', personId: owner.id, celebrationId: null, label: label.trim(), guestName: null, createdBy: me.id, endsAt: endsAtFor(db, tz, owner.id, limits.lasts, now), maxOpens: limits.opens });
   audit(db, me.id, 'link_created', made.id);
   return made;
@@ -124,19 +126,27 @@ export function createShareLink(db: Db, me: Person, personId: string, label: str
  */
 const LOOKS_UPPER: Record<string, string> = Object.fromEntries([...'АAВBЕEЅSІIЈJКKМMНHОOРPСCТTУYХXҮYԚQԜWΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧXՕOՍUԼLᎪAᏴBᏟCᎠDᎬEᏀGᎻHᎫJᏦKᏞLᎷMᏢPᎡRᏚSᎢTᏙVᏔWᏃZ'.matchAll(/(.)(.)/gu)].map((m) => [m[1], m[2]]));
 const LOOKS_LOWER: Record<string, string> = Object.fromEntries([...'аaеeоoрpсcуyхxѕsіiјjһhӏlүyԁdԛqԝwмmкkтtвbнhпnгrοoιiαaνvρpυuκkօoսuոnհhցgզqıiɑaɡg0o1l'.matchAll(/(.)(.)/gu)].map((m) => [m[1], m[2]]));
-/** The letters a name shows: case, accents, spacing, characters that show nothing (review L-b) and look-alikes aside. */
+/** The letters a name shows: case, accents, apostrophes, spacing, characters that show nothing (review L-b) and look-alikes aside. */
 export function nameSkeleton(s: string): string {
-  const bare = s.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/\s+/g, ' ').trim();
+  // Apostrophes fold to one: "Quelqu'un" typed with a straight one reads as the stored "Quelqu’un".
+  const bare = s.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/[‘’ʼʹ′`´]/gu, "'").replace(/\s+/g, ' ').trim();
   // A capital I between a letter and a small one reads as an l ("AIex"); "Ian" and "ROBIN" keep their i.
   const upper = [...bare].map((c, i, all) => (c === 'I' && /\p{L}/u.test(all[i - 1] ?? '') && /\p{Ll}/u.test(all[i + 1] ?? '') ? 'l' : LOOKS_UPPER[c] ?? c)).join('');
   return [...upper.toLocaleLowerCase('en')].map((c) => LOOKS_LOWER[c] ?? c).join('');
 }
 /** A name as compared with the household's: the same letters as nameSkeleton shows them. */
 export const sameName = (a: string, b: string) => nameSkeleton(a) === nameSkeleton(b);
+/**
+ * Whether a name reads as one of these people's: a person nobody named reads as "Someone" in every language
+ * (words.ts), so while one is there each of those words is theirs too.
+ */
+function likeAPerson(people: readonly { name: string }[], name: string): boolean {
+  return people.some((p) => (p.name === '' ? LANGUAGES.some((l) => sameName(WORDS[l].someone, name)) : sameName(p.name, name)));
+}
 /** A guest's name never passes for someone of the household (review M2): their claims would read as that person's. */
 function checkGuestName(db: Db, name: string): void {
-  if (db.select({ name: t.person.name }).from(t.person).all().some((p) => sameName(p.name, name))) {
-    throw new Refused(409, 'someone in the household has that name: add something to tell them apart');
+  if (likeAPerson(db.select({ name: t.person.name }).from(t.person).all(), name)) {
+    throw new Refused(409, 'guest_name_household');
   }
 }
 
@@ -146,12 +156,12 @@ function checkGuestName(db: Db, name: string): void {
  */
 export function checkMemberName(db: Db, me: Person, name: string, self?: string): void {
   // A member named like another (case, accents and characters that show nothing aside) reads as them (Gate routes L6).
-  if (db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().some((p) => p.id !== self && sameName(p.name, name))) {
-    throw new Refused(409, 'someone in the household has a name like that: add something to tell them apart, or confirm');
+  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => p.id !== self), name)) {
+    throw new Refused(409, 'member_name_like');
   }
   const guests = db.select().from(t.guestLink).where(isNull(t.guestLink.revokedAt)).all().filter((l) => managesLink(db, me, l));
   if (guests.some((l) => [l.guestName, l.kind === 'draw' ? l.label : null].some((g) => g && sameName(g, name)))) {
-    throw new Refused(409, 'a guest by link has that name: add something to tell them apart, or confirm');
+    throw new Refused(409, 'member_name_guest_like');
   }
 }
 
@@ -208,7 +218,7 @@ export function linksFor(db: Db, me: Person): GuestLink[] {
 
 function managed(db: Db, me: Person, id: string): GuestLink {
   const l = getLink(db, id);
-  if (!l || l.revokedAt || !managesLink(db, me, l)) throw new Refused(404, 'no such link');
+  if (!l || l.revokedAt || !managesLink(db, me, l)) throw new Refused(404, 'no_such_link');
   return l;
 }
 
@@ -230,10 +240,10 @@ export const takenBy = (db: Db, id: string): number => db.select().from(t.claim)
 function mayMake(db: Db, me: Person, l: GuestLink): void {
   if (l.kind === 'share') {
     const owner = mustGetPerson(db, l.personId!);
-    if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'a kid\'s parent shares their wishes' : 'another grown-up shares someone\'s wishes, never they themselves');
+    if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'share_kid_parent' : 'share_other_grown_up');
   } else {
     const c = getCelebration(db, l.celebrationId!);
-    if (!c || !managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'only the celebration\'s host runs its draw');
+    if (!c || !managesDraw(me, c, hostRoleOf(db, c))) throw new Refused(403, 'draw_host_only');
   }
 }
 
@@ -241,7 +251,7 @@ function mayMake(db: Db, me: Person, l: GuestLink): void {
 export function keepLink(db: Db, me: Person, id: string, limits: Limits, tz: string, now = new Date()): void {
   const l = managed(db, me, id);
   mayMake(db, me, l);
-  if (l.kind !== 'share') throw new Refused(409, 'a draw link ends with its draw\'s day');
+  if (l.kind !== 'share') throw new Refused(409, 'draw_link_ends');
   db.transaction((tx) => {
     tx.update(t.guestLink).set({ endsAt: endsAtFor(tx as unknown as Db, tz, l.personId!, limits.lasts, now), maxOpens: limits.opens, opensUsed: 0, askedOn: null }).where(eq(t.guestLink.id, l.id)).run();
     audit(tx as unknown as Db, me.id, 'link_kept', l.id);
@@ -275,9 +285,9 @@ export function reissueLink(db: Db, me: Person, id: string, tz: string, now = ne
 
 // --- The guest's side -----------------------------------------------------------------------------------------------
 
-const UNKNOWN = () => new Refused(401, 'this link is unknown, used or expired');
-const GONE = () => new Refused(410, 'this link has ended');
-const OPENED = () => new Refused(409, 'this link was opened on two devices: ask whoever sent it for a new address');
+const UNKNOWN = () => new Refused(401, 'link_gone');
+const GONE = () => new Refused(410, 'link_ended');
+const OPENED = () => new Refused(409, 'link_two_devices');
 
 /**
  * Whether a household member may hold a guest session of this link (defence in depth: they never receive the token
@@ -465,8 +475,8 @@ export const reaches = (reach: { personId: string; celebrationId: string | null 
 /** The wish a guest acts on (404 like any wish they cannot see); claims wait for their name. */
 export function guestGiving(db: Db, l: GuestLink, ring: Keyring, wishId: string): Wish {
   const w = getWish(db, wishId);
-  if (!w || !reaches(reachOf(db, l, ring), w)) throw new Refused(404, 'no such wish');
-  if (!l.guestName) throw new Refused(409, 'tell us your name first');
+  if (!w || !reaches(reachOf(db, l, ring), w)) throw new Refused(404, 'no_such_wish');
+  if (!l.guestName) throw new Refused(409, 'guest_name_first');
   return w;
 }
 

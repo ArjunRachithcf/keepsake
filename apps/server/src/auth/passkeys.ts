@@ -100,8 +100,8 @@ export function passkeysOf(db: Db, personId: string) {
 /** Removes one of your passkeys (the sessions it signed in end with it); your last one stays. */
 export function removePasskey(db: Db, personId: string, id: string): void {
   const mine = db.select({ id: t.passkey.id }).from(t.passkey).where(eq(t.passkey.personId, personId)).all();
-  if (!mine.some((k) => k.id === id)) throw new Refused(404, 'no such passkey');
-  if (mine.length === 1) throw new Refused(409, 'your last passkey stays: add another first');
+  if (!mine.some((k) => k.id === id)) throw new Refused(404, 'no_such_passkey');
+  if (mine.length === 1) throw new Refused(409, 'last_passkey_stays');
   db.delete(t.passkey).where(and(eq(t.passkey.id, id), eq(t.passkey.personId, personId))).run();
 }
 
@@ -187,7 +187,7 @@ export function resetNotBefore(r: PasskeyReset): string {
  */
 export function resetPasskeys(db: Db, actorId: string, personId: string, tellOf: ResetTelling, openDrawsOf: (personId: string) => string[], now = new Date()): PasskeyReset {
   const p = mustGetPerson(db, personId);
-  if (wasAdmin(p, now)) throw new Refused(409, 'an admin recovers with keepsake recover');
+  if (wasAdmin(p, now)) throw new Refused(409, 'admin_recovers');
   const at = now.toISOString();
   return db.transaction((tx0) => {
     const tx = asDb(tx0);
@@ -242,7 +242,7 @@ export function dropKeptSubscriptions(db: Db, personId: string): void {
 /** The person, or any admin, calls off a reset not carried out yet. */
 export function cancelReset(db: Db, actorId: string, personId: string, now = new Date()): void {
   const open = openReset(db, personId, now);
-  if (!open) throw new Refused(404, 'no reset is waiting');
+  if (!open) throw new Refused(404, 'no_reset_waiting');
   db.transaction((tx) => {
     tx.delete(t.passkeyReset).where(eq(t.passkeyReset.id, open.id)).run();
     tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId, action: 'reset_cancelled', subjectId: personId }).run();
@@ -252,7 +252,7 @@ export function cancelReset(db: Db, actorId: string, personId: string, now = new
 /** The person, signed in on their new device, confirms the reset: their draws open to them again. */
 export function confirmReset(db: Db, personId: string, now = new Date()): void {
   const p = mustGetPerson(db, personId);
-  if (!p.drawsSealedAt) throw new Refused(404, 'no reset is waiting');
+  if (!p.drawsSealedAt) throw new Refused(404, 'no_reset_waiting');
   db.transaction((tx) => {
     tx.update(t.person).set({ drawsSealedAt: null }).where(eq(t.person.id, p.id)).run();
     tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId: p.id, action: 'reset_confirmed', subjectId: p.id }).run();

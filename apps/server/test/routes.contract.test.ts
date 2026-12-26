@@ -186,7 +186,7 @@ describe('answers', () => {
     const { app } = await buildApp(standalone(), db);
     const res = await app.inject({ method: 'POST', url: '/api/wishes', headers: { cookie: sessionCookie(db, 'p_alex'), origin: ORIGIN, 'content-type': 'application/json' }, payload: '{nope' });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toEqual({ error: expect.any(String) });
+    expect(res.json()).toEqual({ error: 'the request is not valid', code: 'request_not_valid' });
     await app.close();
   });
 });
