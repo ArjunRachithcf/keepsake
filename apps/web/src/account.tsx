@@ -1,5 +1,5 @@
-// The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, the glass level
-// and the motion on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
+// The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, the text size,
+// the glass level and the motion on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import { useFreshSignIn } from './fresh';
 import { roleLabel, useHousehold } from './household';
 import { currentMotion, GLASS_LEVELS, MOTION_LEVELS, savedGlass, setGlass, setMotion, type GlassLevel, type MotionLevel } from './motion';
 import { PushSwitch, unsubscribeThisDevice } from './notify';
+import { TextSizePick } from './text-size';
 import { Avatar, Group, MadeLink, Notice, Sheet, useConfirm } from './ui';
 
 /** Opens the account sheet. */
@@ -21,6 +22,7 @@ export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onCl
   return (
     <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
       <YourBirthday />
+      <TextSizePick sheet />
       <GlassLevel />
       <MotionPick />
       <PushSwitch />

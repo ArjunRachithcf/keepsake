@@ -19,6 +19,7 @@ import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, B
 import { DrawStage, HoldToOpen } from '../hold';
 import { Loading, Mark } from '../logo';
 import { knownWishes } from '../wish';
+import { TextSizePick } from '../text-size';
 
 /** The link's token, still in the fragment until Open; null without one. */
 const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
@@ -34,9 +35,9 @@ export const GUESTS_OFF = 'guests_off';
 const guestsOff = (e: unknown) => refused(e, 409, GUESTS_OFF);
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
-/** The guest's frame before there is a list to show. */
+/** The guest's frame before there is a list to show, with the text size on this device at its foot (slice 0.7b). */
 function Frame({ children }: { children: ReactNode }) {
-  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}</main>;
+  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}<TextSizePick /></main>;
 }
 
 export function Guest() {
@@ -191,6 +192,7 @@ export function Guest() {
             {page.person && <GuestProfile page={page} name={who!} />}
             {page.person && <GuestQuestions questions={page.questions} name={who!} onAsk={() => setAsking(true)} />}
             <p><button type="button" className="ks-text" onClick={() => void forget()}>Forget this link on this device</button></p>
+            <TextSizePick />
           </div>
         </div>
       </div>
