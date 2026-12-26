@@ -7,7 +7,9 @@
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { en } from '@keepsake/i18n';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { en, translator } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import { PlusButton } from '../src/adding';
 import { Large } from '../src/blocks';
@@ -39,6 +41,29 @@ describe('the plus below about 1000 px', () => {
       expect(fr.messages[k]).toBeTruthy();
     }
   });
+  it('is named with the words it shows, in each language (WCAG 2.5.3 Label in Name)', () => {
+    for (const cat of [en, fr]) {
+      const tr = translator(cat, en, { kid: false });
+      for (const [short, long] of [['plus.wish', 'plus.wishFor'], ['plus.suggest', 'plus.suggestFor']] as const) {
+        const label = tr.text(long, { name: 'Noël à Matran' }), words = tr.text(short);
+        expect(label, cat.code).toContain('Noël à Matran');
+        expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+        const html = renderToStaticMarkup(h(PlusButton, { plus: { label, short: words, run } }));
+        expect(html).toContain(`aria-label="${label.replace(/'/g, '&#x27;')}"`);
+      }
+    }
+  });
+  it('takes its long label from the catalogue on every page that gives it short words', () => {
+    for (const page of ['Celebrations', 'Person']) {
+      const src = readFileSync(join(import.meta.dirname, `../src/pages/${page}.tsx`), 'utf8');
+      const calls = [...src.matchAll(/usePlus\(([\s\S]*?)\);\n/g)].map((m) => m[1]!).filter((c) => /t\('plus\.(?:wish|suggest)'\)/.test(c));
+      expect(calls.length, page).toBeGreaterThan(0);
+      for (const c of calls) {
+        expect(c, page).not.toMatch(/`/);
+        expect(c, page).toMatch(/t\((?:'plus\.(?:wish|suggest)For'|page\.keeps \? 'plus\.wishFor' : 'plus\.suggestFor')/);
+      }
+    }
+  });
 });
 
 describe('a wish row', () => {
@@ -65,6 +90,21 @@ describe('the year', () => {
     const one = all.filter((r) => inAt(r, /^@container year \(width < [\d.]+em\)$/));
     expect(one.find((r) => selectors(r.sel).includes('.ks-year li'))?.body).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
     expect(one.find((r) => r.sel === '.ks-year-cols')?.body).toMatch(/display:\s*none/);
+  });
+});
+
+describe('a word longer than its column', () => {
+  // overflow-wrap: break-word, unlike anywhere, leaves a word's min-content whole: a grid or flex item holding it must be
+  // free to be narrower than the word, or "Venkataraman's" widens the year past a 360 px phone (slice 0.7c review)
+  it('breaks inside a year card, which never widens its column', () => {
+    const card = all.find((r) => r.sel === '.ks-date' && !r.at.length)!;
+    expect(decl(card.body, 'min-width')).toBe('0');
+    expect(decl(card.body, 'grid-template-columns')).toBe('minmax(0, 1fr)');
+    expect(decl(all.find((r) => r.sel === '.ks-year li > div' && !r.at.length)!.body, 'grid-template-columns')).toBe('minmax(0, 1fr)');
+    expect(decl(all.find((r) => r.sel === '.ks-date b')!.body, 'overflow-wrap')).toBe('break-word');
+  });
+  it('breaks inside a tile\'s row beside a figure that never wraps', () => {
+    expect(decl(all.find((r) => r.sel === '.ks-block-rows > span > span:first-child')!.body, 'min-width')).toBe('0');
   });
 });
 
@@ -117,5 +157,8 @@ describe('logical properties (slice 0.7)', () => {
       expect(r.body, r.sel).not.toMatch(/text-align:\s*(left|right)/);
       expect(r.body, r.sel).not.toMatch(/border-(top|bottom)-(left|right)-radius/);
     }
+  });
+  it('slides a switch on toward the inline end in a right-to-left language too', () => {
+    expect(all.some((r) => r.sel === '.ks-full .switch:checked:dir(rtl)::after' && /translateX\(-24px\)/.test(r.body))).toBe(true);
   });
 });
