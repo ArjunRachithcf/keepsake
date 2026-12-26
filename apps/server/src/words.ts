@@ -17,9 +17,9 @@ const LOCALE: Record<Language, string> = { en: 'en-GB', fr: 'fr', de: 'de', hi: 
 
 /**
  * "de Léo", "d'Anne", "d'Héloïse": French "de" before a name (docs/i18n.md, the `{name, de}` filter). A name with an h
- * elides too, as most do ("d'Henri"); the few names with an aspirated h are a known limit (docs/i18n.md).
+ * elides too, as most do ("d'Henri"), and so does any vowel under an accent ("d'Íñigo", "d'Ångström"); the few names with an aspirated h are a known limit (docs/i18n.md).
  */
-const deFr = (name: string) => (/^[aeiouyhàâäæéèêëîïôöœùûü]/iu.test(name) ? `d’${name}` : `de ${name}`);
+const deFr = (name: string) => (/^[aeiouyhæœ]/iu.test(name.normalize('NFD').replace(/\p{M}/gu, '')) ? `d’${name}` : `de ${name}`);
 
 interface Words {
   /** A birthday's name for whoever was born that day: one name, or several already joined as a list. */

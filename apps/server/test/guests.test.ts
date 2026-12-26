@@ -842,7 +842,7 @@ describe('guests\' names (review M2)', () => {
     const h = await home();
     h.db.update(t.person).set({ name: '' }).where(eq(t.person.id, 'p_leo')).run();
     expect((await ok(as(h, 'alex').get('/api/household'))).json().people.find((p: { id: string }) => p.id === 'p_leo').name).toBe('Someone');
-    for (const name of ['Someone', 'someone', 'Quelqu’un', 'Jemand', 'कोई', 'ഒരാൾ']) {
+    for (const name of ['Someone', 'someone', 'Quelqu’un', "Quelqu'un", 'quelqu‘un', 'Jemand', 'कोई', 'ഒരാൾ']) {
       const r = await as(h, 'gR').send('PUT', '/api/guest/name', { name });
       expect([name, r.statusCode, r.json()]).toEqual([name, 409, refusal('guest_name_household')]);
     }

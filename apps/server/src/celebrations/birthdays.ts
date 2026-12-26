@@ -134,8 +134,12 @@ export function autoNamed(db: Db, c: Celebration): string[] | null {
 }
 /** A celebration's name as a reader of this language reads it: a birthday Keepsake names in their language (ADR 0015). */
 export function shownName(db: Db, c: Celebration, lang: Language): string {
+  return naming(db, c, lang).name;
+}
+/** shownName, and whether Keepsake names it, from one look at the birthdays. */
+export function naming(db: Db, c: Celebration, lang: Language): { name: string; autoName: boolean } {
   const names = autoNamed(db, c);
-  return names ? birthdayName(lang, names) : c.name;
+  return names ? { name: birthdayName(lang, names), autoName: true } : { name: c.name, autoName: false };
 }
 /**
  * Whether a name sent for a birthday is the one Keepsake gives it, in any of the languages: a form that sends back the

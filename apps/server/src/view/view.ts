@@ -18,7 +18,7 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { asksFor, autoNamed, birthdays, birthdaysIn, maySetBirthday, maySplit, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
+import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
 import { languageOf, personName } from '../words';
 import { daysBetween, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
@@ -354,7 +354,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, name: shownName(db, c, lang), autoName: autoNamed(db, c) !== null, date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
+      id: c.id, ...naming(db, c, lang), date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
       poster: c.poster, recurrence: c.recurrence, birthdays: birthdaysIn(db, c).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
       sameDay: sameDay(db, viewer, c).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId), people: celebrationPeople().get(c.id) ?? [],
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,

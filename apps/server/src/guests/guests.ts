@@ -126,9 +126,10 @@ export function createShareLink(db: Db, me: Person, personId: string, label: str
  */
 const LOOKS_UPPER: Record<string, string> = Object.fromEntries([...'АAВBЕEЅSІIЈJКKМMНHОOРPСCТTУYХXҮYԚQԜWΑAΒBΕEΖZΗHΙIΚKΜMΝNΟOΡPΤTΥYΧXՕOՍUԼLᎪAᏴBᏟCᎠDᎬEᏀGᎻHᎫJᏦKᏞLᎷMᏢPᎡRᏚSᎢTᏙVᏔWᏃZ'.matchAll(/(.)(.)/gu)].map((m) => [m[1], m[2]]));
 const LOOKS_LOWER: Record<string, string> = Object.fromEntries([...'аaеeоoрpсcуyхxѕsіiјjһhӏlүyԁdԛqԝwмmкkтtвbнhпnгrοoιiαaνvρpυuκkօoսuոnհhցgզqıiɑaɡg0o1l'.matchAll(/(.)(.)/gu)].map((m) => [m[1], m[2]]));
-/** The letters a name shows: case, accents, spacing, characters that show nothing (review L-b) and look-alikes aside. */
+/** The letters a name shows: case, accents, apostrophes, spacing, characters that show nothing (review L-b) and look-alikes aside. */
 export function nameSkeleton(s: string): string {
-  const bare = s.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/\s+/g, ' ').trim();
+  // Apostrophes fold to one: "Quelqu'un" typed with a straight one reads as the stored "Quelqu’un".
+  const bare = s.normalize('NFKD').replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/[‘’ʼʹ′`´]/gu, "'").replace(/\s+/g, ' ').trim();
   // A capital I between a letter and a small one reads as an l ("AIex"); "Ian" and "ROBIN" keep their i.
   const upper = [...bare].map((c, i, all) => (c === 'I' && /\p{L}/u.test(all[i - 1] ?? '') && /\p{Ll}/u.test(all[i + 1] ?? '') ? 'l' : LOOKS_UPPER[c] ?? c)).join('');
   return [...upper.toLocaleLowerCase('en')].map((c) => LOOKS_LOWER[c] ?? c).join('');

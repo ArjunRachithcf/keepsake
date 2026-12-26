@@ -21,6 +21,9 @@ describe('the words', () => {
     expect(birthdayName('fr', ['Hugo'])).toBe('L’anniversaire d’Hugo');
     expect(birthdayName('fr', ['Héloïse'])).toBe('L’anniversaire d’Héloïse');
     expect(birthdayName('fr', ['Léo'])).toBe('L’anniversaire de Léo');
+    // Any vowel under an accent elides, whatever the accent.
+    for (const n of ['Íñigo', 'Ångström', 'Ömer', 'Ève', 'Ýr', 'Œdipe', 'Æsa']) expect(birthdayName('fr', [n]), n).toBe(`L’anniversaire d’${n}`);
+    expect(birthdayName('fr', ['Çédric'])).toBe('L’anniversaire de Çédric');
   });
 
   it('several people as a list in that language; too long for 60 characters, the shared name', () => {
@@ -87,8 +90,8 @@ describe('a birthday\'s name is made when it is read, in the reader\'s language'
   it('a form that sends back the name it showed leaves it named by Keepsake; another name is kept as typed', async () => {
     const id = birthdayOf('p_robin').id;
     await speaks('p_robin', 'fr');
-    expect((await send('p_robin', 'PATCH', `/celebrations/${id}`, { name: 'L’anniversaire de Robin', place: 'Lausanne' })).statusCode).toBe(200);
-    expect(birthdayOf('p_robin')).toMatchObject({ name: 'Robin’s birthday', place: 'Lausanne' });
+    expect((await send('p_robin', 'PATCH', `/celebrations/${id}`, { name: 'L’anniversaire de Robin', place: 'The garden' })).statusCode).toBe(200);
+    expect(birthdayOf('p_robin')).toMatchObject({ name: 'Robin’s birthday', place: 'The garden' });
     expect(await seen('p_alex', id)).toMatchObject({ name: 'Robin’s birthday', autoName: true });
     // Its name follows the person's still.
     expect((await send('p_alex', 'PATCH', '/people/p_robin', { name: 'Robyn' })).statusCode).toBe(200);
