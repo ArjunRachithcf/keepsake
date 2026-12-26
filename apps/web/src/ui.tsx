@@ -117,9 +117,9 @@ export function Chips<T extends string>({ label, value, options, onChange }: {
   );
 }
 
-export function Notice({ kind = 'info', title, children }: { kind?: 'info' | 'error' | 'ok'; title?: string; children?: ReactNode }) {
+export function Notice({ kind = 'info', title, children, id }: { kind?: 'info' | 'error' | 'ok'; title?: string; children?: ReactNode; id?: string }) {
   return (
-    <div className={`notice notice-${kind}`} role={kind === 'error' ? 'alert' : 'status'}>
+    <div className={`notice notice-${kind}`} role={kind === 'error' ? 'alert' : 'status'} id={id}>
       <Icon name={kind === 'error' ? 'alert' : kind === 'ok' ? 'check' : 'info'} />
       <div className="notice-body">
         {title && <b>{title}</b>}

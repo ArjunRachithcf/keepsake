@@ -102,7 +102,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
       {open && <span className="ks-wish-do" ref={act}>
         {free && <Act primary disabled={busy} onClick={() => setWhen(true)} label={wish.name}>I’ll get it</Act>}
         {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={() => setWhen(true)} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
-        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? 'Chip in' : 'Change my share'}</Act>}
+        {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
         {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>One more</Act>}
@@ -123,7 +123,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
       </span>}
       <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={said} wish={wish} to={to} occasion={occasion} guest={guest}
         onShare={shareable ? () => { setWhen(false); setSheet('group'); } : undefined} />
-      <Sheet title={sheet === 'chip' ? 'Chip in' : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet title={sheet === 'chip' ? t('chip.in') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'chip' && cur && <AmountForm currency={cur} wish={wish} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet === 'group' && cur && <GroupForm currency={cur} wish={wish} to={to} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>
@@ -153,18 +153,19 @@ function AmountForm({ currency, wish, onDone }: { currency: string; wish: Wish; 
     const typed = parseMoney(text, currency);
     if (typed && namesOther(typed, currency)) return setError(t('amount.otherCurrency', { currency }));
     const minor = typed ? typed.minor : 0;
-    if (!minor) return setError('An amount, like 30 or 30.50.');
+    if (!minor) return setError(t('chip.notANumber'));
     if (!guard.start()) return;
     try { await api(`/wishes/${wish.id}/group/share`, { method: 'PUT', body: { amountMinor: minor } }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   return (
     <form onSubmit={save} noValidate>
-      <Notice>The others giving see that you chipped in, never how much. Nobody sees the total, only whether it is enough.</Notice>
-      <Field label={`Your share (${currency})`} id={`${id}-a`}>
-        <input className="input" id={`${id}-a`} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+      <Notice>{t('chip.about')}</Notice>
+      <Field label={t('group.myShare', { currency })} id={`${id}-a`}>
+        <input className="input" id={`${id}-a`} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off"
+          aria-describedby={error === null ? undefined : `${id}-a-error`} />
       </Field>
-      {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>Chip in</button>
+      {error && <Notice kind="error" id={`${id}-a-error`}>{error}</Notice>}
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{t('chip.in')}</button>
     </form>
   );
 }
@@ -228,14 +229,15 @@ export function GroupForm({ currency, wish, to, onDone }: { currency: string; wi
     <form onSubmit={save} noValidate>
       <Notice>{t('group.about', { name: to })}</Notice>
       <Field label={t('group.costs', { currency })} id={`${id}-costs`}>
-        <input className="input" id={`${id}-costs`} inputMode="decimal" value={costs} onChange={(e) => setCosts(e.target.value)} autoComplete="off" maxLength={24} aria-invalid={error?.at === 'costs' || undefined} />
+        <input className="input" id={`${id}-costs`} inputMode="decimal" value={costs} onChange={(e) => setCosts(e.target.value)} autoComplete="off" maxLength={24}
+          aria-invalid={error?.at === 'costs' || undefined} aria-describedby={error?.at === 'costs' ? `${id}-costs-error` : undefined} />
       </Field>
-      {error?.at === 'costs' && <Notice kind="error">{error.text}</Notice>}
+      {error?.at === 'costs' && <Notice kind="error" id={`${id}-costs-error`}>{error.text}</Notice>}
       <Field label={t('group.myShare', { currency })} id={`${id}-share`} hint={t('group.myShareFoot')}>
         <input className="input" id={`${id}-share`} inputMode="decimal" value={share} onChange={(e) => setShare(e.target.value)} autoComplete="off" maxLength={24}
-          aria-describedby={`${id}-share-hint`} aria-invalid={error?.at === 'share' || undefined} />
+          aria-describedby={error?.at === 'share' ? `${id}-share-hint ${id}-share-error` : `${id}-share-hint`} aria-invalid={error?.at === 'share' || undefined} />
       </Field>
-      {error?.at === 'share' && <Notice kind="error">{error.text}</Notice>}
+      {error?.at === 'share' && <Notice kind="error" id={`${id}-share-error`}>{error.text}</Notice>}
       {error?.at === 'form' && <Notice kind="error">{error.text}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{t('group.start')}</button>
     </form>

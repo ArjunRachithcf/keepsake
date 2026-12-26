@@ -222,6 +222,20 @@ const messages = {
   'group.belowYes': 'Yes, start it',
   'group.belowNo': 'Change it',
   'group.start': 'Start the group gift',
+  // chipping in on a group gift someone started (gift.tsx AmountForm), and "Change my share" in the same sheet
+  'chip.in': 'Chip in',
+  'chip.change': 'Change my share',
+  'chip.about': 'The others giving see that you chipped in, never how much. Nobody sees the total, only whether it is enough.',
+  'chip.notANumber': 'An amount, like 30 or 30.50.',
+  // the server's refusals (docs/i18n.md: `refusal.<code>`, the codes in apps/server/src/errors.ts), written by `message()`;
+  // a code without a key here shows the server's English. These are the ones sharing the cost and chipping in can meet
+  'refusal.group_gift_already': 'Someone has made this a group gift already.',
+  'refusal.taken': 'Someone is getting it already.',
+  'refusal.over_target': 'Your share is at most what the gift costs.',
+  'refusal.share_changes_today': 'You changed your share 3 times today. You can change it again tomorrow.',
+  'refusal.bought_shares_stay': 'It has been bought, so the shares stay as they are.',
+  'refusal.no_currency_yet': 'The family has no currency yet. An admin sets it first.',
+  'refusal.listed_only': 'Only a wish on the list can be given.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
