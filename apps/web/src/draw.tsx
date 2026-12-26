@@ -75,7 +75,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const cur = household.currency;
   const mine = d.mine;
   const receiver = mine.receiver;
-  // drawing a kid: a question to them reaches their parents (slice 1.3)
+  // drawing a kid: a question to them reaches their parents (slice 1.3); with nobody to answer for them, no Ask
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
   const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
   const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
@@ -100,7 +100,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
           <div className="ks-draw-do">
             {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>See {receiver.name}’s wishes</span><Icon name="chevronRight" /></Link>}
             <div>
-              {!mine.receiverGuest && <button type="button" onClick={() => setAsk(true)}>Ask {receiver.name} something</button>}
+              {!mine.receiverGuest && kidAnswers !== 'anyone' && <button type="button" onClick={() => setAsk(true)}>Ask {receiver.name} something</button>}
               <button type="button" onClick={() => { if (performance.now() - shownAt.current > 500) setShown(false); }}>Hide the name</button>
             </div>
           </div>
@@ -334,7 +334,7 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
       )}
       {!locked && (
         <Field label="Draw together" id={`${id}-t`} hint={<>{here && <><b>{t('clock.yourTime', { zone: zoneName(here) })}</b>{' '}</>}
-          Optional: nobody opens theirs before this time, so everyone opens at once.
+          {t('draw.togetherHint')}
           {together && yourClock(together) !== null && <>{' '}{t('clock.opensAt', { when: dateTime(together) })}</>}</>}>
           <input className="input" id={`${id}-t`} type="datetime-local" value={value.together} onChange={(e) => set({ together: e.target.value })} aria-describedby={`${id}-t-hint`} />
         </Field>

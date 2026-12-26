@@ -354,6 +354,22 @@ describe('what a new wish\'s toast says', () => {
     expect(addedNote({ ...base, me: { id: 'kim', role: 'kid' }, personId: 'robin', owner: { role: 'kid', managers: ['papa'] }, keeps: false })?.text).toBe('Suggested. Papa says yes or no.');
   });
 
+  it('names no one when nobody can be named for a kid, rather than a gap where the name goes', async () => {
+    // a household with no admin, and a kid with no parents chosen
+    const noAdmin = { ...base, people: base.people.filter((p) => p.role !== 'admin') };
+    const none = addedNote({ ...noAdmin, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false });
+    expect(none).toEqual({ text: 'Suggested. A grown-up who looks after Robin’s list says yes before it joins it.' });
+    // only kids chosen as parents: they manage no one on the server, so nobody is left to name
+    const kids = { ...base, people: [...base.people, { id: 'kim', role: 'kid' as const }] };
+    expect(addedNote({ ...kids, personId: 'robin', owner: { role: 'kid', managers: ['kim'] }, keeps: false })?.text).toBe(none!.text);
+    expect(none!.text).not.toMatch(/\.\s{2}|\.\s+says/);
+    await setLocale('fr');
+    try {
+      expect(addedNote({ ...noAdmin, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })?.text)
+        .toBe('Suggestion envoyée. Il faut le oui d’un adulte qui s’occupe de la liste de Robin avant qu’elle la rejoigne.');
+    } finally { await setLocale('en'); }
+  });
+
   it('leaves a kid\'s own wish to slice 5.1, and speaks French in French', async () => {
     expect(addedNote({ ...base, me: { id: 'me', role: 'kid' }, personId: 'me', owner: { role: 'kid', managers: [] }, keeps: true })).toBeNull();
     await setLocale('fr');

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { Block, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, turning, type Tone } from '../blocks';
+import { ageToday, Block, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, Orbs } from '../countdown';
 import { day, listOf, shortMoney } from '../format';
 import { useHousehold } from '../household';
@@ -28,9 +28,9 @@ export function andMore(names: string[], shown = 2): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 }
 
-interface List { id: string; title: string; short: string; tone: Tone; wishes: Wish[] }
+interface List { id: string; title: string; add: string; tone: Tone; wishes: Wish[] }
 /** Your wishes by list: each celebration you are in, what is left of earlier ones, and any time (always last). Given
- *  the reader's id, their own birthday's list is "Your birthday, 4 March". */
+ *  the reader's id, their own birthday's list is "Your birthday, 4 March", and its add row says "your birthday" too. */
 export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>, meId?: string): List[] {
   const tone = tones(home.celebrations);
   const known = new Set(home.celebrations.map((c) => c.id));
@@ -38,9 +38,9 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>, meId?: stri
   const wishes = knownWishes(home.wishes);
   const earlier = wishes.filter((w) => w.celebrationId && !known.has(w.celebrationId));
   return [
-    ...home.celebrations.map((c) => ({ id: c.id, title: titled(c, meId), short: c.name, tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
-    ...(earlier.length ? [{ id: 'earlier', title: 'From earlier celebrations', short: 'earlier', tone: 'teal' as const, wishes: earlier }] : []),
-    { id: 'any', title: 'Any time', short: 'any time', tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
+    ...home.celebrations.map((c) => ({ id: c.id, title: titled(c, meId), add: meId && nameFor(c, meId) !== c.name ? t('birthday.addWish') : t('plus.wishFor', { name: c.name }), tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
+    ...(earlier.length ? [{ id: 'earlier', title: t('wishes.earlier'), add: '', tone: 'teal' as const, wishes: earlier }] : []),
+    { id: 'any', title: t('wishes.anyTime'), add: t('wishes.addAnyTime'), tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
   ];
 }
 
@@ -110,7 +110,7 @@ export function MyWishes({ list: open }: { list?: string }) {
                 <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} showFor={false}
                   move={reorder ? { up: i > 0 ? () => step(i, i - 1) : undefined, down: i < n - 1 ? () => step(i, i + 1) : undefined, grip: grip(i) } : undefined} />
               ))}
-              {list.id !== 'earlier' && <li><button type="button" className="ks-row-button" onClick={() => add(forList)}><span>{list.id === 'any' ? 'Add a wish for any time' : `Add a wish for ${list.short}`}</span><Icon name="plus" /></button></li>}
+              {list.id !== 'earlier' && <li><button type="button" className="ks-row-button" onClick={() => add(forList)}><span>{list.add}</span><Icon name="plus" /></button></li>}
             </ul>
             <p className="ks-foot">{list.id === 'any' ? 'These are on every one of your lists.' : 'The family sees this list, and your any-time wishes with it.'} You never see what is taken.</p>
             {n > 1 && <button type="button" className="ks-text" aria-pressed={reorder} onClick={() => setReorder(!reorder)}>{reorder ? 'Done' : 'Change the order'}</button>}
@@ -185,7 +185,7 @@ export function MyWishes({ list: open }: { list?: string }) {
   // one's own birthday is said to them, and on its own day it is a happy birthday, a shared one too (slice 1.9): the
   // birthday itself, not a day chosen to celebrate it; the next celebration may then be that later day, or another
   const birthday = [next, ...home.celebrations].find((c) => c && isBirthdayToday(c, me.id));
-  const age = birthday ? turning(birthday, me.id) : null;
+  const age = birthday ? ageToday(birthday, me.id) : null;
   // a birthday of theirs celebrated today, away from its own day: said as that
   const celebrating = !birthday && next && isToday && next.nextDate !== next.ownDate && next.birthdays.some((b) => b.personId === me.id);
   const festive = isToday || Boolean(birthday);

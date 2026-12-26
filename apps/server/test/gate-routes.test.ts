@@ -1,4 +1,4 @@
-// The Gate's routes review (issue #6, comment 7180855731), M1, decided by Arjun: an admin alone can no longer become
+// The Gate's routes review (issue #6, comment 7180855731), M1, decided by the owner: an admin alone can no longer become
 // someone else (reset, invite, enrol) and open their draw, and demoting an admin first does not get round "never an
 // admin's passkeys". The red team's probe, kept as a test the other way round; and the re-attack's (B1): a "second
 // admin" the asker made for the occasion is nobody's yes, and the person is warned before anything is reset.

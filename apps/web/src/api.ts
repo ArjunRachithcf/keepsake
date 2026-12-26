@@ -2,6 +2,8 @@
 // code, which the page decides by (and, from the catalogue, writes in the reader's language: ADR 0015), and its English,
 // shown until then. The browser adds the Origin header every change needs.
 export type * from '@keepsake/contracts';
+import { en } from '@keepsake/i18n';
+import { t, type MessageKey } from './i18n';
 
 /** What signs people in under HomersLab when the household names nothing else (KEEPSAKE_EDGE_NAME; Homeward ADR 0022). */
 export const DEFAULT_EDGE_NAME = 'Homeward';
@@ -91,7 +93,7 @@ export const message = (e: unknown) => {
     location.assign('/');
     return '';
   }
-  const words = e instanceof ApiError && e.code && Object.hasOwn(WORDS, e.code) ? WORDS[e.code] : undefined;
+  const words = e instanceof ApiError && e.code ? refusalWords(e.code, e.params) : undefined;
   if (words) return words;
   const m = e instanceof Error && e.message ? e.message : 'Something went wrong.';
   return m.charAt(0).toUpperCase() + m.slice(1);
@@ -104,3 +106,16 @@ export const message = (e: unknown) => {
 const WORDS: Partial<Record<string, string>> = {
   reveal_on_after: 'Choose a day after the celebration to show who drew whom, or keep it secret for good.',
 };
+
+/**
+ * A refusal in the reader's language where the catalogue writes its code (`refusal.<code>`, docs/i18n.md), with its
+ * scalar params as placeholders; else the few English words above; else nothing, and the server's English shows.
+ */
+function refusalWords(code: string, params: RefusalParams | null): string | undefined {
+  const key = `refusal.${code}`;
+  if (Object.hasOwn(en.messages, key)) {
+    const scalars = Object.fromEntries(Object.entries(params ?? {}).filter((p): p is [string, string | number] => typeof p[1] !== 'object'));
+    return t(key as MessageKey, scalars);
+  }
+  return Object.hasOwn(WORDS, code) ? WORDS[code] : undefined;
+}

@@ -24,11 +24,11 @@ const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms
 describe('what the price box reads', () => {
   it('names the currency a price is typed in, if it says one', () => {
     expect(parseMoney('24', 'CHF')).toEqual({ minor: 2400, names: null });
-    expect(parseMoney('Fr. 50.-', 'CHF')).toEqual({ minor: 5000, names: 'CHF' });
+    expect(parseMoney('Fr. 50.-', 'CHF')).toEqual({ minor: 5000, names: 'fr' });
     expect(parseMoney('50.- CHF', 'CHF')).toEqual({ minor: 5000, names: 'CHF' });
-    expect(parseMoney('20 francs', 'CHF')).toEqual({ minor: 2000, names: 'CHF' });
+    expect(parseMoney('20 francs', 'CHF')).toEqual({ minor: 2000, names: 'fr' });
     expect(parseMoney('₹1,299', 'CHF')).toEqual({ minor: 129900, names: 'INR' });
-    expect(parseMoney('Rs. 1,29,900', 'INR')).toEqual({ minor: 12990000, names: 'INR' });
+    expect(parseMoney('Rs. 1,29,900', 'INR')).toEqual({ minor: 12990000, names: 'rs' });
     expect(parseMoney('45 €', 'CHF')).toEqual({ minor: 4500, names: 'EUR' });
     expect(parseMoney('usd 20', 'CHF')).toEqual({ minor: 2000, names: 'USD' });
     expect(parseMoney('$20', 'CHF')).toEqual({ minor: 2000, names: '$' });
@@ -49,6 +49,27 @@ describe('what the price box reads', () => {
     expect(named('20 kr', 'SEK')).toBe(false);
     expect(named('20 kr', 'EUR')).toBe(true);
     expect(named('¥1500', 'JPY')).toBe(false);
+  });
+
+  it('takes a rupee, franc or dollar sign as the household\'s own where it shares the sign', () => {
+    const named = (s: string, c: string) => namesOther(parseMoney(s, c)!, c);
+    for (const [s, c] of [['Rs. 500', 'PKR'], ['₨ 500', 'LKR'], ['Rs 500', 'NPR'], ['500 rupees', 'INR'], ['$20000', 'CLP'], ['$500', 'ARS'],
+      ['20 francs', 'XOF'], ['Fr. 50.-', 'CHF'], ['20 fr', 'XAF']] as const) expect(named(s, c), `${s} in ${c}`).toBe(false);
+    for (const [s, c] of [['Rs. 500', 'CHF'], ['20 francs', 'EUR'], ['₹500', 'PKR'], ['CHF 20', 'XOF'], ['$20', 'EUR']] as const) expect(named(s, c), `${s} in ${c}`).toBe(true);
+  });
+
+  it('reads a code with a full stop after it, as the server does', () => {
+    expect(parseMoney('20 CHF.', 'CHF')).toEqual({ minor: 2000, names: 'CHF' });
+    expect(parseMoney('EUR. 20', 'CHF')).toEqual({ minor: 2000, names: 'EUR' });
+    expect(parseMoney('20 CHF..', 'CHF')).toBeUndefined();
+  });
+
+  it('refuses a fraction in a currency with no minor units, but takes ".00" and thousands', () => {
+    for (const s of ['1.5', '1500,5', '1.05', '¥1500.50']) expect(parseMoney(s, 'JPY'), s).toBeUndefined();
+    expect(parseMoney('1500.00', 'JPY')).toEqual({ minor: 1500, names: null });
+    expect(parseMoney('1,005', 'JPY')).toEqual({ minor: 1005, names: null });
+    expect(parseMoney('3,000,000', 'KRW')).toEqual({ minor: 3000000, names: null });
+    expect(parseMoney('1.5', 'CHF')).toEqual({ minor: 150, names: null });
   });
 
   it('calls a price big over 2,000 of the currency\'s units', () => {

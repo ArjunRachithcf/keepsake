@@ -371,8 +371,9 @@ export function orderWishes(db: Db, me: Person, personId: string, ids: string[],
     .orderBy(asc(t.wish.position), asc(t.wish.createdAt)).all().map((r) => r.id);
   const seen = new Set(visible(owner.id));
   const mine = all.filter((x) => seen.has(x));
-  // One a kid removed that the viewer still sees as it was (slice 1.13) is on their page, so it may come along; it has
-  // no place on the list to take, so it is left out of the order.
+  // One a kid removed that the viewer still sees as it was (slice 1.13) may come along (a page from before it was
+  // removed still lists it; now it shows under "Removed by" only); it has no place on the list to take, so it is left
+  // out of the order.
   const sent = ids.filter((x) => all.includes(x) || !seen.has(x));
   if (sent.length !== mine.length || new Set(ids).size !== ids.length || !sent.every((x) => mine.includes(x))) {
     throw new Refused(400, 'wish_ids_each_once');

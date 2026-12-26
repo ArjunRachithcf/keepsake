@@ -223,6 +223,9 @@ export function fromZoned(local: string, tz?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
   if (!m) throw new RangeError(`not a local time: ${local}`);
   const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  // `Date.UTC` reads a year below 100 as 19xx: a datetime-local field holds "0026" while a year is half typed, and no
+  // time anyone means is before the year 1000, so such a year is refused, as a year of five digits is
+  if (y < 1000) throw new RangeError(`not a local time: ${local}`);
   const wanted = Date.UTC(y, mo - 1, d, h, mi);
   const where = tz ?? deviceZone();
   const offset = (ms: number) => { const p = parts(new Date(ms), where); return Date.UTC(p.y, p.m, p.day, p.h, p.min) - Math.floor(ms / 60_000) * 60_000; };
@@ -242,11 +245,30 @@ export function toZoned(iso: string, tz?: string): string {
   return `${p.y}-${two(p.m + 1)}-${two(p.day)}T${two(p.h)}:${two(p.min)}`;
 }
 
-/** The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May, 18:30", both zones' where they differ). */
+/**
+ * A household day something works through, to its end at midnight there: the day as `write` puts it ("26 December"),
+ * and where this device's clock reads another time at that midnight, whose day it is and when it ends here: "26 December
+ * in Zurich (15:00 for you)", "26 December in Zurich (27 Dec, 13:00 for you)". `end` is that midnight where it is known.
+ */
+export function throughDay(d: string, write: (d: string) => string = (x) => longDay(x), end?: string): string {
+  if (!zone) return write(d);
+  const z = zonesDiffer(end ?? fromZoned(`${addDays(d, 1)}T00:00`, zone));
+  if (!z) return write(d);
+  const time = ymd(z.mine) === d ? clock(z.mine) : t('format.dateTime', { date: shortDay(z.mine), time: clock(z.mine) });
+  return t('clock.untilEnd', { date: write(d), place: placeName(), time });
+}
+
+/**
+ * The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May,
+ * 18:30"); both zones' where they differ, a day that ends at the household's midnight included (`throughDay`).
+ */
 export function until(iso: string, now = new Date(), tz?: string): string {
   const p = at(iso, tz);
   const on = (x: Date) => longDay(today(x, tz), today(now, tz));
-  if (p.h === 0 && p.min === 0) return on(new Date(Date.parse(iso) - 1));
+  if (p.h === 0 && p.min === 0) {
+    if (tz) return on(new Date(Date.parse(iso) - 1));
+    return throughDay(today(new Date(Date.parse(iso) - 1)), (d) => longDay(d, today(now)), iso);
+  }
   if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return on(new Date(iso));
   if (tz) return t('format.dateTime', { date: on(new Date(iso)), time: clock(p) });
   return twoClocks(iso, (x) => longDay(`${x.y}-${two(x.m + 1)}-${two(x.day)}`, today(now)));
@@ -369,20 +391,26 @@ export interface TypedPrice {
 
 /** The words and signs a typed price may carry before or after it, and the currency each names. */
 const NAMES: Record<string, string> = {
-  chf: 'CHF', fr: 'CHF', sfr: 'CHF', franc: 'CHF', francs: 'CHF', franken: 'CHF', 'fr.': 'CHF', 'sfr.': 'CHF',
+  chf: 'CHF', sfr: 'CHF', franken: 'CHF', 'sfr.': 'CHF', fr: 'fr', 'fr.': 'fr', franc: 'fr', francs: 'fr',
   '€': 'EUR', euro: 'EUR', euros: 'EUR', '£': 'GBP', pound: 'GBP', pounds: 'GBP',
-  '₹': 'INR', rs: 'INR', 'rs.': 'INR', rupee: 'INR', rupees: 'INR', '₨': 'INR',
+  '₹': 'INR', rs: 'rs', 'rs.': 'rs', rupee: 'rs', rupees: 'rs', '₨': 'rs',
   '$': '$', dollar: '$', dollars: '$', 'us$': 'USD', '¥': '¥', yen: 'JPY', '円': 'JPY', kr: 'kr', 'kr.': 'kr', '₩': 'KRW',
 };
-/** The currencies a shared sign may mean: typed in one of them, it names the household's own. */
+/**
+ * The currencies a shared sign or word may mean: typed in one of them, it names the household's own ("Rs. 500" in
+ * rupees of Pakistan, "20 francs" in CFA francs, "$500" in Argentine pesos).
+ */
 const SHARED: Record<string, readonly string[]> = {
-  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN'], '¥': ['JPY', 'CNY'], kr: ['SEK', 'NOK', 'DKK', 'ISK'],
+  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN', 'CLP', 'COP', 'ARS', 'UYU', 'TWD'], '¥': ['JPY', 'CNY'],
+  kr: ['SEK', 'NOK', 'DKK', 'ISK'], rs: ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'], fr: ['CHF', 'XOF', 'XAF', 'XPF'],
 };
 let codes: Set<string> | undefined;
 const nameOf = (mark: string): string | null | undefined => {
   if (!mark) return null;
   const m = mark.toLowerCase();
   if (NAMES[m]) return NAMES[m];
+  // "20 CHF." as the server reads it: a point straight after a word's letters is the sentence's, not the amount's
+  if (/\p{L}\.$/u.test(m)) return nameOf(m.slice(0, -1));
   codes ??= new Set(Intl.supportedValuesOf('currency'));
   return /^[a-z]{3}$/.test(m) && codes.has(m.toUpperCase()) ? m.toUpperCase() : undefined;
 };
@@ -410,7 +438,10 @@ export function parseMoney(text: string, currency: string): TypedPrice | null | 
   if (before && after) return undefined;
   const names = nameOf(before || after);
   if (names === undefined) return undefined;
-  const minor = amountIn(s.slice(first, last + 1), currency);
+  const core = s.slice(first, last + 1);
+  // a currency with no minor units (yen, won) has no fraction to round: "1.5" there is a typo, not ¥2
+  if (fractionDigits(currency) === 0 && /[.,](?:[1-9]\d?|0[1-9])$/.test(core.replace(/[\s'\u2019]/g, ''))) return undefined;
+  const minor = amountIn(core, currency);
   return minor === null ? undefined : { minor, names };
 }
 
@@ -431,7 +462,8 @@ function amountIn(core: string, currency: string): number | null {
   const rest = groups.slice(1);
   const threes = rest.every((g) => g.length === 3);
   const lakhs = groups[0]!.length <= 2 && rest.at(-1)?.length === 3 && rest.slice(0, -1).every((g) => g.length === 2);
-  if (groups[0]!.length > 12 || !(threes || lakhs)) return null;
+  // "0.500", "0,299": a first group of thousands never starts with a zero; read as CHF 500 it would be a typo kept
+  if (groups[0]!.length > 12 || !(threes || lakhs) || (rest.length > 0 && groups[0]!.startsWith('0'))) return null;
   const whole = groups.join('');
   const cents = (frac ?? '').padEnd(Math.max(digits, 2), '0');
   const n = digits === 0 ? Math.round(Number(`${whole}.${cents}`)) : Number(whole) * 10 ** digits + Number(cents.slice(0, digits));

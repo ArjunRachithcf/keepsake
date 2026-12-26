@@ -52,6 +52,9 @@ export function AddingProvider({ children }: { children: ReactNode }) {
   const celebrate = useCallback(() => setCelebrating(true), []);
   const landed = useCallback(() => setMade(null), []);
   const kid = me.role === 'kid';
+  // a new wish lands where one's list is shown: Wishes, a list of it, or one's own page on Family (which reloads on
+  // `added`); from anywhere else the reader is taken to Wishes to see it
+  const shows = (path: string) => /^\/(wishes\/.*)?$/.test(path) || path === `/family/${me.id}`;
   // `forId`: the list it starts on (null: any time); not given, the next celebration's
   const add = useCallback((forId?: string | null) => {
     void api<{ upcoming: Celebration[] }>('/celebrations').then((c) => c.upcoming, () => []).then((all) => {
@@ -74,7 +77,7 @@ export function AddingProvider({ children }: { children: ReactNode }) {
       </Sheet>
       <Sheet full title="New wish" open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && <WishForm personId={me.id} celebrations={sheet.celebrations} initialFor={sheet.for}
-          onDone={() => { setSheet(null); setAdded((n) => n + 1); if (!/^\/(wishes\/.*)?$/.test(location.pathname)) go('/'); }} />}
+          onDone={() => { setSheet(null); setAdded((n) => n + 1); if (!shows(location.pathname)) go('/'); }} />}
       </Sheet>
     </AddingContext.Provider>
   );

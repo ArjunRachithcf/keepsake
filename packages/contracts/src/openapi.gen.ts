@@ -1785,7 +1785,7 @@ export interface components {
             people: components["schemas"]["Person"][];
             /** @description ISO 4217; null until an admin sets it (prices wait for it) */
             currency: string | null;
-            /** @description Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and draw budgets), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else */
+            /** @description Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else */
             amounts: number | null;
         };
         /** @description The currency, the place name, or both: at least one */

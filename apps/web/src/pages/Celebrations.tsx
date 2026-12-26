@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
 import { t } from '../i18n';
-import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, type Tone } from '../blocks';
+import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
@@ -166,8 +166,9 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const happy = isBirthdayToday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
   // where the title says "Your birthday", the sentences about it say "your birthday" too
   const yours = title !== c.name;
-  // On another day than their own nobody turns anything: the page's tile says it.
-  const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
+  // On another day than their own nobody turns anything: the page's tile says it. On the birthday itself after an
+  // earlier celebration the ages sent are next year's: under the happy birthday, this year's, as home says them.
+  const turns = happy && c.ownDate !== today() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);

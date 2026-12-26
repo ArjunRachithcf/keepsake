@@ -289,13 +289,35 @@ describe('Family settings: the currency', () => {
     expect(currentToast()?.text).toBe('Currency saved.');
   });
 
-  it('the first currency, or one with no price yet, asks nothing', async () => {
+  it('the first currency asks nothing', async () => {
     render(h(HouseholdPage), household({ currency: null, amounts: 0 }));
     await wait(0);
     expect(select().value).toBe('');
     choose('INR');
     await save();
     expect(sent()).toEqual([{ method: 'PATCH', url: '/api/household', body: { currency: 'INR' } }]);
+  });
+
+  it('with no amount the admin sees it still asks, with no number: amounts hidden from them (a group gift for their own wish) change too', async () => {
+    render(h(HouseholdPage), household({ amounts: 0 }));
+    await wait(0);
+    choose('EUR');
+    await save();
+    expect(page()).toContain('Change the currency to EUR?');
+    expect(page()).toContain('Amounts keep their numbers. Nothing is converted.');
+    expect(document.querySelector('dialog.ks-dialog')?.textContent).not.toMatch(/\d/);
+    await press('Keep CHF');
+    expect(sent()).toEqual([]);
+    choose('EUR');
+    await save();
+    await press('Change to EUR');
+    expect(sent()).toEqual([{ method: 'PATCH', url: '/api/household', body: { currency: 'EUR' } }]);
+    expect(currencyChange(0, 'CHF', 'JPY').replace(/\s/g, ' ')).toBe('Amounts are not converted, and they read differently: CHF 25.00 becomes JP¥2,500.');
+    await setLocale('fr');
+    try {
+      expect(currencyChange(0, 'CHF', 'EUR')).toBe('Les montants gardent leur nombre. Rien n’est converti.');
+      expect(currencyChange(0, 'CHF', 'JPY')).toMatch(/^Les montants ne sont pas convertis et se lisent autrement : 25,00\s?CHF devient 2\s?500\s?JPY\.$/);
+    } finally { await setLocale('en'); }
   });
 
   it('between currencies with other cents it says what an amount reads as after (CHF 25.00 becomes JP¥2,500), and in French', async () => {

@@ -40,7 +40,7 @@ import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, shareEnds, sharesFor, takenBy, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { noticesOf, type Notice } from '../notices/notices';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
@@ -566,12 +566,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /**
    * Every amount in the household's currency the viewer sees (slice 1.4): wish prices, group-gift targets and draw
    * budgets, each relabelled, never converted, when the currency changes. Only what the viewer may see is counted: the
-   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget.
+   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget, and
+   * only the latest draw of each celebration (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
    */
   const amountsSeen = (): number => {
     const ws = wishesOf(db, [...people().keys()]).filter(sees);
     const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group !== null).length;
-    const budgets = db.select({ id: t.draw.id }).from(t.draw).where(isNotNull(t.draw.budgetMinor)).all().length;
+    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null).length;
     return ws.filter((w) => w.priceMinor !== null).length + groups + budgets;
   };
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).
@@ -583,8 +584,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /**
      * The ids of a person's wishes the viewer orders: their list as this viewer sees it (Gate surprise L2: a received
      * wish is gone from its person's list, so it is not theirs to order; one a kid removed that its giver still sees as
-     * it was is on it, as on their page, and wishes.ts leaves it out of the order, slice 1.13). Never sent: wishes.ts
-     * checks an order with it.
+     * it was is on it, and wishes.ts leaves it out of the order, slice 1.13: a keeper's page shows it under "Removed
+     * by" only, so it may come along or not). Never sent: wishes.ts checks an order with it.
      */
     orderable: (personId: string): string[] => present(seen(wishesOf(db, [personId])))
       .filter(({ w }) => w.state === 'listed' || w.state === 'awaiting_parent').map(({ w }) => w.id),
@@ -663,11 +664,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         id: w.id, name: w.name, celebration: celebrationRef(w.celebrationId), removedBy: ref(w.removedBy),
         removedOn: dayOfInstant(cfg.timezone, w.removedAt ?? w.updatedAt),
       }));
+      // A keeper with a gift on one (a parent may give to their kid) sees it under "Removed by" only, not also as a wish
+      // on the list: once on the page, and the list and its count read the same whether or not they have a gift on it.
+      const putAside = new Set(removed.map((w) => w.id));
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
         celebrations: upcoming(celebrationsOf(p.id)),
-        wishes: listOf(p.id, f),
+        wishes: listOf(p.id, f).filter((w) => !putAside.has(w.id)),
         keeps: keeps(db, viewer, p),
         shareUntil: cfg.guestLinks && sharesFor(db, viewer, p) ? shareUntil(p.id) : null,
         // The viewer's own "Remind me" about them (never anyone else's; null on one's own page).

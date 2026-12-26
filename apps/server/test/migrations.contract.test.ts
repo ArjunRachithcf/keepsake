@@ -498,7 +498,6 @@ const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 're
  * every ON DELETE SET NULL column that points at them (a wish's celebration and `was_for`, an answer's wish, a merged
  * birthday, a guest's question).
  */
-
 function seedChildren(c: Database.Database) {
   const at = '2026-11-01T10:00:00.000Z';
   c.prepare("insert into person (id, name, role, created_at, admin_since) values ('p1','A','admin',?,?),('p2','B','adult',?,null),('k1','C','kid',?,null)").run(at, at, at, at);

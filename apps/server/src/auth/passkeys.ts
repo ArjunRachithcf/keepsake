@@ -173,7 +173,7 @@ export function resetNotBefore(r: PasskeyReset): string {
 
 /**
  * An admin's reset of someone's passkeys, for a person who lost every device (an admin who did uses `keepsake
- * recover`). Decided by Arjun at the Gate (routes M1, re-attack B1): an admin alone never becomes anyone, at once.
+ * recover`). Decided by the owner at the Gate (routes M1, re-attack B1): an admin alone never becomes anyone, at once.
  * - The first call **asks**. The person is warned at once (a notice, and a push to their devices at the next tick,
  *   off the morning batch: it is about them and says nothing of gifts), and so are the other admins, the people of
  *   their open draws and a kid's parents. Nothing is reset yet: their passkeys and sessions stay, and they (or any
