@@ -83,7 +83,7 @@ export const fr: Catalogue<Messages> = {
     'group.myShareFoot': 'Laissez vide pour participer plus tard. Les autres voient que vous participez, jamais combien.',
     'group.costsNotANumber': 'Le prix du cadeau est un nombre, comme 159 ou 159,50.',
     'group.shareNotANumber': 'Votre part est un nombre, comme 40 ou 40,50, ou laissez-la vide.',
-    'group.shareOver': 'Votre part ne dépasse pas le prix du cadeau.',
+    'group.shareOver': 'Votre part ne peut pas dépasser le prix du cadeau.',
     'group.belowTitle': 'Commencer à {amount} ?',
     'group.belowBody': 'Le souhait indique {price}. Le cadeau commun est complet quand les parts atteignent {amount}.',
     'group.belowYes': 'Oui, commencer',

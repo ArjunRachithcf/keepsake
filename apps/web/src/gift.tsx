@@ -5,7 +5,7 @@
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, message, type Gift, type Wish } from './api';
+import { ApiError, api, message, type Gift, type Wish } from './api';
 import { fractionDigits, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
@@ -114,7 +114,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
         {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>Not given yet</Act>}
         {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>Not me after all</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>Release the imported reservation</Act>}
-        {shareable && worthSharing(wish.priceMinor, cur!) && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>Share the cost with others</Act>}
+        {shareable && worthSharing(wish.priceMinor, cur!) && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>Take my share back</Act>}
         {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>Mark bought</Act>}
         {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>Given</Act>}
@@ -178,6 +178,18 @@ const readAmount = (text: string, currency: string): number | null | 'nan' | 'ot
 };
 
 /**
+ * Which part of the "Share the cost" sheet a server refusal belongs to: a share past the target or past the day's changes
+ * (and a 400 on it) to "Your share", a 400 on the target to "The gift costs", anything else (someone started it or claimed
+ * the wish meanwhile, no currency yet, a wish not listed) to the sheet as a whole, so no field is marked wrong for it.
+ */
+const refusedAt = (err: unknown): 'costs' | 'share' | 'form' => {
+  if (!(err instanceof ApiError)) return 'form';
+  if (err.code === 'over_target' || err.code === 'share_changes_today' || err.params?.field === 'myShareMinor') return 'share';
+  if (err.params?.field === 'targetMinor') return 'costs';
+  return 'form';
+};
+
+/**
  * "Share the cost with others" (slice 1.14): what the gift costs, filled in from the wish's price, and your own share
  * in the same sheet, so whoever starts a group gift chips in with the same tap (`myShareMinor`) or leaves it for later.
  * What it costs below the wish's price is asked first: the group gift would read "Enough" before the price is reached.
@@ -188,7 +200,7 @@ export function GroupForm({ currency, wish, to, onDone }: { currency: string; wi
   const ask = useConfirm();
   const [costs, setCosts] = useState(toMoneyText(wish.priceMinor, currency));
   const [share, setShare] = useState('');
-  const [error, setError] = useState<{ at: 'costs' | 'share'; text: string } | null>(null);
+  const [error, setError] = useState<{ at: 'costs' | 'share' | 'form'; text: string } | null>(null);
   const [saving, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,7 +222,7 @@ export function GroupForm({ currency, wish, to, onDone }: { currency: string; wi
       await api(`/wishes/${wish.id}/group`, { method: 'POST', body: mine === null ? { targetMinor: target } : { targetMinor: target, myShareMinor: mine } });
       onDone();
       toast({ text: mine === null ? t('toast.groupStarted') : t('toast.groupStartedShare', { amount: shortMoney(mine, currency) }) });
-    } catch (err) { setError({ at: 'share', text: message(err) }); } finally { guard.end(); }
+    } catch (err) { setError({ at: refusedAt(err), text: message(err) }); } finally { guard.end(); }
   };
   return (
     <form onSubmit={save} noValidate>
@@ -224,6 +236,7 @@ export function GroupForm({ currency, wish, to, onDone }: { currency: string; wi
           aria-describedby={`${id}-share-hint`} aria-invalid={error?.at === 'share' || undefined} />
       </Field>
       {error?.at === 'share' && <Notice kind="error">{error.text}</Notice>}
+      {error?.at === 'form' && <Notice kind="error">{error.text}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{t('group.start')}</button>
     </form>
   );

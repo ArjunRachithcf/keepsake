@@ -48,11 +48,11 @@ const field = (label: string) => {
 };
 const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const click = async (b: HTMLButtonElement) => { await act(async () => { b.click(); }); await wait(20); };
-const open = async (w: Wish, onChanged = () => undefined) => {
+const open = async (w: Wish, onChanged = () => undefined, opener = 'Share the cost with others') => {
   act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } },
     h(ConfirmHost, null, h('ul', null, h('li', null, h(GiftLine, { wish: w, onChanged, to: 'Léo', occasion: null })))))));
   await wait(20);
-  await click([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Share the cost with others'))!);
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith(opener))!);
 };
 // Intl writes a no-break space between the code and the amount
 const plain = (s: string | null | undefined) => (s ?? '').replace(/[\u00a0\u202f]/g, ' ');
@@ -132,7 +132,8 @@ describe('"Share the cost with others": the gift costs, and your share', () => {
 
   it('in French', async () => {
     await act(async () => { await setLocale('fr'); });
-    await open(wish(15_900));
+    await open(wish(15_900), undefined, 'Partager le coût avec d’autres'); // the row's button is French too
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Share the cost'))).toBe(false);
     expect(field('Le cadeau coûte (CHF)').value).toBe('159');
     type(field('Votre part (CHF)'), '40');
     type(field('Le cadeau coûte (CHF)'), '120');
@@ -141,5 +142,30 @@ describe('"Share the cost with others": the gift costs, and your share', () => {
     await click(button('Oui, commencer'));
     expect(posts).toEqual([{ url: '/api/wishes/w_lamp/group', body: { targetMinor: 12_000, myShareMinor: 4_000 } }]);
     expect(currentToast()?.text).toMatch(/^Cadeau commun lancé, avec votre part de /);
+  });
+
+  it('a refusal from the server goes where it belongs: someone else\'s start or claim to the sheet, no field marked wrong', async () => {
+    const answer = (status: number, body: object) => vi.stubGlobal('fetch', async () => ({ status, ok: false, json: async () => body }));
+    await open(wish(15_900));
+    const invalid = () => [...document.querySelectorAll('input[aria-invalid="true"]')].map((x) => x.id);
+    for (const code of ['taken', 'group_gift_already', 'no_currency_yet', 'listed_only']) {
+      answer(409, { error: 'refused', code });
+      await click(button('Start the group gift'));
+      expect(errors()).toHaveLength(1);
+      expect(invalid()).toEqual([]);
+      // above the button, below both fields
+      const notice = document.querySelector('.notice-error')!;
+      expect(notice.nextElementSibling).toBe(button('Start the group gift'));
+    }
+    answer(409, { error: 'refused', code: 'share_changes_today' });
+    type(field('Your share (CHF)'), '40');
+    await click(button('Start the group gift'));
+    expect(invalid()).toEqual([field('Your share (CHF)').id]);
+    answer(400, { error: 'refused', code: 'field_whole_number', params: { field: 'targetMinor', min: 1, max: 100_000_000_000 } });
+    await click(button('Start the group gift'));
+    expect(invalid()).toEqual([field('The gift costs (CHF)').id]);
+    answer(400, { error: 'refused', code: 'field_whole_number', params: { field: 'myShareMinor', min: 1, max: 100_000_000_000 } });
+    await click(button('Start the group gift'));
+    expect(invalid()).toEqual([field('Your share (CHF)').id]);
   });
 });

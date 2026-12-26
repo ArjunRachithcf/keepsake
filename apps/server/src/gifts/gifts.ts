@@ -353,11 +353,9 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
 
 /**
  * Makes a wish a group gift with a target, in the wish's own currency (the household's for a wish without a price), the
- * gift's for good (ADR 0016); not one somebody has claimed.
- */
-/**
- * Makes a wish a group gift with a target, and, with `myShareMinor`, chips in at once (slice 1.14: "The gift costs" and
- * "Your share" in one sheet). The share is a share like any other: at most the target, and counted in the day's changes.
+ * gift's for good (ADR 0016); not one somebody has claimed. With `myShareMinor` it chips in at once (slice 1.14: "The
+ * gift costs" and "Your share" in one sheet); the share is a share like any other: at most the target, and counted in
+ * the day's changes.
  */
 export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number, myShareMinor: number | undefined, today: string): Wish {
   const w = giving(db, me, wishId);
