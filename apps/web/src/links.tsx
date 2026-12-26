@@ -73,7 +73,7 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
   return (
     <fieldset className="ks-choices">
       <legend>How long it works</legend>
-      {option('gift', 'Choosing a gift', `Until ${longDay(usual.day)}${usual.celebration ? `, a week after ${usual.celebration}` : ''}. Opens 20 times.`)}
+      {option('gift', 'Choosing a gift', `Until ${throughDay(usual.day)}${usual.celebration ? `, a week after ${usual.celebration}` : ''}. Opens 20 times.`)}
       {option('quick', 'A quick look', '24 hours. Opens 5 times.')}
       {choice === 'quick' && <p className="ks-choice-note">After that they can’t come back to change what they said they’d get.</p>}
       {option('own', 'Your own', 'Pick the time and the number.')}
@@ -82,7 +82,7 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
         <Chips label="How long it works" value={lasts} options={[...TIMES]} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
         <p>It opens</p>
         <Chips label="How often it opens" value={opens} options={OPENS.map((o) => ({ id: o, label: o === 'any' ? 'Any number' : o === '1' ? 'Once' : `${o} times` }))} onChange={(v) => { setOpens(v); onChange(own(lasts, v)); }} />
-        <p className="ks-choice-note">{t('links.worksUntil', { day: longDay(last) })}</p>
+        <p className="ks-choice-note">{t('links.worksUntil', { day: throughDay(last) })}</p>
       </div>}
       {before && <div className="ks-link-before">
         <Notice>{t('links.endsBefore', { name: before.name, day: longDay(before.day) })}</Notice>

@@ -13,7 +13,7 @@ import { HouseholdContext } from '../src/household';
 import { GuestQuestions } from '../src/pages/Guest';
 import { HouseholdPage } from '../src/pages/HouseholdPage';
 import { setLocale } from '../src/i18n';
-import { LinksList } from '../src/links';
+import { LinksList, ShareLinks } from '../src/links';
 import { AskSheet, QuestionsGroup } from '../src/questions';
 import { WhenSheet } from '../src/when';
 
@@ -146,14 +146,27 @@ describe('the links a maker sees', () => {
     inHousehold(h(LinksList, { title: 'Links' }));
     await wait(0);
     expect([...document.querySelectorAll('.ks-link .row-sub')].map((x) => x.textContent)).toEqual([
-      'Until 26 December in Zurich (15:00 for you) · 5 of 5 opens left',
-      'Until 25 Dec 2026 in Zurich (15:00 for you)',
+      'Léo’s wishes', 'Until 26 December in Zurich (15:00 for you) · 5 of 5 opens left',
+      'The draw for Christmas', 'Until 25 Dec 2026 in Zurich (15:00 for you)',
     ]);
     setDeviceZone('Europe/Zurich');
     act(() => root.unmount()); root = createRoot(host);
     inHousehold(h(LinksList, { title: 'Links' }));
     await wait(0);
-    expect([...document.querySelectorAll('.ks-link .row-sub')].map((x) => x.textContent)).toEqual(['Until 26 December · 5 of 5 opens left', 'Until 25 Dec 2026']);
+    expect([...document.querySelectorAll('.ks-link .row-sub')].map((x) => x.textContent)).toEqual(['Léo’s wishes', 'Until 26 December · 5 of 5 opens left', 'The draw for Christmas', 'Until 25 Dec 2026']);
+  });
+
+  // slice 1.5 after 1.2: the make-link sheet's end is the household's midnight too
+  it('the make-link sheet says whose midnight its end is and when that is here', async () => {
+    inHousehold(h(ShareLinks, { personId: 'p_leo', name: 'Léo', usual: { day: '2026-12-31', celebration: 'Christmas', soon: [] } }));
+    await wait(0);
+    press('Make a link');
+    await wait(0);
+    expect(document.body.textContent).toContain('Until 31 December in Zurich (15:00 for you), a week after Christmas. Opens 20 times.');
+    const own = [...document.querySelectorAll('label.ks-choice')].find((l) => l.textContent?.startsWith('Your own'))!;
+    act(() => own.querySelector('input')!.click());
+    // 7 days from the 24th in Zurich
+    expect(document.body.textContent).toContain('It works until 31 December in Zurich (15:00 for you).');
   });
 });
 
