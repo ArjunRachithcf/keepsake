@@ -23,9 +23,9 @@ describe('money: one format per language, whatever the device says', () => {
     expect(await inEach(() => plain(shortMoney(12900, 'CHF')))).toEqual({ en: 'CHF 129', fr: '129 CHF', de: '129 CHF', hi: 'CHF 129', ml: 'CHF 129' });
     expect(await inEach(() => plain(shortMoney(12950, 'CHF')))).toEqual({ en: 'CHF 129.50', fr: '129,50 CHF', de: '129,50 CHF', hi: 'CHF 129.50', ml: 'CHF 129.50' });
   });
-  it('groups Hindi rupees in lakhs, with Latin digits', async () => {
+  it('groups Hindi numbers in lakhs, with Latin digits', async () => {
     await setLocale('hi');
-    expect(shortMoney(12990000, 'INR')).toBe('₹1,29,900');
+    expect(plain(shortMoney(12990000, 'CHF'))).toBe('CHF 1,29,900');
   });
 });
 
@@ -43,24 +43,25 @@ describe('dates written out, day first, in each language', () => {
   });
   it('a day in a sentence, with its weekday, and an instant on the 24-hour clock', async () => {
     expect(await inEach(() => weekdayDate('2026-12-25'))).toEqual({ en: 'Fri, 25 Dec 2026', fr: 'ven. 25 déc. 2026', de: 'Fr., 25. Dez. 2026', hi: 'शुक्र, 25 दिस॰ 2026', ml: 'വെള്ളി 25 ഡിസം 2026' });
-    setTimeZone('Europe/Zurich');
-    const r = await inEach(() => dateTime('2026-12-24T17:05:00Z'));
-    expect(r.en).toBe('Thu, 24 Dec 2026, 18:05');
-    expect(r.fr).toBe('jeu. 24 déc. 2026 à 18:05');
-    for (const s of Object.values(r)) expect(s).toMatch(/18:05$/);
+    setTimeZone('Pacific/Auckland');
+    const r = await inEach(() => dateTime('2026-12-24T07:05:00Z'));
+    expect(r.en).toBe('Thu, 24 Dec 2026, 20:05');
+    expect(r.fr).toBe('jeu. 24 déc. 2026 à 20:05');
+    for (const s of Object.values(r)) expect(s).toMatch(/20:05$/);
   });
   it('Latin digits in every language, in dates, times and numbers', async () => {
-    const all = await inEach(() => [longDay('2027-10-29', '2026-11-26'), dateTime('2026-12-24T17:05:00Z'), money(129950, 'INR'), ordinal(3), inDays(12), monthName('2027-01')].join(' '));
+    const all = await inEach(() => [longDay('2027-10-29', '2026-11-26'), dateTime('2026-12-24T17:05:00Z'), money(129950, 'JPY'), ordinal(3), inDays(12), monthName('2027-01')].join(' '));
     for (const [l, s] of Object.entries(all)) expect(s, l).not.toMatch(NATIVE_DIGITS);
   });
   it('every formatter takes its own zone, which wins over the household\'s', async () => {
-    setTimeZone('Europe/Zurich');
-    const late = '2026-12-24T20:30:00Z'; // 21:30 in Zurich, 02:00 on the 25th in Kolkata
-    expect(dateTime(late)).toBe('Thu, 24 Dec 2026, 21:30');
-    expect(dateTime(late, 'Asia/Kolkata')).toBe('Fri, 25 Dec 2026, 02:00');
-    expect(weekdayDate(late, 'Asia/Kolkata')).toBe('Fri, 25 Dec 2026');
+    setTimeZone('Atlantic/Reykjavik');
+    const late = '2026-12-24T20:30:00Z'; // 20:30 in Reykjavik, 09:30 on the 25th in Auckland
+    expect(dateTime(late)).toBe('Thu, 24 Dec 2026, 20:30');
+    expect(dateTime(late, 'Pacific/Auckland')).toBe('Fri, 25 Dec 2026, 09:30');
+    expect(weekdayDate(late, 'Pacific/Auckland')).toBe('Fri, 25 Dec 2026');
     expect(until('2026-12-25T00:00:00Z', new Date('2026-11-26T10:00:00Z'), 'UTC')).toBe('24 December');
-    expect(since('2026-10-31T23:30:00Z', 'Asia/Kolkata')).toBe('from November 2026');
+    expect(since('2026-10-31T23:30:00Z')).toBe('from October 2026');
+    expect(since('2026-10-31T23:30:00Z', 'Pacific/Auckland')).toBe('from November 2026');
   });
 });
 
@@ -74,6 +75,30 @@ describe('the words around dates, from the catalogue', () => {
     expect(since('2026-10-03T10:00:00.000Z')).toBe('depuis octobre 2026');
     expect([1, 2, 16].map(ordinal)).toEqual(['1er', '2e', '16e']);
     expect(listOf(['Alex', 'Robin', 'Sam'])).toBe('Alex, Robin et Sam');
+  });
+  it('the relative-day and list words follow the language as it changes (one formatter per language, made once)', async () => {
+    const made = { rel: 0, list: 0 };
+    const Rel = Intl.RelativeTimeFormat, List = Intl.ListFormat;
+    Intl.RelativeTimeFormat = class extends Rel { constructor(...a: ConstructorParameters<typeof Rel>) { super(...a); made.rel++; } } as typeof Rel;
+    Intl.ListFormat = class extends List { constructor(...a: ConstructorParameters<typeof List>) { super(...a); made.list++; } } as typeof List;
+    try {
+      await setLocale('de');
+      const before = { ...made };
+      for (let i = 0; i < 5; i++) { inDays(i); listOf(['Alex', 'Sam']); }
+      // at most one of each for German (none when an earlier test already made it)
+      expect(made.rel - before.rel).toBeLessThanOrEqual(1);
+      expect(made.list - before.list).toBeLessThanOrEqual(1);
+      const once = { ...made };
+      expect([inDays(1), listOf(['Alex', 'Sam'])]).toEqual(['morgen', 'Alex und Sam']);
+      expect([made.rel, made.list]).toEqual([once.rel, once.list]);
+      await setLocale('en');
+      expect([inDays(1), listOf(['Alex', 'Sam'])]).toEqual(['tomorrow', 'Alex and Sam']);
+      const afterEn = { ...made };
+      await setLocale('de');
+      expect([inDays(2), listOf(['Alex'])]).toEqual(['übermorgen', 'Alex']);
+      // back in German: the one made before is used again
+      expect([made.rel, made.list]).toEqual([afterEn.rel, afterEn.list]);
+    } finally { Intl.RelativeTimeFormat = Rel; Intl.ListFormat = List; }
   });
   it('English keeps Keepsake\'s words', async () => {
     expect([inDays(0), inDays(1), inDays(-1), inDays(3), inDays(-4)]).toEqual(['today', 'tomorrow', 'yesterday', 'in 3 days', '4 days ago']);

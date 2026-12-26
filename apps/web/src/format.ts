@@ -62,9 +62,22 @@ function written(p: { y: number; m: number; day: number }, o: Intl.DateTimeForma
 /** The time of day, on the 24-hour clock with Latin digits: "18:05". */
 const clock = (p: { h: number; min: number }) => `${two(p.h)}:${two(p.min)}`;
 
+/** One `Intl` formatter of a kind per locale, made once (a page lists many rows). */
+function perLocale<F>(make: (loc: string) => F): () => F {
+  const made = new Map<string, F>();
+  return () => {
+    const loc = locale();
+    let f = made.get(loc);
+    if (!f) made.set(loc, f = make(loc));
+    return f;
+  };
+}
+const relative = perLocale((loc) => new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }));
+const conjunction = perLocale((loc) => new Intl.ListFormat(loc, { type: 'conjunction' }));
+
 /** "today", "tomorrow", "in 3 days", "yesterday", "3 days ago", in the page's language. */
 export function inDays(n: number): string {
-  return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(n, 'day');
+  return relative().format(n, 'day');
 }
 
 /** "25 Dec 2026": a calendar day in a sentence. */
@@ -143,7 +156,7 @@ export const slotTime = (s: { from: string | null; to: string | null }) => t('fo
 /** "16th" */
 export const ordinal = (n: number) => t('format.ordinal', { n });
 /** "Alex, Robin and Sam", as the page's language lists names. */
-export const listOf = (xs: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs);
+export const listOf = (xs: string[]) => conjunction().format(xs);
 
 /** "4, 8 and 9 January", "30 January and 2 February" */
 export function daysText(ds: string[]): string {

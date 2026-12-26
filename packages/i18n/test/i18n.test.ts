@@ -105,14 +105,14 @@ describe('looking a message up', () => {
 describe('which language a page uses (ADR 0015)', () => {
   const none = { device: null, browser: [] as string[] };
   it('matches a tag on its first part, case ignored, and skips any other', () => {
-    expect(['fr-CH', 'ML-in', 'de', 'hi_IN', 'en-US', 'pt-BR', 'f', '', null].map(languageOfTag)).toEqual(['fr', 'ml', 'de', 'hi', 'en', null, null, null, null]);
+    expect(['fr-BE', 'ML-in', 'de', 'hi_IN', 'en-US', 'pt-BR', 'f', '', null].map(languageOfTag)).toEqual(['fr', 'ml', 'de', 'hi', 'en', null, null, null, null]);
   });
 
   it('signed in: the saved language, whatever the device and the browser say', () => {
     expect(resolveLanguage({ as: 'signed-in', saved: 'ml' }, { device: 'fr', browser: ['de'] })).toBe('ml');
     // none saved: the device's choice (saved to the person at this sign-in), then the browser
     expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: 'fr', browser: ['de'] })).toBe('fr');
-    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-CH'] })).toBe('de');
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-AT'] })).toBe('de');
   });
 
   it('a guest: the device\'s choice, then the link\'s language', () => {
@@ -133,8 +133,14 @@ describe('which language a page uses (ADR 0015)', () => {
     const ready = READY;
     // review 0.4 #2: a browser set to Malayalam or Hindi gets English (marked lang="en"), not English text marked ml
     expect(resolveLanguage({ as: 'signed-out', query: null }, { device: null, browser: ['ml-IN', 'en-US'], ready })).toBe('en');
-    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: null, browser: ['hi', 'de', 'fr-CH'], ready })).toBe('fr');
-    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-CH'], ready })).toBe('en');
+    // final review 0.4: French too, until the screens are in French (2.1-2.4); its catalogue being complete is not enough
+    expect(resolveLanguage({ as: 'signed-out', query: null }, { device: null, browser: ['hi', 'de', 'fr-BE'], ready })).toBe('en');
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['fr-FR'], ready })).toBe('en');
+    expect(resolveLanguage({ as: 'guest', link: null }, { device: null, browser: ['fr'], ready })).toBe('en');
+    // chosen on purpose, French is used
+    expect(resolveLanguage({ as: 'signed-out', query: 'fr' }, { device: null, browser: ['en'], ready })).toBe('fr');
+    expect(resolveLanguage({ as: 'signed-in', saved: 'fr' }, { device: null, browser: ['en'], ready })).toBe('fr');
+    expect(resolveLanguage({ as: 'signed-in', saved: null }, { device: null, browser: ['de-AT'], ready })).toBe('en');
     expect(resolveLanguage({ as: 'guest', link: null }, { device: null, browser: ['de'], ready })).toBe('en');
     // chosen on purpose: the device's choice, ?l=, a saved language, a link's
     expect(resolveLanguage({ as: 'signed-out', query: 'hi' }, { device: null, browser: ['fr'], ready })).toBe('hi');
@@ -157,8 +163,10 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     expect([hi.name, ml.name]).toEqual(['हिन्दी', 'മലയാളം']);
     // English and French ship; the others are beta until a native reader has checked them
     expect(Object.values(all).map((c) => c.beta)).toEqual([false, false, true, true, true]);
-    // a browser's preference picks exactly the catalogues that are not beta (a language leaving beta joins READY)
-    expect([...READY]).toEqual(Object.values(all).filter((c) => !c.beta).map((c) => c.code));
+    // a browser's preference picks only languages the screens are in: English until the sweep (2.1-2.4) completes
+    // French; a ready language is never a beta catalogue
+    expect([...READY]).toEqual(['en']);
+    for (const l of READY) expect(all[l]!.beta, l).toBe(false);
   });
 
   it('every English message parses', () => {

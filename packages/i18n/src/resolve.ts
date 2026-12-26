@@ -5,13 +5,14 @@
 //   then the browser's languages.
 // English is the last resort in every case. Where the first choice of a case is missing (a person who saved none, a
 // guest link without a language) the browser's languages come before English, as for anyone signed out.
-// A browser's preference picks only a language that is ready (`READY`: its catalogue complete, not beta); a beta one
-// is chosen only on purpose (the device's choice, `?l=`, a saved language, a link's), so a browser set to Hindi does not
-// get a page that is English text marked `lang="hi"` (read with a Hindi voice, hyphenated as Hindi) before slice 2.6.
+// A browser's preference picks only a language that is ready (`READY`: the screens are in it, not only the catalogue);
+// any other is chosen only on purpose (the device's choice, `?l=`, a saved language, a link's), so a browser set to
+// French or Hindi does not get a page that is English text marked `lang="fr"` or `lang="hi"` (read with that voice,
+// hyphenated in that language) before the extraction sweep (2.1-2.4) and slice 2.6 put the screens in it.
 import { LANGUAGES, type Language } from '@keepsake/contracts';
 
 /**
- * One of the five codes for a tag, matched on its first part, case ignored ("fr-CH" is `fr`, "ML-in" is `ml`); null for
+ * One of the five codes for a tag, matched on its first part, case ignored ("fr-BE" is `fr`, "ML-in" is `ml`); null for
  * a tag whose first part is none of them (it is skipped, never guessed).
  */
 export function languageOfTag(tag: string | null | undefined): Language | null {
@@ -33,8 +34,12 @@ export interface Sources {
   ready?: readonly Language[];
 }
 
-/** The languages whose catalogue is complete (not beta): the ones a browser's preference picks. Slice 2.6 adds DE, HI and ML as each is checked. */
-export const READY: readonly Language[] = ['en', 'fr'];
+/**
+ * The languages the screens are in: the ones a browser's preference picks. Only English until the extraction sweep
+ * (2.1-2.4) puts every screen in French, which then joins; slice 2.6 adds DE, HI and ML as each is checked. A language
+ * that is not ready is still used when chosen on purpose.
+ */
+export const READY: readonly Language[] = ['en'];
 
 /** The language a page is in, from who is reading and what this device and browser say. */
 export function resolveLanguage(s: Situation, src: Sources): Language {

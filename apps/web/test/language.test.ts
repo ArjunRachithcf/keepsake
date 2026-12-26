@@ -11,15 +11,15 @@ afterEach(async () => { localStorage.clear(); setReader({ kid: false }); await s
 
 describe('the language a page starts in', () => {
   it('signed out: the device\'s choice, then ?l=, then the browser\'s languages, then English', () => {
-    expect(startingLanguage(at('/', '?l=fr'), ['de-CH'])).toBe('fr');
-    expect(startingLanguage(at('/welcome'), ['pt-BR', 'fr-CH'])).toBe('fr');
+    expect(startingLanguage(at('/', '?l=fr'), ['de-AT'])).toBe('fr');
+    expect(startingLanguage(at('/welcome'), ['pt-BR', 'en-CA'])).toBe('en');
     expect(startingLanguage(at('/'), ['pt-BR'])).toBe('en');
     localStorage.setItem('keepsake-language', 'hi');
     expect(startingLanguage(at('/', '?l=fr'), ['de'])).toBe('hi');
   });
 
   it('a guest: the device\'s choice; the address\'s ?l= is not theirs', () => {
-    expect(startingLanguage(at('/guest', '?l=fr'), ['fr'])).toBe('fr');
+    expect(startingLanguage(at('/guest', '?l=fr'), ['fr'])).toBe('en');
     expect(startingLanguage(at('/guest', '?l=fr'), ['en'])).toBe('en');
     localStorage.setItem('keepsake-language', 'fr');
     expect(startingLanguage(at('/guest'), ['de'])).toBe('fr');
@@ -28,22 +28,31 @@ describe('the language a page starts in', () => {
   it('a device choice that is not one of the five is ignored', () => {
     localStorage.setItem('keepsake-language', 'tlh');
     expect(deviceLanguage()).toBeNull();
-    expect(startingLanguage(at('/'), ['fr'])).toBe('fr');
+    expect(startingLanguage(at('/', '?l=fr'), ['de'])).toBe('fr');
   });
 
   it('the pseudo-locale only in development', () => {
     expect(startingLanguage(at('/', '?l=pseudo'), ['de'], true)).toBe('pseudo');
-    expect(startingLanguage(at('/', '?l=pseudo'), ['fr'], false)).toBe('fr');
+    expect(startingLanguage(at('/', '?l=pseudo'), ['fr'], false)).toBe('en');
   });
 });
 
 describe('the browser picks only a ready language (review 0.4 #2)', () => {
   it('a browser set to Malayalam, Hindi or German gets English until those catalogues are filled (2.6), marked lang="en"', async () => {
     expect(startingLanguage(at('/welcome'), ['ml-IN'])).toBe('en');
-    expect(startingLanguage(at('/guest'), ['hi', 'de-CH'])).toBe('en');
-    expect(startingLanguage(at('/'), ['de-CH', 'fr'])).toBe('fr');
+    expect(startingLanguage(at('/guest'), ['hi', 'de-AT'])).toBe('en');
+    expect(startingLanguage(at('/'), ['de-AT', 'fr'])).toBe('en');
     await applyPersonLanguage({ language: null, role: 'adult' }, async () => undefined, ['ml-IN']);
     expect([language(), document.documentElement.lang]).toEqual(['en', 'en']);
+  });
+  it('a French browser gets English marked lang="en" until the screens are in French (final review 0.4)', async () => {
+    for (const p of ['/welcome', '/guest', '/']) expect(startingLanguage(at(p), ['fr-FR', 'fr']), p).toBe('en');
+    await applyPersonLanguage({ language: null, role: 'adult' }, async () => undefined, ['fr-FR']);
+    expect([language(), document.documentElement.lang]).toEqual(['en', 'en']);
+    // chosen on purpose, French is used
+    expect(startingLanguage(at('/welcome', '?l=fr'), ['en'])).toBe('fr');
+    await applyPersonLanguage({ language: 'fr', role: 'adult' }, async () => undefined, ['en']);
+    expect([language(), document.documentElement.lang]).toEqual(['fr', 'fr']);
   });
   it('chosen on purpose, a beta language is used: ?l=, the device\'s choice, a saved one', async () => {
     expect(startingLanguage(at('/welcome', '?l=ml'), ['en'])).toBe('ml');
@@ -159,9 +168,11 @@ describe('once signed in', () => {
     expect(save).toHaveBeenCalledWith('hi');
   });
 
-  it('nothing saved and nothing chosen: the browser\'s language, else English', async () => {
-    await applyPersonLanguage({ language: null, role: 'kid' }, async () => undefined, ['fr-CH']);
-    expect(language()).toBe('fr');
+  it('nothing saved and nothing chosen: the browser\'s language when it is ready, else English', async () => {
+    await applyPersonLanguage({ language: null, role: 'kid' }, async () => undefined, ['fr-BE', 'en-US']);
+    expect(language()).toBe('en');
+    await applyPersonLanguage({ language: null, role: 'kid' }, async () => undefined, ['fr-BE']);
+    expect([language(), document.documentElement.lang]).toEqual(['en', 'en']);
     await applyPersonLanguage({ language: null, role: 'kid' }, async () => undefined, []);
     expect(language()).toBe('en');
   });
