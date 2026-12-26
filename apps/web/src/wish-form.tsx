@@ -128,13 +128,15 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     // one currency per household until prices keep their own (slice 3.1): another is named, never saved as this one
     if (typed && namesOther(typed, currency!)) return setError(t('price.otherCurrency', { currency: currency!, typed: price.trim() }));
     const priceMinor = typed ? typed.minor : null;
-    if (typed && currency && typed.minor !== (wish?.priceMinor ?? null) && !(await bigPriceOk(typed.minor, currency))) return;
     const fields = {
       name: name.trim(), link: link.trim() || null, quantity, note: note.trim() || null, mostWanted,
       celebrationId: forId || null, ...(currency ? { priceMinor } : {}),
     } satisfies WishPatch;
+    // busy from the first tap: asking about a big price waits on the draw's budget, and a second tap must not save twice
     if (!guard.start()) return; setError(null);
     try {
+      // a price is asked about when someone typed it and changed it; the shop's own, in this currency, is not
+      if (typed && currency && typedPrice !== null && typed.minor !== (wish?.priceMinor ?? null) && !(await bigPriceOk(typed.minor, currency))) return;
       if (savedId.current) await api(`/wishes/${savedId.current}`, { method: 'PATCH', body: fields });
       else if (answering) savedId.current = (await api<Wish>(`/questions/${answering}/wish`, { method: 'POST', body: fields })).id;
       else savedId.current = (await api<Wish>('/wishes', { method: 'POST', body: { ...fields, personId } satisfies WishInput })).id;
@@ -217,8 +219,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             <div className="ks-price" style={{ '--n': Math.max(5, price ? price.length + currency.length + 1 : t('price.placeholder', { currency }).length) } as React.CSSProperties}>
               {price && !parseMoney(price, currency)?.names && <label htmlFor={`${id}-price`}>{currency}</label>}
               <input id={`${id}-price`} inputMode="decimal" value={price} placeholder={t('price.placeholder', { currency })} autoComplete="off" maxLength={24}
-                aria-describedby={elsewhere ? `${id}-else` : undefined} onChange={(e) => { setPrice(e.target.value); setError(null); }} />
+                aria-describedby={[`${id}-cur`, elsewhere && `${id}-else`].filter(Boolean).join(' ')} onChange={(e) => { setPrice(e.target.value); setError(null); }} />
             </div>
+            <span className="sr-only" id={`${id}-cur`}>{t('price.placeholder', { currency })}</span>
           </>
         )}
         <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}

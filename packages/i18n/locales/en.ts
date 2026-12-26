@@ -84,6 +84,7 @@ const messages = {
   'budget.bigTitle': 'A budget of {amount} for each gift?',
   'budget.bigBody': 'That is more than most presents cost. Is it the budget in {currency}?',
   'budget.bigYes': 'Yes, that is right',
+  'amount.otherCurrency': 'Amounts here are in {currency}. Type the amount in {currency}.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',

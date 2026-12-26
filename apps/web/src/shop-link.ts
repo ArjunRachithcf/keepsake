@@ -9,8 +9,8 @@ export function linkIn(text: string): string | null {
   try { return new URL(link).hostname.includes('.') ? link : null; } catch { return null; }
 }
 
-/** Litres and kilos, which a shop's address writes with their decimals as a word of their own. */
-const MEASURE = /^(l|cl|dl|ml|kg)$/i;
+/** Litres and kilos, which a shop's address may write with their decimals as a word of their own ("1-18-l"). */
+const MEASURE = /^(l|kg)$/i;
 const NOT_A_NAME = /^(products?|produkte?|item|items|p|dp|gp|shop|store|collections?|category|de|en|fr|it|index|home)$/i;
 
 /**
@@ -31,9 +31,10 @@ export function nameInLink(link: string): string | null {
     if (/^\d{1,4}$/.test(words.at(-1) ?? '') && /^\d{5,}$/.test(words.at(-2) ?? '')) words.pop();
     while (words.length && /^[a-z]{0,2}\d{5,}$/i.test(words.at(-1)!)) words.pop();
     if (words.length < 2 || words.every((w) => /\d/.test(w) || NOT_A_NAME.test(w))) continue;
-    // "thermos-1-18-l": an address has no decimal point, so a measure loses it; it is put back ("1.18 l")
+    // "thermos-1-18-l": an address has no decimal point, so a measure loses it; it is put back ("1.18 l"). Only one
+    // digit before it and no 0 at the end of two after it: "24-33-cl", "2-10-kg" and "10-12-l" are packs and sets.
     for (let i = words.length - 3; i >= 0; i--) {
-      if (/^\d{1,3}$/.test(words[i]!) && /^\d{1,2}$/.test(words[i + 1]!) && MEASURE.test(words[i + 2]!)) words.splice(i, 2, `${words[i]}.${words[i + 1]}`);
+      if (/^\d$/.test(words[i]!) && /^(\d|\d[1-9])$/.test(words[i + 1]!) && MEASURE.test(words[i + 2]!)) words.splice(i, 2, `${words[i]}.${words[i + 1]}`);
     }
     // eslint-disable-next-line no-control-regex
     const name = words.join(' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').slice(0, 120).trim();

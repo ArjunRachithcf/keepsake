@@ -286,6 +286,8 @@ Amends §3's "household currency, no default" for a wish's price.
 - Draw budgets are in the household currency, frozen with the draw; group gifts in the wish's currency.
 - Changing the household currency changes only where new prices start: "The 37 prices already here stay in EUR."
 - Amounts up to 100,000,000,000 minor units. A price box accepts "50.-", "1'299.50", "39,90", "1,29,900", "€20", "20 kr".
+  Until 3.1 one in another currency than the household's is named, not saved; a price that looks typed in another
+  currency is confirmed first, and round amounts drop ".00" (ADR 0016, "Typing a price").
 
 ## 13. Clocks (decided 2026-12-25; ADR 0017)
 

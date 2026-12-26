@@ -72,6 +72,8 @@ export const fr: Catalogue<Messages> = {
     'budget.bigTitle': 'Un budget de {amount} par cadeau ?',
     'budget.bigBody': 'C’est plus que le prix de la plupart des cadeaux. Est-ce bien le budget en {currency} ?',
     'budget.bigYes': 'Oui, c’est bien ça',
+    'amount.otherCurrency': 'Ici, les montants sont en {currency}. Tapez le montant en {currency}.',
+    'amount.otherCurrency@kid': 'Ici, les montants sont en {currency}. Tape le montant en {currency}.',
 
     'account.aboutYou': 'À propos de vous',
     'account.aboutYou@kid': 'À propos de toi',

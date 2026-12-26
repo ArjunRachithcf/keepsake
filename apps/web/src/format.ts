@@ -268,8 +268,18 @@ function amountIn(core: string, currency: string): number | null {
   return Number.isSafeInteger(n) && n <= MONEY_MAX ? n : null;
 }
 
-/** Whether `minor` looks like a price typed in another currency: over 2,000 of the currency's units. */
-export const isBigAmount = (minor: number, currency: string) => minor > 2000 * 10 ** fractionDigits(currency);
+/**
+ * Where 2,000 of a currency's units buys little (¥2,000, ₹2,000), the units a price may reach before it is asked about:
+ * about what 2,000 francs, euros or dollars buy, rounded, until rates arrive (slice 3.1, ADR 0016).
+ */
+const BIG: Record<string, number> = {
+  JPY: 300_000, KRW: 3_000_000, INR: 200_000, CNY: 15_000, HKD: 20_000, TWD: 70_000, THB: 80_000, PHP: 130_000,
+  IDR: 40_000_000, VND: 60_000_000, SEK: 25_000, NOK: 25_000, DKK: 15_000, ISK: 300_000, PLN: 10_000, CZK: 50_000,
+  HUF: 800_000, MXN: 40_000, BRL: 12_000, ZAR: 40_000, CLP: 2_000_000, COP: 9_000_000,
+};
+
+/** Whether `minor` looks like a price typed in another currency: over 2,000 of the currency's units, or its `BIG`. */
+export const isBigAmount = (minor: number, currency: string) => minor > (BIG[currency] ?? 2000) * 10 ** fractionDigits(currency);
 
 /** An amount as it is typed back into a box: "129", "129.50", never "129.00". */
 export const toMoneyText = (minor: number | null, currency: string | null) => {

@@ -5,8 +5,10 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Celebration, Household } from '../src/api';
-import { drawInput, defaultDrawOptions } from '../src/draw';
+import type { Celebration, Household, Wish } from '../src/api';
+import { CelebrationForm } from '../src/celebration-form';
+import { DrawForm, bigBudgetOk, drawInput, defaultDrawOptions } from '../src/draw';
+import { GiftLine } from '../src/gift';
 import { isBigAmount, namesOther, parseMoney, shortMoney, toMoneyText } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
@@ -52,7 +54,15 @@ describe('what the price box reads', () => {
   it('calls a price big over 2,000 of the currency\'s units', () => {
     expect(isBigAmount(200000, 'CHF')).toBe(false);
     expect(isBigAmount(200001, 'CHF')).toBe(true);
-    expect(isBigAmount(2001, 'JPY')).toBe(true);
+    expect(isBigAmount(200001, 'EUR')).toBe(true);
+  });
+
+  it('where 2,000 units buys little, waits for about as much as 2,000 francs', () => {
+    expect(isBigAmount(250_000, 'JPY')).toBe(false);
+    expect(isBigAmount(300_001, 'JPY')).toBe(true);
+    expect(isBigAmount(129_900_00, 'INR')).toBe(false);
+    expect(isBigAmount(200_000_01, 'INR')).toBe(true);
+    expect(isBigAmount(2_500_000, 'KRW')).toBe(false);
   });
 
   it('writes a round amount without ".00", in the box and on the page', async () => {
@@ -73,6 +83,17 @@ describe('a draw\'s budget', () => {
     expect(drawInput(o('₹2000'), 'CHF')).toBe('Budgets here are in CHF. Type the budget in CHF.');
     expect(drawInput(o('lots'), 'CHF')).toBe('The budget is a number, like 30 or 30.50.');
   });
+
+  it('is asked about over 2,000 units, and not again when it has not changed', async () => {
+    const asked: string[] = [];
+    const ask = (async (q: { title: string }) => { asked.push(q.title); return false; }) as unknown as Parameters<typeof bigBudgetOk>[0];
+    const input = (b: number | null) => ({ ...(drawInput(o(''), 'CHF') as object), budgetMinor: b }) as Parameters<typeof bigBudgetOk>[1];
+    expect(await bigBudgetOk(ask, input(5000), null, 'CHF')).toBe(true);
+    expect(await bigBudgetOk(ask, input(250000), 250000, 'CHF')).toBe(true);
+    expect(asked).toEqual([]);
+    expect(await bigBudgetOk(ask, input(250000), null, 'CHF')).toBe(false);
+    expect(asked.map((x) => x.replace(/\s/g, ' '))).toEqual(['A budget of CHF 2,500 for each gift?']);
+  });
 });
 
 describe('a name read from a link', () => {
@@ -80,6 +101,15 @@ describe('a name read from a link', () => {
     expect(nameInLink('https://shop.example/p/stanley-thermos-1-18-l-12345678')).toBe('Stanley thermos 1.18 l');
     expect(nameInLink('https://shop.example/p/olive-oil-0-75-l')).toBe('Olive oil 0.75 l');
     expect(nameInLink('https://shop.example/p/lego-set-24-12-pieces')).toBe('Lego set 24 12 pieces');
+    expect(nameInLink('https://shop.example/p/water-1-5-l')).toBe('Water 1.5 l');
+  });
+
+  it('leaves packs and sets as they are', () => {
+    expect(nameInLink('https://shop.example/p/coca-cola-24-33-cl')).toBe('Coca cola 24 33 cl');
+    expect(nameInLink('https://shop.example/p/evian-6-50-cl')).toBe('Evian 6 50 cl');
+    expect(nameInLink('https://shop.example/p/hantel-set-2-10-kg')).toBe('Hantel set 2 10 kg');
+    expect(nameInLink('https://shop.example/p/serum-2-30-ml')).toBe('Serum 2 30 ml');
+    expect(nameInLink('https://shop.example/p/lego-set-10-12-l-box')).toBe('Lego set 10 12 l box');
   });
 });
 
@@ -87,13 +117,17 @@ describe('the price field', () => {
   let root: Root;
   let calls: { method: string; url: string; body: unknown }[];
   let budget: number | null;
+  /** Holds the draw's answer back until it is let go. */
+  let gate: Promise<void> | null;
+  let preview: unknown;
   beforeEach(() => {
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-    calls = []; budget = null;
+    calls = []; budget = null; gate = null; preview = null;
     vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
       calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : undefined });
-      const body = url.endsWith('/draw') ? { budgetMinor: budget } : { id: 'w_new' };
-      return { status: url.endsWith('/draw') ? 200 : 201, ok: true, json: async () => body };
+      if (url.endsWith('/draw') && init.method === 'GET') { if (gate) await gate; return { status: 200, ok: true, json: async () => ({ budgetMinor: budget }) }; }
+      if (url.endsWith('/link-preview')) return { status: 200, ok: true, json: async () => preview };
+      return { status: 201, ok: true, json: async () => ({ id: 'w_new' }) };
     });
   });
   afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -107,11 +141,13 @@ describe('the price field', () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const open = async (initialFor: string | null = null) => {
-    act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } },
-      h(ConfirmHost, null, h(Sheet, { full: true, title: 'New wish', open: true, onClose: () => undefined, children: h(WishForm, { personId: 'p_anne', celebrations: [santa], initialFor, onDone: () => undefined }) })))));
+  const render = (child: React.ReactElement, hh: Household = household) => act(() => root.render(h(HouseholdContext.Provider, { value: { household: hh, reload: async () => undefined } },
+    h(ConfirmHost, null, h(Sheet, { full: true, title: 'A sheet', open: true, onClose: () => undefined, children: child })))));
+  const open = async (initialFor: string | null = null, { onDone = () => undefined, hh = household, said = 'A lamp' }: { onDone?: () => void; hh?: Household; said?: string } = {}) => {
+    render(h(WishForm, { personId: 'p_anne', celebrations: [santa], initialFor, onDone }), hh);
     await wait(20);
-    type(document.querySelector('textarea')!, 'A lamp');
+    type(document.querySelector('textarea')!, said);
+    if (said.startsWith('https:')) await wait(400);
     act(() => button(/^Next/).click());
   };
   const save = async () => { await act(async () => { button(/^Add (the wish|to)/).click(); }); await wait(10); };
@@ -183,5 +219,80 @@ describe('the price field', () => {
     type(input(), '900');
     await save();
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 90000 });
+  });
+  it('saves once when Save is tapped twice while the draw\'s budget is fetched', async () => {
+    budget = 5000;
+    let letGo!: () => void;
+    gate = new Promise((r) => { letGo = r; });
+    const done = vi.fn();
+    await open('c_santa', { onDone: done });
+    type(input(), '40');
+    await act(async () => { button(/^Add to/).click(); button(/^Add to/).click(); });
+    await act(async () => { letGo(); });
+    await wait(20);
+    expect(calls.filter((c) => c.url.endsWith('/draw')).length).toBe(1);
+    expect(calls.filter((c) => c.method === 'POST' || c.method === 'PATCH').map((c) => c.url)).toEqual(['/api/wishes']);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask about a shop\'s own price in the household currency', async () => {
+    const link = 'https://shop.example/p/a-laptop-12345678';
+    preview = { link, name: 'A laptop', priceMinor: 249900, pagePrice: { currency: 'CHF', amountMinor: 249900 } };
+    await open(null, { hh: { ...household, addFromLink: true } as Household, said: link });
+    expect(input().value).toBe('2499');
+    await save();
+    expect(page()).not.toContain('Save CHF');
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 249900, link });
+  });
+
+  it('does not ask again about a price that was not changed', async () => {
+    const wish = { id: 'w_bike', personId: 'p_anne', name: 'A bike', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 300000, state: 'listed' } as unknown as Wish;
+    render(h(WishForm, { personId: 'p_anne', wish, celebrations: [santa], onDone: () => undefined }));
+    await wait(20);
+    type(document.querySelector<HTMLTextAreaElement>('textarea.is-name')!, 'A red bike');
+    await act(async () => { button(/^Save$/).click(); });
+    await wait(10);
+    expect(page()).not.toContain('Save CHF');
+    expect(calls.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/wishes/w_bike', body: { name: 'A red bike', priceMinor: 300000 } });
+  });
+
+  const budgetBox = () => document.querySelector<HTMLInputElement>(`#${CSS.escape([...document.querySelectorAll('label')].find((l) => /^Budget/.test(l.textContent ?? ''))!.htmlFor)}`)!;
+  const refused = async (submit: RegExp) => {
+    type(budgetBox(), '2500');
+    await act(async () => { button(submit).click(); });
+    await wait(10);
+    expect(page()).toContain('A budget of CHF 2,500 for each gift?');
+    await act(async () => { button(/^Change it$/).click(); });
+    await wait(10);
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    expect(budgetBox().value).toBe('2500');
+  };
+
+  it('asks before a draw\'s budget over 2,000 francs, on the draw\'s own sheet', async () => {
+    render(h(DrawForm, { celebration: santa, onDone: () => undefined }));
+    await wait(20);
+    await refused(/^Set up the draw$/);
+  });
+
+  it('asks before a draw\'s budget over 2,000 francs, on a new celebration', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    await wait(20);
+    act(() => button(/^Secret Santa$/).click());
+    type(document.querySelector<HTMLInputElement>('input[type="date"]')!, '2026-12-24');
+    await refused(/^Add the celebration$/);
+  });
+
+  it('names another currency in a share instead of taking it as francs', async () => {
+    const wish = { id: 'w_bike', personId: 'p_bo', name: 'A bike', priceMinor: 30000, quantity: 1, state: 'listed',
+      gift: { claims: [], claimed: 0, left: 1, group: { state: 'open', myShareMinor: null, enough: false, givers: [], canManage: false } } } as unknown as Wish;
+    render(h(GiftLine, { wish, currency: 'CHF', onChanged: () => undefined, to: 'p_bo', occasion: null }));
+    act(() => button(/^Chip in/).click());
+    await wait(20);
+    const box = [...document.querySelectorAll<HTMLInputElement>('input[inputmode="decimal"]')].at(-1)!;
+    type(box, '₹500');
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(-1)!.click(); });
+    await wait(10);
+    expect(page()).toContain('Amounts here are in CHF. Type the amount in CHF.');
+    expect(calls).toEqual([]);
   });
 });

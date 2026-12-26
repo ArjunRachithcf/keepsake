@@ -9,6 +9,7 @@ import { api, message, type Gift, type Wish } from './api';
 import { fractionDigits, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
+import { t } from './i18n';
 import { still } from './motion';
 import { useSwipe } from './swipe';
 import { WhenSheet, type Occasion } from './when';
@@ -149,7 +150,8 @@ function AmountForm({ currency, wish, kind, onDone }: { currency: string; wish: 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const typed = parseMoney(text, currency);
-    const minor = typed && !namesOther(typed, currency) ? typed.minor : 0;
+    if (typed && namesOther(typed, currency)) return setError(t('amount.otherCurrency', { currency }));
+    const minor = typed ? typed.minor : 0;
     if (!minor) return setError('An amount, like 30 or 30.50.');
     if (!guard.start()) return;
     try {
