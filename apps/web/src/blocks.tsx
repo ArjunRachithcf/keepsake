@@ -9,6 +9,9 @@ import { Link } from './ui';
 export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
 /** Someone's own day: a birthday (a shared one too), or a celebration of one person. */
 export const isOwnDay = (c: Pick<Celebration, 'people' | 'birthdays'>) => c.birthdays.length > 0 || c.people.length === 1;
+/** This person's own day: their birthday (a shared one too), or a celebration of them alone; never someone else's. */
+export const isOwnDayOf = (c: Pick<Celebration, 'people' | 'birthdays'>, personId: string) =>
+  c.birthdays.some((b) => b.personId === personId) || (c.people.length === 1 && c.people[0] === personId);
 /** The age this person turns on it, if it is their birthday and the year is known. */
 export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.find((b) => b.personId === personId)?.turns ?? null;
 /** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */

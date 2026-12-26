@@ -134,8 +134,9 @@ const messages = {
   'person.listFor': '{name}’s list for {list}',
   'person.listAnyTime': '{name}’s wishes for any time',
   'person.count': '{n, plural, one {#\u00a0wish} other {#\u00a0wishes}}',
-  // under a celebration's chip, "2 for Christmas · 1 any time": the two parts are joined by a middle dot
+  // under a celebration's chip: "2 for Christmas", and with any-time wishes shown beside them "2 for Christmas · 1 any time"
   'person.countFor': '{n} for {list}',
+  'person.countForAnyTime': '{n} for {list} · {any} any time',
   'person.countAnyTime': '{n} any time',
   'person.noWishes': 'No wishes yet.',
   // the add row under "No wishes yet." on someone else's page: together they read "No wishes yet. Suggest one for Anne."
@@ -157,12 +158,16 @@ const messages = {
   'parents.none': 'No parents chosen yet',
   'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
   'parents.footNone': '{who, select, admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
-  // an admin's button beside the title, to the Household page; the hidden part completes its name for a screen reader
+  // the same, said to the kid on their own page; {names} is "Anne and Robin"
+  'parents.footOwn': '{names} keep your list and say yes to the wishes others suggest.',
+  'parents.footNoneOwn': '{who, select, admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
+  // an admin's button beside the title, to the Household page; the label is its whole name for a screen reader
   'parents.change': 'Change',
   'parents.choose': 'Choose',
-  'parents.changeFor': ' {kid}’s parents on the Household page',
+  'parents.changeLabel': 'Change {kid}’s parents on the Household page',
+  'parents.chooseLabel': 'Choose {kid}’s parents on the Household page',
   // "Which list is it for?" on a person's page offers the lists with a wish and their own days; this shows the rest
-  'wishForm.otherList': 'Another list',
+  'wishForm.otherList': 'More lists…',
 
   // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own wish (listed or waiting for
   // a parent), which whoever looks after their list can put back (only kids read it); removeGone: anyone else's

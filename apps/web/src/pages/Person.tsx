@@ -54,7 +54,11 @@ export function Person({ id }: { id: string }) {
     } catch (e) { setError(message(e)); }
   }, [id, setPage]);
   useEffect(() => { void load(); }, [load, added]);
-  usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, () => setSheet({ for: chip === 'all' || chip === 'any' ? null : chip }),
+  // a chip whose list has no wish left is no longer offered: the page goes back to All and stays there, and the plus
+  // and the add row then agree on the list a new wish goes on
+  useEffect(() => { if (page && chosenChip(page, chip) !== chip) setChip('all'); }, [page, chip]);
+  const plusFor = () => { const c = page ? chosenChip(page, chip) : 'all'; setSheet({ for: c === 'all' || c === 'any' ? null : c }); };
+  usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, plusFor,
     page?.keeps ? t('plus.wish') : t('plus.suggest'));
 
   const back = { to: '/family', label: 'Family' };
@@ -75,7 +79,7 @@ export function Person({ id }: { id: string }) {
   const listed = knownWishes(page.wishes);
   const lists = page.celebrations.filter((c) => listed.some((w) => w.celebrationId === c.id));
   const anyTime = listed.filter((w) => w.celebrationId === null).length;
-  const chosen = chip === 'any' ? (anyTime ? 'any' : 'all') : lists.some((c) => c.id === chip) ? chip : 'all';
+  const chosen = chosenChip(page, chip);
   const current = lists.find((c) => c.id === chosen);
   const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: c.name })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
   const pr = page.profile;
@@ -106,7 +110,7 @@ export function Person({ id }: { id: string }) {
   const wishes = [...shown].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
   // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart
-  const count = current ? [t('person.countFor', { n: shown.length - anyTime, list: current.name }), anyTime ? t('person.countAnyTime', { n: anyTime }) : null].filter(Boolean).join(' · ')
+  const count = current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
     : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : countText(listed.length);
   const line = [next ? comingLine(next, p.id, self) : null, count].filter(Boolean).join('. ');
 
@@ -241,16 +245,30 @@ function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
   const go = useGo();
   const d = decidersOf(kid, household.people);
   const chosen = d.who === 'parent' || d.who === 'parents';
-  const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}<span className="sr-only">{t('parents.changeFor', { kid: kid.name })}</span></button> : undefined;
+  const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
+  const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
+  // on the kid's own page it is said to the kid, about their list
+  const own = kid.id === me.id;
+  const foot = names ? t(own ? 'parents.footOwn' : 'parents.foot', { kid: kid.name, who: d.who, names }) : t(own ? 'parents.footNoneOwn' : 'parents.footNone', { kid: kid.name, who: d.who });
   return (
-    <Group title={t('parents.title')} head={change}
-      footer={chosen && d.ids.length ? t('parents.foot', { kid: kid.name, who: d.who }) : t('parents.footNone', { kid: kid.name, who: d.who })}>
-      <li className="row"><span className="row-main"><span className="row-label">{chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : t('parents.none')}</span></span></li>
+    <Group title={t('parents.title')} head={change} footer={foot}>
+      <li className="row"><span className="row-main"><span className="row-label">{names ?? t('parents.none')}</span></span></li>
     </Group>
   );
 }
 
 const countText = (n: number) => t('person.count', { n });
+
+/**
+ * The chip the page shows: the one chosen while its list still has a wish in it ("Any time" while an any-time wish is
+ * left), otherwise All (slice 1.8). The page, the plus and the add row all read it.
+ */
+function chosenChip(page: PersonPage, chip: string): string {
+  if (chip === 'all') return 'all';
+  const listed = knownWishes(page.wishes);
+  if (chip === 'any') return listed.some((w) => w.celebrationId === null) ? 'any' : 'all';
+  return page.celebrations.some((c) => c.id === chip) && listed.some((w) => w.celebrationId === chip) ? chip : 'all';
+}
 
 /** Their name on their block's colour. The same spot that opened it closes it: the name, or anywhere on the colour. */
 function Hero({ h1, name, tone, line }: { h1: React.RefObject<HTMLHeadingElement | null>; name: string; tone: Tone; line: string }) {

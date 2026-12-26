@@ -8,7 +8,7 @@ import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskedQuestion, Celebration, Household, Wish } from '../src/api';
-import { AddingProvider } from '../src/adding';
+import { AddingProvider, useAdding } from '../src/adding';
 import { HouseholdContext, parentNames } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { Family } from '../src/pages/Family';
@@ -17,6 +17,14 @@ import { WishForm } from '../src/wish-form';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+const typeName = async (text: string) => {
+  await act(async () => { const box = document.querySelector('textarea')!; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!; set.call(box, text); box.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => { document.querySelector('form')!.requestSubmit(); });
+  await wait(10);
+};
+// the plus button's action, as the shell would run it
+let plusRun: (() => void) | null = null;
+function Plus() { plusRun = useAdding().plus.run; return null; }
 
 const anne = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true };
 const robin = { id: 'p_robin', name: 'Robin', role: 'adult', managers: [], signsIn: true, setsBirthday: false, letsPhotos: false, canRemove: false, canInvite: false, birthday: null };
@@ -179,23 +187,73 @@ describe('the chips', () => {
     expect([...document.querySelectorAll('.ks-wish .row-title')].map((r) => r.textContent)).toEqual(['A scarf']);
   });
 
+  it('count one message with both numbers, which French reorders as it needs; with no any-time wish, just the list’s', async () => {
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, diwali, birthday], wishes: [wish('w1', 'A kite', 'c_xmas'), wish('w3', 'A book', 'c_diwali')] });
+    await show(leo, h(Person, { id: 'p_robin' }));
+    await press('Christmas');
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toMatch(/1 for Christmas$/);
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    await setLocale('fr');
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, birthday], wishes });
+    await show(leo, h(Person, { id: 'p_robin' }));
+    await press('Christmas');
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toContain('2 pour Christmas · 1 pour toute occasion');
+  });
+
+  it('go back to All once the chosen list has no wish left, and the plus then files a new one under no list', async () => {
+    const mug = { ...(wish('w9', 'A mug', null) as object), canApprove: true } as unknown as Wish;
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, diwali, birthday], wishes: [wish('w1', 'A kite', 'c_xmas'), mug, wish('w3', 'A book', 'c_diwali')] });
+    setReader({ kid: false });
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(leo), reload: async () => undefined } }, h(AddingProvider, null, h(Person, { id: 'p_robin' }), h(Plus)))));
+    await wait(30);
+    await press('Christmas');
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Robin’s list for Christmas');
+    // the only Christmas wish goes; approving the mug reloads the page
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, diwali, birthday], wishes: [mug, wish('w3', 'A book', 'c_diwali')] });
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Approve'))!.click(); });
+    await wait(30);
+    expect(chips()).toEqual(['All', 'Diwali', 'Any time']);
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Robin’s wishes');
+    await act(async () => { plusRun!(); });
+    await wait(30);
+    await typeName('A kite');
+    const pressed = [...document.querySelectorAll('.ks-pick button')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+    expect(pressed).toEqual(['Any time']);
+    // a Christmas wish coming back does not bring the Christmas chip back by itself
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(leo), reload: async () => undefined } }, h(AddingProvider, null, h(Person, { id: 'p_robin' }), h(Plus)))));
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, diwali, birthday], wishes: [wish('w1', 'A kite', 'c_xmas'), mug, wish('w3', 'A book', 'c_diwali')] });
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Approve'))!.click(); });
+    await wait(30);
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Robin’s wishes');
+  });
+
   it('show no row when there is nothing to choose between', async () => {
     routes['/people/p_robin'] = page(robin, { celebrations: [xmas, mothers], wishes: [wish('w1', 'A kite', 'c_xmas')] });
     await show(leo, h(Person, { id: 'p_robin' }));
     expect(chips()).toEqual([]);
   });
 
-  it('“Which list is it for?” offers the lists with a wish, the person’s own day and any time, the rest behind “Another list”', async () => {
+  it('“Which list is it for?” offers the lists with a wish, the person’s own day and any time, the rest behind “More lists…”', async () => {
     await show(leo, h(WishForm, { personId: 'p_robin', celebrations: [xmas, mothers, diwali, birthday], used: ['c_xmas'], onDone: () => undefined }));
     await act(async () => { const box = document.querySelector('textarea')!; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!; set.call(box, 'A kite'); box.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { document.querySelector('form')!.requestSubmit(); });
     await wait(10);
     const picks = () => [...document.querySelectorAll('.ks-pick button')].map((b) => b.textContent);
-    expect(picks()).toEqual(['Christmas', 'Robin’s birthday', 'Any time', 'Another list']);
-    await press('Another list');
+    expect(picks()).toEqual(['Christmas', 'Robin’s birthday', 'Any time', 'More lists…']);
+    const more = document.querySelector('.ks-pick button.is-more')!;
+    expect([more.textContent, more.getAttribute('aria-expanded'), more.hasAttribute('aria-pressed')]).toEqual(['More lists…', 'false', false]);
+    await press('More lists…');
     expect(picks()).toEqual(['Christmas', 'Mother’s Day', 'Diwali', 'Robin’s birthday', 'Any time']);
     expect(document.activeElement?.textContent).toBe('Christmas');
     expect(document.querySelector('.ks-pick')!.classList.contains('is-many')).toBe(true);
+  });
+
+  it('“Which list is it for?” keeps the person’s own birthday, not someone else’s they are part of', async () => {
+    const annes = celebration('c_anne', 'Anne’s birthday', { people: ['p_anne', 'p_robin'], birthdays: [{ personId: 'p_anne', turns: 50 }] } as Partial<Celebration>);
+    const solo = celebration('c_solo', 'Anne’s day', { people: ['p_anne'] });
+    await show(leo, h(WishForm, { personId: 'p_robin', celebrations: [xmas, annes, solo, birthday], used: [], onDone: () => undefined }));
+    await typeName('A kite');
+    expect([...document.querySelectorAll('.ks-pick button')].map((b) => b.textContent)).toEqual(['Robin’s birthday', 'Any time', 'More lists…']);
   });
 
   it('“Which list is it for?” offers every list where the page does not say which have a wish', async () => {
@@ -225,7 +283,32 @@ describe('a kid’s parents', () => {
     const text = await show(anne, h(Person, { id: 'p_tom' }));
     expect(text).toContain('No parents chosen yet');
     expect(text).toContain('Until parents are chosen, the admin keeps Tom’s list and says yes to the wishes others suggest.');
-    expect([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Choose'))!.textContent).toBe('Choose Tom’s parents on the Household page');
+    const choose = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose')!;
+    expect(choose.getAttribute('aria-label')).toBe('Choose Tom’s parents on the Household page');
+  });
+
+  it('an admin’s button is named as one whole sentence, “Change” where parents are chosen, in French too', async () => {
+    routes['/people/p_ada'] = page(ada);
+    await show(anne, h(Person, { id: 'p_ada' }));
+    let change = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Change')!;
+    expect(change.getAttribute('aria-label')).toBe('Change Ada’s parents on the Household page');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    await setLocale('fr');
+    await show(anne, h(Person, { id: 'p_ada' }));
+    change = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Changer')!;
+    expect(change.getAttribute('aria-label')).toBe('Changer les parents d’Ada sur la page Foyer');
+  });
+
+  it('on the kid’s own page, are said to the kid, about their list', async () => {
+    routes['/people/p_ada'] = page(ada, { keeps: false });
+    let text = await show(ada, h(Person, { id: 'p_ada' }));
+    expect(text).toContain('ParentsAnne and Robin');
+    expect(text).toContain('Anne and Robin keep your list and say yes to the wishes others suggest.');
+    expect(text).not.toContain('Ada’s list');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    routes['/people/p_tom'] = page(tom, { keeps: false });
+    text = await show(tom, h(Person, { id: 'p_tom' }));
+    expect(text).toContain('Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.');
   });
 
   it('are on the kid’s block on Family, and not on a grown-up’s', async () => {
