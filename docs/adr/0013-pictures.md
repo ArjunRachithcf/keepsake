@@ -24,10 +24,13 @@ tells the shop who looks at which wish and when.
 - **Whoever sees the wish sees its picture**; whoever may change the wish changes it.
 - **Kids**: their parents decide, per kid, whether they add photos of their own (off to begin with). Shops' pictures come
   either way, and a parent still says yes to the wish with its picture.
-- **Rows with a small picture**, the wish's first letter in colour when there is none (decided by Arjun, 2026-12-25).
+- **Rows with a small picture**, the wish's first letter in colour when there is none (decided by the user, 2026-12-25).
 
 ## Consequences
 
 - The backup grows by up to 100 KB for each wish with a picture.
 - A kid who writes their own client could send a photo as if it were the shop's; it still waits for a parent's yes.
 - Galaxus' picture server refused our test with a 403: such a wish gets its letter, or a photo of one's own.
+
+**Amended** (2026-12-25, ADR 0019): a thank-you may carry one photo or drawing (`thank_you_picture`), kept and drawn
+anew exactly as a wish's picture.

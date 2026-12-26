@@ -31,3 +31,7 @@ themselves, from the device (Apple) or from the maker's servers (Google, Outlook
 - Signing out everywhere does not end the link, since calendars do not sign in: Stop does.
 - Google and Outlook read it from the internet; on a home-only Keepsake only devices at home follow.
 - How soon a moved day shows is the calendar's choice; Google can take a day.
+
+**Amended** (2026-12-25): the feed is written in its maker's language (ADR 0015); its entries carry a celebration's
+own place and zone when it has one (ADR 0017); it lists only people its maker sees (`sees`, ADR 0018); and a yearly
+celebration whose date moves is written as each year's event, without `RRULE` (ADR 0019).

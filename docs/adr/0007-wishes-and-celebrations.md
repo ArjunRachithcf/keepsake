@@ -34,3 +34,8 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
 - Moving a wish to another celebration or to "any time" keeps its claims.
 - **Consequences**: no "list" table to keep in sync; share links point at a person (all their wishes) or at a draw
   (that celebration's list of the drawn person).
+
+**Amended** (2026-12-25, ADR 0019): a celebration says who is celebrated (`celebration_person.role`: only they
+have a list for it; the others join in), and a yearly celebration may be movable (one date per year, from the host,
+a public calendar, computed rules or a shipped table). ADR 0017: "the household's time zone" above is the rules'
+clock (`houseDay`); what a reader sees as today is their own (`myDay`).

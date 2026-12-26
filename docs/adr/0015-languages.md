@@ -1,0 +1,90 @@
+# ADR 0015: Languages
+
+Status: accepted, 2026-12-25 (decided by the user: "any language, a setting on every interface that persists").
+Built in slices 0.4, 0.5, 0.7, 2.1–2.7 and homelab 8.1. Amends ADR 0010 (the push text).
+
+## Context
+
+Keepsake speaks English only: about 280 sentences are written into the components, the server writes English into
+refusals, birthday names and the calendar feed, and dates and prices are formatted by hand. The first catalogues are
+English, French, German, Hindi and Malayalam, and an older relative opening a guest link should not meet a word they
+cannot read. Sign-in, the waiting page and invitations belong to the edge (Authentik under HomersLab), whose own
+screens Keepsake does not draw.
+
+## Decision
+
+- **The first languages are English (`en`), French (`fr`), German (`de`), Hindi (`hi`) and Malayalam (`ml`).** These
+  five codes are the whole list a language setting accepts (`/api/me/settings`, a kept person's settings, a guest
+  link, `PATCH /api/guest`); anything else is refused. Adding a language adds its code to that list and one catalogue
+  file. `en` formats as `en-GB` (day first, 24-hour).
+- **Catalogues, not literals.** A workspace package `@keepsake/i18n` holds one catalogue per language
+  (`locales/en.ts` is the typed source; the others must have the same keys and placeholders). Messages are whole
+  sentences with named placeholders in an ICU subset: placeholders, `plural`, `selectordinal`, `select` and tags for
+  emphasis or links. No sentence is put together from pieces. A key may have a `@kid` variant, used when the reader is
+  a kid. French has a `{name, de}` filter (de Anne → d'Anne). From slice 0.4 every new string is a key, with EN and FR
+  in the same PR; the extraction sweep (2.1–2.4) moves the old ones; `no-literals.test.ts` keeps them out.
+- **Address forms.** Adults are addressed respectfully, kids familiarly: French "vous" / "tu"; German "du" for
+  everyone (a family app); Hindi "आप" / "तुम"; Malayalam "നിങ്ങൾ" / "നീ". No sentence agrees in gender with a person,
+  since Keepsake does not store one: sentences are written around it. "Keepsake" stays in Latin letters in every
+  language. `docs/i18n.md` is the translator's guide.
+- **Native check.** A language that no native reader has checked on the screens is shown
+  in the picker marked "beta", not hidden. German, Hindi and Malayalam start as beta until such a reader has gone
+  through the screens; the Hindi and Malayalam address forms above need the same check.
+- **Which language a page uses.** Signed in: the person's saved language. A guest: the language chosen on that device,
+  else the link's language. Signed out (welcome, sign-in, enrol, birthday gate, error screen): the device's choice,
+  then `?l=` on the address, then `navigator.languages`, then English. A tag from `?l=` or the browser matches on its
+  first part, case ignored ("fr-CA" is `fr`, "de-AT" is `de`); a tag whose first part is not one of the five is
+  skipped, and English is the last resort. A choice made signed out is saved to the person
+  at their next sign-in. A parent sets a kept child's language. The language is known before the page is first drawn
+  (`<html lang dir>` set before React starts), so nothing flashes in English.
+- **A switch on every interface**: the account sheet; the guest page's footer, in every state; the welcome, sign-in,
+  enrol, birthday gate and error screens (`AuthFrame`).
+- **A guest link carries its language.** Its maker picks it (default: the maker's own); the address becomes
+  `/guest#<token>.<lang>`. The page splits the fragment on `.` before it checks the 43-character token, so older
+  addresses still work, and the language stays in the fragment: never in a request line, a log or the server's
+  answer to a peek beyond what the link already holds (ADR 0020).
+- **The server sends codes, the page writes words.** Refusals carry `code` (and `params`) beside the English text,
+  which stays for logs and old shells; the page shows the catalogue's sentence for the code. A birthday's name is made
+  when it is read, in the reader's language ("Anne's birthday", "L'anniversaire d'Anne"), never stored; a renamed one
+  keeps the name typed. The calendar feed is written in its maker's language. A name nobody gave reads "Someone" in the
+  reader's language.
+- **Dates, numbers and money come from `Intl`**, never from the catalogue: long and medium dates, `ListFormat`,
+  `hourCycle: 'h23'`, Latin digits, and one money format per language (a currency is written one way in each). Dates are
+  day first, weeks start on Monday and clocks are 24-hour for everyone (as today; decided 2026-12-25); where a
+  language's own long date is not day first (Malayalam: "2027 ഒക്‌ടോബർ 29") the formatter puts the parts in day, month,
+  year order. Every formatter takes an optional time zone (ADR 0017).
+- **Right to left by logical properties.** None of the five languages is written right to left, but CSS uses
+  `margin-inline`, `inset-inline`, `text-align: start` and the like from slice 0.7 on, and each catalogue says its
+  `dir`. A right-to-left language is then a catalogue with `dir: 'rtl'`, not a redesign.
+- **Scripts.** Devanagari and Malayalam use the system's fonts (no web font is shipped); `:lang(hi)` and `:lang(ml)`
+  get taller line heights. Screenshots in HI and ML on Windows and Linux are part of the checks of every screen slice
+  that adds them.
+- **Text size** (slice 0.7, same reasoning: reading comes before looks). Font sizes are in `rem`, so the browser's text
+  size applies; a "Text size: Default, Large, Larger" setting is kept on the device (app, guest page and welcome),
+  since iOS Safari does not scale `rem` with the system size. `text-size-adjust` becomes `auto` only if a real Android
+  phone with large system text shows no uneven inflation; otherwise it stays `100%` and this ADR records why.
+  Breakpoints stay in px.
+- **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
+  ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
+  changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.
+- **The service worker keeps the language.** The loaded catalogue chunk is kept through `keepShell` like the page's
+  other files, and `SHELL` is bumped, so a French guest page opens offline after one visit.
+
+## What the edge's own screens can and cannot do (HomersLab)
+
+- Authentik's built-in screens (passkey prompts, its own errors) follow the browser's language and get no switch of
+  ours. Authentik ships French and German; it ships neither Hindi nor Malayalam (to be confirmed against 2026.8.3), so
+  Hindi and Malayalam readers see those screens in English. Accepted.
+- The explanations that matter (waiting for a yes, an invitation, approved) move into Keepsake's own `/welcome`
+  (`?s=waiting|approved|invited`, ADR 0020), so they follow the five catalogues.
+- Texts that an expression policy sets can follow the request's locale; homelab reads them from
+  `authentik/texts/{en,fr,de,hi,ml}.toml`. Flow titles cannot vary per request, so they read "Keepsake". Whether
+  Authentik keeps a locale parameter through its outpost is not verified yet (`tests/authentik/run.sh` first).
+
+## Consequences
+
+- Every slice that shows text touches a catalogue; DE, HI and ML keys can follow later (2.6), EN and FR cannot.
+- German runs about 30% longer and Malayalam is long too: the pseudo-locale, length budgets in the parity check and
+  screenshots catch overflow.
+- A language with too few native readers stays "beta"; a wrong word in it is a catalogue fix, not a release of code.
+- Data stays in English codes (wish states, notice kinds); free text people type is never translated.

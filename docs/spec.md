@@ -1,4 +1,4 @@
-# Keepsake: product spec (v0.2 draft, 2026-11-25)
+# Keepsake: product spec (v0.2 draft, 2026-11-25; sections 11 to 20 added 2026-12-25)
 
 ## 1. Purpose
 
@@ -18,12 +18,14 @@ admin. Lessons kept in §10.
 ## 2. People
 
 - **Household**: from HomersLab (or the standalone household). Roles: admin, adult, kid.
-- **Adults** keep their own wishes, see everyone else's, claim and chip in, keep ideas for others, ask anonymous
-  questions, host celebrations and manage kids' wishes.
+- **Adults** keep their own wishes, see everyone else's (everyone they share a circle with since 2026-12-25, §14), claim
+  and chip in, keep ideas for others, ask anonymous questions, host celebrations and manage kids' wishes.
 - **Kids** sign in and make wishes; a parent approves each before others see it. Kids never see claims on their own
   wishes. Kids don't draw names unless the celebration's host turns it on. A kid's wishes are shared outside the
-  household only by a parent's link.
-- **Guests** (people outside the household: a godmother, cousins) never get an account. Two kinds of link (ADR 0009):
+  household only by a parent's link (since 2026-12-25 by a grown-up who shares a circle with the kid; the parents are
+  told and can stop it, §18).
+- **Guests** (people outside the household: a family friend, a relative) never get an account. Two kinds of
+  link (ADR 0009; share links revised 2026-12-25, §18):
   - a **share link** to one person's wishes, made by another grown-up of the household (a kid's: a parent), never
     by the person, since it shows what is taken: view and claim with a name;
   - a **personal draw link** to one celebration, made by its host: the guest joins that draw, sees their own person
@@ -35,8 +37,8 @@ admin. Lessons kept in §10.
 
 | Object | Meaning |
 |---|---|
-| **Wish** | Belongs to the person it is for. Name, optional link, price (household currency, no default), quantity, note, *most wanted*. **For one celebration or for any time** (ADR 0007). Added by the person, a manager, or as a suggestion by anyone |
-| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year. A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a parent does for a kid who has never signed in). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
+| **Wish** | Belongs to the person it is for. Name, optional link, price (household currency, no default; in the currency it was typed in since 2026-12-25, §12), quantity, note, *most wanted*. **For one celebration or for any time** (ADR 0007). Added by the person, a manager, or as a suggestion by anyone |
+| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a parent does for a kid who has never signed in). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
 | **A celebration's list** (for a person) | Their wishes for that celebration plus their any-time wishes. A wish given once is gone everywhere |
 | **Suggestion** | A wish someone else adds for you: you approve or decline it |
 | **Idea** | A gift idea an adult keeps **for** a person, shared with the other givers, never shown to that person |
@@ -99,11 +101,11 @@ out of git (`seed/` is ignored). ADR 0005.
 
 ## 6. Notifications
 
-In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake": never a gift, a wish, a giver, a person
-or even what kind of thing, so a lock screen and the push service give nothing away; the app shows what is new ("Your
-draw is ready", "Leo answered your question") once opened, as the person. Questions, reminders and reveals come in the
-08:00 batch (ADR 0008). "Remind me" sends one a set number of days before each of a person's celebrations; a
-celebration's own people hear of it a week before.
+In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake": never a gift, a wish, a giver, a person or
+even what kind of thing, so a lock screen and the push service give nothing away; the app shows what is new ("Your draw
+is ready", "Leo answered your question") once opened, as the person. Questions, reminders and reveals come in the 08:00
+batch (ADR 0008), at 08:00 in each person's time zone since 2026-12-25 (§13). "Remind me" sends one a set number of days
+before each of a person's celebrations; a celebration's own people hear of it a week before.
 
 ## 7. Milestones
 
@@ -133,16 +135,17 @@ celebration's own people hear of it a week before.
 2026-11-25: logo A, the Tied K. Replaced 2026-12-24 by the Kept Orb: a K whose arms hold a violet circle, the new
 look's own shape; the icons stand on deep teal.
 
-2026-12-24: "Share the cost with others" (a group gift) is on the list only for wishes of 100 or more in the
-household's currency; for the others it is inside "I'll get it".
+2026-12-24 (each price keeps its own currency since 2026-12-25, §12): "Share the cost with others" (a group gift) is
+on the list only for wishes of 100 or more in the household's currency; for the others it is inside "I'll get it".
 
-2026-11-25 (M2, decided by default, open to change): kids see no claims or shares of anyone and do not claim; givers
-see who chipped in, whether it is enough and their own share, never each other's amounts nor the total (Gate,
-2026-11-26: with two sharers the total less your own is the other's; and a refusal for going over the target would let
-a giver find it, so only a share alone is kept within the target); a wish
+2026-11-25 (M2, decided by default, open to change; what kids may do to their own list amended 2026-12-25, §16): kids
+see no claims or shares of anyone and do not claim; givers see who chipped in, whether it is enough and their own share,
+never each other's amounts nor the total (Gate, 2026-11-26: with two sharers the total less your own is the other's; and
+a refusal for going over the target would let a giver find it, so only a share alone is kept within the target); a wish
 is either claimed or a group gift, not both; the person learns a gift was given on the day after the latest of the
 occasion kept when it was marked given, the wish's current occasion and the day it was given, so the reveal only ever
-moves later, and once revealed it stays revealed (ADR 0003); a giver who leaves the household takes their claims that
+moves later (since 2026-12-25 that day is the recipient's, on the zone they have held for 48 hours; a kid's never by
+the kid, §13), and once revealed it stays revealed (ADR 0003); a giver who leaves the household takes their claims that
 are only claimed and their shares of group gifts not yet given along, and leaves bought and given ones behind, unnamed.
 
 2026-11-25 (M3, decided by default, open to change; ADR 0004): one draw per celebration and year; the host picks who
@@ -151,7 +154,8 @@ is secret, gifts between its people name no giver to anyone but the giver; a dra
 someone opened theirs only before the day and not once a gift is bought since the draw; a re-draw is told in the app
 (everyone opens theirs again), by push from M5; a celebration without a host has its draw run by an admin.
 
-2026-11-25 (M4, decided by default, open to change; ADR 0005, 0008, 0009): a question reaches its person at 08:00 the day
+2026-11-25 (M4, decided by default, open to change; ADR 0005, 0008, 0009; the 08:00 and "one share link per guest"
+are amended by §13 and §18): a question reaches its person at 08:00 the day
 after it was asked; kids do not ask, and a kid's questions go to the kid's parents, who answer them; 3 open questions per
 asker and person; a declined question is shown to its asker only; ideas are for grown-ups other than the person, never
 kids; one share link per guest (labelled), a guest session from the link (see below: on up to two devices); guests see gifts without anyone's
@@ -176,8 +180,8 @@ After its fourth review: only whoever may make a link now gives it a new address
 and a new address shows (in the list, and on the guest's page with when the earlier one was last used); the device
 cookie is __Host- and gets a fresh value at every first exchange.
 
-2026-11-25 (M5, decided by default, open to change; ADR 0010, 0011): notices are pointers built when read, made only
-from what their person may know; every push is one fixed encrypted message, sent after the answer, to known push
+2026-11-25 (M5, decided by default, open to change; ADR 0010, 0011; the batch's 08:00 is amended by §13): notices
+are pointers built when read, made only from what their person may know; every push is one fixed encrypted message, sent after the answer, to known push
 services only; the VAPID key is kept like the sealing key; a device's subscription ends with its session; the morning
 batch at 08:00 also brings reminders (a week before for a celebration's people, "Remind me" for anyone, 1 to 60 days),
 reveal dates and "say thank you"; a thank-you is written once per gift by its person (a kid's parent with the kid) and
@@ -217,9 +221,10 @@ Buying, payment, shop integrations, price tracking, public registries for strang
 - Never let the first visitor become admin; never let a security setting live only in an editable database row.
 - A sign-in through the identity provider must work on an empty install (Wishlist's first OIDC sign-in looped).
 
-2026-12-25, decided by Arjun: any grown-up adds a child from Family (`POST /children`), under HomersLab too, and is one of
-their parents; the form says it is for parents and legal guardians only, and nothing is added until they confirm they are
-one. The child has a birthday from the start. A parent, not only an admin, makes and cancels their kid's sign-in link.
+2026-12-25, decided by the user: any grown-up adds a child from Family (`POST /children`), under HomersLab too, and is
+one of their parents; the form says it is for parents and legal guardians only, and nothing is added until they confirm
+they are one. The child has a birthday from the start. A parent, not only an admin, makes and cancels their kid's
+sign-in link.
 
 
 **The day to celebrate on** (2026-12-25). A celebration may be celebrated on another day than its own, all day or from
@@ -247,3 +252,156 @@ page and the family's it asks "a wish or a celebration?"; on a list, a person or
 wish, in one tap. Kids make none, and their plus adds a wish. With nothing planned together the front page offers it to
 grown-ups. A new one starts with only whoever makes it; one tap ticks everyone, the adults or the kids. It lands on its
 page with what comes next (wishes, the draw); "Not sure of the day?" comes after the lists.
+
+## 11. Languages (decided 2026-12-25; ADR 0015)
+
+- Keepsake reads in **English, French, German, Hindi and Malayalam** (`en`, `fr`, `de`, `hi`, `ml`); a language setting
+  accepts these five codes and nothing else. A language no native reader has checked on the
+  screens is marked "beta" in the picker (German, Hindi and Malayalam to begin with).
+- A language switch on every interface, remembered: the account sheet, the guest page's footer, and the welcome,
+  sign-in, enrol, birthday gate and error screens. Signed in, the saved language wins; a guest, the device's choice,
+  then the link's; signed out, the device's choice, `?l=`, the browser's languages, English. A parent sets a kept
+  child's language.
+- Adults are addressed respectfully and kids familiarly (French vous/tu, German du for all, Hindi आप/तुम, Malayalam
+  നിങ്ങൾ/നീ); "Keepsake" stays in Latin letters. Translations follow `docs/i18n.md`.
+- Dates, numbers and money come from `Intl`: dates written out day first, weeks from Monday, 24-hour clocks, Latin
+  digits, for everyone.
+- A guest link carries its language (`/guest#<token>.<lang>`). The server sends refusal codes, birthday names in the
+  reader's language, and the calendar feed in its maker's.
+- Larger text: sizes in `rem`, and "Text size: Default, Large, Larger" on the device (app, guest page, welcome).
+- Under HomersLab, the edge's own screens follow the browser and are in English for Hindi and Malayalam readers;
+  the waiting, invited and approved explanations are Keepsake's (§19).
+
+## 12. Money (decided 2026-12-25; ADR 0016)
+
+Amends §3's "household currency, no default" for a wish's price.
+
+- A price, a group gift's target and a draw's budget **keep the currency they were typed in**; stored amounts never
+  change. New ones start in the household currency; for a wish's price a person may pick another (typing "¥1,299" or
+  "45 €" does). A target is in its wish's currency and a budget in the household currency (below).
+- Each person, and each guest link, has a currency to read in; amounts in another currency show "about EUR 8" from a
+  daily rate (all rates against EUR, one request a day), "(rate of 12 Dec)" when older, and the original price alone
+  when there is no rate or egress is off.
+- Draw budgets are in the household currency, frozen with the draw; group gifts in the wish's currency.
+- Changing the household currency changes only where new prices start: "The 37 prices already here stay in EUR."
+- Amounts up to 100,000,000,000 minor units. A price box accepts "50.-", "1'299.50", "39,90", "1,29,900", "€20", "20 kr".
+
+## 13. Clocks (decided 2026-12-25; ADR 0017)
+
+Amends §6 and the §8 lines that put the morning batch and a question's delivery at 08:00 (on the household's clock;
+`question.deliver_at` in `db/schema.ts` says so): both become 08:00 in each person's own zone.
+
+- Each person has a time zone (automatic from the device by default); "today", countdowns, the news and reminders
+  follow it. Rules that must be one instant for everyone (a draw's reveal, a guest link's end) stay on the household's
+  clock.
+- Every clock time says whose it is; when zones differ, both: "19:00 for you (21:00 in {place})". A celebration may
+  have its own place and zone.
+- A gift becomes received on its person's own day, on the zone they have held for 48 hours: a zone set since shows
+  at once but moves no reveal until then, and a kid's own change never moves it (only a parent's choice does), so
+  nobody learns of a gift early by changing the clock. A grown-up who keeps a far eastern zone learns of their own
+  gifts on that zone's day after; that bound is known and accepted (ADR 0017).
+- The news reaches each person at 08:00 in their zone, with the daily cover push to every device of that zone; a
+  question arrives at the asked person's 08:00, on their rule zone (held for 48 hours), so moving one's zone never
+  narrows when a question was asked to less than a day; a kid's question reaches the kid's parents at 08:00 in the
+  kid's rule zone.
+- Quiet nights: immediate pushes wait from 21:00 to 08:00 unless the person turns night pushes on; security news
+  pushes at once.
+
+## 14. Circles (decided 2026-12-25; ADR 0018, Model R)
+
+Amends §2 "Adults ... see everyone else's".
+
+- Admins (and a circle's stewards, for its members) make named circles: homes ("Household", with a place and "Where
+  parcels go") and kin ("Cousins", "Relatives abroad"). **You see a person if you share a circle with them**; admins see
+  everyone; keepers see whom they keep.
+- Circles decide Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
+  celebration or a draw, suggesting, claiming, asking, reminders, and who may make and see guest links.
+- People of a celebration other than a birthday who share no circle see only that celebration's wishes of each
+  other, from 60 days before its day to 7 days after. Whoever claimed or chipped in keeps seeing that wish.
+- A person is in at most one home. Its parcel note is for grown-ups who share a circle with someone of that home,
+  never kids, guests or anyone signed out; no customs line.
+- On the day circles ship, one circle "Family" holds everyone, and new people join it: nothing changes until the
+  owner shapes them. Someone in no circle sees themselves; admins and hosts are told to place them (a host only in
+  circles they steward).
+
+## 15. Kept people and joining (decided 2026-12-25; ADR 0018)
+
+- People without an account (an older relative, a small child) are kept by family members: a birthday (the year
+  optional), circles, a list, a place on Family and the Year; no notices.
+- When someone signs up with a kept person's name, their keepers and the admins are asked "the same person?"; yes joins
+  the two (the kept one's birthday, parents, wishes and circles stay), no leaves them apart.
+- A birth year is optional for everyone; ages show by default, and anyone may hide theirs (a kid too, parents told).
+- "Add a child" stays open to every grown-up under "Manage", with the guardian wording (the 2026-12-25 line after §10); the
+  child joins the adder's home circle. Whether to narrow it is decided once circles are in use.
+- "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account.
+
+## 16. Kids and parent notices (decided 2026-12-25; ADR 0018)
+
+Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
+
+- A kid may remove, edit, decline, change their birthday, edit their sizes and likes, thank and sign out on their
+  own. Their parents are told (on by default, a switch each) and can put things back: a removed wish is kept 30 days
+  (one somebody claimed or chipped in for is kept as long as its gift),
+  an edit keeps the earlier text, a declined suggestion can be brought back.
+- A kid's removal never destroys a gift someone already claimed or bought: the giver's claim stays, and givers are
+  told at the morning batch that it is off the list.
+- A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
+- "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
+  recipient; never a claim.
+
+## 17. Festivals (decided 2026-12-25; ADR 0019)
+
+Amends §3 Celebration "Recurring ones ... come back each year".
+
+- A celebration says **who is celebrated** and who joins in; only the celebrated have a list for it.
+- A yearly celebration may move ("Every year, the date moves"): Easter, Mother's Day, a festival that follows a lunar
+  calendar. Its date comes, in order, from the host's own entry, the public holiday calendar of the server's country
+  and the countries admins add (when egress is on), computed rules, a shipped table, and otherwise the host is asked
+  60 days ahead. A date is fixed within 60 days or once a draw exists. Existing celebrations are never converted
+  without the host's yes.
+- The day after: "{name} was yesterday", with what was received and given, for a week. Presets named in the reader's
+  and the family's languages.
+
+## 18. Guest links (revised 2026-12-25; ADR 0020)
+
+Amends §2 Guests, §2 Kids "shared outside the household only by a parent's link" and the 2026-12-25 line on links
+that end.
+
+- One link for 1 to 8 people, made by a grown-up who shares a circle with each of them; each listed kid's parents are
+  told and can stop it. Its existence is seen by its maker, admins, the kids' parents and grown-ups who share a circle
+  with someone on it; never by someone on it (save a listed kid's listed parent, below). Each viewer sees only the
+  people on it (and its maker) whom they see anyway, and its label only when they see everyone on it.
+- When a listed kid's parent is on the link too, the kid's safeguard comes first: that parent is told only about "a
+  link to {kid}'s list" and can stop it, and what they are shown leaves out themselves, everyone else on it but
+  their own kids, and its label.
+  A kid added later brings the same notice to their parents.
+- It ends at a time (by default a week after the next celebration everyone on it shares), after a number of visits,
+  or both; its maker changes label, language, currency, people and limits later. A visit is a new device: a device
+  that holds the link is never counted again. Two devices at most, as before.
+- In the link's language and currency, which the guest can switch. Before "Open" the page says who sent it and whose
+  lists it holds, without spending anything. A ready message to send (Share, WhatsApp, Copy).
+- After the day the guest sees what they gave and its thank-you; a guest is named to the receiver unless they switch
+  it off.
+- Guest paths do not change.
+
+## 19. Joining and who waits (decided 2026-12-25; ADR 0020; HomersLab)
+
+- The welcome has three doors: sign in, new in the family, and "got a link". The waiting, approved and invited pages
+  are Keepsake's (`/welcome?s=…`), in every language.
+- Another adult of the edge's hosts group invites and approves, as before only from home; a host is not a Keepsake
+  admin. The applicant gets a mail when let in; a denied one is not told.
+- Keepsake shows admins and hosts who waits (first name and sign-up day only, dropped on decision and after 30 days),
+  from a roster the home server pushes over its internal network; a host may place an applicant only in circles that
+  host stewards, any other circle waits for an admin.
+
+## 20. What leaves the box (decided 2026-12-25; ADR 0016, 0019, `docs/security.md`)
+
+Everything below goes through the one egress client, behind `KEEPSAKE_EGRESS` and its own switch, with the generic
+client name `Keepsake/<version>`. With egress off nothing is sent: original prices only, typed or computed dates.
+
+| Feature | Request | What the other side learns |
+|---|---|---|
+| Rates (`KEEPSAKE_RATES`) | one a day, all rates against EUR, one fixed host | the home's address and the client name; not which currencies the family uses |
+| Holiday calendars (`KEEPSAKE_HOLIDAYS`) | one per listed country, about monthly | the home's address, the client name and the countries listed; no names or dates of birth |
+| Push | as today | unchanged: the payload stays `{"v":1}` |
+| Shop pages | as today (ADR 0011) | unchanged |

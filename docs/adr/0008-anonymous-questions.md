@@ -30,3 +30,6 @@ question, one answer, no chat. The asker is never sent to the person.
 - **Declined** questions are shown to their asker only ("they'd rather not say"); everyone else sees nothing.
 - **Taking back**: the asker until the batch; after it only an admin removes one, audited as who removed which.
 - **Storage**: only `questions/questions.ts isAsker` reads the asker, comparing it with the caller; nothing returns it.
+
+**Amended** (2026-12-25): a question arrives at 08:00 in the asked person's time zone, not the household's (ADR
+0017). Named questions sit beside anonymous ones, and an answer is told at once to everyone who can see it (ADR 0019).

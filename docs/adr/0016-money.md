@@ -1,0 +1,79 @@
+# ADR 0016: Money: a price keeps its currency
+
+Status: accepted, 2026-12-25 (decided by the user: "pull a current rate; the server's and a person's currency can
+differ"; a group gift uses the wish's own currency). Built in slices 0.3b, 1.1, 1.14, 3.1–3.4. Amends ADR 0011 (the
+preview keeps the page's currency).
+
+## Context
+
+Every amount is an integer in minor units of one household currency (`setting.currency`), with no currency of its own.
+A price typed in one currency in a household that uses another ("¥1,299" typed where the household uses EUR) is
+saved as EUR 1,299; changing the household currency relabels every price already there; a reader in another country
+reads the household's currency. The cap of 100,000,000 minor units (1,000,000 in a two-decimal currency) is too low
+for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices with no currency at all.
+
+## Decision
+
+- **A price keeps the currency it was typed in.** `wish.price_currency`, `group_gift.currency` and
+  `draw.budget_currency` (migration `money_columns`, backfilled with the household currency). Stored amounts never
+  change afterwards, whoever reads them and whatever the household currency becomes.
+- **New amounts are stamped.** From slice 0.3b every write stamps the household currency on a new price, target or
+  budget; from 3.1 the person may pick another for a wish's price only (a currency chip beside the amount; "¥1,299" or
+  "45 €" typed sets it; "$" asks which dollars unless the typist already uses one). A group gift's target stays in its
+  wish's currency and a draw's budget in the household currency (below). A write is refused only when neither a currency
+  is given nor a household currency exists. Import stamps the household currency.
+- **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
+  any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
+  (reachable through `setCurrency(null)` after a group gift or a budget was made); otherwise
+  `money_columns` would stamp a NULL currency on them. An invented placeholder currency (`XXX`) was rejected: it would
+  show on every price.
+- **Codes are ISO 4217, checked with `Intl`** (`money/currencies.ts`: `isCurrency`, `minorDigits`), so a currency
+  with no minor unit (JPY) or three (KWD) is stored correctly. An unknown code is refused.
+- **Caps** rise to 100,000,000,000 minor units in the three CHECKs (`group_gift_target`, `share_amount`,
+  `draw_budget`, three table rebuilds, safe since ADR 0021), in `validate.ts`, wherever a route or the preview writes
+  the cap, and in `openapi.yaml`.
+- **The preview keeps the page's currency** (amends ADR 0011, "the price kept only in the household's currency"). A page
+  that gives 479.00 EUR proposes EUR 479.00 in a household that uses another currency. The look-up of the shop's page
+  for a country that pays in the household's currency stays and wins when it finds a price (shops set their own prices;
+  Keepsake never converts to fill a price in).
+- **Each person sees "about" in their own currency.** `person.currency` (slice 0.2; default: the household's) and
+  `guest_link.currency` (default: the maker's choice, else the household's). An answer carries the stored amount and
+  currency, and, when a rate is known and the reader's currency differs, `approx` built in `view.ts` for that reader:
+  whole units below 200, three significant figures above. "¥1,299 · about EUR 8". The figure is a hint, never stored,
+  never used in a rule.
+- **Rates: one request a day.** `money/rates.ts` asks a public service that publishes the European Central Bank's
+  reference rates (Frankfurter; its current host and path are confirmed before the default is written) for **all**
+  rates against EUR, once a day, as its own job, so the request does not show which currencies the family uses. Cross
+  rates go through EUR. About 30 currencies are covered; for the others only the original price shows. Rows:
+  `fx_rate(code, per_eur, as_of, fetched_at)`; a malformed answer keeps the old rows. Through the one egress client
+  (ADR 0011), with the generic client name (below). Settings: `KEEPSAKE_RATES` (on by default, off with
+  `KEEPSAKE_EGRESS=off`), `KEEPSAKE_RATES_HOST` for a self-hosted copy of the service.
+- **Old or no rate.** A rate fetched today: "about EUR 8". An older one: "about EUR 8 (rate of 12 Dec)". None, or
+  egress off: the original price only.
+- **Draw budgets** are typed in the household currency and their currency is frozen with the draw
+  (`budget_currency`); each participant sees "About EUR 50 (about ¥8,000 for you)".
+- **Group gifts** are in the wish's currency; each share is in it too, with `approx` for the reader. "The gift costs"
+  is prefilled from the price (1.14). Whether a reader may be offered "share the cost" (`gift.shareOffered`) is decided
+  on the server after the visibility filter. How the 100-or-more rule of 2026-12-24 reads a price in another currency
+  is left to slice 3.3c, which records it here.
+- **Changing the household currency** changes only what new prices start in. The confirmation says so: "The 37 prices
+  already here stay in EUR. New prices and draw budgets start in SEK."
+- **Prices saved in the household currency that were not** (before 3.1): admins get a one-time list of outliers ("Prices
+  that look like another currency") to relabel by hand. Nothing is relabelled by itself.
+- **Typing a price** (1.1): `parseMoney` accepts "50.-", "1,299", "1'299.50", "39,90", "1 299,50", "1,29,900",
+  and an amount with a currency word, symbol or code before or after it ("20 kr", "€20", "EUR 20", "20 CHF"), with the
+  same test vectors as the server's `minorUnits`. A comma followed by exactly two digits at the end is a decimal;
+  otherwise it groups thousands.
+- **The client name.** The egress client's User-Agent becomes the generic `Keepsake/<version>`: today's names the
+  repository and its owner (`net/egress.ts`), which every shop, push service, rate and calendar service would read.
+  ADR 0011 already promised `Keepsake/<version>`.
+
+## Consequences
+
+- Sums across currencies do not exist: Keepsake shows each amount in its own currency and a per-reader hint.
+- A rate service with no promise of stability can change or stop; the original price is always there, and an admin can
+  point Keepsake at a copy (`KEEPSAKE_RATES_HOST`) or switch it off.
+- The rate service learns the home's address and the client name once a day; nothing about the family. Recorded in
+  `docs/security.md` ("What leaves the box").
+- Three table rebuilds in `money_columns`; the snapshot test proves every answer for every seeded viewer is byte for
+  byte the same before and after, and the release is dry-run on a copy of production.

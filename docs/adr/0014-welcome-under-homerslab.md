@@ -41,3 +41,7 @@ edge's sign-in has to start as a whole page: it sets its own cookie and checks w
 - Offline, the worker serves the kept page and the welcome says it cannot reach Keepsake, without a button.
 - A member who opens `/welcome` signed in (a bookmark, Back) sees it too; "Sign in" goes through and home at once.
 - Anyone can read the sign-in address; it is the edge's public start of sign-in and leads nowhere they could not go.
+
+**Amended** (2026-12-25, ADR 0020): `/welcome` takes `?s=waiting|approved|invited` and `?l=<language>`, read by the
+page only (`/api/welcome` stays the same bytes for everyone), and offers three doors: sign in, new in the family
+(`KEEPSAKE_JOIN_URL`) and "got a link".
