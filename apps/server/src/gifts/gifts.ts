@@ -355,16 +355,24 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
  * Makes a wish a group gift with a target, in the wish's own currency (the household's for a wish without a price), the
  * gift's for good (ADR 0016); not one somebody has claimed.
  */
-export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number): Wish {
+/**
+ * Makes a wish a group gift with a target, and, with `myShareMinor`, chips in at once (slice 1.14: "The gift costs" and
+ * "Your share" in one sheet). The share is a share like any other: at most the target, and counted in the day's changes.
+ */
+export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number, myShareMinor: number | undefined, today: string): Wish {
   const w = giving(db, me, wishId);
   listed(w);
   const code = w.priceCurrency ?? stampCurrency(db);
   if (!code) throw new Refused(409, 'no_currency_yet');
+  if (myShareMinor !== undefined && myShareMinor > targetMinor) throw new Refused(409, 'over_target');
   db.transaction((tx0) => {
     const tx = asDb(tx0);
     if (groupOf(tx, w.id)) throw new Refused(409, 'group_gift_already');
     if (tx.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, w.id)).get()) throw new Refused(409, 'taken');
     tx.insert(t.groupGift).values({ wishId: w.id, organizerId: me.id, targetMinor, currency: code, state: 'open', createdAt: ts(), updatedAt: ts() }).run();
+    if (myShareMinor === undefined) return;
+    countShareChange(tx, me, w.id, today);
+    tx.insert(t.share).values({ id: ulid(), wishId: w.id, giverId: me.id, amountMinor: myShareMinor, createdAt: ts(), updatedAt: ts() }).run();
   });
   return w;
 }

@@ -137,6 +137,10 @@ look's own shape; the icons stand on deep teal.
 
 2026-12-24 (each price keeps its own currency since 2026-12-25, §12): "Share the cost with others" (a group gift) is
 on the list only for wishes of 100 or more in the household's currency; for the others it is inside "I'll get it".
+Since 2026-12-26 (slice 1.14) its sheet has two fields: "The gift costs", filled in from the price, and "Your share",
+which may stay empty; whoever starts it chips in with the same tap, a share like any other (at most the target, one of
+the day's three changes). What it costs below the wish's price is asked first, since the group gift reads "Enough"
+once the shares reach it.
 
 2026-11-25 (M2, decided by default, open to change; what kids may do to their own list amended 2026-12-25, §16): kids
 see no claims or shares of anyone and do not claim; givers see who chipped in, whether it is enough and their own share,

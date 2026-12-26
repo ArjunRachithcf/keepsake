@@ -11,6 +11,7 @@ import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { t } from './i18n';
 import { still } from './motion';
+import { toast } from './toast';
 import { useSwipe } from './swipe';
 import { WhenSheet, type Occasion } from './when';
 
@@ -122,8 +123,9 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
       </span>}
       <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={said} wish={wish} to={to} occasion={occasion} guest={guest}
         onShare={shareable ? () => { setWhen(false); setSheet('group'); } : undefined} />
-      <Sheet title={sheet === 'chip' ? 'Chip in' : 'Share the cost with others'} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
-        {sheet && cur && <AmountForm currency={cur} wish={wish} kind={sheet} onDone={() => { setSheet(null); onChanged(); }} />}
+      <Sheet title={sheet === 'chip' ? 'Chip in' : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+        {sheet === 'chip' && cur && <AmountForm currency={cur} wish={wish} onDone={() => { setSheet(null); onChanged(); }} />}
+        {sheet === 'group' && cur && <GroupForm currency={cur} wish={wish} to={to} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>
     </>
   );
@@ -140,11 +142,10 @@ function Act({ children, onClick, disabled, primary, plain, pressed, label }: {
   );
 }
 
-function AmountForm({ currency, wish, kind, onDone }: { currency: string; wish: Wish; kind: 'chip' | 'group'; onDone: () => void }) {
+/** "Chip in" or "Change my share" on an open group gift: your share alone. */
+function AmountForm({ currency, wish, onDone }: { currency: string; wish: Wish; onDone: () => void }) {
   const id = useId();
-  const g = wish.gift!;
-  const start = kind === 'chip' ? g.group?.myShareMinor ?? null : wish.priceMinor;
-  const [text, setText] = useState(toMoneyText(start, currency));
+  const [text, setText] = useState(toMoneyText(wish.gift!.group?.myShareMinor ?? null, currency));
   const [error, setError] = useState<string | null>(null);
   const [saving, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
@@ -154,22 +155,76 @@ function AmountForm({ currency, wish, kind, onDone }: { currency: string; wish: 
     const minor = typed ? typed.minor : 0;
     if (!minor) return setError('An amount, like 30 or 30.50.');
     if (!guard.start()) return;
-    try {
-      if (kind === 'chip') await api(`/wishes/${wish.id}/group/share`, { method: 'PUT', body: { amountMinor: minor } });
-      else await api(`/wishes/${wish.id}/group`, { method: 'POST', body: { targetMinor: minor } });
-      onDone();
-    } catch (err) { setError(message(err)); } finally { guard.end(); }
+    try { await api(`/wishes/${wish.id}/group/share`, { method: 'PUT', body: { amountMinor: minor } }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   return (
     <form onSubmit={save} noValidate>
-      <Notice>{kind === 'chip'
-        ? 'The others giving see that you chipped in, never how much. Nobody sees the total, only whether it is enough.'
-        : 'Everyone giving to them can chip in. They never see it.'}</Notice>
-      <Field label={kind === 'chip' ? `Your share (${currency})` : `What it costs (${currency})`} id={`${id}-a`}>
+      <Notice>The others giving see that you chipped in, never how much. Nobody sees the total, only whether it is enough.</Notice>
+      <Field label={`Your share (${currency})`} id={`${id}-a`}>
         <input className="input" id={`${id}-a`} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
       </Field>
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{kind === 'chip' ? 'Chip in' : 'Start the group gift'}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>Chip in</button>
+    </form>
+  );
+}
+
+/** What a typed amount is: nothing, not a number, in another currency, or its minor units. */
+const readAmount = (text: string, currency: string): number | null | 'nan' | 'other' => {
+  const typed = parseMoney(text, currency);
+  if (typed === null) return null;
+  if (typed === undefined || typed.minor <= 0) return 'nan';
+  return namesOther(typed, currency) ? 'other' : typed.minor;
+};
+
+/**
+ * "Share the cost with others" (slice 1.14): what the gift costs, filled in from the wish's price, and your own share
+ * in the same sheet, so whoever starts a group gift chips in with the same tap (`myShareMinor`) or leaves it for later.
+ * What it costs below the wish's price is asked first: the group gift would read "Enough" before the price is reached.
+ * Both amounts are in the household's currency until slice 3.3c brings the wish's own.
+ */
+export function GroupForm({ currency, wish, to, onDone }: { currency: string; wish: Wish; to: string; onDone: () => void }) {
+  const id = useId();
+  const ask = useConfirm();
+  const [costs, setCosts] = useState(toMoneyText(wish.priceMinor, currency));
+  const [share, setShare] = useState('');
+  const [error, setError] = useState<{ at: 'costs' | 'share'; text: string } | null>(null);
+  const [saving, guard] = useBusy();
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = readAmount(costs, currency);
+    if (target === 'other') return setError({ at: 'costs', text: t('amount.otherCurrency', { currency }) });
+    if (target === null || target === 'nan') return setError({ at: 'costs', text: t('group.costsNotANumber') });
+    const mine = readAmount(share, currency);
+    if (mine === 'other') return setError({ at: 'share', text: t('amount.otherCurrency', { currency }) });
+    if (mine === 'nan') return setError({ at: 'share', text: t('group.shareNotANumber') });
+    if (mine !== null && mine > target) return setError({ at: 'share', text: t('group.shareOver') });
+    setError(null);
+    if (wish.priceMinor !== null && target < wish.priceMinor && !(await ask({
+      title: t('group.belowTitle', { amount: shortMoney(target, currency) }),
+      body: t('group.belowBody', { price: shortMoney(wish.priceMinor, currency), amount: shortMoney(target, currency) }),
+      confirm: t('group.belowYes'), dismiss: t('group.belowNo'),
+    }))) return;
+    if (!guard.start()) return;
+    try {
+      await api(`/wishes/${wish.id}/group`, { method: 'POST', body: mine === null ? { targetMinor: target } : { targetMinor: target, myShareMinor: mine } });
+      onDone();
+      toast({ text: mine === null ? t('toast.groupStarted') : t('toast.groupStartedShare', { amount: shortMoney(mine, currency) }) });
+    } catch (err) { setError({ at: 'share', text: message(err) }); } finally { guard.end(); }
+  };
+  return (
+    <form onSubmit={save} noValidate>
+      <Notice>{t('group.about', { name: to })}</Notice>
+      <Field label={t('group.costs', { currency })} id={`${id}-costs`}>
+        <input className="input" id={`${id}-costs`} inputMode="decimal" value={costs} onChange={(e) => setCosts(e.target.value)} autoComplete="off" maxLength={24} aria-invalid={error?.at === 'costs' || undefined} />
+      </Field>
+      {error?.at === 'costs' && <Notice kind="error">{error.text}</Notice>}
+      <Field label={t('group.myShare', { currency })} id={`${id}-share`} hint={t('group.myShareFoot')}>
+        <input className="input" id={`${id}-share`} inputMode="decimal" value={share} onChange={(e) => setShare(e.target.value)} autoComplete="off" maxLength={24}
+          aria-describedby={`${id}-share-hint`} aria-invalid={error?.at === 'share' || undefined} />
+      </Field>
+      {error?.at === 'share' && <Notice kind="error">{error.text}</Notice>}
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{t('group.start')}</button>
     </form>
   );
 }

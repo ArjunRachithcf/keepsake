@@ -40,6 +40,8 @@ const messages = {
   'toast.timeZoneSaved': 'Time zone saved.',
   'toast.pricesInSaved': 'Saved: prices in {currency}.',
   'toast.pricesInFamily': 'Saved: prices in the family’s currency.',
+  'toast.groupStarted': 'Group gift started.',
+  'toast.groupStartedShare': 'Group gift started, with your share of {amount}.',
 
   // what a kid removed from their list, on the kid's page for whoever keeps the kid (pages/Person.tsx, slice 1.13);
   // {name} is the kid's name, {wish} the wish's, {list} a celebration's name, {when} "today", "yesterday" or "on 26 Nov"
@@ -85,6 +87,22 @@ const messages = {
   'budget.bigBody': 'That is more than most presents cost. Is it the budget in {currency}?',
   'budget.bigYes': 'Yes, that is right',
   'amount.otherCurrency': 'Amounts here are in {currency}. Type the amount in {currency}.',
+  // sharing the cost (gift.tsx, slice 1.14): one sheet with what the gift costs (filled in from the wish's price) and
+  // your own share, which may stay empty; {name} is whose wish it is, {currency} is the household's currency code, {amount} and {price} amounts
+  // already written ("CHF 120"). belowTitle/belowBody: asked when what it costs is below the wish's price
+  'group.title': 'Share the cost with others',
+  'group.about': 'Everyone giving to {name} can chip in. {name} never sees it.',
+  'group.costs': 'The gift costs ({currency})',
+  'group.myShare': 'Your share ({currency})',
+  'group.myShareFoot': 'Leave it empty to chip in later. The others see that you chipped in, never how much.',
+  'group.costsNotANumber': 'What the gift costs is a number, like 159 or 159.50.',
+  'group.shareNotANumber': 'Your share is a number, like 40 or 40.50, or leave it empty.',
+  'group.shareOver': 'Your share is at most what the gift costs.',
+  'group.belowTitle': 'Start at {amount}?',
+  'group.belowBody': 'The wish says it costs {price}. The group gift is enough once the shares reach {amount}.',
+  'group.belowYes': 'Yes, start it',
+  'group.belowNo': 'Change it',
+  'group.start': 'Start the group gift',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
