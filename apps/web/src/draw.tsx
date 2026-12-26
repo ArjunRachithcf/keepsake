@@ -19,7 +19,11 @@ import { t } from './i18n';
 
 /** An instant as the datetime-local field shows it: typed in the device's zone, which the field names (ADR 0017). */
 const toLocalInput = (iso: string | null) => (iso ? toZoned(iso) : '');
-const fromLocalInput = (v: string) => (v ? fromZoned(v) : null);
+/** The instant of what the field holds; undefined where it is not a time (a year of five digits, which the field takes). */
+const fromLocalInput = (v: string): string | null | undefined => {
+  if (!v) return null;
+  try { return fromZoned(v); } catch { return undefined; }
+};
 const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 /** How long the reveal plays (the orb that fills the card, and the name that springs out of it). */
@@ -230,9 +234,11 @@ export function drawInput(o: DrawOptions, currency: string | null): DrawInput | 
   if (typed === undefined) return t('budget.notANumber');
   if (typed && namesOther(typed, currency!)) return t('budget.otherCurrency', { currency: currency! });
   const budgetMinor = typed ? typed.minor : null;
+  const drawTogetherAt = fromLocalInput(o.together);
+  if (drawTogetherAt === undefined) return t('clock.notATime');
   return {
     people: o.people, kidsDraw: o.kidsDraw, notLastYear: o.notLastYear, budgetMinor: budgetMinor || null,
-    drawTogetherAt: fromLocalInput(o.together), revealOn: o.reveal ? o.revealOn || null : null, exclusions: o.exclusions,
+    drawTogetherAt, revealOn: o.reveal ? o.revealOn || null : null, exclusions: o.exclusions,
   };
 }
 
@@ -262,7 +268,7 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
   const inDraw = shownPeople.filter((p) => value.people.includes(p.id));
   // the draw-together time is typed on this device's clock; where the household's reads another, both are said
   const here = deviceZone();
-  const together = (() => { try { return value.together ? fromZoned(value.together) : null; } catch { return null; } })();
+  const together = fromLocalInput(value.together) ?? null;
   const kids = inCelebration.filter((p) => p.role === 'kid');
   return (
     <>

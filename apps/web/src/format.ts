@@ -3,7 +3,7 @@
 // the day first for everyone. Where a language's own date does not put the day first (Malayalam: "2027 ഒക്‌ടോബർ 29"),
 // the parts are put day, month, year. The few words around them ("on 26 Nov", "14:30 to 19:00") are catalogue
 // messages, never pieces joined here.
-import { currentZone } from '@keepsake/contracts';
+import { BATCH_HOUR, currentZone } from '@keepsake/contracts';
 import type { Celebration } from './api';
 import { locale, t } from './i18n';
 
@@ -151,8 +151,6 @@ export function yourClock(iso: string | Date): string | null {
   return z ? (sameDay(z.mine, z.theirs) ? clock(z.mine) : t('format.dateTime', { date: shortDay(z.mine), time: clock(z.mine) })) : null;
 }
 
-/** The hour of the morning batch on the household's clock (the server's BATCH_HOUR, questions.ts). */
-export const BATCH_HOUR = 8;
 /** The batch's hour as the household's clock reads it: "08:00". */
 export const batchClock = () => clock({ h: BATCH_HOUR, min: 0 });
 const ymd = (p: { y: number; m: number; day: number }) => `${p.y}-${two(p.m + 1)}-${two(p.day)}`;
@@ -228,15 +226,15 @@ export function fromZoned(local: string, tz?: string): string {
   const wanted = Date.UTC(y, mo - 1, d, h, mi);
   const where = tz ?? deviceZone();
   const offset = (ms: number) => { const p = parts(new Date(ms), where); return Date.UTC(p.y, p.m, p.day, p.h, p.min) - Math.floor(ms / 60_000) * 60_000; };
-  // the zone's offset three hours either side of the wall time: the earlier one first, so a doubled time is its first
-  const before = offset(wanted - 3_600_000 * 3);
-  const after = offset(wanted + 3_600_000 * 3);
-  const first = wanted - before;
-  if (offset(first) === before) return new Date(first).toISOString();
-  const second = wanted - after;
-  if (offset(second) === after) return new Date(second).toISOString();
+  // The zone's offsets a day either side of the wall time (read as if it were UTC) are every offset the real instant
+  // can have, in any zone from UTC-12 to UTC+14, as long as the clocks do not change twice within a day. Each gives a
+  // candidate; a candidate is the time only where its own offset is the one it was read with. A doubled time has two
+  // (the earlier is the first), a skipped time none.
+  const before = offset(wanted - 86_400_000);
+  const after = offset(wanted + 86_400_000);
+  const fits = [wanted - before, wanted - after].filter((at) => offset(at) === wanted - at).sort((a, b) => a - b);
   // a skipped time: read with the offset before the change, which lands as far past the change as it was typed
-  return new Date(first).toISOString();
+  return new Date(fits[0] ?? wanted - before).toISOString();
 }
 /** An instant as a datetime-local field holds it ("2026-12-24T19:00") in a zone (the device's without one). */
 export function toZoned(iso: string, tz?: string): string {

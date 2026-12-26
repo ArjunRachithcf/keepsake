@@ -68,6 +68,8 @@ export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const satisfies rea
 export const DAY_ANSWERS = ['yes', 'maybe', 'no'] as const satisfies readonly S['AnswerDaysInput']['answers'][number]['answer'][];
 /** At most this many days in one question (AskDaysInput). */
 export const MAX_DAYS = 12;
+/** The hour of the morning batch on the household's clock (ADR 0008): the server delivers at it, the pages say it. */
+export const BATCH_HOUR = 8;
 
 /**
  * Time zones ICU still names the old way, and the current IANA name of each (newer runtimes already write the new one).

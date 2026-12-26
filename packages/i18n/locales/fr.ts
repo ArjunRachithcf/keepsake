@@ -170,6 +170,7 @@ export const fr: Catalogue<Messages> = {
     'clock.yourTime': 'Votre heure, {zone}.',
     'clock.yourTime@kid': 'Ton heure, {zone}.',
     'clock.opensAt': 'Ouverture : {when}.',
+    'clock.notATime': 'L’heure du tirage commun demande une année à quatre chiffres.',
     'clock.dayEnds': 'Ici, les jours finissent à minuit à {place} : {time} pour vous.',
     'clock.dayEnds@kid': 'Ici, les jours finissent à minuit à {place} : {time} pour toi.',
     'clock.dayEndsNext': 'Ici, les jours finissent à minuit à {place} : {time} le lendemain pour vous.',

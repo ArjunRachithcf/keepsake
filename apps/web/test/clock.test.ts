@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Household } from '../src/api';
 import { countedIn } from '../src/countdown';
 import { defaultDrawOptions, DrawFields, drawInput } from '../src/draw';
-import { batchAt, batchDaily, batchPromise, clockAt, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, toZoned, yourClock } from '../src/format';
+import { addDays, batchAt, batchDaily, batchPromise, clockAt, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, toZoned, yourClock } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
 
@@ -38,6 +38,62 @@ describe('a time typed on a clock, as an instant (fromZoned, toZoned)', () => {
     expect(fromZoned('2027-10-31T03:30', 'Europe/Zurich')).toBe('2027-10-31T02:30:00.000Z');
     expect(toZoned('2027-03-28T01:30:00.000Z', 'Europe/Zurich')).toBe('2027-03-28T03:30');
     expect(toZoned('2027-10-31T01:30:00.000Z', 'Europe/Zurich')).toBe('2027-10-31T02:30');
+  });
+  // PR #49 review: offsets read only three hours either side of the wall time missed the change in zones far from UTC,
+  // and these came out an hour wrong
+  it('follows the change days of zones far from UTC: Los Angeles, Adelaide and Auckland', () => {
+    const cases: [string, string, string][] = [
+      // Los Angeles, 8 March 2026: 02:00 PST becomes 03:00 PDT (10:00Z)
+      ['America/Los_Angeles', '2026-03-07T22:00', '2026-03-08T06:00:00.000Z'],
+      ['America/Los_Angeles', '2026-03-08T01:30', '2026-03-08T09:30:00.000Z'],
+      ['America/Los_Angeles', '2026-03-08T02:30', '2026-03-08T10:30:00.000Z'], // skipped: an hour later, 03:30
+      ['America/Los_Angeles', '2026-03-08T03:30', '2026-03-08T10:30:00.000Z'],
+      ['America/Los_Angeles', '2026-03-08T06:00', '2026-03-08T13:00:00.000Z'],
+      // Los Angeles, 1 November 2026: 02:00 PDT becomes 01:00 PST (09:00Z)
+      ['America/Los_Angeles', '2026-10-31T22:00', '2026-11-01T05:00:00.000Z'],
+      ['America/Los_Angeles', '2026-11-01T00:30', '2026-11-01T07:30:00.000Z'],
+      ['America/Los_Angeles', '2026-11-01T01:30', '2026-11-01T08:30:00.000Z'], // doubled: the first
+      ['America/Los_Angeles', '2026-11-01T03:00', '2026-11-01T11:00:00.000Z'],
+      ['America/Los_Angeles', '2026-11-01T06:00', '2026-11-01T14:00:00.000Z'],
+      // Adelaide, 5 April 2026: 03:00 ACDT (+10:30) becomes 02:00 ACST (+9:30) (16:30Z on the 4th)
+      ['Australia/Adelaide', '2026-04-04T22:00', '2026-04-04T11:30:00.000Z'],
+      ['Australia/Adelaide', '2026-04-05T01:00', '2026-04-04T14:30:00.000Z'],
+      ['Australia/Adelaide', '2026-04-05T02:30', '2026-04-04T16:00:00.000Z'], // doubled: the first
+      ['Australia/Adelaide', '2026-04-05T05:00', '2026-04-04T19:30:00.000Z'],
+      // Adelaide, 4 October 2026: 02:00 ACST becomes 03:00 ACDT (16:30Z on the 3rd)
+      ['Australia/Adelaide', '2026-10-03T23:00', '2026-10-03T13:30:00.000Z'],
+      ['Australia/Adelaide', '2026-10-04T01:30', '2026-10-03T16:00:00.000Z'],
+      ['Australia/Adelaide', '2026-10-04T02:30', '2026-10-03T17:00:00.000Z'], // skipped: an hour later, 03:30
+      ['Australia/Adelaide', '2026-10-04T06:00', '2026-10-03T19:30:00.000Z'],
+      // Auckland, 5 April 2026: 03:00 NZDT (+13) becomes 02:00 NZST (+12) (14:00Z on the 4th)
+      ['Pacific/Auckland', '2026-04-04T20:00', '2026-04-04T07:00:00.000Z'],
+      ['Pacific/Auckland', '2026-04-05T02:30', '2026-04-04T13:30:00.000Z'], // doubled: the first
+      ['Pacific/Auckland', '2026-04-05T06:00', '2026-04-04T18:00:00.000Z'],
+      // Auckland, 27 September 2026: 02:00 NZST becomes 03:00 NZDT (14:00Z on the 26th)
+      ['Pacific/Auckland', '2026-09-26T22:00', '2026-09-26T10:00:00.000Z'],
+      ['Pacific/Auckland', '2026-09-27T01:30', '2026-09-26T13:30:00.000Z'],
+      ['Pacific/Auckland', '2026-09-27T02:30', '2026-09-26T14:30:00.000Z'], // skipped: an hour later, 03:30
+      ['Pacific/Auckland', '2026-09-27T05:00', '2026-09-26T16:00:00.000Z'],
+    ];
+    for (const [tz, local, instant] of cases) expect([tz, local, fromZoned(local, tz)]).toEqual([tz, local, instant]);
+  });
+  it('goes back and forth unchanged every quarter hour across each change day, but for the skipped hour', () => {
+    const days: [string, string, string][] = [
+      ['America/Los_Angeles', '2026-03-08', '02'], ['America/Los_Angeles', '2026-11-01', ''],
+      ['Australia/Adelaide', '2026-04-05', ''], ['Australia/Adelaide', '2026-10-04', '02'],
+      ['Pacific/Auckland', '2026-04-05', ''], ['Pacific/Auckland', '2026-09-27', '02'],
+      ['Europe/Zurich', '2027-03-28', '02'], ['Europe/Zurich', '2027-10-31', ''],
+    ];
+    for (const [tz, d, skipped] of days) {
+      for (const on of [addDays(d, -1), d, addDays(d, 1)]) {
+        for (let q = 0; q < 96; q++) {
+          const local = `${on}T${String(Math.floor(q / 4)).padStart(2, '0')}:${String((q % 4) * 15).padStart(2, '0')}`;
+          const back = toZoned(fromZoned(local, tz), tz);
+          if (on === d && local.slice(11, 13) === skipped) expect([tz, local, back]).toEqual([tz, local, `${on}T03${local.slice(13)}`]);
+          else expect([tz, local, back]).toEqual([tz, local, local]);
+        }
+      }
+    }
   });
   it('takes the device\'s zone when given none, and goes back and forth unchanged', () => {
     setDeviceZone('Australia/Adelaide');
@@ -212,5 +268,16 @@ describe('"Draw together" is typed on the device\'s clock, and says so', () => {
     expect(hint).toContain('Your time, Zurich.');
     expect(hint).not.toContain('for you');
     expect(hint).not.toContain('Opens');
+  });
+  // PR #49 review: a year of five digits, which a datetime-local field takes, threw from drawInput
+  it('a time it cannot read is the form\'s error, not a crash, and the hint leaves it out', async () => {
+    setTimeZone('Europe/Zurich');
+    setDeviceZone('Australia/Adelaide');
+    const { hint, input } = draw('10000-12-24T19:00');
+    expect(hint).toMatch(/everyone opens at once\.$/);
+    expect(drawInput(input, 'CHF')).toBe('The draw-together time needs a year of four digits.');
+    await setLocale('fr');
+    expect(drawInput(input, 'CHF')).toBe('L’heure du tirage commun demande une année à quatre chiffres.');
+    expect((drawInput({ ...input, together: '' }, 'CHF') as { drawTogetherAt: null }).drawTogetherAt).toBeNull();
   });
 });

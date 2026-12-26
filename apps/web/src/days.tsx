@@ -333,7 +333,7 @@ function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => voi
             <div key={k}><label className="ks-step-label" htmlFor={`${id}-${k}`}>{k === 'from' ? 'From' : 'To'}</label>
               <input className="ks-box" id={`${id}-${k}`} type="time" value={value[k] ?? ''} onChange={(e) => { setOwn(true); onChange({ ...value, [k]: e.target.value }); }} aria-describedby={differs ? `${id}-zone` : undefined} /></div>
           ))}
-          {differs && <p className="ks-step-hint" id={`${id}-zone`} style={{ gridColumn: '1 / -1' }}>{t('clock.placeTime', { place: placeName() })}</p>}
+          {differs && <p className="ks-step-hint" id={`${id}-zone`}>{t('clock.placeTime', { place: placeName() })}</p>}
         </div>
       )}
     </div>

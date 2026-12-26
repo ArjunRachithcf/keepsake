@@ -1123,6 +1123,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
 .ks-days-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ks-days-times .ks-box { width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
+.ks-days-times .ks-step-hint { grid-column: 1 / -1; }
 @media (max-width: 360px) { .ks-days-times .ks-box { padding-inline: 12px 8px; } .ks-days-times .ks-box::-webkit-calendar-picker-indicator { display: none; } }
 .ks-days-answer { display: grid; padding: 14px 0 18px; border-top: 1px solid var(--k-rule); font-size: 1.0625rem; line-height: 1.3530; }
 .ks-days-answer > div { margin-top: 10px; }

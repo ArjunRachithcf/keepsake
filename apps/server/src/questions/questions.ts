@@ -10,6 +10,7 @@
 // - Who sees it once delivered: the person (to answer), and everyone giving to them (grown-ups, guests with a link to
 //   them), without its asker; its asker sees theirs marked "yours". A declined one only its asker.
 // - Admins remove an abusive one; that says nothing about the asker either (audited as who removed which question).
+import { BATCH_HOUR } from '@keepsake/contracts';
 import { and, count, eq, inArray, lte } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
@@ -30,7 +31,7 @@ export type Asker = { personId: string } | { guestId: string };
  */
 export const MAX_OPEN_PER_ASKER = 3; // the messages say these numbers
 export const MAX_OPEN_PER_PERSON = 30;
-export const BATCH_HOUR = 8;
+export { BATCH_HOUR };
 
 /** When a question asked at `at` reaches its person: 08:00 household time the next day. */
 export const deliveryOf = (at: Date, timeZone: string): Date => atHour(addDays(today(timeZone, at), 1), BATCH_HOUR, timeZone);

@@ -192,6 +192,8 @@ const messages = {
   'clock.yourTime': 'Your time, {zone}.',
   // after the draw-together field, where the household's clock reads another time; {when} names both
   'clock.opensAt': 'Opens {when}.',
+  // the draw-together field holds a time this page cannot read: in practice a year of five digits, which the field allows
+  'clock.notATime': 'The draw-together time needs a year of four digits.',
   // a day here ends at the household's midnight; {time} is that midnight on this device
   'clock.dayEnds': 'Days here end at midnight in {place}: {time} for you.',
   // the same where that midnight falls on the next (or the previous) day on this device
