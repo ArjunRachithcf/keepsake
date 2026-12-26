@@ -189,9 +189,11 @@ function RemovedGroup({ kid, self, removed, onChanged }: { kid: string; self: bo
     if (!guard.start()) return;
     setError(null);
     try {
-      await api(`/wishes/${w.id}/restore`, { method: 'POST' });
+      const back = await api<Wish>(`/wishes/${w.id}/restore`, { method: 'POST' });
       await onChanged();
-      toast({ text: t(self ? 'removed.backToastSelf' : 'removed.backToast', { wish: w.name, name: kid }) });
+      // One removed while it waited comes back waiting for the keeper's yes, not yet on the list its givers see.
+      const key = back.state === 'awaiting_parent' ? 'removed.backWaitingToast' : self ? 'removed.backToastSelf' : 'removed.backToast';
+      toast({ text: t(key, { wish: w.name, name: kid }) });
     } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   return (
