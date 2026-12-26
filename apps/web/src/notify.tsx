@@ -14,10 +14,10 @@ import { play } from './motion';
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
 const unknownKind = (_kind: never): null => null;
 
-export function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text: string; to: string | null } | null {
+export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean): { text: string; to: string | null } | null {
   const c = n.celebration;
   switch (n.kind) {
-    case 'question': return { text: n.person && you(n.person.id) !== 'You' ? `A question reached ${n.person.name}` : 'A question reached you', to: '/' };
+    case 'question': return { text: n.person && !isMe(n.person.id) ? `A question reached ${n.person.name}` : 'A question reached you', to: '/' };
     case 'answered': return { text: `${n.person?.name ?? 'Someone'} answered your question`, to: n.person ? `/family/${n.person.id}` : null };
     case 'draw': return { text: c ? `Names are drawn for ${c.name}: open yours` : 'Names are drawn: open yours', to: c ? `/celebrations/${c.id}` : null };
     case 'remind': return { text: n.person ? `${n.person.name}’s ${c?.name ?? 'celebration'} is coming` : `${c?.name ?? 'A celebration'} is coming`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
@@ -25,15 +25,15 @@ export function noticeText(n: NoticeT, you: (id: string | undefined) => string):
     case 'say_thanks': return { text: c ? `Your ${c.name} gifts are here: say thank you` : 'Gifts are here: say thank you', to: null };
     case 'thanked': return { text: `${n.person?.name ?? 'Someone'} thanked you`, to: null };
     // Gate routes M1: a reset of someone's sign-in, asked or done, and by whom.
-    case 'reset_asked': return n.person && you(n.person.id) === 'You'
+    case 'reset_asked': return n.person && isMe(n.person.id)
       ? { text: `${n.by?.name ?? 'An admin'} asked to reset your sign-in: if you did not lose your devices, call it off`, to: null }
       : { text: `${n.by?.name ?? 'An admin'} asked to reset ${n.person?.name ?? 'someone'}’s sign-in`, to: '/family' };
-    case 'signin_reset': return n.person && you(n.person.id) === 'You'
+    case 'signin_reset': return n.person && isMe(n.person.id)
       ? { text: `Your sign-in was reset by ${n.by?.name ?? 'an admin'}: confirm it was you to open your draws`, to: null }
       : { text: `${n.person?.name ?? 'Someone'}’s sign-in was reset by ${n.by?.name ?? 'an admin'}`, to: null };
     // Gate re-attack 2: a new admin (C1), being signed out by someone else (C2), a group gift's target raised (Q3).
     case 'new_admin': return { text: `${n.person?.name ?? 'Someone'} is an admin now`, to: '/family' };
-    case 'sessions_ended': return n.person && you(n.person.id) === 'You'
+    case 'sessions_ended': return n.person && isMe(n.person.id)
       ? { text: `${n.by?.name ?? 'An admin'} signed you out everywhere`, to: null }
       : { text: `${n.by?.name ?? 'Someone'} signed ${n.person?.name ?? 'someone'} out everywhere`, to: null };
     case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: c ? `/celebrations/${c.id}` : null };
@@ -48,13 +48,13 @@ export function noticeText(n: NoticeT, you: (id: string | undefined) => string):
 
 /** The notices at the top of My wishes, while any is unread; "Mark seen" marks them read. */
 export function NoticesGroup({ refresh }: { refresh: number }) {
-  const { name, me } = useHousehold();
+  const { who, me } = useHousehold();
   const [data, setData] = useState<Notices | null>(null);
   const [all, setAll] = useState(false);
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
-  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? name(id) : '')); return t ? [{ n, t }] : []; });
+  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? who(id).me : false)); return t ? [{ n, t }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
   if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);

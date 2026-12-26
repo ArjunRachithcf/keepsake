@@ -260,6 +260,9 @@ importers:
       '@keepsake/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@keepsake/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -296,6 +299,12 @@ importers:
         version: 7.13.0(typescript@5.9.3)
 
   packages/draw: {}
+
+  packages/i18n:
+    dependencies:
+      '@keepsake/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 

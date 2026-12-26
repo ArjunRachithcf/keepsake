@@ -37,8 +37,8 @@ const show = (el: ReturnType<typeof h>) => act(() => root.render(h(HouseholdCont
 
 describe('a notice of a kind this release does not know', () => {
   it('has no text', () => {
-    expect(noticeText(notice('n1', 'x'), () => '')).toBeNull();
-    expect(noticeText(notice('n2', 'thanked'), () => '')?.text).toBe('Robin thanked you');
+    expect(noticeText(notice('n1', 'x'), () => false)).toBeNull();
+    expect(noticeText(notice('n2', 'thanked'), () => false)?.text).toBe('Robin thanked you');
   });
 
   it('renders nothing, and is not counted as new', async () => {

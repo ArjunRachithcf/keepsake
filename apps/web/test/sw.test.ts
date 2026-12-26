@@ -28,11 +28,12 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
   const key = (r: unknown) => new URL(typeof r === 'string' ? r : (r as { url: string }).url, ORIGIN).pathname;
   const cache = {
     put: async (r: unknown, v: FakeRes) => { store.set(key(r), v); },
-    match: async (r: unknown) => store.get(key(r)),
+    // a real cache answers each match with a fresh copy (a body is read once)
+    match: async (r: unknown) => { const v = store.get(key(r)); return v && 'clone' in v ? v.clone() : v; },
     keys: async () => [...store.keys()].map((p) => ({ url: ORIGIN + p })),
     delete: async (r: unknown) => store.delete(key(r)),
   };
-  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3', 'keepsake-shell-v4']);
+  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3', 'keepsake-shell-v4', 'keepsake-shell-v5']);
   const caches = { open: async () => cache, keys: async () => [...names], delete: async (n: string) => names.delete(n), match: cache.match };
   const self = {
     location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
@@ -46,7 +47,9 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     if (a.redirected && init?.redirect === 'error') throw new TypeError('redirect');
     return a;
   };
-  new Function('self', 'caches', 'clients', 'fetch', 'Response', SRC)(self, caches, {}, fetch, { error: () => res('', { status: 0, type: 'error' }) });
+  // the real Response (the worker writes its note of the kept language with it), whose error() plays a failed page
+  const R = class extends Response { static override error() { return res('', { status: 0, type: 'error' }) as unknown as Response; } };
+  new Function('self', 'caches', 'clients', 'fetch', 'Response', SRC)(self, caches, {}, fetch, R);
   const run = async (type: string, e: Record<string, unknown>) => {
     const waits: Promise<unknown>[] = [];
     let answered: Promise<unknown> | undefined;
@@ -61,6 +64,10 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     install: () => run('install', {}),
     activate: () => run('activate', {}),
     navigate: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } }),
+    /** A file the page asks for (a script, a chunk): what the worker answers, or undefined when it leaves it to the network. */
+    get: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'cors' } }) as Promise<FakeRes | undefined>,
+    /** What the page posts to the worker (i18n/index.tsx: the language chunk it uses). */
+    post: (data: unknown, origin = ORIGIN) => run('message', { data, origin }),
   };
 }
 
@@ -121,13 +128,13 @@ describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4
   });
 
   it('activating drops every older cache (v1 kept / whatever answered it), and a kept / without the shell mark goes', async () => {
-    expect(SRC).toContain("const SHELL = 'keepsake-shell-v4';");
+    expect(SRC).toContain("const SHELL = 'keepsake-shell-v5';");
     const w = worker(edgeForAGuest);
     w.store.set('/', res(SIGN_IN));
     await w.install();
     expect(w.store.has('/')).toBe(false);
     await w.activate();
-    expect([...w.names]).toEqual(['keepsake-shell-v4']);
+    expect([...w.names]).toEqual(['keepsake-shell-v5']);
     // Keepsake's own kept page stays
     const k = worker(() => res(INDEX));
     k.store.set('/', res(INDEX));
@@ -139,5 +146,70 @@ describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4
     const w = worker(() => res(INDEX));
     await w.navigate('/family');
     expect(w.store.get('/')?.body).toBe(INDEX);
+  });
+});
+
+describe('the service worker keeps the page\'s language chunk (ADR 0015, slice 0.4)', () => {
+  // a built page: its own script named, the French chunk loaded by the script (never named by the HTML)
+  const BUILT = INDEX.replace('/src/main.tsx', '/assets/index-abc123.js');
+  const FR = '/assets/fr-d4e5f6.js';
+  const built = (online: () => boolean) => (path: string) => {
+    if (!online()) throw new TypeError('offline');
+    return path === '/guest' || path === '/' ? res(BUILT) : res(`file ${path}`, { ctype: 'text/javascript' });
+  };
+
+  it('a language chunk survives keepShell: a later navigation keeps it, and drops a build file nothing uses', async () => {
+    const w = worker(built(() => true));
+    await w.navigate('/guest');
+    await w.post({ type: 'keep-language', path: FR });
+    expect(w.store.has(FR)).toBe(true);
+    w.store.set('/assets/old-999.js', res('old'));
+    await w.navigate('/guest');
+    expect(w.store.has(FR)).toBe(true);
+    expect(w.store.has('/assets/index-abc123.js')).toBe(true);
+    expect(w.store.has('/assets/old-999.js')).toBe(false);
+  });
+
+  it('a guest link in French opens offline after one visit: the page and its French chunk come from the cache', async () => {
+    let online = true;
+    const w = worker(built(() => online));
+    await w.navigate('/guest');
+    await w.post({ type: 'keep-language', path: FR });
+    online = false;
+    expect(((await w.navigate('/guest')) as FakeRes).body).toBe(BUILT);
+    expect((await w.get('/assets/index-abc123.js'))?.body).toBe('file /assets/index-abc123.js');
+    expect((await w.get(FR))?.body).toBe(`file ${FR}`);
+  });
+
+  it('a new language replaces the kept one; English (in the main bundle) keeps none', async () => {
+    const w = worker(built(() => true));
+    await w.navigate('/guest');
+    await w.post({ type: 'keep-language', path: FR });
+    await w.post({ type: 'keep-language', path: '/assets/de-777.js' });
+    expect([w.store.has(FR), w.store.has('/assets/de-777.js')]).toEqual([false, true]);
+    await w.post({ type: 'keep-language', path: null });
+    expect(w.store.has('/assets/de-777.js')).toBe(false);
+    await w.navigate('/guest');
+    expect([...w.store.keys()].filter((k) => k.startsWith('/assets/'))).toEqual(['/assets/index-abc123.js']);
+  });
+
+  it('two messages close together are kept in the order sent: English then French leaves French kept (review 0.4 #1)', async () => {
+    const w = worker(built(() => true));
+    await w.navigate('/');
+    await w.post({ type: 'keep-language', path: FR });
+    for (let i = 0; i < 5; i++) {
+      await Promise.all([w.post({ type: 'keep-language', path: null }), w.post({ type: 'keep-language', path: FR })]);
+      expect(w.store.has(FR), `round ${i}`).toBe(true);
+      expect(await (await w.store.get('/keepsake-kept.json') as unknown as Response).clone().json()).toEqual({ language: FR });
+    }
+  });
+
+  it('keeps nothing but a build script of this origin, and nothing a foreign page posts', async () => {
+    const w = worker(built(() => true));
+    for (const path of ['/api/household', '/assets/../api/x.js', 'https://elsewhere.example/assets/x.js', '/assets/x.css', '/guest', 42]) await w.post({ type: 'keep-language', path });
+    await w.post({ type: 'keep-language', path: FR }, 'https://elsewhere.example');
+    await w.post({ type: 'something-else', path: FR });
+    expect(w.fetched).toEqual([]);
+    expect(w.store.size).toBe(0);
   });
 });

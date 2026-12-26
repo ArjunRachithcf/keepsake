@@ -7,7 +7,7 @@
 // Where the edge lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
-import { ago, day, longDay, numericDate, until } from './format';
+import { ago, day, longDay, mediumDate, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
 import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
@@ -106,7 +106,7 @@ const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 function stands(l: GuestLink): string {
   if (l.askedOn) return `Asked for a new link ${ago(l.askedOn)}`;
   if (l.ended) return [l.ended === 'time' ? `Ended ${ago(new Date(Date.parse(l.endsAt!) - 1).toISOString())}` : `All ${l.maxOpens} opens are used`, l.holds ? `${gifts(l.holds)} still taken` : null].filter(Boolean).join(' · ');
-  if (l.kind === 'draw') return `Until ${numericDate(l.lastDay ?? l.createdAt)}`;
+  if (l.kind === 'draw') return `Until ${mediumDate(l.lastDay ?? l.createdAt)}`;
   return [l.endsAt ? `Until ${until(l.endsAt)}` : 'No end', l.maxOpens ? `${l.maxOpens - l.opensUsed} of ${l.maxOpens} opens left` : null].filter(Boolean).join(' · ');
 }
 

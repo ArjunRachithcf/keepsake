@@ -2,7 +2,7 @@
 // Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type Person } from './api';
-import { birthdayText, MONTHS_LONG, today } from './format';
+import { birthdayText, monthNames, today } from './format';
 import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
@@ -15,7 +15,7 @@ export function readBirthday(day: string, month: string, year: string, now = tod
   if (!/^(19|20)\d{2}$/.test(y)) return { error: 'Write the year with four digits, like 1985.' };
   const md = `${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   const last = new Date(Date.UTC(Number(y), Number(month), 0)).getUTCDate();
-  if (Number(day) > last) return { error: `${MONTHS_LONG[Number(month) - 1]} ${y} has only ${last} days.` };
+  if (Number(day) > last) return { error: `${monthNames()[Number(month) - 1]} ${y} has only ${last} days.` };
   if (`${y}-${md}` > now) return { error: 'That day has not come yet: check the year.' };
   return { birthday: `${y}-${md}` };
 }
@@ -35,7 +35,7 @@ export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChang
         </Field>
         <Field label="Month" id={`${id}-m`}>
           <select className="select" id={`${id}-m`} value={value.month} onChange={(e) => onChange({ ...value, month: e.target.value })}>
-            <option value="">–</option>{MONTHS_LONG.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            <option value="">–</option>{monthNames().map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
         </Field>
         <Field label="Year" id={`${id}-y`}>

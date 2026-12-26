@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { dateTime, day, fractionDigits, numericDate, parseMoney, shortMoney, toMoneyText } from './format';
+import { dateTime, day, fractionDigits, mediumDate, parseMoney, shortMoney, toMoneyText } from './format';
 import { Icon } from './icons';
 import { useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
@@ -160,7 +160,7 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
   return (
     <>
       <Group title="The draw" footer={[
-        d.revealed ? 'Everyone in the draw can see who drew whom.' : d.revealOn ? `Who drew whom is shown on ${numericDate(d.revealOn)}.` : 'Who drew whom stays secret for good.',
+        d.revealed ? 'Everyone in the draw can see who drew whom.' : d.revealOn ? `Who drew whom is shown on ${mediumDate(d.revealOn)}.` : 'Who drew whom stays secret for good.',
       ].join(' ')}>
         <li className="row" style={{ display: 'grid', gap: 6 }}>
           <span className="row-title">{d.drawn ? `${d.opened} of ${d.total} opened their draw` : `${d.total} drawing names`}</span>

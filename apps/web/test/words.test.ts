@@ -2,7 +2,7 @@
 // order), the passkey's sensible name, the draw's "Kids draw too" line, plurals, page titles, how screens move, and a
 // group gift that never says more than "enough" or "not enough yet" and your own share.
 import { describe, expect, it } from 'vitest';
-import { dateTime, day, dayMonth, money, numericDate, setTimeZone, since, weekdayDate } from '../src/format';
+import { dateTime, day, dayMonthShort, mediumDate, money, setTimeZone, since, weekdayDate } from '../src/format';
 import { kidsDrawWords } from '../src/draw';
 import { groupWords } from '../src/gift';
 import { count, rowsLeftOut } from '../src/import';
@@ -15,11 +15,12 @@ import { PasskeyNotUsed } from '../src/passkeys';
 
 describe('dates, day first', () => {
   const now = new Date('2026-11-26T12:00:00Z');
-  it('writes a calendar day as 25.12.2026, with its weekday, or without its year', () => {
-    expect(numericDate('2026-12-25')).toBe('25.12.2026');
-    expect(weekdayDate('2026-12-25')).toBe('Fri 25.12.2026');
-    expect(weekdayDate('2027-01-09')).toBe('Sat 09.01.2027');
-    expect(dayMonth('2026-05-02')).toBe('02.05.');
+  // written out since slice 0.4 (QW7, ADR 0015): a month's name, never a row of numbers, in British English's order
+  it('writes a calendar day as 25 Dec 2026, with its weekday, or without its year', () => {
+    expect(mediumDate('2026-12-25')).toBe('25 Dec 2026');
+    expect(weekdayDate('2026-12-25')).toBe('Fri, 25 Dec 2026');
+    expect(weekdayDate('2027-01-09')).toBe('Sat, 9 Jan 2027');
+    expect(dayMonthShort('2026-05-02')).toBe('2 May');
   });
   it('writes when something happened as 26 Nov, its year only when it is not this year', () => {
     expect(day('2026-11-26', now)).toBe('26 Nov');
@@ -28,11 +29,11 @@ describe('dates, day first', () => {
     expect(day(new Date(2026, 10, 26, 23, 30).toISOString(), now)).toBe('26 Nov');
   });
   it('is never the US order, whatever the browser is set to', () => {
-    expect(numericDate('2026-03-04')).toBe('04.03.2026');
+    expect(mediumDate('2026-03-04')).toBe('4 Mar 2026');
     expect(weekdayDate('2026-03-04')).not.toMatch(/3\/4|March 4/);
   });
   it('writes a time on the 24-hour clock', () => {
-    expect(dateTime(new Date(2026, 11, 24, 18, 5).toISOString())).toBe('Thu 24.12.2026, 18:05');
+    expect(dateTime(new Date(2026, 11, 24, 18, 5).toISOString())).toBe('Thu, 24 Dec 2026, 18:05');
   });
   it('dates a profile part by its month', () => {
     expect(since('2026-10-03T10:00:00.000Z')).toBe('from October 2026');
@@ -55,12 +56,12 @@ describe('times in the household\'s time zone, not the device\'s', () => {
       expect(day(drawn, now)).toBe('26 Nov');
       setTimeZone('Europe/Zurich');
       expect(day(drawn, now)).toBe('27 Nov');
-      expect(dateTime(drawn)).toBe('Fri 27.11.2026, 00:30');
-      expect(weekdayDate(drawn)).toBe('Fri 27.11.2026');
+      expect(dateTime(drawn)).toBe('Fri, 27 Nov 2026, 00:30');
+      expect(weekdayDate(drawn)).toBe('Fri, 27 Nov 2026');
       // the year turns there too
       expect(day('2026-12-31T23:30:00.000Z', new Date('2026-12-31T12:00:00Z'))).toBe('1 Jan 2027');
       // a calendar day stays the day it is, wherever
-      expect(weekdayDate('2026-12-25')).toBe('Fri 25.12.2026');
+      expect(weekdayDate('2026-12-25')).toBe('Fri, 25 Dec 2026');
     } finally { setTimeZone(null); if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
   });
 });

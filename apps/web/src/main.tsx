@@ -10,6 +10,7 @@ import { App } from './App';
 import { savedGlass, savedMotion, setGlass, setMotion } from './motion';
 import { startOrbs } from './orbs';
 import { startElastic } from './elastic';
+import { setLocale, startingLanguage } from './i18n';
 
 // This device's glass level (the account sheet sets it): there at once, before the first paint glides anywhere.
 setGlass(savedGlass(), false);
@@ -17,7 +18,12 @@ setGlass(savedGlass(), false);
 // is, so a data-motion="reduce" set by anything else stays.)
 if (savedMotion() === 'reduce') setMotion('reduce', false);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+// The page's language before anything is drawn (ADR 0015): its chunk loaded and <html lang dir> set, so nothing shows in
+// English first: on a page that may be theirs, the language of the person last signed in here; their saved language is
+// checked once the household is read, and a page that finds nobody signed in goes back to the signed-out order (App.tsx).
+void setLocale(startingLanguage(location, navigator.languages ?? [])).finally(() => {
+  createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+});
 
 // The orbs of every card keep moving gently, wherever motion is welcome (orbs.ts).
 startOrbs();

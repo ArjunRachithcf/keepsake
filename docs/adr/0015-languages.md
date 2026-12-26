@@ -35,7 +35,10 @@ screens Keepsake does not draw.
   else the link's language. Signed out (welcome, sign-in, enrol, birthday gate, error screen): the device's choice,
   then `?l=` on the address, then `navigator.languages`, then English. A tag from `?l=` or the browser matches on its
   first part, case ignored ("fr-CA" is `fr`, "de-AT" is `de`); a tag whose first part is not one of the five is
-  skipped, and English is the last resort. A choice made signed out is saved to the person
+  skipped, and English is the last resort. A browser's preference picks only a language that is ready, meaning the
+  screens are in it, not only that its catalogue is out of beta (English alone until the extraction sweep completes
+  French); any other language is used when chosen on purpose (the device, `?l=`, a saved language, a link), so a page
+  is never English text marked as French or Hindi (slice 0.4 reviews). A choice made signed out is saved to the person
   at their next sign-in. A parent sets a kept child's language. The language is known before the page is first drawn
   (`<html lang dir>` set before React starts), so nothing flashes in English.
 - **A switch on every interface**: the account sheet; the guest page's footer, in every state; the welcome, sign-in,
