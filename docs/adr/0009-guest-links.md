@@ -117,7 +117,8 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   {day}, 3 so far"), and the guest's page on a new address says "this link got a new address on {day}; it has had 3
   new addresses; the earlier one was last opened on {day}" (the count too, fifth review L-b: a peek on the day of a
   reissue cannot pass for the cousin's own use, since she knows how often she asked) (its last use: opened or read with it; or never opened). The audit records it too, but no
-  route reads the audit: the list and the page are what people see.
+  route reads the audit for a reissue: the list and the page are what people see. (The list reads one other audit
+  row: who stopped a link, `revokedBy`, from its latest `link_revoked` row, slice 1.5, 2026-12-26.)
 - **Known and accepted** (fourth review): whoever runs a draw (its host, usually in it) can reissue the cousin's link
   and open the new address, and so see whom she drew and what is taken. It cannot go unseen: her session ends at once,
   she has to be sent a new address, whose page tells her when the earlier one was last used, and the list shows how

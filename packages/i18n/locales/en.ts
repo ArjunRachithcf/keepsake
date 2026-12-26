@@ -425,6 +425,8 @@ const messages = {
   // in a full stop), {day} a day written large ("24 December")
   'links.wishesOf': '{name}’s wishes',
   'links.drawOf': 'The draw for {name}',
+  // a draw link whose celebration is gone
+  'links.aDraw': 'A celebration’s draw',
   'links.by': 'by {name}',
   'links.byYou': 'by you',
   'links.stopped': 'Stopped {when}: it opens nothing now.',

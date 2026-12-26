@@ -37,7 +37,7 @@ import { Refused } from '../errors';
 import * as t from '../db/schema';
 import { answersFor, getQuestion, givesTo, isAsker, isDelivered, questionsFor, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
-import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, sharesFor, soonFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
+import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, shareEnds, sharesFor, takenBy, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
@@ -401,8 +401,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     .map(({ i, on }) => ({ id: i.id, text: i.text, by: unnamed(personId, i.authorId, i.createdAt) ? null : ref(i.authorId), mine: i.authorId === viewer.id && !sealedFor(personId), on }));
   /** Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. */
   const shareUntil = (personId: string): api.ShareUntil => {
-    const { day, celebration: c } = usualEnd(db, personId, now);
-    return { day, celebration: c ? shownName(db, c, lang) : null, soon: soonFor(db, personId, now).map((x) => ({ name: shownName(db, x.c, lang), day: x.on })) };
+    const { day, celebration: c, soon } = shareEnds(db, personId, now);
+    return { day, celebration: c ? shownName(db, c, lang) : null, soon: soon.map((x) => ({ name: shownName(db, x.c, lang), day: x.on })) };
   };
   const link = (l: GuestLink): api.GuestLink => ({
     id: l.id, kind: l.kind, label: l.label, guestName: l.guestName,
@@ -410,7 +410,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     lastDay: lastDayOf(db, l), createdAt: l.createdAt, openedAt: l.openedAt, revokedAt: l.revokedAt,
     secondOpenedAt: l.secondAt, reissuedAt: l.reissuedAt, reissueCount: l.reissueCount,
     endsAt: l.endsAt, maxOpens: l.maxOpens, opensUsed: l.opensUsed, ended: endedBy(l, instant), askedOn: l.askedOn,
-    until: l.kind === 'share' && l.personId ? shareUntil(l.personId) : null,
+    // A stopped link is never kept longer, so it is not worked out for one.
+    until: l.kind === 'share' && l.personId && !l.revokedAt ? shareUntil(l.personId) : null,
     // Its manager gives to the person, so sees what is taken anyway; how many is this guest's.
     holds: l.personId && sealedFor(l.personId) ? 0 : takenBy(db, l.id),
     // Its maker and who stopped it (slice 1.5): the caller manages the link, so may know who else does.

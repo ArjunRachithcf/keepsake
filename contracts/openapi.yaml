@@ -2880,7 +2880,7 @@ components:
         opensUsed: { type: integer, minimum: 0 }
         ended: { enum: [time, opens, null], description: 'Why it opens nothing new: its time is up, or its opens are. What its guest took stays taken' }
         askedOn: { description: 'The day its guest asked for a new link, until it is kept longer or gets a new address', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
-        until: { description: 'A share link: until when it would work if kept now for choosing a gift', anyOf: [{ $ref: '#/components/schemas/ShareUntil' }, { type: 'null' }] }
+        until: { description: 'A share link not stopped: until when it would work if kept now for choosing a gift', anyOf: [{ $ref: '#/components/schemas/ShareUntil' }, { type: 'null' }] }
         holds: { type: integer, minimum: 0, description: 'How many gifts its guest said they will get and has not given yet' }
         id: { $ref: '#/components/schemas/Id' }
         kind: { enum: [share, draw] }

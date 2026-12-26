@@ -33,11 +33,17 @@ const link = (over: Partial<GuestLink> = {}): GuestLink => ({
 
 let root: Root;
 let links: GuestLink[];
+/** What the page sent, a POST's body read back. */
+let sent: { url: string; method: string; body: unknown }[];
 beforeEach(() => {
   document.body.innerHTML = '';
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  links = [];
-  vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links }) }));
+  links = []; sent = [];
+  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+    sent.push({ url, method: init.method ?? 'GET', body: init.body === undefined ? undefined : JSON.parse(init.body) });
+    const made = init.method === 'POST' ? { link: link({ id: 'l_new', label: 'Neighbours' }), url: 'https://example.test/g/l_new#t' } : {};
+    return { status: 200, ok: true, type: 'basic', json: async () => ({ links, ...made }) };
+  });
 });
 afterEach(async () => { act(() => root.unmount()); vi.unstubAllGlobals(); await setLocale('en'); });
 const render = async (el: React.ReactElement, over: Record<string, unknown> = {}) => {
@@ -83,6 +89,17 @@ describe('whose link it is', () => {
     expect(page()).toContain('Ada’s wishes · by Léo');
     expect(page()).toContain('Ada’s wishes · by you');
     expect(page()).toContain('The draw for Christmas · by Léo');
+  });
+
+  it('a draw link without its celebration says so in a word, never an empty name', async () => {
+    links = [link({ id: 'l_3', kind: 'draw', person: null, celebration: null, label: 'Cousin' })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('A celebration’s draw · by Léo');
+    expect(page()).not.toContain('The draw for');
+    await setLocale('fr');
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Le tirage d’une fête · par Léo');
+    expect(page()).not.toContain('«  »');
   });
 
   it('on the person\'s page the list names them already: only who made it', async () => {
@@ -139,6 +156,32 @@ describe('the end a new link gets', () => {
     expect(page()).toMatch(/It works until \d+ \w+\./);
     const checked = document.querySelector<HTMLInputElement>('label.ks-choice input:checked')!;
     expect(checked.closest('label')!.textContent).toContain('Your own');
+    // The pressed button is gone: the focus is on the 30 days it chose, not lost to the page.
+    expect(document.activeElement?.textContent).toBe('30 days');
+    expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true');
+    // And the link is made with that end, the opens as they were (20, the usual's).
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="Godmother, the neighbours"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Neighbours'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { field.closest('form')!.requestSubmit(); });
+    await wait();
+    const post = sent.find((c) => c.method === 'POST')!;
+    expect(post.url).toBe('/api/people/p_ada/links');
+    expect(post.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 20 });
+  });
+
+  it('30 days from a link of your own keeps the number of opens chosen', async () => {
+    await open(usual({ day: addDays(today(), 40), soon: [{ name: 'Christmas', day: addDays(today(), 10) }] }));
+    await choose('Your own');
+    const once = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Once')!;
+    await act(async () => { once.click(); });
+    const later = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Make it 30 days')!;
+    await act(async () => { later.click(); });
+    expect(page()).not.toContain('This ends before');
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="Godmother, the neighbours"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Neighbours'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { field.closest('form')!.requestSubmit(); });
+    await wait();
+    expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 1 });
   });
 
   it('says nothing when no celebration comes after the end, nor for a quick look', async () => {

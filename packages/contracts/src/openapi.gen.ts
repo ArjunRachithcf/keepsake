@@ -2205,7 +2205,7 @@ export interface components {
             ended: "time" | "opens" | null;
             /** @description The day its guest asked for a new link, until it is kept longer or gets a new address */
             askedOn: components["schemas"]["Day"] | null;
-            /** @description A share link: until when it would work if kept now for choosing a gift */
+            /** @description A share link not stopped: until when it would work if kept now for choosing a gift */
             until: components["schemas"]["ShareUntil"] | null;
             /** @description How many gifts its guest said they will get and has not given yet */
             holds: number;

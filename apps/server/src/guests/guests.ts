@@ -91,10 +91,9 @@ export const USUAL: Limits = { lasts: 'celebration', opens: 20 };
  * The last day of a link that lasts until a week after its person's next celebration (30 days without one), and that
  * celebration. On the day its person knows: a day kept from them is not given away by a link's end.
  */
-export function usualEnd(db: Db, personId: string, today: string): { day: string; celebration: Celebration | null } {
-  const next = comingFor(db, personId, today)[0];
-  return next ? { day: addDays(next.on, 7), celebration: next.c } : { day: addDays(today, 30), celebration: null };
-}
+export const usualEnd = (db: Db, personId: string, today: string) => endOf(comingFor(db, personId, today), today);
+const endOf = (coming: { c: Celebration; on: string }[], today: string): { day: string; celebration: Celebration | null } =>
+  coming[0] ? { day: addDays(coming[0].on, 7), celebration: coming[0].c } : { day: addDays(today, 30), celebration: null };
 /** A person's celebrations from today on, each on its next day as that person knows it, soonest first. */
 function comingFor(db: Db, personId: string, today: string): { c: Celebration; on: string }[] {
   return celebrationsOfPerson(db, personId).map((c) => ({ c, on: nextDay(asSeenBy(db, c, personId), today) }))
@@ -103,10 +102,14 @@ function comingFor(db: Db, personId: string, today: string): { c: Celebration; o
 /** How far ahead the make-link sheet looks for a celebration a link would end before (slice 1.5, until 7.2). */
 export const SOON_DAYS = 30;
 /**
- * A person's celebrations in the next SOON_DAYS days, soonest first: the make-link sheet warns when the end its maker
- * chose falls before one of them ("This ends before Christmas"). The same days usualEnd reads, so nothing new is told.
+ * usualEnd, and the person's celebrations in the next SOON_DAYS days, soonest first, from one read of their
+ * celebrations: the make-link sheet warns when the end its maker chose falls before one of them ("This ends before
+ * Christmas"). The same days usualEnd reads, so nothing new is told.
  */
-export const soonFor = (db: Db, personId: string, today: string) => comingFor(db, personId, today).filter((x) => x.on <= addDays(today, SOON_DAYS));
+export function shareEnds(db: Db, personId: string, today: string): { day: string; celebration: Celebration | null; soon: { c: Celebration; on: string }[] } {
+  const coming = comingFor(db, personId, today);
+  return { ...endOf(coming, today), soon: coming.filter((x) => x.on <= addDays(today, SOON_DAYS)) };
+}
 /** When a link made (or kept) now ends: 24 hours to the minute, everything else at the end of a day, household time. */
 function endsAtFor(db: Db, tz: string, personId: string, lasts: Limits['lasts'], now: Date): string {
   if (lasts === '24h') return new Date(now.getTime() + DAY).toISOString();

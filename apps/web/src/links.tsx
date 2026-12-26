@@ -44,6 +44,14 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
   const [choice, setChoice] = useState<Choice>('gift');
   const [lasts, setLasts] = useState<(typeof TIMES)[number]['id']>('7d');
   const [opens, setOpens] = useState<(typeof OPENS)[number]>('10');
+  // "Make it 30 days" goes away once pressed: the focus moves to the 30 days it chose, not to the page.
+  const ownRef = useRef<HTMLDivElement>(null);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (!moved) return;
+    ownRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    setMoved(false);
+  }, [moved]);
   const own = (l: typeof lasts, o: typeof opens): LinkLimitsInput => ({ lasts: l, opens: o === 'any' ? null : (Number(o) as 1 | 3 | 5 | 10 | 20) });
   const limitsOf = (c: Choice): LinkLimitsInput => (c === 'gift' ? { lasts: 'celebration', opens: 20 } : c === 'quick' ? { lasts: '24h', opens: 5 } : own(lasts, opens));
   const pick = (c: Choice) => { setChoice(c); onChange(limitsOf(c)); };
@@ -54,7 +62,7 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
   /** A later end: 30 days, which reaches every celebration in the next 30 days, as often as it opens now. */
   const later = () => {
     const o = choice === 'own' ? opens : '20';
-    setChoice('own'); setLasts('30d'); setOpens(o); onChange(own('30d', o));
+    setChoice('own'); setLasts('30d'); setOpens(o); onChange(own('30d', o)); setMoved(true);
   };
   const option = (c: Choice, title: string, sub: string) => (
     <label className="ks-choice">
@@ -69,7 +77,7 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
       {option('quick', 'A quick look', '24 hours. Opens 5 times.')}
       {choice === 'quick' && <p className="ks-choice-note">After that they can’t come back to change what they said they’d get.</p>}
       {option('own', 'Your own', 'Pick the time and the number.')}
-      {choice === 'own' && <div className="ks-choice-own">
+      {choice === 'own' && <div className="ks-choice-own" ref={ownRef}>
         <p>It works for</p>
         <Chips label="How long it works" value={lasts} options={[...TIMES]} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
         <p>It opens</p>
@@ -170,7 +178,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   const me = household?.me.id;
   /** Whose wishes (or draw) it shares, where the list does not say it already, and who made it. */
   const whose = (l: GuestLink) => [
-    share || make ? null : l.kind === 'share' ? t('links.wishesOf', { name: l.person?.name ?? t('person.someone') }) : t('links.drawOf', { name: l.celebration?.name ?? '' }),
+    share || make ? null : l.kind === 'share' ? t('links.wishesOf', { name: l.person?.name ?? t('person.someone') }) : l.celebration ? t('links.drawOf', { name: l.celebration.name }) : t('links.aDraw'),
     !l.madeBy ? null : l.madeBy.id === me ? t('links.byYou') : t('links.by', { name: l.madeBy.name }),
   ].filter(Boolean).join(' · ');
   const more = (l: GuestLink) => [
@@ -188,7 +196,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
     if (!(await ask({ title: `Stop the link for ${l.label}?`, body: `It stops working at once, on every device, for good.${frees}`, confirm: 'Stop it', dismiss: 'Keep it', destructive: true }))) return;
     void run(() => api(`/links/${l.id}`, { method: 'DELETE' }));
   };
-  // A stopped link is history: below the ones that still stand, newest first among them too.
+  // A stopped link is history: below the ones that still stand; both newest made first, as the server lists them.
   const listed = links && [...links.filter((l) => !l.revokedAt), ...links.filter((l) => l.revokedAt)];
   // Where the edge lets no guest in, a person's "Shared by link" shows only while a link still stands (to stop it).
   if (share && off && !links?.some((l) => !l.revokedAt)) return null;

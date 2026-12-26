@@ -356,6 +356,7 @@ export const fr: Catalogue<Messages> = {
     'draw.hiddenSub': 'Personne d’autre ne le sait.',
     'links.wishesOf': 'Souhaits {name, de}',
     'links.drawOf': 'Le tirage de « {name} »',
+    'links.aDraw': 'Le tirage d’une fête',
     'links.by': 'par {name}',
     'links.byYou': 'par vous',
     'links.stopped': 'Arrêté {when} : il n’ouvre plus rien.',

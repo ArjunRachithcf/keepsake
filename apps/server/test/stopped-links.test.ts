@@ -22,12 +22,14 @@ const listed = async (who: string, id: string) => ((await by(who).send('GET', '/
 describe('who made a link, and who stopped it', () => {
   it('names its maker to whoever manages it, and who stopped it once stopped', async () => {
     const id = await share('sam', 'p_robin');
-    expect(await listed('sam', id)).toMatchObject({ madeBy: { id: 'p_sam', name: 'Sam' }, revokedBy: null, revokedAt: null });
+    expect(await listed('sam', id)).toMatchObject({ madeBy: { id: 'p_sam', name: 'Sam' }, revokedBy: null, revokedAt: null, until: { soon: expect.any(Array) } });
     expect(await listed('alex', id)).toMatchObject({ madeBy: { id: 'p_sam', name: 'Sam' }, revokedBy: null });
     expect((await by('alex').send('DELETE', `/links/${id}`)).statusCode).toBe(204);
     const stopped = await listed('sam', id);
     expect(stopped).toMatchObject({ madeBy: { id: 'p_sam', name: 'Sam' }, revokedBy: { id: 'p_alex', name: 'Alex' } });
     expect(stopped!.revokedAt).not.toBeNull();
+    // A stopped link is never kept longer: no end is worked out for it.
+    expect((stopped as unknown as { until: unknown }).until).toBeNull();
     // The person it shares never sees it, stopped or not.
     expect(await listed('robin', id)).toBeUndefined();
   });
