@@ -3,7 +3,7 @@
 // loads only its own.
 export { parse, render, renderText, placeholders, tagsOf, de, MessageError, type Node, type Params, type TagFn, type RenderOptions } from './message';
 export { translator, lookup, pseudoText, KID, type BaseKey, type Catalogue, type Meta, type Translate } from './catalogue';
-export { languageOfTag, resolveLanguage, READY, type Situation, type Sources } from './resolve';
+export { languageOfTag, resolveLanguage, READY, LANGUAGE_NAMES, type Situation, type Sources } from './resolve';
 export { en, type Key, type Messages } from '../locales/en';
 import { en } from '../locales/en';
 import type { Catalogue } from './catalogue';

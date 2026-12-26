@@ -41,6 +41,12 @@ export interface Sources {
  */
 export const READY: readonly Language[] = ['en'];
 
+/**
+ * Each language's name in itself, as its catalogue says it (a test keeps them the same): the language picker lists them
+ * without loading every catalogue.
+ */
+export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: 'English', fr: 'Français', de: 'Deutsch', hi: 'हिन्दी', ml: 'മലയാളം' };
+
 /** The language a page is in, from who is reading and what this device and browser say. */
 export function resolveLanguage(s: Situation, src: Sources): Language {
   const chosen: (string | null | undefined)[] =

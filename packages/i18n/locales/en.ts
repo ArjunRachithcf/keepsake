@@ -36,6 +36,42 @@ const messages = {
   'toast.linkMade': 'Link made for {label}.',
   'toast.addressMade': 'New address made for {label}.',
   'toast.linkKept': 'The link for {label} works longer now.',
+  'toast.languageSaved': 'Language saved.',
+  'toast.timeZoneSaved': 'Time zone saved.',
+  'toast.pricesInSaved': 'Saved: prices in {currency}.',
+  'toast.pricesInFamily': 'Saved: prices in the family’s currency.',
+
+  // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
+  'account.aboutYou': 'About you',
+  'account.aboutYouSub': 'Sizes, likes and birthday',
+  'account.language': 'Language',
+  // a language whose catalogue nobody in the family has read yet ({name} is the language's own name)
+  'account.languageBeta': '{name} (beta)',
+  'account.languageFoot': 'Keepsake is in this language on every device you sign in on. A language marked beta still shows some words in English.',
+  'account.timeZone': 'Time zone',
+  // {zone} is this device's time zone, written as its main city
+  'account.timeZoneAuto': 'Automatic ({zone})',
+  'account.timeZoneFoot': 'Automatic follows the device you are using.',
+  'account.pricesIn': 'Show prices in',
+  'account.pricesInFamily': 'The family’s currency ({currency})',
+  'account.pricesInFamilyUnset': 'The family’s currency',
+  // a currency in the list: its name in the page's language and its code
+  'account.currencyOption': '{name} ({code})',
+  'account.pricesInFoot': 'A price stays in the currency it was written in. This is the currency you read amounts in.',
+  'account.appearance': 'Appearance',
+  'account.transparency': 'Transparency',
+  'account.transparencyFoot': 'How much the bars and sheets let through on this device. Words stay readable at every level; Solid lets nothing through.',
+  'glass.clear': 'Clear',
+  'glass.balanced': 'Balanced',
+  'glass.frosted': 'Frosted',
+  'glass.solid': 'Solid',
+  'account.motion': 'Motion',
+  'account.motionFoot': 'Reduced keeps the orbs still and stops the stretch at a page’s edge on this device. Your device’s own Reduce motion setting always applies.',
+  'motion.full': 'Full',
+  'motion.reduce': 'Reduced',
+  'account.notifications': 'Notifications',
+  'account.notifyPhone': 'On this phone',
+  'account.notifyDevice': 'On this device',
 
   // the text size on this device (text-size.tsx): the account sheet, the guest page and the pages before an account
   'textSize.title': 'Text size',

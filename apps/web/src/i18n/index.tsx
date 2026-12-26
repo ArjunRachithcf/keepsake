@@ -69,6 +69,17 @@ export function chooseLanguage(code: Language, signedIn: boolean): Promise<void>
   return setLocale(code);
 }
 
+/**
+ * A language chosen signed in (the account sheet): saved to the person first, so a failed save changes nothing; then
+ * the page is in it at once (whatever reads `useLocale()` draws again), the next start of this device begins in it, and
+ * this device keeps it as its choice too.
+ */
+export async function choosePersonLanguage(code: Language, save: (l: Language) => Promise<unknown>): Promise<void> {
+  await save(code);
+  store.set(PERSON, code);
+  await chooseLanguage(code, true);
+}
+
 // ---------- which language, and switching ----------
 /**
  * The language a page starts in, before anything is drawn (ADR 0015): a guest's page by the guest's order; the welcome

@@ -994,6 +994,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .sheet.is-plain { --k-plain: color-mix(in srgb, var(--k-ink) 6%, var(--k-bg)); }
 :is(.ks-text-size-pick, .ks-glass-pick, .ks-motion-pick) .segmented button { height: 44px; padding: 0 6px; font-size: 1rem; }
 .ks-text-size-pick .segmented button { height: auto; min-height: 44px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; hyphens: auto; text-align: center; } /* "Plus grande" wraps in its third */
+/* what is yours wherever you sign in: a heading that names its box, the box as large as the sheet's buttons */
+.sheet.is-plain .ks-setting .select { width: 100%; min-height: 52px; font-size: 1.0625rem; background-color: var(--k-plain); }
+/* Appearance holds three pickers, each under a smaller heading of its own */
+.sheet.is-plain .ks-appearance { gap: var(--space-4); }
+.sheet.is-plain .ks-appearance > .group-head { margin-block-end: 0; }
+.sheet.is-plain .group-head h3 { font-size: 1rem; line-height: 1.375; font-weight: 600; color: var(--k-ink); }
 /* a phone's sheet is too narrow for four glass levels in a row above the Default text size, and at Default on a 320 px
    phone ("Balanced" would be cut): two rows of two, as at 280 px */
 @media (max-width: 480px) {
@@ -1495,6 +1501,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-auth .subhead,
   .ks-auth .notice,
   .sheet.is-plain .group-head h2,
+  .sheet.is-plain .group-head h3,
   .sheet.is-plain :is(.group-foot, .hint, .row-sub, .sheet-sub),
   .sheet.is-plain :is(.row-title, label),
   .ks-add-child > span,

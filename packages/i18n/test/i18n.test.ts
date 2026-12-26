@@ -2,7 +2,7 @@
 // language a page uses (ADR 0015), and the parity every catalogue keeps with English.
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '@keepsake/contracts';
-import { en, languageOfTag, MessageError, parse, placeholders, pseudo, READY, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
+import { en, languageOfTag, MessageError, parse, placeholders, pseudo, READY, LANGUAGE_NAMES, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
 import { fr } from '../locales/fr';
 import { de } from '../locales/de';
 import { hi } from '../locales/hi';
@@ -161,6 +161,8 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
       expect(c.locale).toMatch(/-u-nu-latn$/);
     }
     expect([hi.name, ml.name]).toEqual(['हिन्दी', 'മലയാളം']);
+    // the picker's names (LANGUAGE_NAMES) are the catalogues' own
+    expect(Object.fromEntries(Object.entries(all).map(([code, c]) => [code, c.name]))).toEqual(LANGUAGE_NAMES);
     // English and French ship; the others are beta until a native reader has checked them
     expect(Object.values(all).map((c) => c.beta)).toEqual([false, false, true, true, true]);
     // a browser's preference picks only languages the screens are in: English until the sweep (2.1-2.4) completes

@@ -4,6 +4,7 @@
 // motion.js cross-fades screens and changes lists at once.
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import type { MessageKey } from './i18n';
 
 interface HL {
   still: () => boolean;
@@ -84,9 +85,10 @@ export function glide(els: Iterable<HTMLElement>, change: () => void): void {
 }
 
 // ---------- the glass level: per device, kept in this browser only ----------
+// (labels are catalogue keys: account.tsx writes them in the page's language)
 export const GLASS_LEVELS = [
-  { id: 'clear', label: 'Clear' }, { id: 'balanced', label: 'Balanced' }, { id: 'frosted', label: 'Frosted' }, { id: 'solid', label: 'Solid' },
-] as const;
+  { id: 'clear', label: 'glass.clear' }, { id: 'balanced', label: 'glass.balanced' }, { id: 'frosted', label: 'glass.frosted' }, { id: 'solid', label: 'glass.solid' },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 export type GlassLevel = (typeof GLASS_LEVELS)[number]['id'];
 const KEY = 'keepsake.glass';
 const isLevel = (v: unknown): v is GlassLevel => GLASS_LEVELS.some((l) => l.id === v);
@@ -106,7 +108,7 @@ export function setGlass(v: GlassLevel, keep = true): void {
 // Reduced stops every movement Keepsake makes on its own (the orbs, the stretch at an edge, a tab's lean, the screens'
 // slides), as the system's Reduce motion setting does: data-motion="reduce" on <html>, which every one of them watches.
 // The system's setting always wins; this only adds a way to ask for less on one device.
-export const MOTION_LEVELS = [{ id: 'full', label: 'Full' }, { id: 'reduce', label: 'Reduced' }] as const;
+export const MOTION_LEVELS = [{ id: 'full', label: 'motion.full' }, { id: 'reduce', label: 'motion.reduce' }] as const satisfies readonly { id: string; label: MessageKey }[];
 export type MotionLevel = (typeof MOTION_LEVELS)[number]['id'];
 const MOTION_KEY = 'keepsake.motion';
 

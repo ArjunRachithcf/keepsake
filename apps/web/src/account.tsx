@@ -1,16 +1,23 @@
-// The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, the text size,
-// the glass level and the motion on this device, notifications on this device, and standalone your passkeys, another device and signing out; under
+// The account (the avatar in a phone's top line, the account row at the sidebar's foot): who you are, a way to "About
+// you" (sizes, likes and the birthday live there, not here), what is yours to set wherever you sign in (the language,
+// the time zone, the currency you read prices in: GET/PATCH /api/me/settings), this device's appearance (the text size,
+// the transparency, the motion) and notifications, and standalone your passkeys, another device and signing out; under
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
-import { createContext, useContext, useEffect, useState } from 'react';
-import { api, message, type OneTimeLink, type Passkeys } from './api';
-import { YourBirthday } from './birthday';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { api, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
+import { LANGUAGES } from '@keepsake/contracts';
+import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
 import { day, weekdayDate } from './format';
 import { useFreshSignIn } from './fresh';
 import { roleLabel, useHousehold } from './household';
+import { choosePersonLanguage, language, locale, t, useLocale } from './i18n';
+import { Icon } from './icons';
 import { currentMotion, GLASS_LEVELS, MOTION_LEVELS, savedGlass, setGlass, setMotion, type GlassLevel, type MotionLevel } from './motion';
 import { PushSwitch, unsubscribeThisDevice } from './notify';
+import { useGo } from './router';
 import { TextSizePick } from './text-size';
+import { toast } from './toast';
 import { Avatar, Group, MadeLink, Notice, Sheet, useConfirm } from './ui';
 
 /** Opens the account sheet. */
@@ -18,16 +25,168 @@ export const AccountContext = createContext<() => void>(() => undefined);
 export const useAccount = () => useContext(AccountContext);
 
 export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut?: () => void }) {
+  useLocale();
   const { me, household } = useHousehold();
   return (
     <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
-      <YourBirthday />
-      <TextSizePick sheet />
-      <GlassLevel />
-      <MotionPick />
+      <AboutYou onClose={onClose} />
+      <YourSettings />
+      <Appearance />
       <PushSwitch />
       {onSignOut ? <You onSignOut={onSignOut} /> : household.signOutUrl && <EdgeSignOut url={household.signOutUrl} />}
     </Sheet>
+  );
+}
+
+/**
+ * "About you": where your sizes, likes and birthday are (Family RC3: the birthday has one home, so it is not in this
+ * sheet). Your own page on Family until slice 4.8 gives "About you" its own page at /you.
+ */
+export function AboutYou({ onClose }: { onClose: () => void }) {
+  const { me } = useHousehold();
+  const go = useGo();
+  const to = `/family/${me.id}`;
+  return (
+    <Group label={t('account.aboutYou')}>
+      <li>
+        <a className="row row-link" href={to} onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          onClose();
+          go(to);
+        }}>
+          <span className="row-main"><span className="row-title">{t('account.aboutYou')}</span><span className="row-sub">{t('account.aboutYouSub')}</span></span>
+          <Icon name="chevronRight" className="icon row-chev" />
+        </a>
+      </li>
+    </Group>
+  );
+}
+
+/** This device's time zone, as the browser reports it (undefined where it reports none). */
+export const deviceZone = (): string | undefined => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } };
+/** A time zone as a person reads it: its main city ("Europe/Zurich" is Zurich; "America/Argentina/Buenos_Aires" is Buenos Aires, Argentina). */
+export const zoneName = (zone: string) => zone.split('/').slice(1).reverse().join(', ').replace(/_/g, ' ') || zone.replace(/_/g, ' ');
+
+/** The time zones the browser knows, grouped by region (`Europe`, `America`, …), with `keep` among them even if the browser spells it otherwise. */
+export function zoneGroups(keep: string | null, all: readonly string[] = Intl.supportedValuesOf('timeZone')): { region: string | null; zones: string[] }[] {
+  const zones = keep && !all.includes(keep) ? [...all, keep] : [...all];
+  const groups = new Map<string | null, string[]>();
+  for (const z of zones) {
+    const region = z.includes('/') ? z.slice(0, z.indexOf('/')) : null;
+    groups.set(region, [...(groups.get(region) ?? []), z]);
+  }
+  return [...groups].map(([region, list]) => ({ region, zones: list.sort((a, b) => zoneName(a).localeCompare(zoneName(b))) }))
+    .sort((a, b) => (a.region === null ? -1 : b.region === null ? 1 : a.region.localeCompare(b.region)));
+}
+
+/** The currencies the browser knows (the server checks the same list: money/currencies.ts), named in the page's language, by name; `keep` among them. */
+export function currencyOptions(keep: string | null, lang: string = locale(), all: readonly string[] = Intl.supportedValuesOf('currency')): { code: string; label: string }[] {
+  const codes = keep && !all.includes(keep) ? [...all, keep] : [...all];
+  let names: Intl.DisplayNames | null = null;
+  try { names = new Intl.DisplayNames([lang], { type: 'currency' }); } catch { /* no names: codes only */ }
+  return codes.map((code) => {
+    const name = names?.of(code);
+    return { code, label: name && name !== code ? t('account.currencyOption', { name, code }) : code };
+  }).sort((a, b) => a.label.localeCompare(b.label, lang));
+}
+
+/**
+ * What is yours wherever you sign in (slice 0.2's settings): the language (the page changes to it at once), the time zone
+ * and the currency you read prices in. Each is saved as soon as it is chosen; a failed save leaves the choice as it was
+ * and says why.
+ */
+export function YourSettings() {
+  useLocale();
+  const { household, reload } = useHousehold();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<Settings>('/me/settings').then(setSettings, (e) => setError(message(e))); }, []);
+  const patch = (body: SettingsPatch) => api<Settings>('/me/settings', { method: 'PATCH', body });
+  const run = async (f: () => Promise<string>) => {
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { toast({ text: await f() }); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+  };
+  const chooseLanguage = (code: Language) => run(async () => {
+    await choosePersonLanguage(code, async (l) => setSettings(await patch({ language: l })));
+    // the server's own words (a birthday's name, "Someone") follow the language from the household's next answer
+    void reload().catch(() => undefined);
+    return t('toast.languageSaved');
+  });
+  const chooseZone = (v: string) => run(async () => {
+    setSettings(await patch(v ? { timeZone: v } : { timeZoneAuto: true, timeZone: deviceZone() ?? null }));
+    return t('toast.timeZoneSaved');
+  });
+  const chooseCurrency = (v: string) => run(async () => {
+    setSettings(await patch({ currency: v || null }));
+    return v ? t('toast.pricesInSaved', { currency: v }) : t('toast.pricesInFamily');
+  });
+
+  const lang = language();
+  const shown: Language = settings?.language ?? (lang === 'pseudo' ? 'en' : lang);
+  const auto = settings ? settings.timeZoneAuto || !settings.timeZone : true;
+  const here = deviceZone();
+  const zones = useMemo(() => zoneGroups(settings?.timeZone ?? null), [settings?.timeZone]);
+  const currencies = useMemo(() => currencyOptions(settings?.currency ?? null, locale()), [settings?.currency, lang]);
+  const off = !settings || busy;
+  return (
+    <>
+      <Setting className="ks-language-pick" title={t('account.language')} foot={t('account.languageFoot')}>
+        {(id) => (
+          <select className="select" id={id} value={shown} disabled={busy} onChange={(e) => void chooseLanguage(e.target.value as Language)}>
+            {LANGUAGES.map((code) => (
+              <option key={code} value={code} lang={code}>{READY.includes(code) ? LANGUAGE_NAMES[code] : t('account.languageBeta', { name: LANGUAGE_NAMES[code] })}</option>
+            ))}
+          </select>
+        )}
+      </Setting>
+      <Setting className="ks-zone-pick" title={t('account.timeZone')} foot={t('account.timeZoneFoot')}>
+        {(id) => (
+          <select className="select" id={id} value={auto ? '' : settings!.timeZone!} disabled={off} onChange={(e) => void chooseZone(e.target.value)}>
+            <option value="">{t('account.timeZoneAuto', { zone: here ? zoneName(here) : '–' })}</option>
+            {zones.map((g) => (g.region === null
+              ? g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)
+              : <optgroup key={g.region} label={g.region.replace(/_/g, ' ')}>{g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)}</optgroup>))}
+          </select>
+        )}
+      </Setting>
+      <Setting className="ks-prices-pick" title={t('account.pricesIn')} foot={t('account.pricesInFoot')}>
+        {(id) => (
+          <select className="select" id={id} value={settings?.currency ?? ''} disabled={off} onChange={(e) => void chooseCurrency(e.target.value)}>
+            <option value="">{household.currency ? t('account.pricesInFamily', { currency: household.currency }) : t('account.pricesInFamilyUnset')}</option>
+            {currencies.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          </select>
+        )}
+      </Setting>
+      {error && <Notice kind="error">{error}</Notice>}
+    </>
+  );
+}
+
+/** One setting of the sheet: its heading names the box (a click on it reaches the box), the box, and a line on what it does. */
+function Setting({ className, title, foot, children }: { className: string; title: string; foot: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <section className={`ks-section ks-setting ${className}`} aria-labelledby={`${id}-h`}>
+      <div className="group-head"><h2 id={`${id}-h`}><label htmlFor={id}>{title}</label></h2></div>
+      {children(id)}
+      <p className="group-foot">{foot}</p>
+    </section>
+  );
+}
+
+/** How Keepsake looks on this device: the text size, the transparency (the glass level) and the motion. */
+export function Appearance() {
+  useLocale();
+  return (
+    <section className="ks-section ks-appearance" aria-labelledby="appearance">
+      <div className="group-head"><h2 id="appearance">{t('account.appearance')}</h2></div>
+      <TextSizePick sheet />
+      <GlassLevel />
+      <MotionPick />
+    </section>
   );
 }
 
@@ -57,40 +216,42 @@ export function EdgeSignOut({ url }: { url: string }) {
   );
 }
 
-/** The glass level of this device: Clear, Balanced, Frosted or Solid (kept in this browser only). */
+/** The transparency of this device (its glass level): Clear, Balanced, Frosted or Solid (kept in this browser only). */
 export function GlassLevel() {
+  useLocale();
   const [level, setLevel] = useState<GlassLevel>(savedGlass);
   const pick = (v: GlassLevel) => { setLevel(v); setGlass(v); };
   const pos = GLASS_LEVELS.findIndex((l) => l.id === level);
   return (
     <section className="ks-section ks-glass-pick" aria-labelledby="glass-level">
-      <div className="group-head"><h2 id="glass-level">Glass level</h2></div>
+      <div className="group-head"><h3 id="glass-level">{t('account.transparency')}</h3></div>
       <div className="segmented" role="radiogroup" aria-labelledby="glass-level" style={{ '--n': 4, '--pos': pos } as React.CSSProperties}>
         <span className="segmented-thumb" aria-hidden="true" />
         {GLASS_LEVELS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={l.id === level} onClick={() => pick(l.id)}>{l.label}</button>
+          <button key={l.id} type="button" role="radio" aria-checked={l.id === level} onClick={() => pick(l.id)}>{t(l.label)}</button>
         ))}
       </div>
-      <p className="group-foot">How much the bars and sheets let through on this device. Words stay readable at every level; Solid has no glass at all.</p>
+      <p className="group-foot">{t('account.transparencyFoot')}</p>
     </section>
   );
 }
 
 /** Motion on this device: Full or Reduced (kept in this browser only); the system's Reduce motion always wins. */
 export function MotionPick() {
+  useLocale();
   const [level, setLevel] = useState<MotionLevel>(currentMotion);
   const pick = (v: MotionLevel) => { setLevel(v); setMotion(v); };
   const pos = MOTION_LEVELS.findIndex((l) => l.id === level);
   return (
     <section className="ks-section ks-motion-pick" aria-labelledby="motion-level">
-      <div className="group-head"><h2 id="motion-level">Motion</h2></div>
+      <div className="group-head"><h3 id="motion-level">{t('account.motion')}</h3></div>
       <div className="segmented" role="radiogroup" aria-labelledby="motion-level" style={{ '--n': 2, '--pos': pos } as React.CSSProperties}>
         <span className="segmented-thumb" aria-hidden="true" />
         {MOTION_LEVELS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={l.id === level} onClick={() => pick(l.id)}>{l.label}</button>
+          <button key={l.id} type="button" role="radio" aria-checked={l.id === level} onClick={() => pick(l.id)}>{t(l.label)}</button>
         ))}
       </div>
-      <p className="group-foot">Reduced keeps the orbs still and stops the stretch at a page's edge on this device. Your device's own Reduce motion setting always applies.</p>
+      <p className="group-foot">{t('account.motionFoot')}</p>
     </section>
   );
 }
