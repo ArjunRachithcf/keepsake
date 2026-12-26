@@ -117,7 +117,7 @@ pair, and the veils would lift).
   because it shows. Her session ends at once, the new address's page tells her when the earlier one was last used, and
   the host's list counts the new addresses. Only whoever runs the draw can (its host, an admin only when it has none):
   an admin in the draw who is not its host cannot, so the pairs stay secret from everyone else in it.
-- **An admin does not become someone to open their draw** (Gate routes M1, decided by Arjun 2026-11-26; re-attack B1,
+- **An admin does not become someone to open their draw** (Gate routes M1, decided by the user 2026-11-26; re-attack B1,
   the same day). A passkey reset followed by an invite let an admin enrol as anyone and open their draw (demoting an
   admin first got round "never an admin's"); then a lone admin made a "second admin", enrolled them from their own
   invite and had the yes at once. Now a reset needs a second admin's yes or a day; the yes counts only from someone who

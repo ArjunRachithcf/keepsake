@@ -1,0 +1,103 @@
+# ADR 0018: Circles, kept people, and kids who act alone
+
+Status: accepted, 2026-12-25 (decided by the user: circles, Model R, with the recommended answers on co-celebrants,
+kids, people without an account and who adds a child). Built in slices 1.13, 4.1–4.9. Amends ADR 0006 (who invites)
+and the spec's 2026-11-25 M2 line on kids and gifts. Leaves the spec's 2026-12-25 line on adding a child as it is.
+
+## Context
+
+Everyone in the household sees everyone: every list, age and celebration. A family spread over several homes and
+countries wants named groups that decide who sees whom, without a matrix of switches that would
+multiply every surprise test. Older relatives and small children have birthdays but no account. Kids want to remove,
+edit and decline on their own; today a kid's removal deletes a gift someone already bought.
+
+Three models were weighed: relationships (parent, aunt…: many edges, and "Relatives abroad" is no relation), free groups
+with switches per group (any adult could widen who sees a third person; four switches multiply every test), and
+admin-run named circles with homes (Model R). The user chose **Model R**.
+
+## Decision: circles
+
+- **Data**: `circle` (name, kind `home` or `kin`, `auto_join`; for a home also `place` and `parcel_note`) and
+  `circle_member` (with a `steward` tick). Migration `circles` seeds one `kin` circle "Family" holding everyone, with
+  `auto_join` on: on the day it ships, nothing changes.
+- **One rule.** `sees(viewer, p)` is true when it is the same person, the viewer is an admin, they share a circle, or
+  the viewer keeps `p`. Everything that shows a person goes through it (`household/circles.ts`): Family blocks, person
+  pages, ages, celebrations on the Year, the calendar feed, who can be added to a celebration or a draw, suggesting,
+  claiming, asking and reminders. Who sees that a guest link exists is narrower than `sees`: grown-ups only (the
+  maker, admins, each listed kid's parents and grown-ups who share a circle with a listed person), never a listed
+  person save a listed kid's listed parent, and never through keeping alone (ADR 0020). Who may make a guest link is
+  narrower than `sees` too: the maker must share a circle with every listed person, so being an admin or a keeper is not
+  enough (ADR 0020).
+- **Two narrower grants beside it, which are not `sees`:**
+  - **Co-celebrants.** People of one celebration that is not a birthday who share no circle see only that
+    celebration's wishes of each other, on the celebration's page, from 60 days before its day to 7 days after: no
+    age, no any-time wishes, no person page, no Family block. Without the window a yearly family-wide Christmas would
+    undo circles all year. A host can only add people they already see.
+  - **A promise never vanishes.** A viewer with a claim or a share on a wish keeps seeing that one wish.
+- **Who edits**: admins; and a circle's stewards for its members ("Relatives abroad" can be one member's to keep). Under
+  HomersLab a host (ADR 0020) places a newcomer only in circles that host stewards; any other circle waits for an
+  admin. No per-circle fine tuning.
+- **Homes.** A person is in at most one home (a membership in a circle of kind `home`, checked in code; no second
+  column on `person`). "Lives in" comes from the home's place. The home's `parcel_note` ("where parcels go", free
+  text, one per home) is shown to grown-ups who share a circle with a member of that home; never to kids, guests or
+  anyone signed out; never seeded, logged, in a notice, a push, a feed or a guest answer. No customs line.
+- **A person in no circle** sees themselves and the co-celebrant grant; admins and hosts are told to place them (a
+  host only in circles they steward).
+- **On screen**: the Family tab shows only people you see, with a chip row ("All · Household · Relatives abroad") when
+  you are in two or more circles; Family settings › Circles; "In: Household, Cousins · Change" on a person page for
+  admins.
+- **Built safely**: 4.1a adds the module with no caller changed and a snapshot proving no answer changes; the leak
+  sweep (two disjoint circles, every GET as a member of one finds no id or name of the other, two people sharing only
+  a yearly celebration inside and outside its window) runs from then on. An architecture rule: no view entry takes a
+  person id without `mustSee`.
+
+## Decision: kept people and joining
+
+- **A kept person** (`person.kept`, explicit) has no account: an older relative, a small child. They have a birthday
+  (the year optional, slice 4.3), circles, a place on Family and the Year, and keepers (`manager` generalised to
+  `keepsFor`), who manage their list. No notices, no birthday gate. `POST /people/kept` in both modes. A kept adult's
+  keepers see who gives them what (decided 2026-12-25).
+- **"The same person?"** When a new account's first request carries a name that matches a kept person, their keepers and
+  the admins get a `same_person` notice, and the newcomer skips the birthday gate until it is answered. **Yes** joins
+  the two rows in one transaction (`joinPeople`; the kept row keeps its birthday, parents, wishes and circles). **No**
+  clears the mark. Admins can start a join by hand. A test enumerates every foreign key to `person` and fails if
+  `joinPeople` misses one. A guest link's `asPersonId` plays no part (ADR 0020).
+- **Adding a child** stays open to every grown-up, under "Manage", with the guardian confirmation (spec, 2026-12-25);
+  the child joins the adder's home circle when there is one. Whether to narrow it is decided once circles are in use.
+- **Who invites** (amends ADR 0006). Under HomersLab another adult, a member of the edge's hosts group, may invite and
+  approve newcomers at the edge (ADR 0020); a host is not a Keepsake admin. Standalone is unchanged: admins invite, and
+  a kid's parents make their kid's sign-in link.
+- **Birth year optional, age shown by default** (4.3): a birthday is `YYYY-MM-DD` or `MM-DD`; `show_age` is on by
+  default; with it off others get `MM-DD` and no "turns"; the person and their keepers always see the whole date. A
+  kid may switch their own "show my age" (parents told).
+
+## Decision: kids act alone, parents are told
+
+Amends the spec's 2026-11-25 M2 line: kids still see no claims or shares and make no claims; what changes is what a
+kid may do to their own list, and that a kid can record a gift of their own without claiming.
+
+- **A kid's removal keeps the gift** (1.13, the first M1 slice to ship). It sets the wish's state to `removed`: the wish
+  and its claims stay, and the wish is gone for the kid and non-givers at once, the same way whether or not it was
+  claimed (a kid's answers are byte for byte the same either way). A removed wish with no claim or share is purged
+  after 30 days; one with a claim or share is never purged while it has one, since `claim`, `share` and `thank_you`
+  go with their wish (`ON DELETE CASCADE`), so it stays like any given gift. Keepers see
+  "Removed by {kid}" with "Put it back"; givers with a claim get `claim_lost` at the morning batch.
+- **What a kid may do, parents told** (4.6): remove a wish; edit a listed wish (it stays listed; the earlier text in
+  `before_json`, parents can undo); decline a suggestion (state `declined`, parents can bring it back; the suggester's
+  `suggestion_declined` goes with their morning batch, never at the next tick, ADR 0019); change the birthdate (a parent
+  may correct it); pick their own time zone (display only: it never moves a reveal, ADR 0017); edit sizes, likes and
+  "Please no" (a keeper may edit a signed-in kid's profile; at most one notice a day per kid, with Undo); thank; sign
+  out (confirmed). One notice kind, `kid_did`, points at the audit row, at the next tick, to the kid's parents (admins
+  when none); each parent's `kid_notices` switch is on by default.
+- **What a kid sees of a suggestion**: its name and picture; never who suggested it, its price or note.
+- **"I'm making or buying something for {name}"**: table `kid_gift`, free text, seen by the kid and the kid's parents
+  other than the recipient. Not a claim: it never reaches a claim feed, a count or the recipient.
+
+## Consequences
+
+- One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.
+- Circles, kids' tombstones and kept people all touch the layer that guards the surprise: one gate each (`sees`,
+  `canSee`), the leak sweep, property tests over every owner, kid and guest answer, and the state-enumeration test of
+  slice 0.3c.
+- Rollout: 4.1 ships with the seeded circle and runs a while; then the owner shapes circles (4.2) and turns
+  `auto_join` off.

@@ -105,3 +105,7 @@ too: one more page at most, on the same shop only (its name under any ending: `s
 client with every check of the first, and only its price is taken. Never a converted price: shops set their own.
 
 **Its picture** (2026-12-25): the picture a page names is fetched too, for the reader's device to draw anew: ADR 0013.
+
+**Amended** (2026-12-25, ADR 0016): the preview keeps the page's price in its own currency instead of dropping it;
+the look-up of the page for the household's country stays. The client name sent everywhere is the generic
+`Keepsake/<version>`.

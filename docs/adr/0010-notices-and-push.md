@@ -100,3 +100,8 @@ or the app has not been opened on that device for 30 days. HomersLab's edge neve
 membership: each one marks its person seen (`person.last_seen_at`, at most once an hour), and nobody unseen for 30
 days is pushed, cover pushes included (Gate surprise L5). **The gap, accepted until Homeward #86**: someone removed
 from the household keeps getting "Something new" on their devices for up to 30 days.
+
+**Amended** (2026-12-25): the morning batch and its cover push run at 08:00 in each time zone of the household, all
+devices of a zone together; immediate pushes wait from 21:00 to 08:00 unless the person turns night pushes on;
+security kinds push at once (ADR 0017). The two strings the service worker shows are in the person's language,
+stored by the page; the push stays `{"v":1}` (ADR 0015). Answers are told at once (ADR 0019).

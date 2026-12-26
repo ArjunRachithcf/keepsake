@@ -31,3 +31,21 @@ Not promised, and accepted: who a signed-in family member is, on a guest path. S
 their own wishes is refused only where the edge says who they are (ADR 0009, "Known and accepted").
 
 The limits are Keepsake's own (docs/security.md, "Rate limits"); the edge may add its own in front.
+
+## The welcome's query (ADR 0014, 0020)
+
+`/welcome` takes `?s=` and `?l=`: `s` is `waiting`, `approved` or `invited` and picks the explanation the page shows;
+`l` picks its language (`en`, `fr`, `de`, `hi`, `ml`), matched on its first part ("fr-CA" is `fr`, ADR 0015); a tag
+whose first part is none of the five is ignored, and so is any other value of `s`. Both are read by the page
+only: no request carries them to Keepsake's API, and `/api/welcome` stays the same bytes for everyone. The promise
+above already lets a query through on a guest path, so nothing changes at the edge. The edge's own pages and mails
+link to `/welcome?s=…` directly; the edge's redirect of a signed-out `/` to `/welcome` drops the query, on purpose.
+
+## The roster, `/api/edge/*` (ADR 0020)
+
+Not a guest path, and never added to `guest_paths`. `PUT /api/edge/roster` is called by the home server from its
+internal network, straight to Keepsake's own address, with a bearer token; Keepsake refuses it when it comes from
+`KEEPSAKE_TRUSTED_PROXY`, so it can never be reached through the edge. The edge should still answer 404 for
+`/api/edge/*` before handing anything to Keepsake: a signed-in member's request there would otherwise be proxied and
+refused only by Keepsake. That line is separate from the guest line and does not change `guest_paths`. Standalone,
+`/api/edge/*` answers 404.

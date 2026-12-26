@@ -23,10 +23,10 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
 - **What a guest sees**: the listed wishes of the one person (share link) or, once they opened their draw, their own
   person's list for the celebration; as a giver, but **with nobody's name on a gift** (counts and their own only): a
   forwarded link should not tell an outsider who in the family gives what. That person's sizes, likes and "please
-  no", read-only (a godmother buying clothes needs them; a draw guest only their own person's, once opened). No
+  no", read-only (a relative buying clothes needs them; a draw guest only their own person's, once opened). No
   ideas, household or other people. Guests claim (and mark bought, given, back) but do not chip into group gifts.
 - **What the household sees**: a guest's claim, marked as a guest's, with the name the guest gave and the link's label
-  ("Ada (guest: Godmother)"), except while a draw keeps its people's gifts unnamed (guests count as its people).
+  ("Ada (guest: Family friend)"), except while a draw keeps its people's gifts unnamed (guests count as its people).
   Claims wait until the guest has given a name; a guest's name is never a household member's (case and accents aside)
   and carries no control or bidi characters (review M2). Since the second review (L-b): no format character at all
   (Cf: zero-width spaces and joiners, the word joiner, the soft hyphen too) nor a Hangul filler, and names compare
@@ -102,7 +102,7 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
 - **The device, not the cookie, is what opens** (M-a): `__Host-keepsake_guest` is one random device cookie (400 days, SHA-256
   at rest) that holds the sessions of every link the browser opened. The first exchange records it on the link
   (`opened_by`); a session is found by link and device, and each guest request names its link (`X-Keepsake-Link`,
-  the link's id, which the guest page keeps in its address after the exchange). So the godmother with links to two
+  the link's id, which the guest page keeps in its address after the exchange). So a relative with links to two
   people's wishes goes back and forth in one browser; another device still gets the 409. A first exchange ends any
   session the link had (none should remain), and a household sign-in ends the device's sessions.
 - **A new address for the same link** (M-b): whoever may make that link now can give it a new address (fourth review,
@@ -168,3 +168,14 @@ celebration (30 days without one) and 20 opens. "A quick look" is 24 hours and 5
 - Two devices at most still holds, and **draw links are unchanged**: they end with the draw's day and count nothing.
 - Links made before this got a year from the day of the update, and no count.
 - The guest's page says the first name of whoever shared it, after Open and never before.
+
+**Amended** (2026-12-25, ADR 0020): a link reaches 1 to 8 people; its maker shares a circle with each (ADR 0018);
+limits are an end, a number of visits or both, a visit being a new device; a peek before Open; "what you gave" and a
+thank-you for guests; a guest named by default with a switch; the link carries a language and a currency. Four lines
+above are replaced: "A year is the longest" becomes 400 days; the default "Choosing a gift ... and 20 opens" becomes a
+time limit only, following the next celebration shared by all listed people; "An open is a visit: a tap on Open that
+starts a session" becomes a new device opening the link, a device that holds it never being counted again
+(`VISIT_HOURS` stays as how long a session lasts unused; reopening on the holding device spends nothing); and "the
+first name of whoever shared it, after Open and never before" becomes "before Open too", through the peek, which
+spends no visit. "Another grown-up of the household" as the maker is replaced by the circle rule (strictly a shared
+circle with every listed person).
