@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { addDays, batchTime, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, today, until } from '../format';
+import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, until } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -310,7 +310,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           <li key={q.id} className="row is-top">
             <span className="row-main">
               <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
-              <span className="row-sub wrap">{q.state === 'waiting' ? `${name} gets it ${day(q.on)} at ${batchTime(q.on)}` : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
+              <span className="row-sub wrap">{q.state === 'waiting' ? `${name} gets it ${batchAt(q.on, q.arrivesAt)}` : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
             </span>
           </li>
         ))}
@@ -322,7 +322,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           </button>
         </li>
       </ul>
-      <p className="group-foot">Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {batchTime(addDays(today(), 1))}.</p>
+      <p className="group-foot">Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {batchDaily()}.</p>
     </section>
   );
 }

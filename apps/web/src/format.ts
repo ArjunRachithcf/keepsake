@@ -153,10 +153,67 @@ export function yourClock(iso: string | Date): string | null {
 
 /** The hour of the morning batch on the household's clock (the server's BATCH_HOUR, questions.ts). */
 export const BATCH_HOUR = 8;
-/** When the morning batch comes on a day (the household's today without one): "08:00", or "14:30 for you (08:00 in Zurich)". */
-export function batchTime(on?: string): string {
-  if (!zone) return clock({ h: BATCH_HOUR, min: 0 });
-  return clockAt(fromZoned(`${on ?? today()}T${two(BATCH_HOUR)}:00`, zone));
+/** The batch's hour as the household's clock reads it: "08:00". */
+export const batchClock = () => clock({ h: BATCH_HOUR, min: 0 });
+const ymd = (p: { y: number; m: number; day: number }) => `${p.y}-${two(p.m + 1)}-${two(p.day)}`;
+/** The batch of a household day (YYYY-MM-DD) as an instant: 08:00 there. */
+const batchOf = (on: string) => fromZoned(`${on}T${two(BATCH_HOUR)}:00`, zone);
+
+/**
+ * When the morning batch comes every day, with no day in it (a daily statement): "08:00", or where this device's clock
+ * reads another, "14:30 for you (08:00 in Zurich)", "23:00 for you, the day before (08:00 in Zurich)".
+ */
+export function batchDaily(now = new Date()): string {
+  if (!zone) return batchClock();
+  const z = zonesDiffer(batchOf(today(now)));
+  if (!z) return batchClock();
+  const ahead = Date.UTC(z.mine.y, z.mine.m, z.mine.day) - Date.UTC(z.theirs.y, z.theirs.m, z.theirs.day);
+  const key = ahead < 0 ? 'clock.bothDayBefore' : ahead > 0 ? 'clock.bothDayAfter' : 'clock.both';
+  return t(key, { mine: clock(z.mine), theirs: clock(z.theirs), place: placeName() });
+}
+
+/**
+ * One delivery of the morning batch, its day in it: "25 Dec at 08:00", or where this device's clock reads another,
+ * "24 Dec at 23:00 for you (25 Dec at 08:00 in Zurich)" (the household's day said again only where it is another).
+ * `on` is the household's day of the batch; `instant` the server's `arrivesAt` where it gives one.
+ */
+export function batchAt(on: string, instant?: string | null, now = new Date()): string {
+  const when = instant ?? (zone ? batchOf(on) : null);
+  const theirs = (withDay: boolean) => (withDay ? t('clock.dayAt', { date: day(on, now), time: batchClock() }) : batchClock());
+  const z = when ? zonesDiffer(when) : null;
+  if (!z) return theirs(true);
+  const apart = !sameDay(z.mine, z.theirs);
+  return t('clock.both', { mine: t('clock.dayAt', { date: day(ymd(z.mine), now), time: clock(z.mine) }), theirs: theirs(apart), place: placeName() });
+}
+
+/**
+ * The promise of the ask sheet: a question asked now comes with tomorrow's batch (the household's tomorrow, the
+ * server's `deliveryOf`). "Tomorrow at 08:00." where that is this device's tomorrow too, else the day said.
+ */
+export function batchPromise(now = new Date()): string {
+  const on = addDays(today(now), 1);
+  if (!zone) return t('clock.batchTomorrow', { time: batchClock() });
+  const when = batchOf(on);
+  const z = zonesDiffer(when);
+  if (!z) return t('clock.batchTomorrow', { time: batchClock() });
+  const mineTomorrow = ymd(z.mine) === addDays(ymd(parts(now, deviceZone())), 1);
+  return mineTomorrow && sameDay(z.mine, z.theirs)
+    ? t('clock.batchTomorrow', { time: t('clock.both', { mine: clock(z.mine), theirs: clock(z.theirs), place: placeName() }) })
+    : t('clock.batchOn', { when: batchAt(on, when, now) });
+}
+
+/**
+ * Where this device's clock reads another time than the household's, when a household day (YYYY-MM-DD) ends here, as a
+ * sentence with no date in it: "Days here end at midnight in Zurich: 15:00 for you." ("09:30 the next day for you"
+ * where that midnight falls on the following day here); null where the clocks agree or the household's is not known.
+ */
+export function dayEnd(d: string): string | null {
+  if (!zone) return null;
+  const z = zonesDiffer(fromZoned(`${addDays(d, 1)}T00:00`, zone));
+  if (!z) return null;
+  const mine = ymd(z.mine);
+  const key = mine > d ? 'clock.dayEndsNext' : mine < d ? 'clock.dayEndsBefore' : 'clock.dayEnds';
+  return t(key, { place: placeName(), time: clock(z.mine) });
 }
 
 /**

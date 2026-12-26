@@ -178,18 +178,35 @@ const messages = {
   // {mine} and {theirs} are times ("19:00", or "Fri, 25 Dec 2026, 19:00"); {place} is the household's place, as an
   // admin named it on Family settings, else its time zone's main city
   'clock.both': '{mine} for you ({theirs} in {place})',
+  // the morning batch, said every day with no day in it, where this device's day at that moment is the one before
+  // (or after) the household's: "23:00 for you, the day before (08:00 in Zurich)"
+  'clock.bothDayBefore': '{mine} for you, the day before ({theirs} in {place})',
+  'clock.bothDayAfter': '{mine} for you, the day after ({theirs} in {place})',
+  // a day and a time of one delivery of the morning batch: "25 Dec at 08:00"
+  'clock.dayAt': '{date} at {time}',
+  // the ask sheet's promise: a question comes with tomorrow's batch; {time} may be "14:30 for you (08:00 in Zurich)"
+  'clock.batchTomorrow': 'Tomorrow at {time}.',
+  // the same where tomorrow there is not tomorrow here; {when} is "24 Dec at 23:00 for you (25 Dec at 08:00 in Zurich)"
+  'clock.batchOn': 'On {when}.',
   // the label beside a time typed on this device; {zone} is the device's time zone, written as its main city
-  'clock.yourTime': 'Your time, {zone}',
+  'clock.yourTime': 'Your time, {zone}.',
+  // after the draw-together field, where the household's clock reads another time; {when} names both
+  'clock.opensAt': 'Opens {when}.',
   // a day here ends at the household's midnight; {time} is that midnight on this device
   'clock.dayEnds': 'Days here end at midnight in {place}: {time} for you.',
-  // under the countdown, where this device's day is not the household's yet (or already)
-  'clock.countedIn': 'Counted on the day in {place}, where it is {date}.',
+  // the same where that midnight falls on the next (or the previous) day on this device
+  'clock.dayEndsNext': 'Days here end at midnight in {place}: {time} the next day for you.',
+  'clock.dayEndsBefore': 'Days here end at midnight in {place}: {time} the day before for you.',
+  // under the countdown, where this device's day is not the household's: {day} is the household's day of the month
+  'clock.alreadyThere': 'It is already the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in {place}.',
+  'clock.stillThere': 'It is still the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in {place}.',
   // under the times typed for a celebration, where this device's clock reads another: they are the household's
   'clock.placeTime': 'Times in {place}.',
 
   // Family settings (HouseholdPage.tsx): the household's clock
   'household.clock': 'Time zone',
-  'household.clockSub': 'Every day here is the day in this zone, and the morning news comes at 08:00 in it.',
+  // {time} is the morning batch's hour on the household's clock
+  'household.clockSub': 'Every day here is the day in this zone, and the morning news comes at {time} in it.',
   // {zone} is the IANA name, as the server has it ("Europe/Zurich")
   'household.timeZone': 'Time zone: {zone} (set on the server)',
   'household.placeName': 'Place name',

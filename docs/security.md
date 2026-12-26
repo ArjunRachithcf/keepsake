@@ -17,6 +17,7 @@ that private is the surprise: the person a gift is for must not learn it from Ke
 | One-time admin links (setup, `keepsake recover`) | hashed in SQLite; the link itself only in `keys/setup-link.txt` (0600, Keepsake's user, one link: a setup link kept across restarts only while the file stays so) while it is open, never in `data/` (Gate routes L2) | whoever holds it and reaches the app becomes that admin for 24 hours |
 | The VAPID key (M5) | `KEEPSAKE_VAPID_KEY` / `_FILE`, or `keys/vapid.key` (0600, made once) | whoever holds it can push to the household's devices as this Keepsake (each push still says only "Something new"): kept apart from `data/`, like the sealing key |
 | Push subscriptions (M5) | SQLite | an endpoint lets anyone holding it and the VAPID key wake a device: never in an answer or a log |
+| The household's place name ("15:30 in {place}", slice 1.2) | `setting.place_name` in SQLite | read by everyone in the household and on every guest page, beside the household's zone which they already get (ADR 0017); an admin types it knowing guests read it (the field says so): a town, never an address |
 
 ## Actors and what stops them
 
@@ -260,7 +261,6 @@ Decided, not built yet. Each slice moves its part into the tables above (a route
 |---|---|---|---|
 | A home's parcel note ("Where parcels go") | `circle.parcel_note` | grown-ups who share a circle with someone of that home | the most sensitive new field (an address): never seeded, logged, in a notice, a push, a feed or a guest answer; never to kids or signed-out pages |
 | Circles and their members | `circle`, `circle_member` | everyone sees their own circles; admins and stewards edit; a host places a newcomer only in circles they steward | they decide who sees whom (ADR 0018): the one gate is `sees` |
-| The household's place name ("15:30 in {place}") | `setting.place_name` | everyone in the household and every guest page (it labels the household's clock, as its zone already does) | an admin types it knowing guests read it (the field says so); a town, never an address |
 | Each person's language, time zone and currency | `person` | the person, their keepers, admins | a time zone says roughly where someone lives: never in a guest answer, a notice or a feed. A celebration's zone (`celebration.time_zone`) is the celebration's own, copied from the host's at creation and shown on purpose to its people (ADR 0017) |
 | Nicknames | `nickname` | their author only | family words for someone are private to who wrote them |
 | People waiting to join | `edge_waiting` | admins and hosts | first name and sign-up time only; dropped on decision and after 30 days |

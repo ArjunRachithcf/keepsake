@@ -3,7 +3,7 @@
 // the household's: where this device's clock reads another time, the sheet says when that day ends here (ADR 0017).
 import { useId, useState } from 'react';
 import { api, message, type Wish } from './api';
-import { addDays, fromZoned, longDay, longWeekday, monthDays, monthName, placeName, timeZone, today, weekHeads, yourClock } from './format';
+import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { Level, Notice, Sheet, useBusy } from './ui';
@@ -36,8 +36,7 @@ function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: 
   const [error, setError] = useState<string | null>(null);
   const days = monthDays(month);
   // the day flips at the household's midnight: said in this device's time where its clock reads another (ADR 0017)
-  const zone = timeZone();
-  const ends = zone ? yourClock(fromZoned(`${addDays(day ?? now, 1)}T00:00`, zone)) : null;
+  const ends = dayEnd(day ?? now);
   const step = (n: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; setMonth(new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)); };
 
   const save = async (giveOn: string | null) => {
@@ -75,7 +74,7 @@ function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: 
         </div>
         <p className="ks-step-hint ks-cal-foot">{day
           ? <><b>From {longWeekday(addDays(day, 1))} {longDay(addDays(day, 1))} {to} sees it as received.</b> Until the end of {longDay(day)} you can change the day or let the wish go.</>
-          : <>The day after you give it, {to} sees it as received. Only you see the day you choose.</>}{ends && <> {t('clock.dayEnds', { place: placeName(), time: ends })}</>}</p>
+          : <>The day after you give it, {to} sees it as received. Only you see the day you choose.</>}{ends && <> {ends}</>}</p>
       </div>
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
         <button type="button" className="ks-cta" disabled={busy || !day} aria-busy={busy} onClick={() => void save(day)}><span>{day ? `Give it on ${longDay(day)}` : 'Pick a day above'}</span></button>

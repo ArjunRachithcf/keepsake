@@ -8,7 +8,7 @@ import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTim
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
-import { birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
+import { batchClock, birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
@@ -121,7 +121,7 @@ export function HouseholdPage() {
           </ul>
         </Sec>
 
-        <Sec title={t('household.clock')} sub={t('household.clockSub')}>
+        <Sec title={t('household.clock')} sub={t('household.clockSub', { time: batchClock() })}>
           <ul className="group glass">
             <li className="row"><span className="row-main"><span className="row-title">{t('household.timeZone', { zone: household.timeZone })}</span></span></li>
             <li className="row">
