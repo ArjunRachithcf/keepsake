@@ -333,6 +333,92 @@ const messages = {
   'household.placeNameHint': 'Shown beside a time for anyone whose device is in another time zone, guests included: “15:30 in {place}”.',
   'household.save': 'Save',
   'toast.placeNameSaved': 'Place name saved.',
+
+  // asked before a decline (wish.tsx, slice 1.4; 5.1a replaces it with a word and an Undo): {wish} is the wish's name,
+  // {name} who suggested it, {kid} the kid whose waiting wish it is
+  'decline.title': 'Decline “{wish}”?',
+  'decline.suggestion': '{name} suggested it. It is deleted for good, and nobody is told.',
+  'decline.suggestionAnyone': 'It is deleted for good, and nobody is told.',
+  'decline.kid': 'It is deleted for good and does not join {kid}’s list. Nobody is told.',
+  'decline.yes': 'Decline',
+  'decline.no': 'Keep it',
+
+  // asked before the names are drawn (draw.tsx, slice 1.4): {n} is how many draw, guests by link included
+  'draw.runTitle': '{n, plural, one {Draw the name for # person?} other {Draw the names for # people?}}',
+  'draw.runBody': 'Everyone is told.',
+  'draw.runBodyGuests': 'Everyone is told. Guests by link see it when they next open their link.',
+  'draw.runYes': 'Draw the names',
+  'draw.runNo': 'Not yet',
+  // the day to show who drew whom, checked in the form before it is saved; {date} is a day already written ("25 Dec 2026")
+  'draw.revealAfter': 'Who drew whom can be shown from {date}, the day after the celebration, or kept secret for good.',
+  'draw.revealDay': 'Choose the day to show who drew whom, or keep it secret for good.',
+  'draw.revealLater': 'The names are drawn: the day to show who drew whom cannot be before {date}.',
+  'draw.revealSecret': 'The names were drawn to stay secret for good: who drew whom cannot be shown now.',
+
+  // a kid's parents on Family settings (HouseholdPage.tsx, slice 1.4), asked before a tick changes them; {name} is the
+  // grown-up ticked, {kid} the kid. first/last: added to the body where the admins did it until now, or will do it
+  'parents.makeTitle': 'Make {name} a parent of {kid}?',
+  'parents.makeTitleYou': 'Make yourself a parent of {kid}?',
+  'parents.makeBody': '{name} says yes before a wish joins {kid}’s list, answers questions for {kid} and can change {kid}’s list. {name} is told.',
+  'parents.makeBodyYou': 'You say yes before a wish joins {kid}’s list, answer questions for {kid} and can change {kid}’s list.',
+  'parents.first': 'Until now the admins did this.',
+  'parents.makeYes': 'Make {name} a parent',
+  'parents.makeYesYou': 'Make me a parent',
+  'parents.dropTitle': 'Take {name} off {kid}’s parents?',
+  'parents.dropTitleYou': 'Take yourself off {kid}’s parents?',
+  'parents.dropBody': '{name} no longer says yes to {kid}’s wishes or answers questions for {kid}.',
+  'parents.dropBodyYou': 'You no longer say yes to {kid}’s wishes or answer questions for {kid}.',
+  'parents.last': 'With no parent ticked, the admins do it.',
+  'parents.dropYes': 'Take off',
+  'parents.no': 'Not now',
+  'notice.parentMade': '{by} made you a parent of {kid}: you say yes before a wish joins {kid}’s list',
+  'toast.saved': 'Saved.',
+
+  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
+  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices there are
+  'currency.title': 'Currency',
+  'currency.label': 'The family’s currency',
+  'currency.sub': 'Every price in Keepsake is in it.',
+  'currency.unset': 'Choose a currency',
+  'currency.changeTitle': 'Change the currency to {code}?',
+  'currency.changeBody': '{n, plural, one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
+  'currency.changeBodyDigits': '{n, plural, one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
+  'currency.changeYes': 'Change to {code}',
+  'currency.changeNo': 'Keep {code}',
+
+  // one's own birthday, said to its person (blocks.tsx, MyWishes.tsx, Celebrations.tsx, slice 1.9): only for a birthday
+  // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name
+  'birthday.yours': 'Your birthday',
+  'birthday.youTurn': 'You turn {age}',
+  'birthday.happy': 'Happy birthday, {name}!',
+  'birthday.today': 'It is your birthday',
+  'birthday.todayTurns': 'You turn {age} today',
+  // its own day is today and the family celebrates it on another, or it is celebrated today away from its own day
+  'birthday.celebrating': 'Celebrating your birthday',
+  // the home page's link to one's own birthday
+  'birthday.see': 'See your birthday',
+  // inside sentences on one's own birthday page, where its title says "Your birthday"; {n} wishes for it
+  'birthday.addWish': 'Add a wish for your birthday',
+  'birthday.aWish': 'A wish for your birthday',
+  'birthday.forYours': '{n} for your birthday',
+  'birthday.nothingForYours': 'Nothing for your birthday yet',
+  // the home header over the countdown ("Christmas is in" / "9 days"; "Your birthday is" / "tomorrow"); {name} is the
+  // next celebration's name, "Your birthday" for one's own
+  'next.isIn': '{name} is in',
+  'next.is': '{name} is',
+  // the countdown's number of days, more than one
+  'countdown.days': '{n, plural, one {# day} other {# days}}',
+  // another birthday on the same day, on the year's row (Celebrations.tsx) and the card on a birthday's page
+  // (same-day.tsx); {name} is the other birthday's name ("Léo’s birthday"), never the one the row or page is about
+  'sameDay.row': 'Same day as {name}',
+  'sameDay.rowYours': 'Same day as your birthday',
+  'sameDay.heading': '{name} is the same day',
+  'sameDay.headingYours': 'Your birthday is the same day',
+  'sameDay.headingOther': 'Another birthday is the same day',
+  // one's own draw before and after it is seen (draw.tsx, Guest.tsx): the button opens it on a tap
+  'draw.tapToSee': 'Tap to see who you drew',
+  'draw.hiddenTitle': 'Hidden again',
+  'draw.hiddenSub': 'Only you know.',
 } as const;
 
 /** Every key of the catalogues: English's. */

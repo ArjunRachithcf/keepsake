@@ -90,7 +90,7 @@ describe('holding to open', () => {
   const click = (detail: number) => act(() => { button().dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
   it('opens on a tap and from the keyboard, and once on a hold', async () => {
     const open = vi.fn();
-    act(() => root.render(h(HoldToOpen, { onOpen: open, children: 'Hold to open your draw' })));
+    act(() => root.render(h(HoldToOpen, { onOpen: open, children: 'Tap to see who you drew' })));
     pointer('pointerdown'); pointer('pointerup'); click(1);
     expect(open).toHaveBeenCalledTimes(1);
     click(0);
@@ -101,15 +101,22 @@ describe('holding to open', () => {
     pointer('pointerup'); click(1);
     expect(open).toHaveBeenCalledTimes(3);
   });
-  it('closes again when let go early', async () => {
+  it('a slow tap opens it on letting go, once; a finger that slides off or is taken by a scroll closes it unopened', async () => {
     const open = vi.fn();
-    act(() => root.render(h(HoldToOpen, { onOpen: open, children: 'Hold to open your draw' })));
+    act(() => root.render(h(HoldToOpen, { onOpen: open, children: 'Tap to see who you drew' })));
     pointer('pointerdown');
     expect(button().className).toContain('is-holding');
     await wait(400);
     pointer('pointerup'); click(1);
-    expect(open).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
     expect(button().className).not.toContain('is-holding');
+    pointer('pointerdown');
+    await wait(300);
+    pointer('pointercancel');
+    expect(button().className).not.toContain('is-holding');
+    await wait(700);
+    click(1);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });
 

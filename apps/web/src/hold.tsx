@@ -1,12 +1,12 @@
 // The card of a draw, for the household and for a guest: held, its button grows the orb until the name springs out of
-// it; let go early, it closes again. A quick tap opens it too (and Enter, and a tap under reduced motion). Only the
-// button listens, so the page still scrolls.
+// it. Its words say "Tap", so letting go on the button before then opens it too, however slow the tap (slice 1.9; a
+// press of 300 to 500 ms is an ordinary tap for many); a finger that slides off or scrolls the page closes it again.
+// Enter, and a tap under reduced motion, open it at once. Only the button listens, so the page still scrolls.
 import { Balls } from './ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { still } from './motion';
 
 const HOLD_MS = 850;
-const TAP_MS = 250;
 
 export function DrawStage({ open, sealed, revealing, children }: { open: boolean; /** It can be opened now: the orb waits in the middle. */ sealed: boolean; revealing: boolean; children: ReactNode }) {
   return (
@@ -21,14 +21,12 @@ export function DrawStage({ open, sealed, revealing, children }: { open: boolean
 export function HoldToOpen({ children, disabled, onOpen }: { children: string; disabled?: boolean; onOpen: () => void }) {
   const [holding, setHolding] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const since = useRef(0);
   /** The click that ends a hold is not a press of its own. */
   const spent = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
   const down = (e: React.PointerEvent) => {
     spent.current = false;
     if (e.button !== 0 || disabled || still()) return;
-    since.current = performance.now();
     setHolding(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -44,7 +42,8 @@ export function HoldToOpen({ children, disabled, onOpen }: { children: string; d
     clearTimeout(timer.current);
     timer.current = undefined;
     setHolding(false);
-    spent.current = e.type !== 'pointerup' || performance.now() - since.current > TAP_MS;
+    // let go on the button: the click that follows is the tap; slid off or cancelled (a scroll): nothing opens
+    spent.current = e.type !== 'pointerup';
   };
   const click = (e: React.MouseEvent) => { if (spent.current && e.detail) { spent.current = false; return; } onOpen(); };
   return (

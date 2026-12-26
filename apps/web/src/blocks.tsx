@@ -3,7 +3,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { play, SPRING } from './motion';
 import type { Celebration } from './api';
-import { inDays, longDay } from './format';
+import { inDays, longDay, today } from './format';
+import { t } from './i18n';
 import { Link } from './ui';
 
 export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
@@ -17,11 +18,18 @@ export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => 
 /** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */
 export function turnsText(c: Pick<Celebration, 'birthdays'>, who: (id: string) => { me: boolean; name: string }): string {
   const known = c.birthdays.filter((b) => b.turns !== null);
-  if (c.birthdays.length < 2) return known[0] ? `Turns ${known[0].turns}` : '';
+  if (c.birthdays.length < 2) return !known[0] ? '' : who(known[0].personId).me ? t('birthday.youTurn', { age: known[0].turns! }) : `Turns ${known[0].turns}`;
   return known.map((b, i) => { const w = who(b.personId); return `${w.me ? (i ? 'you' : 'You turn') : `${w.name}${i ? '' : ' turns'}`} ${b.turns}`; }).join(', ');
 }
+/** Whether it is this person's birthday alone (not one shared with others). */
+export const isOwnBirthday = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.length === 1 && c.birthdays[0]!.personId === personId;
+/** Whether today is this person's birthday on it (a shared one too): its own day, not another day chosen to celebrate it. */
+export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = today()) =>
+  c.ownDate === now && c.birthdays.some((b) => b.personId === personId);
+/** A celebration's name as its reader reads it: "Your birthday" for their own that Keepsake names, any other as it is. */
+export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
-export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
+export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'> & Partial<Pick<Celebration, 'autoName'>>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
   if (!isOwnDay(c)) return { title: 'Everyone’s lists', footer: 'Each list has their wishes for it and their any-time ones.', go: `See everyone’s lists for ${c.name}` };
   const mine = c.people.includes(meId);
   // the reader first, decided by id (a person named "you" is not the reader)
@@ -29,7 +37,7 @@ export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>
   return {
     title: `What ${who} would like`,
     footer: mine && c.people.length === 1 ? 'Your wishes for the day and your any-time ones.' : 'Wishes for the day and any-time ones.',
-    go: mine ? `See ${c.name}` : `See what ${who} would like`,
+    go: mine ? (c.autoName && isOwnBirthday(c, meId) ? t('birthday.see') : `See ${c.name}`) : `See what ${who} would like`,
   };
 }
 /** "Turns 42 in 9 days"; celebrated on another day, "Celebrating in 13 days": they turn 42 on their own day. */
@@ -43,8 +51,8 @@ export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]):
   let n = 0;
   return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
 }
-/** "Christmas, 24 December" */
-export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
+/** "Christmas, 24 December"; "Your birthday, 4 March" to its person, given their id */
+export const titled = (c: Celebration, meId?: string) => `${meId ? nameFor(c, meId) : c.name}, ${longDay(c.nextDate)}`;
 
 /** Words as large as they fit one line of the screen, at most `max` px at the browser's default text size (set in rem,
  *  so the cap follows the reader's text size; the fit to the screen's width does not). `--w` is the longest word: where

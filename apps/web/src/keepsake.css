@@ -709,6 +709,9 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page .row .row-form { flex-wrap: wrap; }
 .ks-page .row .row-form .input { flex: 1 1 130px; height: 44px; }
 .ks-page .row .row-form .select { min-height: 44px; }
+/* the household's currency, from a list of names that can run long (slice 1.4) */
+.ks-page .row .ks-currency-form .row-main { flex: 1 0 auto; }
+.ks-page .row .ks-currency-form .select { flex: 1 1 200px; min-width: 0; inline-size: auto; }
 @media (min-width: 641px) {
   :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 250px; top: 130px; }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }

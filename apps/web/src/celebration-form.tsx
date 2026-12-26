@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
+import { nextOn, today } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
@@ -42,8 +43,10 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));
   const [drawing, setDrawing] = useState(false);
   const [draw, setDraw] = useState<DrawOptions>(() => defaultDrawOptions([], kids, ''));
+  // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out).
+  const next = date ? nextOn(date, yearly, today(undefined, household.timeZone)) : '';
   // The draw's people follow the celebration's until the host picks them.
-  const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (date ? defaultDrawOptions([], kids, date).revealOn : '') };
+  const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
   const pick = (next: string[]) => {
     setPeople(next);
     setDraw({ ...draw, people: next.filter((p) => draw.kidsDraw || !kids.has(p)) });
@@ -60,7 +63,8 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people };
-    const drawBody = drawing ? drawInput(drawOpts, household.currency) : null;
+    // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
+    const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
@@ -122,7 +126,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       {!celebration && !called && (
         <>
           <Switch label="Draw names" hint={drawing ? 'On: each person draws someone to give to; only they learn who.' : 'Off: no draw (you can set one up later).'} checked={drawing} onChange={drawOn} />
-          {drawing && <DrawFields value={drawOpts} onChange={setDraw} people={people} yearly={yearly} />}
+          {drawing && <DrawFields value={drawOpts} onChange={setDraw} people={people} yearly={yearly} on={next || undefined} />}
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}

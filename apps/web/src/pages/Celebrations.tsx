@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
 import { t } from '../i18n';
-import { Large, isOwnDay, listsWords, tones, turnsText, type Tone } from '../blocks';
+import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
@@ -14,7 +14,7 @@ import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
-import { SameDayCards, SplitDay } from '../same-day';
+import { otherDay, SameDayCards, SplitDay } from '../same-day';
 import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, Balls } from '../ui';
 import { Loading } from '../logo';
 import { knownWishes } from '../wish';
@@ -42,15 +42,21 @@ export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today(
   return out;
 }
 
+/** "Same day as Léo’s birthday": the other birthday on its day, never the row's own (Family bug 2), or null. */
+export function sameDayLine(c: Celebration, meId: string, nameOf: (id: string) => string | undefined): string | null {
+  const o = c.sameDay.map((s) => otherDay(s, c.id, meId, nameOf)).find(Boolean);
+  return !o ? null : o.yours ? t('sameDay.rowYours') : t('sameDay.row', { name: o.name });
+}
+
 /** A celebration on the year: its colour says whose day it is (violet someone's own, soft yours). */
-function OnTheYear({ c, tone }: { c: Celebration; tone: Tone }) {
-  const { who } = useHousehold();
+function OnTheYear({ c, tone, nameOf }: { c: Celebration; tone: Tone; nameOf: (id: string) => string | undefined }) {
+  const { me, who } = useHousehold();
   // On another day than their own nobody turns anything: the page's tile says it.
   const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
-  const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : '', c.sameDay[0] ? `Same day as ${c.sameDay[0].name}` : ''].filter(Boolean);
+  const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : '', sameDayLine(c, me.id, nameOf) ?? ''].filter(Boolean);
   return (
     <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
-      <b>{c.name}</b><span>{longDay(c.nextDate)}</span>{turns && <span>{turns}</span>}{more.map((x) => <span key={x}>{x}</span>)}
+      <b>{nameFor(c, me.id)}</b><span>{longDay(c.nextDate)}</span>{turns && <span>{turns}</span>}{more.map((x) => <span key={x}>{x}</span>)}
     </Link>
   );
 }
@@ -69,6 +75,8 @@ export function Celebrations() {
   usePageTitle('The family’s year', h1);
   const tone = tones(list?.upcoming ?? []);
   const of = (c: Celebration): Tone => (isOwnDay(c) && c.people.includes(me.id) ? 'soft' : tone.get(c.id) ?? 'deep');
+  const names = new Map((list?.upcoming ?? []).map((c) => [c.id, c.name]));
+  const nameOf = (id: string) => names.get(id);
   return (
     <>
       <header className="ks-year-head">
@@ -93,8 +101,8 @@ export function Celebrations() {
               return (
                 <li key={m} className={here.length ? '' : 'is-empty'} aria-hidden={here.length ? undefined : true}>
                   <h2 aria-label={monthName(m)} className={i === 0 ? 'is-now' : ''}>{shortMonth(m)}{(i > 0 && m.endsWith('-01')) && <small>{m.slice(0, 4)}</small>}</h2>
-                  <div>{shared.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
-                  <div>{own.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} />)}</div>
+                  <div>{shared.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} nameOf={nameOf} />)}</div>
+                  <div>{own.map((c) => <OnTheYear key={c.id} c={c} tone={of(c)} nameOf={nameOf} />)}</div>
                 </li>
               );
             })}
@@ -122,7 +130,7 @@ export function CelebrationView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<PageSheet>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
-  usePageTitle(page?.celebration.name ?? 'Celebration', h1);
+  usePageTitle(page ? nameFor(page.celebration, me.id) : 'Celebration', h1);
   const load = useCallback(async () => {
     try {
       const [p, l] = await Promise.all([api<CelebrationPage>(`/celebrations/${id}`), api<List>('/celebrations')]);
@@ -150,7 +158,14 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   remove: () => Promise<void>; meId: string; known: (id: string) => boolean;
 }) {
   const c = page.celebration;
-  const { name, who } = useHousehold();
+  // "Your birthday" as the page's title on one's own (slice 1.9); inside a sentence it keeps the celebration's name
+  const title = nameFor(c, meId);
+  const { me, name, who } = useHousehold();
+  // one's own birthday on the day itself: said to them, festively
+  // (its own day, a shared one too; not another day chosen to celebrate it)
+  const happy = isBirthdayToday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
+  // where the title says "Your birthday", the sentences about it say "your birthday" too
+  const yours = title !== c.name;
   // On another day than their own nobody turns anything: the page's tile says it.
   const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, name);
@@ -159,7 +174,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
-  usePlus(inIt ? t('plus.wishFor', { name: c.name }) : null, () => setSheet('wish'), t('plus.wish'));
+  usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
   const back = { to: '/celebrations', label: 'The year' };
   const manages = useManagesDraw(c);
   const isNew = useJustMade(c.id);
@@ -173,8 +188,8 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       <header className={`ks-hero tone-${tone} has-orbs`}>
         <Balls />
         <div className="ks-inner">
-          <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{c.name}</Large></h1>
-          <p className="ks-block-title">{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
+          <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{title}</Large></h1>
+          <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
           {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
             yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? `Repeats on ${inIt ? 'your' : `${name(c.birthdays[0]!.personId)}’s`} own day, all day` : 'Repeats on its own day, all day' } : undefined} />}
           {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>Change<span className="sr-only">{c.birthdays.length ? '' : ' or remove'} {c.name}</span></button>}
@@ -184,7 +199,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
       {isNew && <JustMade c={c} inIt={inIt} canDraw={manages && draw.draw === 'none' && c.people.length > 1} open={setSheet} />}
-      {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} />}
+      {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} nameOf={(id) => all.find((x) => x.id === id)?.name} />}
       {dayFirst && <DaySection c={c} onChanged={load} />}
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
@@ -195,7 +210,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
               const ws = knownWishes(l.wishes);
               const forIt = ws.filter((w) => w.celebrationId === c.id).length;
               const any = ws.length - forIt;
-              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? `${forIt} for ${c.name}` : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
+              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : `${forIt} for ${c.name}`) : yours ? t('birthday.nothingForYours') : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
               const body = <>
                 <span className="row-main">
                   <span className="row-title">{mine ? 'Your list' : l.person.name}</span>
@@ -211,7 +226,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
                 </li>
               );
             })}
-            {inIt && <AddRow label={`Add a wish for ${c.name}`} onClick={() => setSheet('wish')} />}
+            {inIt && <AddRow label={yours ? t('birthday.addWish') : `Add a wish for ${c.name}`} onClick={() => setSheet('wish')} />}
           </Group>
         </div>
         {hasDraw && (
@@ -223,7 +238,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       {!dayFirst && <DaySection c={c} onChanged={load} />}
       {c.canSplit && <SplitDay c={c} onChanged={load} />}
       </div>
-      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : yours ? t('birthday.aWish') : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
           <CelebrationForm celebration={c} onDone={() => { setSheet(null); void load(); }} />
           {!c.birthdays.length && <button type="button" className="btn btn-destructive btn-block" onClick={() => { setSheet(null); void remove(); }}>Remove {c.name}</button>}

@@ -326,6 +326,8 @@ export const AUDIT_ACTIONS = [
   'link_kept', 'link_asked',
   // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): 4.6a's `kid_did` notice points at the first.
   'wish_kid_removed', 'wish_put_back',
+  // An admin changed a kid's parents, or a grown-up added a child with other parents (slice 1.4): `parent_made` points at it.
+  'managers_changed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
@@ -671,7 +673,7 @@ export const idea = sqliteTable('idea', {
  * `link_asked`: a guest asked for a new link (to whoever made it). `birthday_asked`, `birthday_joined`: someone born on
  * the same day would like one celebration, and the yes to it (birthdays.ts).
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

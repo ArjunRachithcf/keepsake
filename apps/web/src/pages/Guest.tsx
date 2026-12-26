@@ -17,6 +17,7 @@ import { AskSheet, knownQuestions } from '../questions';
 import type { Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
+import { t } from '../i18n';
 import { Loading, Mark } from '../logo';
 import { knownWishes } from '../wish';
 import { TextSizePick } from '../text-size';
@@ -271,7 +272,7 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
             {d.drawn && !d.canOpen && d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}. ` : ''}
             {budget}{d.drawn ? `${d.openedCount} of ${d.total} opened theirs.` : `${d.total} drawing names.`}{c.place ? ` At ${c.place}.` : ''}
           </p>
-          {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>Hold to open your draw</HoldToOpen>}
+          {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>}
         </>}
         {error && <Notice kind="error">{error}</Notice>}
       </div>

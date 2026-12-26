@@ -40,7 +40,7 @@ import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, sharesFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { noticesOf, type Notice } from '../notices/notices';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
@@ -287,8 +287,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * it read before: `asBefore`; never to a sealed viewer, whose own gifts read as anyone's), and gifts read only for the
    * wishes of a giver's.
    */
+  const sees = (w: Wish) => canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId));
   const seen = (rows: Wish[]): Seen[] => {
-    const shown = rows.filter((w) => canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId))).map(asBefore);
+    const shown = rows.filter(sees).map(asBefore);
     const gifts = giftsOf(db, shown.filter((w) => seesGifts(viewer, w)).map((w) => w.id));
     return shown.map((w) => (seesGifts(viewer, w) ? { w, gift: gift(w, gifts.get(w.id) ?? NO_GIFTS) } : { w }));
   };
@@ -468,6 +469,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * thank-you, checked again by the same rules as every other answer (a question they no longer answer, a celebration
    * gone, a thank-you for a gift no longer theirs: dropped).
    */
+  // The latest "made you a parent" audit row per kid among the viewer's notices (slice 1.4).
+  const latestParentMade = lazy(() => {
+    const ids = noticesOf(db, viewer.id).filter((n) => n.kind === 'parent_made').map((n) => n.subjectId);
+    const m = new Map<string, string>();
+    for (const a of ids.length ? db.select().from(t.audit).where(inArray(t.audit.id, ids)).all() : []) if ((m.get(a.subjectId) ?? '') < a.id) m.set(a.subjectId, a.id);
+    return m;
+  });
   const noticeOf = (n: Notice): api.Notice[] => {
     const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null, celebration: null, person: null, question: null, by: null, guest: null };
     switch (n.kind) {
@@ -528,6 +536,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const a = db.select().from(t.audit).where(eq(t.audit.id, n.subjectId)).get();
         return a ? [{ ...base, person: ref(a.subjectId), by: ref(a.actorId) }] : [];
       }
+      // An admin (or the grown-up who added the child) made the viewer a kid's parent (slice 1.4): who, and which kid;
+      // only while the viewer still is that kid's parent.
+      // Once per kid: a tick undone and done again leaves only the latest (audit ids are in time order).
+      case 'parent_made': {
+        const a = db.select().from(t.audit).where(eq(t.audit.id, n.subjectId)).get();
+        const kid = a ? people().get(a.subjectId) : undefined;
+        return a && kid && kid.role === 'kid' && managersOf(db, kid.id).includes(viewer.id) && latestParentMade().get(kid.id) === a.id
+          ? [{ ...base, person: ref(kid.id), by: ref(a.actorId) }] : [];
+      }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {
         const w = getWish(db, n.subjectId);
@@ -542,6 +559,17 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // A kind written by a newer server (no CHECK since enum_rebuild, ADR 0021): shown to nobody, counted in no unread.
       default: return unknownKind(n.kind);
     }
+  };
+  /**
+   * Every amount in the household's currency the viewer sees (slice 1.4): wish prices, group-gift targets and draw
+   * budgets, each relabelled, never converted, when the currency changes. Only what the viewer may see is counted: the
+   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget.
+   */
+  const amountsSeen = (): number => {
+    const ws = wishesOf(db, [...people().keys()]).filter(sees);
+    const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group !== null).length;
+    const budgets = db.select({ id: t.draw.id }).from(t.draw).where(isNotNull(t.draw.budgetMinor)).all().length;
+    return ws.filter((w) => w.priceMinor !== null).length + groups + budgets;
   };
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).
   const reminderFor = (personId: string): number | null => (personId === viewer.id || sealedFor(personId) ? null
@@ -569,6 +597,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signedIn: (): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: true, setupNeeded: false, person: person(viewer) }),
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
+      // For an admin's "Change the currency?" (slice 1.4): how many of the amounts they see keep their numbers.
+      amounts: viewer.role === 'admin' ? amountsSeen() : null,
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone, placeName: placeName(db),
       guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.

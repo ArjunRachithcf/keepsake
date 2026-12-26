@@ -43,7 +43,10 @@ export function useManagesDraw(c: Celebration): boolean {
   return me.role !== 'kid' && (host && host.role !== 'kid' ? host.id === me.id : me.role === 'admin');
 }
 
-/** The draw of a celebration, loaded once for the card and the rest. */
+/**
+ * The draw of a celebration, loaded once for the card and the rest. A celebration whose summary has no draw is not
+ * asked (no 404 for every celebration without one, slice 1.9); `load` still asks, for a draw just made.
+ */
 export function useDraw(celebration: Celebration) {
   const [draw, setDraw] = useState<Draw | 'none' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function useDraw(celebration: Celebration) {
       if (e instanceof ApiError && e.status === 404) setDraw('none'); else setError(message(e));
     }
   }, [url]);
-  useEffect(() => { void load(); }, [load, celebration]);
+  useEffect(() => { if (celebration.draw === null) { setDraw('none'); setError(null); } else void load(); }, [load, celebration]);
   return { draw, setDraw, error, setError, load, url };
 }
 type DrawState = ReturnType<typeof useDraw>;
@@ -88,8 +91,8 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
         {d.redrawnAt && !mine.opened && <p className="ks-draw-sub"><b>The names were drawn again.</b> Your person may have changed.</p>}
         {!d.drawn && say('Not drawn yet', celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.')}
         {d.drawn && !mine.opened && !mine.canOpen && say('Opens together', d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.')}
-        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>Hold to open your draw</HoldToOpen>)}
-        {mine.opened && receiver && !shown && say('Sealed again', 'Only you know who it is.', <HoldToOpen onOpen={show}>Hold to show your draw</HoldToOpen>)}
+        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>)}
+        {mine.opened && receiver && !shown && say(t('draw.hiddenTitle'), t('draw.hiddenSub'), <HoldToOpen onOpen={show}>{t('draw.tapToSee')}</HoldToOpen>)}
         {isOpen && receiver && <>
           <p className="ks-draw-lead">For {celebration.name} you give to</p>
           <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{receiver.name}</Large></div>
@@ -142,6 +145,11 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
 
   const run = async (again: boolean) => {
     if (again && !(await ask({ title: 'Draw the names again?', body: d.opened > 0 ? 'Everyone’s person changes, and everyone opens theirs again.' : 'Everyone’s person may change.', confirm: 'Draw again', dismiss: 'Not now' }))) return;
+    // the first draw is asked about too: one click told everyone (slice 1.4)
+    if (!again && !(await ask({
+      title: t('draw.runTitle', { n: d.total }), body: t(d.guests.length ? 'draw.runBodyGuests' : 'draw.runBody'),
+      confirm: t('draw.runYes'), dismiss: t('draw.runNo'),
+    }))) return;
     setSheet(false);
     void act(() => api<Draw>(`${url}/run`, { method: 'POST' }));
   };
@@ -231,14 +239,34 @@ const optionsOf = (d: Draw): DrawOptions => ({
   exclusions: (d.exclusions ?? []).map((x) => [x[0]!.id, x[1]!.id] as [string, string]),
 });
 
+/**
+ * What the day to show who drew whom is checked against before it is sent (slice 1.4), as the server checks it: the
+ * draw's day (`on`: shown from the day after), and for a draw already drawn its reveal day then (it only moves later,
+ * and one drawn to stay secret stays so).
+ */
+export interface RevealCheck { on: string; drawn?: boolean; revealOn?: string | null }
+
+/** Why the reveal day cannot be saved, or null. */
+export function revealProblem(o: Pick<DrawOptions, 'reveal' | 'revealOn'>, check?: RevealCheck): string | null {
+  if (!o.reveal) return null;
+  if (!o.revealOn) return t('draw.revealDay');
+  if (!check) return null;
+  if (check.drawn && check.revealOn === null) return t('draw.revealSecret');
+  if (o.revealOn <= check.on) return t('draw.revealAfter', { date: mediumDate(dayAfter(check.on)) });
+  if (check.drawn && check.revealOn && o.revealOn < check.revealOn) return t('draw.revealLater', { date: mediumDate(check.revealOn) });
+  return null;
+}
+
 /** The input the API takes, or a message for the person. */
-export function drawInput(o: DrawOptions, currency: string | null): DrawInput | string {
+export function drawInput(o: DrawOptions, currency: string | null, check?: RevealCheck): DrawInput | string {
   const typed = currency ? parseMoney(o.budget, currency) : null;
   if (typed === undefined) return t('budget.notANumber');
   if (typed && namesOther(typed, currency!)) return t('budget.otherCurrency', { currency: currency! });
   const budgetMinor = typed ? typed.minor : null;
   const drawTogetherAt = fromLocalInput(o.together);
   if (drawTogetherAt === undefined) return t('clock.notATime');
+  const reveal = revealProblem(o, check);
+  if (reveal) return reveal;
   return {
     people: o.people, kidsDraw: o.kidsDraw, notLastYear: o.notLastYear, budgetMinor: budgetMinor || null,
     drawTogetherAt, revealOn: o.reveal ? o.revealOn || null : null, exclusions: o.exclusions,
@@ -256,8 +284,10 @@ export function bigBudgetOk(ask: ReturnType<typeof useConfirm>, input: DrawInput
 }
 
 /** The draw's options, for a new celebration's form and for the draw's own sheet. */
-export function DrawFields({ value, onChange, people, yearly, locked }: {
+export function DrawFields({ value, onChange, people, yearly, locked, on }: {
   value: DrawOptions; onChange: (v: DrawOptions) => void; people: string[]; yearly: boolean; locked?: boolean;
+  /** The draw's day, when known: the reveal day's field starts the day after. */
+  on?: string;
 }) {
   const { household, me } = useHousehold();
   const id = useId();
@@ -341,7 +371,7 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
       {!locked && yearly && <Switch label="Not last year’s person" hint={value.notLastYear ? 'On: nobody draws the person they drew last year.' : 'Off: anyone may draw last year’s person again.'} checked={value.notLastYear} onChange={(v) => set({ notLastYear: v })} />}
       <Switch label="Show who drew whom" hint={value.reveal ? 'On: everyone in the draw sees every pair from this day (after the celebration).' : 'Off: it stays secret for good.'} checked={value.reveal} onChange={(v) => set({ reveal: v })} />
       {value.reveal && (
-        <Field label="From" id={`${id}-r`}><input className="input" id={`${id}-r`} type="date" value={value.revealOn} onChange={(e) => set({ revealOn: e.target.value })} /></Field>
+        <Field label="From" id={`${id}-r`}><input className="input" id={`${id}-r`} type="date" value={value.revealOn} min={on ? dayAfter(on) : undefined} onChange={(e) => set({ revealOn: e.target.value })} /></Field>
       )}
     </>
   );
@@ -361,7 +391,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   const [busy, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const input = drawInput(o, household.currency);
+    const input = drawInput(o, household.currency, { on: draw?.on ?? celebration.nextDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
     if (typeof input === 'string') { setError(input); return; }
     if (!draw?.over && !(await bigBudgetOk(ask, input, draw?.budgetMinor ?? null, household.currency))) return;
     const before = draw ? optionsOf(draw) : null;
@@ -377,7 +407,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   };
   return (
     <form onSubmit={save} noValidate>
-      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} />
+      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.nextDate} />
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{draw ? 'Save' : 'Set up the draw'}</button>
       {!draw && <p className="hint">The names are drawn when you say so, on the celebration’s page.</p>}

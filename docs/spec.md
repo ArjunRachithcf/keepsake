@@ -62,8 +62,8 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   them, their sizes and likes, celebration chips, claim / chip in / mark bought, their answers, ideas for them,
   "Ask" and "Remind me".
 - **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day
-  (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Hold to open
-  your draw", hide again), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,
+  (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Tap to see who
+  you drew", "Hidden again"), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,
   place, draw names, budget, draw together, who shouldn't draw whom, reveal date, kids draw too, people, invite a
   cousin by link. A celebration keeps its poster in the API; the screens no longer show one.
 - **Guest page** (browser): a share link or a draw link, with the guest's name before any claim.
