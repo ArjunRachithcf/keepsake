@@ -24,7 +24,12 @@ describe('adding a child', () => {
     expect(nora).toMatchObject({ name: 'Nora', role: 'kid', birthday: '2021-06-04', signsIn: false, setsBirthday: true, canInvite: true, canRemove: false });
     expect([...nora.managers].sort()).toEqual(['p_robin', 'p_sam']);
     expect(db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, nora.id)).get()).toMatchObject({ name: 'Nora’s birthday', birthYear: 2021, hostId: 'p_robin' });
-    expect(db.select().from(t.audit).where(eq(t.audit.subjectId, nora.id)).all().map((a) => [a.actorId, a.action])).toEqual([['p_robin', 'person_created']]);
+    // the other parent named is made one too, audited like a tick on Family settings, and told (slice 1.4)
+    expect(db.select().from(t.audit).where(eq(t.audit.subjectId, nora.id)).all().map((a) => [a.actorId, a.action])).toEqual([['p_robin', 'person_created'], ['p_robin', 'managers_changed']]);
+    await built.pusher.idle();
+    const told = (who: string) => (send(who, 'GET', '/notices').then((x) => x.json().notices.filter((n: { kind: string }) => n.kind === 'parent_made').map((n: { person: { id: string }; by: { id: string } }) => [n.person.id, n.by.id])));
+    expect(await told('p_sam')).toEqual([[nora.id, 'p_robin']]);
+    expect(await told('p_robin')).toEqual([]);
   });
 
   it('whoever adds them is always a parent, named or not', async () => {

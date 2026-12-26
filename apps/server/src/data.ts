@@ -22,7 +22,7 @@ import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './c
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
-  addPerson, currency, editPerson, hasPasskey, household, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
+  addPerson, currency, editPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
 import type { ClaimPatch } from './validate';
@@ -140,6 +140,16 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   /** Someone became an admin (Gate re-attack 2, C1): everyone else in the household is told, at the morning batch. */
   const tellNewAdmin = (id: string, by: string) =>
     tellLater('new_admin', id, { people: household(db).map((p) => p.id).filter((p) => p !== id && p !== by) });
+  /**
+   * A kid's parents changed (slice 1.4): one audit row, the notice's subject, so it can say who did it; told are the
+   * newly made parents but whoever made them.
+   */
+  const tellParentsMade = (by: string, kidId: string, made: string[]) => {
+    const id = ulid();
+    db.insert(t.audit).values({ id, at: new Date().toISOString(), actorId: by, action: 'managers_changed', subjectId: kidId }).run();
+    const told = made.filter((m) => m !== by);
+    if (told.length) tellLater('parent_made', id, { people: told });
+  };
   pusher.resolve('answered', (id) => askersOf(db, id));
   /**
    * Reset and not confirmed yet (Gate re-attack 2, Q2): the writes on what concerns the people of the person's
@@ -341,6 +351,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           setManagers(db, p.id, [by.id, ...i.managerIds]);
           setBirthday(db, by, p.id, i.birthday, day());
           db.insert(t.audit).values({ id: ulid(), at: p.createdAt, actorId: by.id, action: 'person_created', subjectId: p.id }).run();
+          // the other parents named with the child learn they are its parents, as when an admin ticks them (slice 1.4)
+          const others = managersOf(db, p.id).filter((m) => m !== by.id);
+          if (others.length) tellParentsMade(by.id, p.id, others);
           return changed(p.id);
         });
       },
@@ -366,7 +379,20 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         });
         settled(0);
       }),
-      setManagers: (r: Req, kidId: string, ids: string[]) => { admin(r); setManagers(db, kidId, ids); },
+      /**
+       * A kid's parents, as an admin ticks them (slice 1.4): audited, and whoever is newly made a parent is told (but the
+       * admin who did it), so nobody is made a kid's parent without knowing.
+       */
+      setManagers: (r: Req, kidId: string, ids: string[]) => {
+        const by = admin(r);
+        atomically(() => {
+          const before = new Set(managersOf(db, kidId));
+          setManagers(db, kidId, ids);
+          const now = managersOf(db, kidId);
+          if (now.length === before.size && now.every((m) => before.has(m))) return;
+          tellParentsMade(by.id, kidId, now.filter((m) => !before.has(m)));
+        });
+      },
       /** A birthday, and with it its yearly celebration; in one with a drawn draw the day only moves later, as anywhere. */
       setBirthday: (r: Req, personId: string, birthday: string) => {
         const by = me(r);

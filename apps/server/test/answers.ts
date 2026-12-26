@@ -124,7 +124,11 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
  * never rewritten). Slice 1.13: a kid's parent (`letsPhotos` is that same test, `managesKid`) may set the kid's
  * birthdate, signed in or not, so `setsBirthday` reads true wherever `letsPhotos` does. Slice 1.2: the household's
  * answer and a guest's page name the household's place right after its zone (`placeName`, null until an admin names it).
+ * Slice 1.4: the household's answer says, right after its currency, how many prices keep their numbers if it changes
+ * (`prices`): for Alex, its one admin, the six wish prices of the seeded household he sees; null for everyone else.
  */
+/** The wish prices Alex sees in `seeded` (slice 1.4's `Household.prices`). */
+const ALEX_PRICES = 6;
 export function sinceSnapshot(snapshot: string): string {
   const walk = (v: unknown): void => {
     if (Array.isArray(v)) return v.forEach(walk);
@@ -136,6 +140,13 @@ export function sinceSnapshot(snapshot: string): string {
       const moved = after.map((k) => [k, o[k]] as const);
       for (const k of after) delete o[k];
       o.placeName = null;
+      for (const [k, x] of moved) o[k] = x;
+    }
+    if ('addFromLink' in o && 'currency' in o && !('prices' in o)) {
+      const after = Object.keys(o).slice(Object.keys(o).indexOf('currency') + 1);
+      const moved = after.map((k) => [k, o[k]] as const);
+      for (const k of after) delete o[k];
+      o.prices = (o.me as { role?: string } | undefined)?.role === 'admin' ? ALEX_PRICES : null;
       for (const [k, x] of moved) o[k] = x;
     }
     Object.values(o).forEach(walk);

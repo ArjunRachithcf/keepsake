@@ -3,7 +3,7 @@
 // links shown right under whom they are for, signing out and resetting passkeys; under HomersLab inviting someone at
 // the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
 // their own page (Family › their name › Remove).
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
@@ -15,7 +15,8 @@ import { LinksList } from '../links';
 import { Icon } from '../icons';
 import { AddRow, Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 import { toast } from '../toast';
-import { t } from '../i18n';
+import { locale, t, useLocale } from '../i18n';
+import { currencyOptions } from '../account';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -29,6 +30,7 @@ function Sec({ title, sub, children }: { title: string; sub?: ReactNode; childre
 
 export function HouseholdPage() {
   const { household, me, reload } = useHousehold();
+  const lang = useLocale().language;
   const ask = useConfirm();
   const freshly = useFreshSignIn();
   const id = useId();
@@ -53,6 +55,40 @@ export function HouseholdPage() {
     try { await f(); await reload(); } catch (e) { setError(message(e)); }
   };
   const grownUps = household.people.filter((p) => p.role !== 'kid');
+  const currencies = useMemo(() => currencyOptions(household.currency, locale()), [household.currency, lang]);
+
+  /**
+   * The household's currency (slice 1.4): a code the browser knows, from a list; changing it relabels every price, so
+   * an admin is told how many keep their numbers first. Choosing the first one asks nothing: there is nothing to relabel.
+   */
+  const saveCurrency = async () => {
+    const before = household.currency;
+    if (!currency || currency === before) return;
+    const n = household.prices ?? 0;
+    if (before && n > 0 && !(await ask({
+      title: t('currency.changeTitle', { code: currency }), body: t('currency.changeBody', { n }),
+      confirm: t('currency.changeYes', { code: currency }), dismiss: t('currency.changeNo', { code: before }),
+    }))) { setCurrency(before); return; }
+    void run(async () => { await api('/household', { method: 'PATCH', body: { currency } }); toast({ text: t('toast.currencySaved') }); });
+  };
+
+  /**
+   * A kid's parents, one tick at a time (slice 1.4): asked first, since a parent says yes to the kid's wishes and answers
+   * for them (and the one made a parent is told), then "Saved."
+   */
+  const tickParent = async (kid: Person, g: Person, on: boolean) => {
+    const you = g.id === me.id;
+    const next = on ? [...kid.managers, g.id] : kid.managers.filter((m) => m !== g.id);
+    const p = { name: g.name, kid: kid.name };
+    const extra = on && kid.managers.length === 0 ? ` ${t('parents.first')}` : !on && next.length === 0 ? ` ${t('parents.last')}` : '';
+    const yes = await ask(on
+      ? { title: t(you ? 'parents.makeTitleYou' : 'parents.makeTitle', p), body: t(you ? 'parents.makeBodyYou' : 'parents.makeBody', p) + extra,
+        confirm: t(you ? 'parents.makeYesYou' : 'parents.makeYes', p), dismiss: t('parents.no') }
+      : { title: t(you ? 'parents.dropTitleYou' : 'parents.dropTitle', p), body: t(you ? 'parents.dropBodyYou' : 'parents.dropBody', p) + extra,
+        confirm: t('parents.dropYes'), dismiss: t('parents.no') });
+    if (!yes) return;
+    void run(async () => { await api(`/people/${kid.id}/managers`, { method: 'PUT', body: { managerIds: next } }); toast({ text: t('toast.saved') }); });
+  };
 
   /** Adds someone; a name like a guest's by link is asked about first (their claims would read alike). */
   const add = async () => {
@@ -109,13 +145,16 @@ export function HouseholdPage() {
       {error && <Notice kind="error">{error}</Notice>}
 
       <div>
-        <Sec title="Currency" sub="Every price in Keepsake is in it.">
+        <Sec title={t('currency.title')} sub={t('currency.sub')}>
           <ul className="group glass">
             <li className="row">
-              <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/household', { method: 'PATCH', body: { currency: currency.trim().toUpperCase() || null } }); toast({ text: t('toast.currencySaved') }); }); }}>
-                <label className="row-main" htmlFor={`${id}-cur`}><span className="row-title">Currency</span><span className="row-sub" id={`${id}-cur-hint`}>Three letters, like CHF, EUR or USD</span></label>
-                <input className="input" style={{ width: 96, flex: 'none' }} id={`${id}-cur`} value={currency} maxLength={3} autoCapitalize="characters" onChange={(e) => setCurrency(e.target.value)} aria-describedby={`${id}-cur-hint`} />
-                <button type="submit" className="btn btn-sm">Save</button>
+              <form className="row-form ks-currency-form" onSubmit={(e) => { e.preventDefault(); void saveCurrency(); }}>
+                <label className="row-main" htmlFor={`${id}-cur`}><span className="row-title">{t('currency.label')}</span></label>
+                <select className="select" id={`${id}-cur`} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  {!household.currency && <option value="" disabled>{t('currency.unset')}</option>}
+                  {currencies.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+                </select>
+                <button type="submit" className="btn btn-sm" disabled={!currency || currency === household.currency}>{t('household.save')}</button>
               </form>
             </li>
           </ul>
@@ -167,9 +206,7 @@ export function HouseholdPage() {
                       <legend className="row-sub wrap">Parents approve {p.name}’s wishes (none ticked: the admins)</legend>
                       <span className="ks-checks-row">
                         {grownUps.map((g) => (
-                          <Check key={g.id} label={g.id === me.id ? `${g.name} (you)` : g.name} checked={p.managers.includes(g.id)} onChange={(on) => void run(() => api(`/people/${p.id}/managers`, {
-                            method: 'PUT', body: { managerIds: on ? [...p.managers, g.id] : p.managers.filter((m) => m !== g.id) },
-                          }))} />
+                          <Check key={g.id} label={g.id === me.id ? `${g.name} (you)` : g.name} checked={p.managers.includes(g.id)} onChange={(on) => void tickParent(p, g, on)} />
                         ))}
                       </span>
                     </fieldset>

@@ -51,6 +51,8 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
       return { text: c ? t('notice.birthdayAsked', { name, celebration: c.name }) : t('notice.birthdayAskedAny', { name }), to: '/' };
     }
     case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: c ? `/celebrations/${c.id}` : null };
+    // slice 1.4: an admin ticked the reader as a kid's parent (or added the child with them as one)
+    case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: n.person ? `/family/${n.person.id}` : null };
     case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
     default: return unknownKind(n.kind);
   }

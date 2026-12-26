@@ -333,6 +333,57 @@ const messages = {
   'household.placeNameHint': 'Shown beside a time for anyone whose device is in another time zone, guests included: “15:30 in {place}”.',
   'household.save': 'Save',
   'toast.placeNameSaved': 'Place name saved.',
+
+  // asked before a decline (wish.tsx, slice 1.4; 5.1a replaces it with a word and an Undo): {wish} is the wish's name,
+  // {name} who suggested it, {kid} the kid whose waiting wish it is
+  'decline.title': 'Decline “{wish}”?',
+  'decline.suggestion': '{name} suggested it. It is deleted for good, and nobody is told.',
+  'decline.suggestionAnyone': 'It is deleted for good, and nobody is told.',
+  'decline.kid': 'It is deleted for good and does not join {kid}’s list. Nobody is told.',
+  'decline.yes': 'Decline',
+  'decline.no': 'Keep it',
+
+  // asked before the names are drawn (draw.tsx, slice 1.4): {n} is how many draw, guests by link included
+  'draw.runTitle': '{n, plural, one {Draw the name for # person?} other {Draw the names for # people?}}',
+  'draw.runBody': 'Everyone is told.',
+  'draw.runBodyGuests': 'Everyone is told. Guests by link see it when they next open their link.',
+  'draw.runYes': 'Draw the names',
+  'draw.runNo': 'Not yet',
+  // the day to show who drew whom, checked in the form before it is saved; {date} is a day already written ("25 Dec 2026")
+  'draw.revealAfter': 'Who drew whom can be shown from {date}, the day after the celebration, or kept secret for good.',
+  'draw.revealDay': 'Choose the day to show who drew whom, or keep it secret for good.',
+  'draw.revealLater': 'The names are drawn: the day to show who drew whom cannot be before {date}.',
+  'draw.revealSecret': 'The names were drawn to stay secret for good: who drew whom cannot be shown now.',
+
+  // a kid's parents on Family settings (HouseholdPage.tsx, slice 1.4), asked before a tick changes them; {name} is the
+  // grown-up ticked, {kid} the kid. first/last: added to the body where the admins did it until now, or will do it
+  'parents.makeTitle': 'Make {name} a parent of {kid}?',
+  'parents.makeTitleYou': 'Make yourself a parent of {kid}?',
+  'parents.makeBody': '{name} says yes before a wish joins {kid}’s list, answers questions for {kid} and can change {kid}’s list. {name} is told.',
+  'parents.makeBodyYou': 'You say yes before a wish joins {kid}’s list, answer questions for {kid} and can change {kid}’s list.',
+  'parents.first': 'Until now the admins did this.',
+  'parents.makeYes': 'Make {name} a parent',
+  'parents.makeYesYou': 'Make me a parent',
+  'parents.dropTitle': 'Take {name} off {kid}’s parents?',
+  'parents.dropTitleYou': 'Take yourself off {kid}’s parents?',
+  'parents.dropBody': '{name} no longer says yes to {kid}’s wishes or answers questions for {kid}.',
+  'parents.dropBodyYou': 'You no longer say yes to {kid}’s wishes or answer questions for {kid}.',
+  'parents.last': 'With no parent ticked, the admins do it.',
+  'parents.dropYes': 'Take off',
+  'parents.no': 'Not now',
+  'notice.parentMade': '{by} made you a parent of {kid}: you say yes before a wish joins {kid}’s list',
+  'toast.saved': 'Saved.',
+
+  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
+  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices there are
+  'currency.title': 'Currency',
+  'currency.label': 'The family’s currency',
+  'currency.sub': 'Every price in Keepsake is in it.',
+  'currency.unset': 'Choose a currency',
+  'currency.changeTitle': 'Change the currency to {code}?',
+  'currency.changeBody': '{n, plural, one {The # price keeps its number.} other {The # prices keep their numbers.}} Nothing is converted.',
+  'currency.changeYes': 'Change to {code}',
+  'currency.changeNo': 'Keep {code}',
 } as const;
 
 /** Every key of the catalogues: English's. */

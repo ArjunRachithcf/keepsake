@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
+import { today } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
@@ -60,7 +61,9 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people };
-    const drawBody = drawing ? drawInput(drawOpts, household.currency) : null;
+    // the reveal day is checked against the typed day, when that is the draw's (a yearly one typed in the past is next year's)
+    const on = date && (!yearly || date >= today(undefined, household.timeZone)) ? date : undefined;
+    const drawBody = drawing ? drawInput(drawOpts, household.currency, on ? { on } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
@@ -122,7 +125,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       {!celebration && !called && (
         <>
           <Switch label="Draw names" hint={drawing ? 'On: each person draws someone to give to; only they learn who.' : 'Off: no draw (you can set one up later).'} checked={drawing} onChange={drawOn} />
-          {drawing && <DrawFields value={drawOpts} onChange={setDraw} people={people} yearly={yearly} />}
+          {drawing && <DrawFields value={drawOpts} onChange={setDraw} people={people} yearly={yearly} on={date || undefined} />}
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}

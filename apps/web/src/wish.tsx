@@ -8,7 +8,8 @@ import { useHousehold } from './household';
 import { Icon, Star } from './icons';
 import { WishPicture } from './picture';
 import type { Grip } from './reorder';
-import { useBusy } from './ui';
+import { useBusy, useConfirm } from './ui';
+import { t } from './i18n';
 
 const STATE_LABEL: Record<Wish['state'], string | null> = { listed: null, awaiting_parent: 'Waiting for a parent', suggested: 'Suggestion' };
 /** A state this release knows. A newer server's state (declined, removed, off the list) renders nothing here rather
@@ -31,6 +32,7 @@ export function WishRow(props: RowProps) {
 function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
   const { household, name } = useHousehold();
   const [busy, guard] = useBusy();
+  const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one
   const on = celebrations.find((c) => (wish.celebrationId ? c.id === wish.celebrationId : c.people.includes(wish.personId)));
@@ -50,6 +52,13 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     wish.addedBy && wish.state === 'suggested' ? `${name(wish.addedBy.id)} suggested it for ${name(wish.personId).replace(/^You$/, 'you')}` : null,
   ].filter(Boolean).join(' · ');
   const act = async (what: 'approve' | 'decline') => {
+    // a decline deletes the wish at once and tells nobody: asked first (slice 1.4, until 5.1a gives it a word and an Undo)
+    if (what === 'decline' && !(await ask({
+      title: t('decline.title', { wish: wish.name }),
+      body: wish.state === 'awaiting_parent' ? t('decline.kid', { kid: name(wish.personId) })
+        : wish.addedBy ? t('decline.suggestion', { name: wish.addedBy.name }) : t('decline.suggestionAnyone'),
+      confirm: t('decline.yes'), dismiss: t('decline.no'), destructive: true,
+    }))) return;
     if (!guard.start()) return; setError(null);
     try { await api(`/wishes/${wish.id}/${what}`, { method: 'POST' }); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };

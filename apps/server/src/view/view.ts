@@ -287,8 +287,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * it read before: `asBefore`; never to a sealed viewer, whose own gifts read as anyone's), and gifts read only for the
    * wishes of a giver's.
    */
+  const sees = (w: Wish) => canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId));
   const seen = (rows: Wish[]): Seen[] => {
-    const shown = rows.filter((w) => canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId))).map(asBefore);
+    const shown = rows.filter(sees).map(asBefore);
     const gifts = giftsOf(db, shown.filter((w) => seesGifts(viewer, w)).map((w) => w.id));
     return shown.map((w) => (seesGifts(viewer, w) ? { w, gift: gift(w, gifts.get(w.id) ?? NO_GIFTS) } : { w }));
   };
@@ -528,6 +529,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const a = db.select().from(t.audit).where(eq(t.audit.id, n.subjectId)).get();
         return a ? [{ ...base, person: ref(a.subjectId), by: ref(a.actorId) }] : [];
       }
+      // An admin (or the grown-up who added the child) made the viewer a kid's parent (slice 1.4): who, and which kid;
+      // only while the viewer still is that kid's parent.
+      case 'parent_made': {
+        const a = db.select().from(t.audit).where(eq(t.audit.id, n.subjectId)).get();
+        const kid = a ? people().get(a.subjectId) : undefined;
+        return a && kid && kid.role === 'kid' && managersOf(db, kid.id).includes(viewer.id) ? [{ ...base, person: ref(kid.id), by: ref(a.actorId) }] : [];
+      }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {
         const w = getWish(db, n.subjectId);
@@ -569,6 +577,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signedIn: (): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: true, setupNeeded: false, person: person(viewer) }),
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
+      // For an admin's "Change the currency?" (slice 1.4): how many of the prices they see keep their numbers.
+      prices: viewer.role === 'admin' ? wishesOf(db, [...people().keys()]).filter((w) => w.priceMinor !== null && sees(w)).length : null,
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone, placeName: placeName(db),
       guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
