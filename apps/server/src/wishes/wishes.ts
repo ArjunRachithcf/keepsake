@@ -11,7 +11,7 @@
 //   kid and every non-giver at once, the same whether or not anyone claimed it; whoever has a gift on it keeps seeing
 //   it as it read before ("a promise never vanishes"); their keepers see it under "Removed by {kid}" and may put it
 //   back. Anyone else's removal deletes, as before.
-import { and, asc, count, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, max } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
@@ -274,12 +274,23 @@ export function seesRemoved(db: Db, me: Person, w: Wish, now: Date = new Date())
   return owner.role !== 'kid' && w.removedAt !== null && w.removedAt > purgedUpTo(now);
 }
 
-/** The removed wishes of a person the viewer keeps, the 100 most recently removed first; none for anyone else. */
+/**
+ * The removed wishes of a person the viewer keeps, the 100 most recently removed first; none for anyone else. A former
+ * kid sees none of their own while they removed more than 100 in the last 30 days: past the 100 most recent, one with
+ * no gift has gone at once (`keepRemovedWithin`) while one with a gift stays, so putting one back would bring up an
+ * older one only where someone has a gift on it. Their own removals (the audit, the same whatever anyone gave) decide.
+ */
 export function removedFor(db: Db, me: Person, personId: string, now: Date = new Date()): Wish[] {
-  return db.select().from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all()
-    .filter((w) => seesRemoved(db, me, w, now))
-    .sort(byRemoved)
-    .slice(0, MAX_REMOVED_SHOWN);
+  const shown = db.select().from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all()
+    .filter((w) => seesRemoved(db, me, w, now));
+  if (shown.length && personId === me.id && removalsSince(db, personId, purgedUpTo(now)) > MAX_REMOVED_SHOWN) return [];
+  return shown.sort(byRemoved).slice(0, MAX_REMOVED_SHOWN);
+}
+
+/** How many of their own wishes a person removed as a kid after this instant (audit `wish_kid_removed`). */
+function removalsSince(db: Db, personId: string, after: string): number {
+  return db.select({ n: count() }).from(t.audit)
+    .where(and(eq(t.audit.action, 'wish_kid_removed'), eq(t.audit.actorId, personId), gt(t.audit.at, after))).get()?.n ?? 0;
 }
 /** How many removed wishes a keeper's page lists, as for the other lists cut at 100. */
 export const MAX_REMOVED_SHOWN = 100;

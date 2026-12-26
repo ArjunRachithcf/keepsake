@@ -384,7 +384,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const upcoming = (cs: api.Celebration[]) => cs.filter((c) => c.upcoming).sort((a, b) => a.nextDate.localeCompare(b.nextDate) || a.name.localeCompare(b.name));
 
   // Questions (ADR 0008): what the viewer may see, the asker never (only `mine`, about the viewer themselves).
-  const wishName = (id: string) => { const w = getWish(db, id); return w && canSee(db, viewer, w) ? w.name : null; };
+  // A removed wish names itself to a sealed viewer no more than a list shows it (`seen`, `seeOne`): own gifts read as anyone's.
+  const wishName = (id: string) => {
+    const w = getWish(db, id);
+    return w && canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId)) ? w.name : null;
+  };
   const asked = (q: Question) => askedOf(q, !sealedFor(q.personId) && isAsker(q, { personId: viewer.id }), instant, cfg.timezone, wishName);
   const seesQ = (q: Question) => seesQuestion(db, viewer, q, instant, { asAsker: !sealedFor(q.personId) });
   const questionsOf = (personId: string) => questionsFor(db, [personId]).filter(seesQ).sort(byMorning).map(asked);

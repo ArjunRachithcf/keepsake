@@ -6,7 +6,8 @@
 // "Removed by {kid}" and may put it back, to the state it was removed from, with the giver's claim intact. A kid's edit
 // keeps a listed wish listed; a kid's new picture still sends it back to a parent (ADR 0013), and a waiting wish
 // removed is kept too, so that cannot get round "Put it back". A removed wish with no gift goes 30 days later (and
-// beyond the 100 most recent at once); one with a gift stays. A kid who grows up keeps their own for those 30 days.
+// beyond the 100 most recent at once); one with a gift stays. A kid who grows up keeps their own for those 30 days (none
+// while more than 100 removals of theirs are in them), and their givers see one removed while it waited again.
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -325,6 +326,19 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     expect((await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_mia_slime/restore'))).json().state).toBe('listed');
   });
 
+  it('one removed while it waited, with a claim on it, comes back to its giver once she is a grown-up, as it would have listed', async () => {
+    const h = await home();
+    await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    const robinSees = async () => (await as(h, 'p_robin').get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id) as string[];
+    expect(await robinSees()).not.toContain('w_mia_bike');
+    await ok(as(h, 'p_alex').send('PATCH', '/api/people/p_mia', { role: 'adult' }));
+    expect(getWish(h.db, 'w_mia_bike')).toMatchObject({ state: 'removed', removedFrom: 'listed' });
+    expect(await robinSees()).toContain('w_mia_bike');
+    expect((await as(h, 'p_robin').send('DELETE', '/api/wishes/w_mia_bike/claim')).statusCode).toBe(204);
+  });
+
   it('a grown-up who removed it as a kid sees it for 30 days only: past them, whether someone has a gift on it changes nothing they read', async () => {
     const [plain, claimed] = [await home(), await home()];
     await ok(as(claimed, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
@@ -353,6 +367,41 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     // Its giver still sees it, as it was.
     expect((await as(claimed, 'p_robin').get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id)).toContain('w_mia_bike');
   });
+
+  it('a grown-up who removed more than 100 as a kid in the last 30 days sees none: putting one back would bring up one kept for its gift', async () => {
+    const [plain, claimed] = [await home(), await home()];
+    for (const h of [plain, claimed]) {
+      // 100 removals of her own as a kid, in the last day or two, with their audit rows as a removal writes them.
+      const at = (i: number) => new Date(Date.now() - (MAX_REMOVED_SHOWN + 1 - i) * 60_000).toISOString();
+      h.db.insert(t.wish).values(Array.from({ length: MAX_REMOVED_SHOWN }, (_, i) => ({
+        id: `w_gone_${String(i).padStart(3, '0')}`, personId: 'p_mia', name: `Wish ${i}`, state: 'removed' as const, position: 0, addedBy: 'p_mia',
+        removedBy: 'p_mia', removedFrom: 'listed' as const, removedAt: at(i), createdAt: NOW, updatedAt: NOW,
+      }))).run();
+      h.db.insert(t.audit).values(Array.from({ length: MAX_REMOVED_SHOWN }, (_, i) => ({
+        id: `a_gone_${String(i).padStart(3, '0')}`, at: at(i), actorId: 'p_mia', action: 'wish_kid_removed' as const, subjectId: `w_gone_${String(i).padStart(3, '0')}`,
+      }))).run();
+    }
+    // In one household Robin had claimed the oldest before she removed it.
+    claimed.db.insert(t.claim).values({ id: 'cl_old', wishId: 'w_gone_000', giverId: 'p_robin', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW }).run();
+    for (const h of [plain, claimed]) {
+      await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
+      await ok(as(h, 'p_alex').send('PATCH', '/api/people/p_mia', { role: 'adult' }));
+    }
+    // Only the household with the claim kept the oldest; whatever she does, she reads the same in both.
+    expect([getWish(plain.db, 'w_gone_000'), getWish(claimed.db, 'w_gone_000')?.state]).toEqual([undefined, 'removed']);
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    expect((await as(claimed, 'p_mia').get('/api/people/p_mia')).json()).not.toHaveProperty('removed');
+    for (const h of [plain, claimed]) {
+      const [r, missing] = [await as(h, 'p_mia').send('POST', '/api/wishes/w_mia_slime/restore'), await as(h, 'p_mia').send('POST', '/api/wishes/w_nothing/restore')];
+      expect([r.statusCode, r.json()]).toEqual([missing.statusCode, missing.json()]);
+    }
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    // Once the oldest of those removals is past the 30 days, 100 are left in them, and the one kept for its gift is past
+    // them too: she sees the same 100 in both.
+    vi.setSystemTime(new Date(Date.now() + REMOVED_DAYS * 86_400_000 - MAX_REMOVED_SHOWN * 60_000 - 30_000));
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    expect((await as(claimed, 'p_mia').get('/api/people/p_mia')).json().removed).toHaveLength(MAX_REMOVED_SHOWN);
+  }, 30_000);
 
   it('puts back only one listed under "Removed by": past the 100 most recent, as for no wish', async () => {
     const h = await home();

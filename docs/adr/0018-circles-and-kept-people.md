@@ -119,7 +119,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   already had; nobody can claim it anew, start a group gift on it or chip in for the first time (409 `listed_only`), and
   nobody changes it. Everyone without a gift on it, the kid included, reads it as no wish at all: every route answers as
   for a missing wish. A sealed viewer (a reset not yet confirmed) does not see it, as their own gifts read as anyone's.
-  A wish removed while it waited for a parent stays hidden from its givers, as it was before the removal. Until 4.6a's
+  A wish removed while it waited for a parent stays hidden from its givers, as it was before the removal, until its
+  person stops being a kid: their waiting wishes are listed then, so it counts as removed from the list and its givers
+  see it again, to give or release it (`settleKidWishes`). A question answered with a removed wish names it only to
+  whoever sees it, never to a sealed viewer (`view.ts wishName`). Until 4.6a's
   `claim_lost`, a giver is not told it was removed.
 - **Nothing new reaches the kid while it is removed.** For a removed wish `computeRevealed` counts only the gifts
   already latched as received (`revealed_on`) and latches none: a giver's chosen day still turns the claim given, but
@@ -141,7 +144,11 @@ kid may do to their own list, and that a kid can record a gift of their own with
   "Removed by you" on their own page and may put one back (listed: a grown-up's wish needs no yes); its givers still see
   it meanwhile. Nothing of a gift shows in a `RemovedWish`, but after 30 days only one with a gift on it is left, so
   they see and put back only those removed in the last 30 days (an older one is a 404, as for a missing wish); one kept
-  for its gift stays for its givers. The 100-most-recent cut keeps and lists in one order, so it shows nothing either.
+  for its gift stays for its givers. The 100-most-recent cut keeps and lists in one order, but past the 100 only one
+  with a gift on it is kept, and putting one back would bring it up: so while they removed more than 100 of their own
+  in the last 30 days (counted from the audit's `wish_kid_removed`, the same whatever anyone gave), they see none and
+  put none back. One kept past the 100 for its gift has at least 100 removals after it, so while it is within the 30
+  days more than 100 are; once they are not, it is past them too (`test/kid-removal.test.ts`, twin households).
 - **What stays open of 3.2 C:** a kid's new or dropped picture on a listed wish still sends it back to a parent (ADR
   0013), and while it waits its givers do not see it, though their claim is kept and comes back with the parent's yes.
   Whether a kid's picture should keep a wish listed is a change to ADR 0013, left to its own decision.

@@ -93,6 +93,30 @@ describe('R2: while the draw is sealed after a reset, nothing of the person\'s o
   });
 });
 
+describe('while sealed, a question answered with a wish a kid removed names it no more than his list shows it (slice 1.13)', () => {
+  it('his claim on it or none, the question reads alike: no wish; confirmed, the one he claimed is named again', async () => {
+    const { db, send, sam, receiver } = await sealedSam();
+    const NOW = new Date().toISOString();
+    db.insert(t.wish).values({ id: `w_${receiver}_kite`, personId: receiver, celebrationId: 'c_xmas', name: 'A puzzle', quantity: 3, state: 'listed', position: 11, addedBy: receiver, createdAt: NOW, updatedAt: NOW }).run();
+    // Alex asked twice; each was answered with a wish: the one Sam claimed, and a twin of it nobody claimed.
+    const answered = { personId: receiver, askerId: 'p_alex', text: 'Which one?', askedAt: '2026-11-20T10:00:00.000Z', deliverAt: '2026-11-21T08:00:00.000Z', state: 'answered' as const, answeredAt: '2026-11-22T10:00:00.000Z' };
+    db.insert(t.question).values([{ ...answered, id: 'q_claimed', answerWishId: `w_${receiver}_xmas` }, { ...answered, id: 'q_plain', answerWishId: `w_${receiver}_kite` }]).run();
+    const questions = async () => {
+      const qs = (await ok(send('GET', `/api/people/${receiver}`, sam()))).json().questions as { id: string; wish: { id: string; name: string } | null }[];
+      return ['q_claimed', 'q_plain'].map((id) => qs.find((q) => q.id === id)!);
+    };
+    const named = (q: { wish: { name: string } | null }) => q.wish?.name ?? null;
+    expect((await questions()).map(named)).toEqual(['A puzzle', 'A puzzle']);
+    db.update(t.wish).set({ state: 'removed', removedAt: NOW, removedBy: receiver, removedFrom: 'listed' }).where(eq(t.wish.personId, receiver)).run();
+    const [claimed, plain] = await questions();
+    expect({ ...claimed, id: 'q' }).toEqual({ ...plain, id: 'q' });
+    expect(claimed!.wish).toBeNull();
+    // Confirmed: his promise is his again, and so is its name.
+    await ok(send('POST', '/api/me/reset/confirm', sam()));
+    expect((await questions()).map(named)).toEqual(['A puzzle', null]);
+  });
+});
+
 describe('R1: "enough" is no quick oracle: the target is locked once anyone chipped in, and a share changes 3 times a day', () => {
   const group = async (h: Home) => (await ok(as(h, 'alex').get('/api/people/p_sam'))).json().wishes.find((w: { id: string }) => w.id === 'w_sam_pan').gift.group as { enough: boolean; targetMinor: number };
   it.each([3100, 4999, 1])('Robin puts in %i; Alex\'s binary search over his own share stops after 3 writes a day', async (robin) => {
