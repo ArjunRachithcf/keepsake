@@ -54,6 +54,8 @@ const messages = {
   // the button's name starts with the words it shows (WCAG 2.5.3 Label in Name)
   'removed.putBackLabel': 'Put it back: {wish}, on {name}’s list',
   'removed.backToast': '{wish} is back on {name}’s list.',
+  // put back to where it was removed from: waiting for a parent's yes, under "Waiting for your yes" on My wishes
+  'removed.backWaitingToast': '{wish} is back, waiting for your yes.',
   // the same on one's own page, once a kid who removed them has become a grown-up (they keep their own then)
   'removed.titleSelf': 'Removed by you',
   'removed.footSelf': 'You took these off your list. Put one back and it is on your list again, as it was.',

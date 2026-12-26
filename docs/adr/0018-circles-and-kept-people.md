@@ -2,7 +2,8 @@
 
 Status: accepted, 2026-12-25 (decided by the user: circles, Model R, with the recommended answers on co-celebrants,
 kids, people without an account and who adds a child). Built in slices 1.13, 4.1–4.9. Amends ADR 0006 (who invites)
-and the spec's 2026-11-25 M2 line on kids and gifts; with 1.13, ADR 0007 (a parent corrects a kid's birthdate). Leaves the spec's 2026-12-25 line on adding a child as it is.
+and the spec's 2026-11-25 M2 line on kids and gifts; with 1.13, ADR 0007 (a parent corrects a kid's birthdate).
+Leaves the spec's 2026-12-25 line on adding a child as it is.
 
 ## Context
 
@@ -123,7 +124,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
   person stops being a kid: their waiting wishes are listed then, so it counts as removed from the list and its givers
   see it again, to give or release it (`settleKidWishes`). A question answered with a removed wish names it only to
   whoever sees it, never to a sealed viewer (`view.ts wishName`). Until 4.6a's
-  `claim_lost`, a giver is not told it was removed.
+  `claim_lost`, a giver is not told it was removed. A giver who also keeps the kid (a parent may give to their kid)
+  sees it on the kid's page once, under "Removed by", not also as a wish on the list: that list and its count read the
+  same whether or not they have a gift on it. The celebration's lists still show it to them as it read, to release.
 - **Nothing new reaches the kid while it is removed.** For a removed wish `computeRevealed` counts only the gifts
   already latched as received (`revealed_on`) and latches none: a giver's chosen day still turns the claim given, but
   its person has it only once the wish is put back. So the kid's answers are the same, byte for byte, before the

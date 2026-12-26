@@ -272,6 +272,33 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     expect(await page('p_sam', 'p_mia')).not.toHaveProperty('removed');
   });
 
+  it('a parent with a gift on one she removed sees it once on her page, under "Removed by"; the list and its count read as without the gift', async () => {
+    const h = await home();
+    h.db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_alex' }).run();
+    await ok(as(h, 'p_sam').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    for (const f of ['', '?for=c_mia', '?for=c_xmas', '?for=any']) {
+      const sam = (await ok(as(h, 'p_sam').get(`/api/people/p_mia${f}`))).json();
+      const alex = (await ok(as(h, 'p_alex').get(`/api/people/p_mia${f}`))).json();
+      const ids = (page: { wishes: { id: string }[]; removed?: { id: string }[] }) => [...page.wishes, ...(page.removed ?? [])].map((w) => w.id);
+      expect(ids(sam).filter((x) => x === 'w_mia_bike'), f).toEqual(['w_mia_bike']);
+      expect(sam.removed.map((w: { id: string }) => w.id), f).toContain('w_mia_bike');
+      // Her other parent has no gift on it: Sam's list is theirs, wish for wish.
+      expect(sam.wishes.map((w: { id: string }) => w.id), f).toEqual(alex.wishes.map((w: { id: string }) => w.id));
+    }
+    // Its giver who does not keep her still sees it as it was, to give or release it.
+    await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/approve'));
+    await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_slime/claim', { quantity: 1 }));
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
+    const robin = (await ok(as(h, 'p_robin').get('/api/people/p_mia'))).json();
+    expect(robin).not.toHaveProperty('removed');
+    expect(robin.wishes.map((w: { id: string }) => w.id)).toContain('w_mia_slime');
+    // Sam's promise does not vanish either: the celebration's lists still show it as it was, with his gift, to release.
+    const lists = (await ok(as(h, 'p_sam').get('/api/celebrations/c_mia'))).json().lists as { person: { id: string }; wishes: { id: string }[] }[];
+    expect(lists.find((l) => l.person.id === 'p_mia')!.wishes.find((w) => w.id === 'w_mia_bike')).toMatchObject({ state: 'listed', gift: { mine: { state: 'claimed' } } });
+    await ok(as(h, 'p_sam').send('DELETE', '/api/wishes/w_mia_bike/claim'));
+  });
+
   it('puts it back listed, last on her list, with the giver\'s claim intact; the kid and the giver see it again', async () => {
     const h = await home();
     await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
@@ -445,16 +472,19 @@ describe('"Removed by {kid}" and "Put it back"', () => {
 });
 
 describe('ordering a kid\'s list', () => {
-  it('a parent with a gift on one she removed sends her list as their page shows it; that one takes no place', async () => {
+  it('a parent with a gift on one she removed sends her list as their page shows it, or as it showed before; that one takes no place', async () => {
     const h = await home();
     await ok(as(h, 'p_sam').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
-    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
     const sam = as(h, 'p_sam');
+    const before = (await sam.get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id) as string[];
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
     const ids = (await sam.get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id) as string[];
-    expect(ids).toContain('w_mia_bike');
+    expect(before).toContain('w_mia_bike');
+    expect(ids).toEqual(before.filter((x) => x !== 'w_mia_bike'));
     const position = getWish(h.db, 'w_mia_bike')!.position;
-    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: [...ids].reverse() })).statusCode).toBe(204);
-    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: ids.filter((x) => x !== 'w_mia_bike') })).statusCode).toBe(204);
+    // A page loaded before she removed it still sends it: it is let through and left out of the order.
+    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: [...before].reverse() })).statusCode).toBe(204);
+    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: ids })).statusCode).toBe(204);
     expect(getWish(h.db, 'w_mia_bike')).toMatchObject({ state: 'removed', position });
     // Her other parent, with no gift on it, cannot send it: as for no wish.
     h.db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_alex' }).run();

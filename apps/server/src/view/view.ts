@@ -580,8 +580,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /**
      * The ids of a person's wishes the viewer orders: their list as this viewer sees it (Gate surprise L2: a received
      * wish is gone from its person's list, so it is not theirs to order; one a kid removed that its giver still sees as
-     * it was is on it, as on their page, and wishes.ts leaves it out of the order, slice 1.13). Never sent: wishes.ts
-     * checks an order with it.
+     * it was is on it, and wishes.ts leaves it out of the order, slice 1.13: a keeper's page shows it under "Removed
+     * by" only, so it may come along or not). Never sent: wishes.ts checks an order with it.
      */
     orderable: (personId: string): string[] => present(seen(wishesOf(db, [personId])))
       .filter(({ w }) => w.state === 'listed' || w.state === 'awaiting_parent').map(({ w }) => w.id),
@@ -660,11 +660,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         id: w.id, name: w.name, celebration: celebrationRef(w.celebrationId), removedBy: ref(w.removedBy),
         removedOn: dayOfInstant(cfg.timezone, w.removedAt ?? w.updatedAt),
       }));
+      // A keeper with a gift on one (a parent may give to their kid) sees it under "Removed by" only, not also as a wish
+      // on the list: once on the page, and the list and its count read the same whether or not they have a gift on it.
+      const putAside = new Set(removed.map((w) => w.id));
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
         celebrations: upcoming(celebrationsOf(p.id)),
-        wishes: listOf(p.id, f),
+        wishes: listOf(p.id, f).filter((w) => !putAside.has(w.id)),
         keeps: keeps(db, viewer, p),
         shareUntil: cfg.guestLinks && sharesFor(db, viewer, p) ? shareUntil(p.id) : null,
         // The viewer's own "Remind me" about them (never anyone else's; null on one's own page).

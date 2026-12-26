@@ -46,6 +46,7 @@ export const fr: Catalogue<Messages> = {
     'removed.putBack': 'Remettre',
     'removed.putBackLabel': 'Remettre « {wish} » sur la liste {name, de}',
     'removed.backToast': '« {wish} » est de nouveau sur la liste {name, de}.',
+    'removed.backWaitingToast': '« {wish} » est de retour et attend votre accord.',
     'removed.titleSelf': 'Retirés par vous',
     'removed.footSelf': 'Vous les avez retirés de votre liste. Remettez-en un et il revient sur votre liste, tel qu’il était.',
     'removed.putBackLabelSelf': 'Remettre « {wish} » sur votre liste',

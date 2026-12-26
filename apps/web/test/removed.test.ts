@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // "Removed by {kid}" (slice 1.13): on a kid's page, whoever keeps the kid sees what the kid removed, with "Put it
-// back", which posts to the wish's restore, reloads the page and says so in a toast; nothing shows when the answer has
-// no `removed` (anyone else, the kid included). In English and in French.
+// back", which posts to the wish's restore, reloads the page and says so in a toast (waiting for the keeper's yes when
+// it was removed while it waited); nothing shows when the answer has no `removed` (anyone else, the kid included). In
+// English and in French.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,16 +32,18 @@ const page = (over: Record<string, unknown> = {}) => ({ shareUntil: null, remind
 
 let root: Root;
 let answer: Record<string, unknown>;
+let restored: Record<string, unknown>;
 const calls: { url: string; method: string }[] = [];
 beforeEach(() => {
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   calls.length = 0;
+  restored = { state: 'listed' };
   vi.stubGlobal('fetch', async (url: string, init?: { method?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET' });
     const path = url.replace(/^\/api/, '').split('?')[0]!;
     if (path === '/wishes/w_kite/restore') {
       answer = page({ removed: [removed[1]] });
-      return { status: 200, ok: true, json: async () => ({}) };
+      return { status: 200, ok: true, json: async () => restored };
     }
     const body = path === '/people/p_ada' ? answer : path === '/celebrations' ? { upcoming: [], past: [] } : path === '/links' ? { links: [] } : {};
     return { status: 200, ok: true, json: async () => body };
@@ -77,6 +80,24 @@ describe('"Removed by {kid}"', () => {
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/wishes/w_kite/restore']);
     expect([...group()!.querySelectorAll('.row-title')].map((x) => x.textContent)).toEqual(['A puzzle book']);
     expect(currentToast()?.text).toBe('A red kite is back on Ada’s list.');
+  });
+
+  it('one removed while it waited comes back waiting for the keeper\'s yes, and says so, in English and French', async () => {
+    restored = { state: 'awaiting_parent' };
+    answer = page({ removed });
+    await show();
+    await act(async () => { group()!.querySelector('button')!.click(); });
+    await wait(30);
+    expect(currentToast()?.text).toBe('A red kite is back, waiting for your yes.');
+    act(() => dismissToast());
+    act(() => root.unmount());
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await act(async () => { await setLocale('fr'); });
+    answer = page({ removed });
+    await show();
+    await act(async () => { group()!.querySelector('button')!.click(); });
+    await wait(30);
+    expect(currentToast()?.text).toBe('« A red kite » est de retour et attend votre accord.');
   });
 
   it('is not there when the answer has none: anyone who does not keep the kid, the kid herself, or nothing removed', async () => {
