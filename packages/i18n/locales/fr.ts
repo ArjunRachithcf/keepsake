@@ -407,6 +407,7 @@ export const fr: Catalogue<Messages> = {
     'links.stopped': 'Arrêté {when} : il n’ouvre plus rien.',
     'links.stoppedBy': 'Arrêté {when} par {name} : il n’ouvre plus rien.',
     'links.stoppedByYou': 'Arrêté {when} par vous : il n’ouvre plus rien.',
+    'links.stillTaken': '{n, plural, one {# cadeau toujours réservé} other {# cadeaux toujours réservés}}',
     'links.worksUntil': 'Il marche jusqu’au {day}.',
     'links.endsBefore': 'Ce lien s’arrête avant « {name} », le {day}. Choisir une fin plus tard ?',
     'links.laterEnd': 'Le faire durer 30 jours',

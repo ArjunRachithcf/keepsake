@@ -62,7 +62,9 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   kid's own link waits for a parent's yes": there is no such link.)
 - **Who sees its address**: its maker, once, at creation. No route returns a token again; to see one again, make a new
   link (and revoke the old). The screen says not to open it oneself, and never to send it to its person.
-- **Who lists it**: its maker and admins (label, made, opened, revoked; never the address), never the person it shares,
+- **Who lists it**: its maker and admins (label, who made it and when, opened, and who stopped it and when; never the
+  address; who stopped it, `revokedBy`, is the actor of the link's latest `link_revoked` audit row, none when its draw
+  ended it: slice 1.5, 2026-12-26), never the person it shares,
   an admin included, and never kids. A kid's share link: the kid's current parents and admins, so its links go with
   the kid when an admin changes the kid's parents (second review, L-c). A draw link: the celebration's host and admins.
 - **Defence in depth**: the exchange answers its one failure when the browser carries a household session the link is
@@ -117,8 +119,8 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   {day}, 3 so far"), and the guest's page on a new address says "this link got a new address on {day}; it has had 3
   new addresses; the earlier one was last opened on {day}" (the count too, fifth review L-b: a peek on the day of a
   reissue cannot pass for the cousin's own use, since she knows how often she asked) (its last use: opened or read with it; or never opened). The audit records it too, but no
-  route reads the audit for a reissue: the list and the page are what people see. (The list reads one other audit
-  row: who stopped a link, `revokedBy`, from its latest `link_revoked` row, slice 1.5, 2026-12-26.)
+  route reads the audit for a reissue: the list and the page are what people see (the list reads the audit only for
+  who stopped a link, under "Who lists it").
 - **Known and accepted** (fourth review): whoever runs a draw (its host, usually in it) can reissue the cousin's link
   and open the new address, and so see whom she drew and what is taken. It cannot go unseen: her session ends at once,
   she has to be sent a new address, whose page tells her when the earlier one was last used, and the list shows how

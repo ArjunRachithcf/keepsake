@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuestLink, Household, ShareUntil } from '../src/api';
 import { addDays, today } from '../src/format';
 import { HouseholdContext } from '../src/household';
+import { HouseholdPage } from '../src/pages/HouseholdPage';
 import { setLocale } from '../src/i18n';
 import { LinksList, ShareLinks } from '../src/links';
+import { ConfirmHost } from '../src/ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms = 0) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -64,6 +66,46 @@ describe('a stopped link', () => {
     expect(stopped.textContent).toContain('not opened yet');
     expect(stopped.querySelector('.ks-link-actions')).toBeNull();
     expect([...stopped.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Stop the link for Neighbours');
+  });
+
+  // slice 1.5 review, finding 2: the Stop button the question hands the focus back to is gone once the row is stopped
+  it('once stopped, the keyboard focus is on that row, below the links that stand, never lost to the page', async () => {
+    links = [link({ id: 'l_stop', label: 'Neighbours' }), link({ id: 'l_live' })];
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string } = {}) => {
+      if (init.method === 'DELETE') links = links.map((l) => (url.endsWith(`/links/${l.id}`) ? { ...l, revokedAt: new Date().toISOString(), revokedBy: anne } : l));
+      return { status: 200, ok: true, type: 'basic', json: async () => ({ links }) };
+    });
+    await render(h(ConfirmHost, null, h(LinksList, { plain: true, title: 'Guest links' })));
+    const row = () => document.querySelector<HTMLElement>('li[data-row="l_stop"] .ks-link-row')!;
+    await act(async () => { row().click(); });
+    const stop = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Stop the link for Neighbours')!;
+    await act(async () => { stop.focus(); stop.click(); });
+    await wait();
+    const yes = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Stop it')!;
+    await act(async () => { yes.focus(); yes.click(); });
+    for (let i = 0; i < 30 && !document.querySelector('li[data-row="l_stop"].is-stopped'); i++) await wait(50);
+    await wait(600);
+    expect([...document.querySelectorAll('li.ks-link')].map((r) => r.getAttribute('data-row'))).toEqual(['l_live', 'l_stop']);
+    expect(page()).toContain('Stopped today by you');
+    expect(document.activeElement).toBe(row());
+  });
+
+  // slice 1.5 review, finding 4: a claim a draw still covers stays the guest's after the link stops
+  it('says what its guest still holds, as an ended link does', async () => {
+    links = [link({ id: 'l_a', revokedAt: NOW, revokedBy: null, holds: 2 }), link({ id: 'l_b', label: 'Uncle', revokedAt: NOW, revokedBy: null, holds: 0 })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(document.querySelector('li[data-row="l_a"]')!.textContent).toContain('Stopped today: it opens nothing now. · 2 gifts still taken');
+    expect(document.querySelector('li[data-row="l_b"]')!.textContent).not.toContain('still taken');
+    await setLocale('fr');
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Arrêté aujourd’hui : il n’ouvre plus rien. · 2 cadeaux toujours réservés');
+  });
+
+  // slice 1.5 review, finding 3: the Household page's count is of the links that still stand, as the list shows them
+  it('the Household page counts the links that still stand, not the stopped ones', async () => {
+    links = [link({ id: 'l_1' }), link({ id: 'l_2' }), link({ id: 'l_3', revokedAt: NOW }), link({ id: 'l_4', revokedAt: NOW })];
+    await render(h(HouseholdPage));
+    expect(page()).toContain('3 people, 2 guest links. Only admins see this page.');
   });
 
   it('stopped by the reader, or with its draw (nobody named)', async () => {

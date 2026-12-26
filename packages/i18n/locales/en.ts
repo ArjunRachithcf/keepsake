@@ -490,6 +490,9 @@ const messages = {
   'links.stopped': 'Stopped {when}: it opens nothing now.',
   'links.stoppedBy': 'Stopped {when} by {name}: it opens nothing now.',
   'links.stoppedByYou': 'Stopped {when} by you: it opens nothing now.',
+  // after a stopped link's line: {n} gifts its guest still holds, not given yet
+  'links.stillTaken': '{n, plural, one {# gift still taken} other {# gifts still taken}}',
+  // {day}: the day a link of one's own ends, or for 24 hours the hour ("25 December, 02:00 for you (11:00 in Zurich)")
   'links.worksUntil': 'It works until {day}.',
   // {name} is one of the person's celebrations in the next 30 days that the chosen end comes before, on {day}
   'links.endsBefore': 'This ends before {name} on {day}. Choose a later end?',

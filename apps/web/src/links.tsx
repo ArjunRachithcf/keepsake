@@ -34,9 +34,17 @@ function MadeWords({ made }: { made: GuestLinkMade }) {
 type Choice = 'gift' | 'quick' | 'own';
 const TIMES = [{ id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: '1y', label: 'A year' }] as const;
 const OPENS = ['1', '3', '5', '10', '20', 'any'] as const;
-const DAYS = { '24h': 1, '7d': 7, '30d': 30, '1y': 365 } as const;
-/** The last day a link made now with these limits works, household time: as the server works it out. */
-const lastDay = (l: LinkLimitsInput, usual: ShareUntil) => (!l.lasts || l.lasts === 'celebration' ? usual.day : addDays(today(), DAYS[l.lasts]));
+const DAYS = { '7d': 7, '30d': 30, '1y': 365 } as const;
+const DAY_MS = 86_400_000;
+/**
+ * The last whole day a link made now with these limits works, household time, as the server works it out: through the
+ * household's midnight ending that day. A 24-hour link ends 24 hours from now (guests.ts `endsAtFor`), partway through
+ * tomorrow, so the last whole day it works is today.
+ */
+const lastDay = (l: LinkLimitsInput, usual: ShareUntil) =>
+  (!l.lasts || l.lasts === 'celebration' ? usual.day : l.lasts === '24h' ? today() : addDays(today(), DAYS[l.lasts]));
+/** When it ends, in words: the instant for a 24-hour link, else the household's midnight ending its last day. */
+const endsIn = (l: LinkLimitsInput, usual: ShareUntil) => (l.lasts === '24h' ? until(new Date(Date.now() + DAY_MS).toISOString()) : throughDay(lastDay(l, usual)));
 
 /** How long a link works and how often it opens: the usual, a quick look, or your own. */
 function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimitsInput) => void }) {
@@ -57,7 +65,8 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
   const pick = (c: Choice) => { setChoice(c); onChange(limitsOf(c)); };
   // Until slice 7.2 lets the maker pick the celebration: the day it ends, and a word when that comes before one of the
   // person's celebrations in the next 30 days (a quick look ends early on purpose).
-  const last = lastDay(limitsOf(choice), usual);
+  const limits = limitsOf(choice);
+  const last = lastDay(limits, usual);
   const before = choice === 'quick' ? undefined : usual.soon.find((c) => c.day > last);
   /** A later end: 30 days, which reaches every celebration in the next 30 days, as often as it opens now. */
   const later = () => {
@@ -82,7 +91,7 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
         <Chips label="How long it works" value={lasts} options={[...TIMES]} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
         <p>It opens</p>
         <Chips label="How often it opens" value={opens} options={OPENS.map((o) => ({ id: o, label: o === 'any' ? 'Any number' : o === '1' ? 'Once' : `${o} times` }))} onChange={(v) => { setOpens(v); onChange(own(lasts, v)); }} />
-        <p className="ks-choice-note">{t('links.worksUntil', { day: throughDay(last) })}</p>
+        <p className="ks-choice-note">{t('links.worksUntil', { day: endsIn(limits, usual) })}</p>
       </div>}
       {before && <div className="ks-link-before">
         <Notice>{t('links.endsBefore', { name: before.name, day: longDay(before.day) })}</Notice>
@@ -134,7 +143,10 @@ const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 function stands(l: GuestLink, me?: string): string {
   if (l.revokedAt) {
     const when = ago(l.revokedAt);
-    return !l.revokedBy ? t('links.stopped', { when }) : l.revokedBy.id === me ? t('links.stoppedByYou', { when }) : t('links.stoppedBy', { when, name: l.revokedBy.name });
+    const line = !l.revokedBy ? t('links.stopped', { when }) : l.revokedBy.id === me ? t('links.stoppedByYou', { when }) : t('links.stoppedBy', { when, name: l.revokedBy.name });
+    // What its guest still holds: stopping frees what they only said they'd get, and a bought one keeps nobody's name,
+    // but a claim a draw still covers (or one on a wish waiting for a parent) stays theirs.
+    return l.holds ? `${line} · ${t('links.stillTaken', { n: l.holds })}` : line;
   }
   if (l.askedOn) return `Asked for a new link ${ago(l.askedOn)}`;
   if (l.ended) return [l.ended === 'time' ? `Ended ${ago(new Date(Date.parse(l.endsAt!) - 1).toISOString())}` : `All ${l.maxOpens} opens are used`, l.holds ? `${gifts(l.holds)} still taken` : null].filter(Boolean).join(' · ');
@@ -194,8 +206,26 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   const stop = async (l: GuestLink) => {
     const frees = l.kind === 'share' && l.holds ? ' What they only said they’d get is free for others again.' : '';
     if (!(await ask({ title: `Stop the link for ${l.label}?`, body: `It stops working at once, on every device, for good.${frees}`, confirm: 'Stop it', dismiss: 'Keep it', destructive: true }))) return;
-    void run(() => api(`/links/${l.id}`, { method: 'DELETE' }));
+    void run(async () => { await api(`/links/${l.id}`, { method: 'DELETE' }); setLanding(l.id); });
   };
+  // A stopped row loses its Stop button (the one the question gives the focus back to) and moves below the links that
+  // stand: the focus goes to the row itself, once the list shows it stopped and the question has left (a modal's page
+  // takes no focus until then).
+  const [landing, setLanding] = useState<string | null>(null);
+  useEffect(() => {
+    if (!landing || !links?.find((x) => x.id === landing)?.revokedAt) return;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const land = () => {
+      const row = document.querySelector<HTMLElement>(`li[data-row="${landing}"] .ks-link-row`);
+      row?.focus();
+      const lost = document.activeElement === document.body || Boolean(document.activeElement?.closest('dialog'));
+      if (row && document.activeElement !== row && lost && ++tries < 20) timer = setTimeout(land, 50);
+      else setLanding(null);
+    };
+    land();
+    return () => clearTimeout(timer);
+  }, [landing, links]);
   // A stopped link is history: below the ones that still stand; both newest made first, as the server lists them.
   const listed = links && [...links.filter((l) => !l.revokedAt), ...links.filter((l) => l.revokedAt)];
   // Where the edge lets no guest in, a person's "Shared by link" shows only while a link still stands (to stop it), or

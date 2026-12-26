@@ -207,10 +207,11 @@ links stay as they were. Two birthdays on one day become one celebration only wh
 
 2026-12-26 (slice 1.5): a stopped link stays in its list below the ones that stand, reads "Stopped today by Anne: it
 opens nothing now." and has no actions; every row says whose wishes (or draw) it shares where the list does not, and who
-made it. While the edge lets no guest in, a person's "Shared by link" is shown only while a link there still stands.
-Until the maker picks the celebration (slice 7.2), the make-link sheet says the day a link of one's own ends and warns
-when the chosen end comes before one of the person's celebrations in the next 30 days ("This ends before Christmas on
-25 December. Choose a later end?", with "Make it 30 days"); a quick look is not warned about.
+made it. While the edge lets no guest in, a person's "Shared by link" is shown only while a link there still stands (to
+stop it) or to say its list could not be read. Until the maker picks the celebration (slice 7.2), the make-link sheet
+says the day a link of one's own ends (for 24 hours, the hour) and warns when the chosen end comes before one of the
+person's celebrations in the next 30 days ("This ends before Christmas on 25 December. Choose a later end?", with "Make
+it 30 days"); a quick look is not warned about.
 
 2026-12-24, the look (approved by the user on mockups, teal with violet): three places named Wishes, Family and Year in
 one bar, at the bottom of a phone with a plus, on top of anything wider. Wishes says how long until the next celebration,

@@ -168,6 +168,24 @@ describe('the links a maker sees', () => {
     // 7 days from the 24th in Zurich
     expect(document.body.textContent).toContain('It works until 31 December in Zurich (15:00 for you).');
   });
+
+  // slice 1.5 review, finding 1: a 24-hour link ends 24 hours after it is made (the server's endsAtFor), not at the
+  // household's midnight after tomorrow, and a celebration tomorrow comes after that end
+  it('a link of your own for 24 hours says the hour it ends, and warns about a celebration tomorrow', async () => {
+    inHousehold(h(ShareLinks, { personId: 'p_leo', name: 'Léo', usual: { day: '2026-12-31', celebration: 'Christmas', soon: [{ name: 'Christmas', day: '2026-12-25' }] } }));
+    await wait(0);
+    press('Make a link');
+    await wait(0);
+    expect(document.body.textContent).not.toContain('This ends before');
+    const own = [...document.querySelectorAll('label.ks-choice')].find((l) => l.textContent?.startsWith('Your own'))!;
+    act(() => own.querySelector('input')!.click());
+    press('24 hours');
+    const text = (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+    // made at 11:00 on the 24th in Zurich (02:00 in Los Angeles): it ends at 11:00 on the 25th there, 02:00 here
+    expect(text).toContain('It works until 25 December, 02:00 for you (11:00 in Zurich).');
+    expect(text).not.toContain('It works until 25 December in Zurich');
+    expect(text).toContain('This ends before Christmas on 25 December. Choose a later end?');
+  });
 });
 
 describe('the days the household counts', () => {
