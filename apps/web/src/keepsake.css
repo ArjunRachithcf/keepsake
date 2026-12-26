@@ -493,7 +493,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
      as they do at 280 px (only on a phone: wider, the bar is as wide as its words, which a container cannot be) */
   .ks-tabbar { container: tabs / inline-size; }
 }
-@container tabs (width < 14em) {
+@container tabs (width < 13em) {
   .ks-tabbar a { font-size: 0.8125rem; }
   .ks-tab-face { padding-inline: 2px; }
 }
@@ -600,9 +600,15 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page .group-head h2 { font-size: 1.375rem; line-height: 1.2728; font-weight: 700; letter-spacing: -0.025em; color: inherit; }
 .ks-page .group-foot { padding: 12px 0 0; border-top: 1px solid var(--k-rule); font-size: 1rem; line-height: 1.375; color: var(--k-mute); }
 .ks-page .row { min-height: 64px; }
-.ks-page :is(.row-title, .row-label) { font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: visible; text-overflow: clip; }
-/* a label beside its value keeps its longest word whole; the value wraps instead ("Please no", not "Plea… no") */
-.ks-page .row:has(> .row-value) > .row-main { min-width: min-content; }
+.ks-page :is(.row-title, .row-label) { min-width: 0; font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: visible; text-overflow: clip; }
+/* a label beside its value keeps its longest word whole; the value wraps instead ("Please no", not "Plea… no"); a word
+   wider than the whole row still breaks inside it (a 390 px phone at 200%), where calc-size() is known */
+.ks-page .row:has(> .row-value) > .row-main { min-width: min-content; min-width: calc-size(min-content, min(size, 100%)); }
+/* a label that is the row's main part beside a short field (the reminder's select) shares the row with it, and both go
+   on their own lines when the row is too narrow for both, instead of the field covering the label */
+.ks-page .row:has(> .row-main + .input-short) { flex-wrap: wrap; row-gap: 8px; }
+.ks-page .row > .row-main:has(+ .input-short) { flex: 1 1 8em; }
+.ks-page .row > .row-main + .input-short { flex: 1 1 8em; max-width: 100%; }
 .ks-page :is(.row-sub, .row-note, .row-foot, .hint) { font-size: 1rem; line-height: 1.3125; white-space: normal; }
 .ks-page :is(.row-sub, .row-foot) { color: var(--k-mute); }
 .ks-page .btn { height: auto; min-height: 44px; padding: 8px 18px; border-radius: 22px; font-size: 1rem; line-height: 1.25; font-weight: 600; white-space: normal; max-width: 100%; }
@@ -614,6 +620,9 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 [class*="tone-"] .badge { background: rgba(255, 255, 255, 0.18); color: inherit; }
 [class*="tone-"] :is(button, a, input, textarea):focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
 .ks-page .ks-chips .chip { height: auto; min-height: 44px; max-width: 100%; padding: 0 16px; font-size: 1rem; line-height: 1.25; white-space: normal; text-align: start; } /* a long celebration's name wraps inside its chip at a larger text size (slice 0.7c) */
+/* and a word longer than the page breaks inside it: the row of chips and the chip's words may be narrower than the word */
+.ks-page .ks-chips { min-width: 0; }
+.ks-page .ks-chips .chip > .ks-chip-words { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 
 /* a wish: its name and price; one thing to do on the right, the rest in words below */
 .ks-page .row.ks-wish { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; align-content: center; min-height: 72px; padding: 10px 0; }
@@ -1323,7 +1332,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 /* the year in one column where two would break its words: at 280 px or less above, and wherever the year is narrow for
    the size of its words (a larger text size or the browser's own), measured in the year's em (slice 0.7c) */
 .ks-year { container: year / inline-size; }
-@container year (width < 18.5em) {
+@container year (width < 16.25em) {
   .ks-year-cols { display: none; }
   .ks-year li, .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .ks-year li.is-empty { display: none; }
@@ -1357,7 +1366,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
    A long word is hyphenated where the page's language allows it, not cut anywhere: overflow-wrap: break-word only
    breaks a word longer than its whole line (anywhere also let a narrow column squeeze every word). Only words of eight
    letters or more are hyphenated, four letters before the hyphen and three after at least. */
-:root { hyphenate-limit-chars: 8 4 3; }
+:root { hyphenate-limit-chars: 8 4 3; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 3; } /* Safari knows only the prefixed pair */
 
 /* Hindi and Malayalam: their marks above and below the letters need taller lines than the Latin ratios here and in the
    kit, so every line height under 1.5 is raised in those languages: titles to 1.3, the rest to 1.5 (the kit's tokens

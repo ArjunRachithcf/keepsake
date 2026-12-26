@@ -102,7 +102,10 @@ screens Keepsake does not draw.
     script, so Devanagari or Malayalam data on a page in another language keeps the Latin ratios for now. Physical
     properties stay where the place is physical: the orbs and balls (`orbs.ts` reads `right`), the drawn ribbon, the
     draw's orb, the swipe, the safe-area paddings and a date select's arrow; the kit's `.row-value { text-align: right }`
-    is vendored and changes only at its source.
+    is vendored and changes only at its source. Still left-to-right only, to change before a right-to-left language
+    ships: the fold (`fold.ts` measures from the left, `.ks-hero`'s titles scale from `transform-origin: 0 0`) and the
+    kit's own `.switch` outside `.ks-full`. `test/layout.test.ts` catches `left`/`right`, side margins and paddings,
+    `text-align` and corner radii, not four-value shorthands, `border-left`/`-right`, transform origins or `translateX`.
 - **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
   ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
   changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.

@@ -13,6 +13,7 @@ import { en, translator } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import { PlusButton } from '../src/adding';
 import { Large } from '../src/blocks';
+import { Chips } from '../src/ui';
 import { all, selectors, type Rule } from './css-rules';
 
 const inAt = (r: Rule, re: RegExp) => r.at.some((a) => re.test(a));
@@ -45,8 +46,8 @@ describe('the plus below about 1000 px', () => {
     for (const cat of [en, fr]) {
       const tr = translator(cat, en, { kid: false });
       for (const [short, long] of [['plus.wish', 'plus.wishFor'], ['plus.suggest', 'plus.suggestFor']] as const) {
-        const label = tr.text(long, { name: 'Noël à Matran' }), words = tr.text(short);
-        expect(label, cat.code).toContain('Noël à Matran');
+        const label = tr.text(long, { name: 'Noël à Reykjavík' }), words = tr.text(short);
+        expect(label, cat.code).toContain('Noël à Reykjavík');
         expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
         const html = renderToStaticMarkup(h(PlusButton, { plus: { label, short: words, run } }));
         expect(html).toContain(`aria-label="${label.replace(/'/g, '&#x27;')}"`);
@@ -103,6 +104,31 @@ describe('a word longer than its column', () => {
     expect(decl(all.find((r) => r.sel === '.ks-year li > div' && !r.at.length)!.body, 'grid-template-columns')).toBe('minmax(0, 1fr)');
     expect(decl(all.find((r) => r.sel === '.ks-date b')!.body, 'overflow-wrap')).toBe('break-word');
   });
+  it('breaks inside a row\'s title or label, which never pushes its chevron off a 195 px screen', () => {
+    // a grid item of .row-main: with overflow visible its automatic minimum is its longest word (slice 0.7c review)
+    const label = all.find((r) => r.sel === '.ks-page :is(.row-title, .row-label)' && !r.at.length)!;
+    expect(decl(label.body, 'min-width')).toBe('0');
+    expect(decl(label.body, 'overflow-wrap')).toBe('break-word');
+  });
+  it('puts a label and its short field on two lines when the row is too narrow for both, never one over the other', () => {
+    // the reminder's label is the row's main part (flex: 1 from 0) and was squeezed to nothing beside its select
+    expect(decl(all.find((r) => r.sel === '.ks-page .row:has(> .row-main + .input-short)')!.body, 'flex-wrap')).toBe('wrap');
+    expect(decl(all.find((r) => r.sel === '.ks-page .row > .row-main:has(+ .input-short)')!.body, 'flex')).toBe('1 1 8em');
+    expect(decl(all.find((r) => r.sel === '.ks-page .row > .row-main + .input-short')!.body, 'flex')).toBe('1 1 8em');
+  });
+  it('breaks inside a filter chip, whose row of chips never widens the page', () => {
+    expect(decl(all.find((r) => r.sel === '.ks-page .ks-chips' && !r.at.length)!.body, 'min-width')).toBe('0');
+    const words = all.find((r) => r.sel === '.ks-page .ks-chips .chip > .ks-chip-words')!;
+    expect(decl(words.body, 'min-width')).toBe('0');
+    expect(decl(words.body, 'overflow-wrap')).toBe('break-word');
+    // the chip is a flex box: its words need an element of their own to be given min-width: 0
+    const html = renderToStaticMarkup(h(Chips, { label: 'Celebrations', value: 'a', options: [{ id: 'a', label: 'All' }], onChange: () => undefined }));
+    expect(html).toContain('<span class="ks-chip-words">All</span>');
+  });
+  it('keeps a label\'s word whole beside its value only while the word fits the row', () => {
+    const main = all.find((r) => r.sel === '.ks-page .row:has(> .row-value) > .row-main')!;
+    expect(main.body).toMatch(/min-width:\s*min-content;\s*min-width:\s*calc-size\(min-content,\s*min\(size,\s*100%\)\)/);
+  });
   it('breaks inside a tile\'s row beside a figure that never wraps', () => {
     expect(decl(all.find((r) => r.sel === '.ks-block-rows > span > span:first-child')!.body, 'min-width')).toBe('0');
   });
@@ -141,7 +167,11 @@ describe('words', () => {
     const hyph = all.filter((r) => /hyphens:\s*auto/.test(r.body));
     expect(hyph.length).toBeGreaterThan(8);
     for (const r of hyph) expect(r.body, r.sel).toMatch(/overflow-wrap:\s*break-word/);
-    expect(all.some((r) => r.sel === ':root' && /hyphenate-limit-chars:\s*8 4 3/.test(r.body))).toBe(true);
+    const root = all.find((r) => r.sel === ':root' && /hyphenate-limit-chars/.test(r.body))!;
+    expect(decl(root.body, 'hyphenate-limit-chars')).toBe('8 4 3');
+    // Safari knows only the prefixed limits
+    expect(decl(root.body, '-webkit-hyphenate-limit-before')).toBe('4');
+    expect(decl(root.body, '-webkit-hyphenate-limit-after')).toBe('3');
   });
 });
 
