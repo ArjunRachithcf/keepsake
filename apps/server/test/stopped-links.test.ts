@@ -1,7 +1,7 @@
 // A stopped link and the end a new one gets (slice 1.5): a link's row says who made it and who stopped it, and the
 // make-link sheet is given the person's celebrations in the next 30 days, to warn when the chosen end comes before one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGIN, sessionCookie } from './helpers';
+import { ORIGIN, sessionCookie, withDraws } from './helpers';
 import { makeHome, type Home } from './m4';
 
 const DAY = 86_400_000;
@@ -39,6 +39,19 @@ describe('who made a link, and who stopped it', () => {
     expect(await listed('alex', id)).toMatchObject({ madeBy: { id: 'p_sam', name: 'Sam' } });
     expect((await by('sam').send('DELETE', `/links/${id}`)).statusCode).toBe(204);
     expect(await listed('sam', id)).toMatchObject({ revokedBy: { id: 'p_sam', name: 'Sam' } });
+  });
+
+  it('a draw link its draw took with it is stopped by nobody: no one is named', async () => {
+    withDraws(h.db);
+    const made = await by('alex').send('POST', '/celebrations/c_xmas/guests', { name: 'Cousin Ada' });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = (made.json() as { link: { id: string } }).link.id;
+    expect(await listed('alex', id)).toMatchObject({ kind: 'draw', madeBy: { id: 'p_alex', name: 'Alex' }, revokedBy: null, revokedAt: null, until: null });
+    const removed = await by('alex').send('DELETE', '/celebrations/c_xmas/draw');
+    expect(removed.statusCode, removed.body).toBeLessThan(300);
+    const stopped = await listed('alex', id);
+    expect(stopped).toMatchObject({ revokedBy: null, madeBy: { id: 'p_alex', name: 'Alex' } });
+    expect(stopped!.revokedAt).not.toBeNull();
   });
 });
 

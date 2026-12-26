@@ -198,8 +198,9 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   };
   // A stopped link is history: below the ones that still stand; both newest made first, as the server lists them.
   const listed = links && [...links.filter((l) => !l.revokedAt), ...links.filter((l) => l.revokedAt)];
-  // Where the edge lets no guest in, a person's "Shared by link" shows only while a link still stands (to stop it).
-  if (share && off && !links?.some((l) => !l.revokedAt)) return null;
+  // Where the edge lets no guest in, a person's "Shared by link" shows only while a link still stands (to stop it), or
+  // to say the list could not be read.
+  if (share && off && !error && !links?.some((l) => !l.revokedAt)) return null;
   return (
     <>
       <Group title={plain ? undefined : title} label={plain ? title : undefined} footer={footer}>

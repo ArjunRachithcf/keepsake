@@ -127,6 +127,13 @@ describe('"Shared by link" while guests cannot come in', () => {
     expect(buttons()).not.toContain('Make a link');
   });
 
+  it('says so when the list cannot be read, never hiding the error', async () => {
+    vi.stubGlobal('fetch', async () => ({ status: 500, ok: false, type: 'basic', json: async () => ({ error: 'internal', message: 'Something went wrong' }) }));
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }), { guestLinks: false });
+    expect(document.querySelector('.notice')).not.toBeNull();
+    expect(page()).toContain('Shared by link');
+  });
+
   it('shows as before while guests can come in', async () => {
     await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }));
     expect(page()).toContain('Shared by link');
