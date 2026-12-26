@@ -121,7 +121,8 @@ describe('language', () => {
     server();
     await render(h(YourSettings));
     const options = [...select('Language').options];
-    expect(options.map((o) => o.textContent)).toEqual(['English', 'Français', 'Deutsch (beta)', 'हिन्दी (beta)', 'മലയാളം (beta)']);
+    // marked beta until the screens are in that language (READY): French too, until the extraction sweep (2.1-2.4)
+    expect(options.map((o) => o.textContent)).toEqual(['English', 'Français (beta)', 'Deutsch (beta)', 'हिन्दी (beta)', 'മലയാളം (beta)']);
     expect(options.map((o) => o.lang)).toEqual(['en', 'fr', 'de', 'hi', 'ml']);
     expect(select('Language').value).toBe('en');
   });
