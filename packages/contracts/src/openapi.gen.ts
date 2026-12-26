@@ -1774,7 +1774,7 @@ export interface components {
         };
         SettingsPatch: {
             language?: components["schemas"]["Language"] | null;
-            /** @description An IANA name such as Europe/Zurich (checked by constructing Intl.DateTimeFormat; offsets refused; stored under one name per zone: the name Intl resolves it to, in its current IANA spelling, so europe/zurich is stored as Europe/Zurich and Asia/Kolkata stays Asia/Kolkata), or null. A time zone given without timeZoneAuto turns timeZoneAuto off; null without it turns it back on */
+            /** @description An IANA name such as Europe/Zurich (checked by constructing Intl.DateTimeFormat; offsets refused; stored under one name per zone: the name Intl resolves it to, in its current IANA spelling, so europe/oslo is stored as Europe/Oslo and Asia/Saigon as Asia/Ho_Chi_Minh), or null. A time zone given without timeZoneAuto turns timeZoneAuto off; null without it turns it back on */
             timeZone?: string | null;
             timeZoneAuto?: boolean;
             /** @description An ISO 4217 code the server knows (Intl), or null */

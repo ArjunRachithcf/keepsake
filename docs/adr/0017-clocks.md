@@ -20,8 +20,9 @@ zone, never geolocation.
   finds every use; no function takes "today" without saying whose.
 - **A time zone per person**: `person.time_zone` and `time_zone_auto` (on by default; slice 0.2). With auto on, the
   web sends the device's zone (with `timeZoneAuto: true` in the same change); a zone sent without `timeZoneAuto` is a
-  choice by hand and turns automatic off (clearing the zone turns it back on), so the device never overwrites a zone a
-  person or a parent chose. A zone is stored under one name per zone (as `Intl` resolves it, in its current IANA
+  choice by hand and turns automatic off (clearing the zone turns it back on), so a device that sends its zone only
+  while the server still says automatic does not overwrite a zone a person or a parent chose (the server cannot tell a
+  device sync from a choice, so the web re-reads the settings before it sends). A zone is stored under one name per zone (as `Intl` resolves it, in its current IANA
   spelling: "europe/oslo" is stored as Europe/Oslo, "Asia/Saigon" as Asia/Ho_Chi_Minh), so one zone is one
   `morning@<zone>` job. The account sheet reads "Time zone: Automatic (Reykjavík)" or a fixed choice. A zone is an IANA
   name, checked by constructing `Intl.DateTimeFormat`. Kept people use their keeper's choice, else the household's.

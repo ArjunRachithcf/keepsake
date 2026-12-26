@@ -133,7 +133,7 @@ const BODIES: Record<string, unknown> = {
   mergeBirthdays: { with: 'c_b1' },
   askDays: { options: [{ date: '2026-12-05', from: '15:00', to: '18:00' }, { date: '2026-12-06', from: null, to: null }], hidden: true, replaces: null }, pickDay: { date: '2026-12-06', from: '18:00', to: '22:00' }, answerDays: { answers: [{ option: 'do_b1', answer: 'yes' }] },
   setProfile: { likes: ['Hiking'] },
-  editMySettings: { language: 'fr', timeZone: 'Europe/Paris', timeZoneAuto: false, currency: 'EUR', nightPush: true }, editPersonSettings: { language: 'ml', kidNotices: false },
+  editMySettings: { language: 'fr', timeZone: 'Asia/Tokyo', timeZoneAuto: false, currency: 'JPY', nightPush: true }, editPersonSettings: { language: 'ml', kidNotices: false },
   claimWish: { quantity: 1 },
   editClaim: { state: 'bought', giveOn: null },
   nameOnGift: { named: true },

@@ -5,7 +5,7 @@ import { LANGUAGES } from '@keepsake/contracts';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
-import { ianaZone } from '../src/celebrations/dates';
+import { ianaZone, RENAMED } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { isCatalogued } from '../src/errors';
@@ -30,19 +30,19 @@ describe('your own settings', () => {
   });
 
   it('only the fields given change, and they are kept', async () => {
-    const r = await send('p_robin', 'PATCH', '/me/settings', { language: 'ml', timeZone: 'Asia/Kolkata', timeZoneAuto: false });
+    const r = await send('p_robin', 'PATCH', '/me/settings', { language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ ...DEFAULTS, language: 'ml', timeZone: 'Asia/Kolkata', timeZoneAuto: false });
-    const again = await send('p_robin', 'PATCH', '/me/settings', { currency: 'INR', nightPush: true, kidNotices: false });
-    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Asia/Kolkata', timeZoneAuto: false, currency: 'INR', nightPush: true, kidNotices: false });
+    expect(r.json()).toEqual({ ...DEFAULTS, language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false });
+    const again = await send('p_robin', 'PATCH', '/me/settings', { currency: 'NZD', nightPush: true, kidNotices: false });
+    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false, currency: 'NZD', nightPush: true, kidNotices: false });
     expect((await send('p_robin', 'GET', '/me/settings')).json()).toEqual(again.json());
-    expect(row('p_robin')).toMatchObject({ language: 'ml', timeZone: 'Asia/Kolkata', timeZoneAuto: 0, currency: 'INR', nightPush: 1, kidNotices: 0 });
+    expect(row('p_robin')).toMatchObject({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: 0, currency: 'NZD', nightPush: 1, kidNotices: 0 });
     // Nobody else's row moved.
     expect(row('p_sam')).toMatchObject({ language: null, timeZone: null, timeZoneAuto: 1, currency: null, nightPush: 0, kidNotices: 1 });
   });
 
   it('null goes back to the household\'s (or the device\'s language); an empty change changes nothing', async () => {
-    await send('p_robin', 'PATCH', '/me/settings', { language: 'de', timeZone: 'America/New_York', currency: 'USD' });
+    await send('p_robin', 'PATCH', '/me/settings', { language: 'de', timeZone: 'Atlantic/Reykjavik', currency: 'ISK' });
     expect((await send('p_robin', 'PATCH', '/me/settings', { language: null, timeZone: null, currency: null })).json()).toEqual(DEFAULTS);
     expect((await send('p_robin', 'PATCH', '/me/settings', {})).json()).toEqual(DEFAULTS);
   });
@@ -52,8 +52,9 @@ describe('your own settings', () => {
   });
 
   it('the zone keeps its current IANA name, not the one Intl would rename it to', async () => {
-    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Asia/Kolkata' })).json().timeZone).toBe('Asia/Kolkata');
-    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'asia/kolkata' })).json().timeZone).toBe('Asia/Kolkata');
+    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Asia/Ho_Chi_Minh' })).json().timeZone).toBe('Asia/Ho_Chi_Minh');
+    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'asia/saigon' })).json().timeZone).toBe('Asia/Ho_Chi_Minh');
+    expect(row('p_robin').timeZone).toBe('Asia/Ho_Chi_Minh');
   });
 
   it('one zone is stored under one name, whatever the case or alias typed', async () => {
@@ -64,10 +65,10 @@ describe('your own settings', () => {
   });
 
   it('a zone chosen by hand turns automatic off, clearing it turns it on, and timeZoneAuto given with it wins', async () => {
-    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Europe/Paris' })).json()).toMatchObject({ timeZone: 'Europe/Paris', timeZoneAuto: false });
+    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Asia/Tokyo' })).json()).toMatchObject({ timeZone: 'Asia/Tokyo', timeZoneAuto: false });
     expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: null })).json()).toMatchObject({ timeZone: null, timeZoneAuto: true });
     // The device sends its own zone with automatic on.
-    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Asia/Kolkata', timeZoneAuto: true })).json()).toMatchObject({ timeZone: 'Asia/Kolkata', timeZoneAuto: true });
+    expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Pacific/Auckland', timeZoneAuto: true })).json()).toMatchObject({ timeZone: 'Pacific/Auckland', timeZoneAuto: true });
     expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: null, timeZoneAuto: false })).json()).toMatchObject({ timeZone: null, timeZoneAuto: false });
     // A change without a zone leaves automatic as it is.
     expect((await send('p_robin', 'PATCH', '/me/settings', { language: 'fr' })).json()).toMatchObject({ timeZoneAuto: false });
@@ -115,31 +116,28 @@ describe('what is accepted', () => {
   });
 
   it('ianaZone and isCurrency, on their own', () => {
-    expect(['Europe/Zurich', 'Asia/Kolkata', 'America/New_York', 'Etc/GMT+5', 'UTC'].map(ianaZone)).toEqual(['Europe/Zurich', 'Asia/Kolkata', 'America/New_York', 'Etc/GMT+5', 'UTC']);
+    expect(['Europe/Zurich', 'Pacific/Auckland', 'Atlantic/Reykjavik', 'Etc/GMT+5', 'UTC'].map(ianaZone)).toEqual(['Europe/Zurich', 'Pacific/Auckland', 'Atlantic/Reykjavik', 'Etc/GMT+5', 'UTC']);
     expect([null, undefined, '', '+05:30', '-0100', 'Nowhere', 'Europe/', '../etc', 'a'.repeat(65)].map(ianaZone)).toEqual(Array(9).fill(null));
     // Each current name ICU writes the old way is stored as the current one, typed either way (and on runtimes that
     // already write the current name, it is unchanged).
-    const renamed = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon', 'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-      'Europe/Kiev': 'Europe/Kyiv', 'Atlantic/Faeroe': 'Atlantic/Faroe', 'America/Godthab': 'America/Nuuk', 'Pacific/Enderbury': 'Pacific/Kanton',
-      'Pacific/Truk': 'Pacific/Chuuk', 'Pacific/Ponape': 'Pacific/Pohnpei', 'Africa/Asmera': 'Africa/Asmara', 'America/Coral_Harbour': 'America/Atikokan',
-      'America/Buenos_Aires': 'America/Argentina/Buenos_Aires', 'America/Indianapolis': 'America/Indiana/Indianapolis' };
-    for (const [old, current] of Object.entries(renamed)) {
+    expect(Object.keys(RENAMED)).toHaveLength(19);
+    for (const [old, current] of Object.entries(RENAMED)) {
       expect(ianaZone(old), old).toBe(current);
       expect(ianaZone(current), current).toBe(current);
       expect(ianaZone(current.toLowerCase()), current).toBe(current);
     }
-    expect(['CHF', 'EUR', 'INR', 'USD', 'JPY', 'KWD'].every(isCurrency)).toBe(true);
+    expect(['CHF', 'EUR', 'NZD', 'ISK', 'JPY', 'KWD'].every(isCurrency)).toBe(true);
     expect([null, 'chf', 'ABC', 'CH', 'CHFF', 7].some(isCurrency)).toBe(false);
   });
 });
 
 describe('someone else\'s settings', () => {
   it('a kid\'s parent changes them; the kid reads them back', async () => {
-    const r = await send('p_sam', 'PATCH', '/people/p_mia/settings', { language: 'fr', timeZone: 'Europe/Paris' });
+    const r = await send('p_sam', 'PATCH', '/people/p_mia/settings', { language: 'fr', timeZone: 'Asia/Tokyo' });
     expect(r.statusCode, r.body).toBe(200);
     // A zone chosen by hand turns automatic off, so Mia's device does not overwrite her parent's choice (ADR 0017).
-    expect(r.json()).toEqual({ ...DEFAULTS, language: 'fr', timeZone: 'Europe/Paris', timeZoneAuto: false });
-    expect((await send('p_mia', 'GET', '/me/settings')).json()).toMatchObject({ language: 'fr', timeZone: 'Europe/Paris', timeZoneAuto: false });
+    expect(r.json()).toEqual({ ...DEFAULTS, language: 'fr', timeZone: 'Asia/Tokyo', timeZoneAuto: false });
+    expect((await send('p_mia', 'GET', '/me/settings')).json()).toMatchObject({ language: 'fr', timeZone: 'Asia/Tokyo', timeZoneAuto: false });
   });
 
   it('the admins keep a kid nobody was set for, so they change his', async () => {
@@ -177,7 +175,7 @@ describe('someone else\'s settings', () => {
 
 describe('a person\'s language, zone and currency in the household', () => {
   beforeEach(() => {
-    for (const id of ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo']) db.update(t.person).set({ language: 'fr', timeZone: 'Europe/Paris', currency: 'EUR' }).where(eq(t.person.id, id)).run();
+    for (const id of ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo']) db.update(t.person).set({ language: 'fr', timeZone: 'Asia/Tokyo', currency: 'JPY' }).where(eq(t.person.id, id)).run();
   });
   const seen = async (who: string) => {
     const h = (await send(who, 'GET', '/household')).json() as { me: Record<string, unknown>; people: Record<string, unknown>[] };
@@ -203,7 +201,7 @@ describe('a person\'s language, zone and currency in the household', () => {
 
   it('with the values as kept', async () => {
     const h = (await send('p_sam', 'GET', '/household')).json() as { people: Record<string, unknown>[] };
-    expect(h.people.find((p) => p.id === 'p_mia')).toMatchObject({ language: 'fr', timeZone: 'Europe/Paris', currency: 'EUR' });
+    expect(h.people.find((p) => p.id === 'p_mia')).toMatchObject({ language: 'fr', timeZone: 'Asia/Tokyo', currency: 'JPY' });
   });
 
   it('a person page shows them on the same terms', async () => {
