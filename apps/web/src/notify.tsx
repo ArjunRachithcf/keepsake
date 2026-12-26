@@ -9,6 +9,7 @@ import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
 import { Icon } from './icons';
 import { play } from './motion';
+import { t, useLocale } from './i18n';
 
 /** A kind this release does not know yet renders nothing (slice 0.8): a newer server may send one to a shell the service
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
@@ -147,6 +148,7 @@ export async function unsubscribeThisDevice(): Promise<void> {
 
 /** "Notifications on this device": a push says only "Something new in Keepsake", never what or who. */
 export function PushSwitch() {
+  useLocale();
   const { me } = useHousehold();
   const [info, setInfo] = useState<PushInfo | null>(null);
   const [on, setOn] = useState(false);
@@ -161,7 +163,7 @@ export function PushSwitch() {
     setError(null);
     try {
       if (!want) { await unsubscribeThisDevice(); setOn(false); return; }
-      if (await Notification.requestPermission() !== 'granted') { setError('Notifications are blocked for Keepsake in this browser’s settings.'); return; }
+      if (await Notification.requestPermission() !== 'granted') { setError(t('account.notifyBlocked')); return; }
       const reg = await navigator.serviceWorker.ready;
       const sub = await freshSubscription(reg.pushManager, b64uToBytes(info.publicKey!), server);
       await server.put(sub.toJSON());
@@ -171,12 +173,12 @@ export function PushSwitch() {
   };
   const phone = typeof navigator !== 'undefined' && /iPhone|Android.+Mobile/.test(navigator.userAgent);
   return (
-    <Group title={phone ? 'This phone' : 'This device'} footer={info.available
+    <Group title={t('account.notifications')} footer={info.available
       ? undefined
-      : 'This Keepsake does not send notifications. What is new shows on My wishes.'}>
-      {info.available && supported && <Switch row label="Notifications" checked={on} onChange={(v) => void set(v)}
-        hint="One a day at most, at 8:00. It says only “Something new in Keepsake”: never a gift or a person." />}
-      {info.available && !supported && <li className="row"><span className="row-sub wrap">This browser cannot show notifications from Keepsake (on an iPhone: add Keepsake to the Home Screen first).</span></li>}
+      : t('account.notifyOff')}>
+      {info.available && supported && <Switch row label={t(phone ? 'account.notifyPhone' : 'account.notifyDevice')} checked={on} onChange={(v) => void set(v)}
+        hint={t('account.notifyHint')} />}
+      {info.available && !supported && <li className="row"><span className="row-sub wrap">{t('account.notifyUnsupported')}</span></li>}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
     </Group>
   );

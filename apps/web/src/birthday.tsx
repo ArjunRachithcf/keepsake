@@ -2,7 +2,7 @@
 // Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type Person } from './api';
-import { birthdayText, monthNames, today } from './format';
+import { monthNames, today } from './format';
 import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
@@ -105,21 +105,5 @@ export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {
         </div>
       </div>
     </main>
-  );
-}
-
-/** Your own, in the account sheet: the day, or the form in its place. */
-export function YourBirthday() {
-  const { me } = useHousehold();
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="ks-section" aria-labelledby="your-birthday">
-      <div className="group-head"><h2 id="your-birthday">Your birthday</h2></div>
-      {open ? <BirthdayForm person={me} onDone={() => setOpen(false)} /> : (
-        <button type="button" className="btn btn-block" onClick={() => setOpen(true)}>
-          {me.birthday ? <>{birthdayText(me.birthday)}<span className="sr-only">: change your birthday</span></> : 'Add your birthday'}
-        </button>
-      )}
-    </section>
   );
 }

@@ -38,8 +38,8 @@ export function setTextSize(v: TextSize, keep = true): void {
 }
 
 /**
- * The text size picker: in the account sheet a section with a foot (`sheet`), and on the guest page and the pages before
- * an account a small labelled one at the foot of the page.
+ * The text size picker: in the account sheet a section with a foot under Appearance (`sheet`, so its heading is an h3),
+ * and on the guest page and the pages before an account a small labelled one at the foot of the page.
  */
 export function TextSizePick({ sheet = false }: { sheet?: boolean }) {
   useLocale();
@@ -58,7 +58,7 @@ export function TextSizePick({ sheet = false }: { sheet?: boolean }) {
   if (sheet) {
     return (
       <section className="ks-section ks-text-size-pick" aria-labelledby={id}>
-        <div className="group-head"><h2 id={id}>{t('textSize.title')}</h2></div>
+        <div className="group-head"><h3 id={id}>{t('textSize.title')}</h3></div>
         {control}
         <p className="group-foot">{t('textSize.foot')}</p>
       </section>

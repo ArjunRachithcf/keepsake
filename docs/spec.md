@@ -256,8 +256,9 @@ page with what comes next (wishes, the draw); "Not sure of the day?" comes after
 ## 11. Languages (decided 2026-12-25; ADR 0015)
 
 - Keepsake reads in **English, French, German, Hindi and Malayalam** (`en`, `fr`, `de`, `hi`, `ml`); a language setting
-  accepts these five codes and nothing else. A language no native reader has checked on the
-  screens is marked "beta" in the picker (German, Hindi and Malayalam to begin with).
+  accepts these five codes and nothing else. The picker marks a language "beta" until it is ready (`READY`: the
+  screens are in it), so French is beta too until the extraction sweep (2.1–2.4) puts its screens in French. A ready
+  language that no native reader has checked on the screens stays "beta" until one has (German, Hindi and Malayalam).
 - A language switch on every interface, remembered: the account sheet, the guest page's footer, and the welcome,
   sign-in, enrol, birthday gate and error screens. Signed in, the saved language wins; a guest, the device's choice,
   then the link's; signed out, the device's choice, `?l=`, the browser's languages, English. A parent sets a kept

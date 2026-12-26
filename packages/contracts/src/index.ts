@@ -68,6 +68,24 @@ export const DAY_ANSWERS = ['yes', 'maybe', 'no'] as const satisfies readonly S[
 /** At most this many days in one question (AskDaysInput). */
 export const MAX_DAYS = 12;
 
+/**
+ * Time zones ICU still names the old way, and the current IANA name of each (newer runtimes already write the new one).
+ * The server stores the current name (celebrations/dates.ts); the web shows a zone under it too, so Kyiv is listed
+ * once and never as Kiev.
+ */
+export const ZONE_RENAMES: Readonly<Record<string, string>> = {
+  'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Europe/Kiev': 'Europe/Kyiv', 'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'America/Godthab': 'America/Nuuk', 'Pacific/Enderbury': 'Pacific/Kanton', 'Pacific/Truk': 'Pacific/Chuuk',
+  'Pacific/Ponape': 'Pacific/Pohnpei', 'Africa/Asmera': 'Africa/Asmara', 'America/Coral_Harbour': 'America/Atikokan',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires', 'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Catamarca': 'America/Argentina/Catamarca', 'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Mendoza': 'America/Argentina/Mendoza', 'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Louisville': 'America/Kentucky/Louisville',
+};
+/** A zone under its current IANA name ("Europe/Kiev" is "Europe/Kyiv"; a current name stays). */
+export const currentZone = (zone: string): string => ZONE_RENAMES[zone] ?? zone;
+
 // M4
 export type AskedQuestion = S['AskedQuestion'];
 export type QuestionToAnswer = S['QuestionToAnswer'];

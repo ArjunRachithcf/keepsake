@@ -1,11 +1,11 @@
 // A person's own settings (slice 0.2): read and changed by the person, changed by whoever keeps them, by nobody else;
 // each value checked (a language of the list, an IANA zone Intl constructs, an ISO 4217 code Intl knows); and a
 // person's language, zone and currency shown only to them, their keepers and the admins.
-import { LANGUAGES } from '@keepsake/contracts';
+import { LANGUAGES, ZONE_RENAMES } from '@keepsake/contracts';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
-import { ianaZone, RENAMED } from '../src/celebrations/dates';
+import { ianaZone } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { isRefusal } from '../src/errors';
@@ -120,8 +120,8 @@ describe('what is accepted', () => {
     expect([null, undefined, '', '+05:30', '-0100', 'Nowhere', 'Europe/', '../etc', 'a'.repeat(65)].map(ianaZone)).toEqual(Array(9).fill(null));
     // Each current name ICU writes the old way is stored as the current one, typed either way (and on runtimes that
     // already write the current name, it is unchanged).
-    expect(Object.keys(RENAMED)).toHaveLength(19);
-    for (const [old, current] of Object.entries(RENAMED)) {
+    expect(Object.keys(ZONE_RENAMES)).toHaveLength(19);
+    for (const [old, current] of Object.entries(ZONE_RENAMES)) {
       expect(ianaZone(old), old).toBe(current);
       expect(ianaZone(current), current).toBe(current);
       expect(ianaZone(current.toLowerCase()), current).toBe(current);
