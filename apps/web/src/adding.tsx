@@ -10,19 +10,34 @@ import { useGo } from './router';
 import { Sheet } from './ui';
 import { WishForm } from './wish-form';
 
-interface Plus { label: string; run: () => void }
+/** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px (1200 px
+ *  above the Default text size), where the long label ("Suggest a wish for Ida Vandermeulen") would crowd the tabs
+ *  (slice 0.7c). Where even the short words do not fit beside the tabs, the plus is its round "+". */
+export interface Plus { label: string; short?: string; run: () => void }
 interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number;
   /** Opens a new celebration's form; it lands on its page, where `made` is its id until the page has `landed`. */
   celebrate: () => void; made: string | null; landed: () => void }
 const AddingContext = createContext<Adding | null>(null);
 export const useAdding = () => useContext(AddingContext)!;
 
-/** While this page is shown, the plus does this. */
-export function usePlus(label: string | null, run: () => void) {
+/** While this page is shown, the plus does this; `short` is its words on a narrower screen (the label stays its name). */
+export function usePlus(label: string | null, run: () => void, short?: string) {
   const { own } = useAdding();
   const now = useRef(run);
   now.current = run;
-  useEffect(() => { if (!label) return; own({ label, run: () => now.current() }); return () => own(null); }, [label, own]);
+  useEffect(() => { if (!label) return; own({ label, short, run: () => now.current() }); return () => own(null); }, [label, short, own]);
+}
+
+/** The plus: its long label is its name at every width; with a short one, the stylesheet shows the long words from
+ *  1000 px (1200 px above the Default text size) and the short ones below (on a phone, and in a bar too narrow for its
+ *  words, the words are hidden and the plus is a round "+"). */
+export function PlusButton({ plus }: { plus: Plus }) {
+  return (
+    <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}>
+      <Icon name="plus" />
+      <span className="ks-wide">{plus.short ? <><span className="ks-plus-long">{plus.label}</span><span className="ks-plus-short">{plus.short}</span></> : plus.label}</span>
+    </button>
+  );
 }
 
 export function AddingProvider({ children }: { children: ReactNode }) {

@@ -54,7 +54,8 @@ export function Person({ id }: { id: string }) {
     } catch (e) { setError(message(e)); }
   }, [id, chip, setPage]);
   useEffect(() => { void load(); }, [load, added]);
-  usePlus(page && id !== me.id ? (page.keeps ? `Add a wish for ${page.person.name}` : `Suggest a wish for ${page.person.name}`) : null, () => setSheet({ for: chip === 'all' || chip === 'any' ? null : chip }));
+  usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, () => setSheet({ for: chip === 'all' || chip === 'any' ? null : chip }),
+    page?.keeps ? t('plus.wish') : t('plus.suggest'));
 
   const back = { to: '/family', label: 'Family' };
   if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title="Family" /><Notice kind="error">{error}</Notice></div></>;

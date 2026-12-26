@@ -155,9 +155,14 @@ describe('the stylesheet', () => {
   });
 
   it('keeps every breakpoint in px, so a larger text never changes which layout a screen gets', () => {
-    const queries = new Set(all.flatMap((r) => r.at).filter((a) => /width/.test(a)));
+    const queries = new Set(all.flatMap((r) => r.at).filter((a) => a.startsWith('@media') && /width/.test(a)));
     expect(queries.size).toBeGreaterThan(0);
     for (const q of queries) expect(q, q).not.toMatch(/\d(r?em)\b/);
+  });
+
+  it('measures in em only inside a part too narrow for its words (slice 0.7c): a wish row, the year, the tab bar, the bar', () => {
+    const parts = new Set(all.flatMap((r) => r.at).filter((a) => a.startsWith('@container')).map((a) => /^@container (\w+) /.exec(a)?.[1]));
+    expect([...parts].sort()).toEqual(['bar', 'tabs', 'wish', 'year']);
   });
 
   it('gives each of the three a 44 px target on the guest page and the pages before an account', () => {

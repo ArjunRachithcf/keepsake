@@ -110,7 +110,7 @@ export function Chips<T extends string>({ label, value, options, onChange }: {
       {options.map((o) => (
         <button key={o.id} type="button" className="chip" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           <Icon name="check" className="icon chip-check" />
-          {o.label}
+          <span className="ks-chip-words">{o.label}</span>
         </button>
       ))}
     </div>

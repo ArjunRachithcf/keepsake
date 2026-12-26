@@ -14,6 +14,14 @@ const messages = {
   'tab.wishes': 'Wishes',
   'tab.family': 'Family',
   'tab.year': 'Year',
+  // the plus's words on a screen narrower than about 1000 px; the long label ("Add a wish for Robin’s birthday") stays
+  // its accessible name (App.tsx, adding.tsx)
+  'plus.wish': 'Add a wish',
+  'plus.suggest': 'Suggest a wish',
+  // the plus's accessible name and its words from about 1000 px: they hold the short words above, so a voice-control
+  // user who says what they see is understood (WCAG 2.5.3); {name} is a person's or a celebration's name
+  'plus.wishFor': 'Add a wish for {name}',
+  'plus.suggestFor': 'Suggest a wish for {name}',
 
   // toasts: what just happened, in a sentence (toast.tsx and where it is used)
   'toast.undo': 'Undo',

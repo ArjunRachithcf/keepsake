@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
+import { t } from '../i18n';
 import { Large, isOwnDay, listsWords, tones, turnsText, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
@@ -158,7 +159,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
-  usePlus(inIt ? `Add a wish for ${c.name}` : null, () => setSheet('wish'));
+  usePlus(inIt ? t('plus.wishFor', { name: c.name }) : null, () => setSheet('wish'), t('plus.wish'));
   const back = { to: '/celebrations', label: 'The year' };
   const manages = useManagesDraw(c);
   const isNew = useJustMade(c.id);

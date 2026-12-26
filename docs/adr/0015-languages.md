@@ -90,6 +90,24 @@ screens Keepsake does not draw.
     px places clear of the words; `orbs.ts` measures every card again when the size changes. The small orb (a card's
     `::after`) stays: the words keep clear of it by width (`max-width: calc(100% - 76px)`), which holds at any size. On
     a phone (480 px or less) above Default the four glass levels take two rows, so none is cut.
+  - **Slice 0.7c: layout at any size.** Every `@media` breakpoint stays in px. Four container queries are in em
+    instead: the wish row (`wish`), the year (`year`), the phone's tab bar (`tabs`) and, from 641 px, the bar (`bar`:
+    the plus becomes its round icon where its words do not fit beside the tabs, a threshold of the px around the words
+    plus their em), because only the rem text sizes (the setting and the browser's own) make those too narrow for their
+    words, and a px query cannot see that; `test/text-size.test.ts` allows em in those four only. Below 900 px a deeper
+    page's back button is its round chevron, so the room the bar keeps for it is a fixed px. The calendar's level stops being sticky under a height in
+    em (35em, 45em above Default) for the same reason. Words break with `overflow-wrap: break-word` and `hyphens: auto`,
+    `anywhere` only in a link or a code to copy; as `break-word` leaves a word's min-content whole, a grid or flex item
+    holding such words gets `min-width: 0` (or a `minmax(0, 1fr)` track), or a long name widens its column past the
+    screen. Hindi and Malayalam raise every unitless line height under 1.5 (titles to 1.3, the rest to 1.5), including
+    those in `font:` shorthands, from two lists `test/lang-lines.test.ts` keeps complete; `:lang()` cannot see a
+    script, so Devanagari or Malayalam data on a page in another language keeps the Latin ratios for now. Physical
+    properties stay where the place is physical: the orbs and balls (`orbs.ts` reads `right`), the drawn ribbon, the
+    draw's orb, the swipe, the safe-area paddings and a date select's arrow; the kit's `.row-value { text-align: right }`
+    is vendored and changes only at its source. Still left-to-right only, to change before a right-to-left language
+    ships: the fold (`fold.ts` measures from the left, `.ks-hero`'s titles scale from `transform-origin: 0 0`) and the
+    kit's own `.switch` outside `.ks-full`. `test/layout.test.ts` catches `left`/`right`, side margins and paddings,
+    `text-align` and corner radii, not four-value shorthands, `border-left`/`-right`, transform origins or `translateX`.
 - **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
   ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
   changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.

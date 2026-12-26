@@ -44,8 +44,25 @@ const cut = (r: DOMRect, top: number) => {
   return `polygon(${r.left}px ${t}px, ${r.right}px ${t}px, ${r.right}px ${b}px, ${r.left}px ${b}px)`;
 };
 
-/** Where each part of a page stands when it is its block: [the element, its look then]. */
-function folded(root: HTMLElement, block: HTMLElement): [HTMLElement, Keyframe][] {
+const TWIN = 'ks-fold-name';
+/** The block's name as it stands in the block, in the header: a name the block wraps onto more lines than the header's
+ *  one cannot be moved and scaled into it, so this stands where the block's is and fades as the header's comes. */
+function twin(name: HTMLElement, at: DOMRect, hero: DOMRect, block: DOMRect): HTMLElement {
+  const s = getComputedStyle(name), e = document.createElement('span');
+  e.className = TWIN;
+  e.setAttribute('aria-hidden', 'true');
+  e.textContent = name.textContent;
+  // the header has moved to the block's top, not sideways: its corner is (hero.left, block.top)
+  e.style.cssText = `position: absolute; left: ${at.left - hero.left}px; top: ${at.top - block.top}px; width: ${at.width + 1}px; margin: 0; pointer-events: none;`;
+  for (const p of ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'font-variant-numeric', 'text-wrap', 'overflow-wrap', 'hyphens']) e.style.setProperty(p, s.getPropertyValue(p));
+  e.style.whiteSpace = 'normal';
+  return e;
+}
+/** Takes the block's name away again once the header's stands alone. */
+export const untwin = (root: ParentNode | null) => root?.querySelectorAll(`.${TWIN}`).forEach((e) => e.remove());
+
+/** Where each part of a page stands when it is its block: [the element, its look then]. Exported for its test. */
+export function folded(root: HTMLElement, block: HTMLElement): [HTMLElement, Keyframe][] {
   const hero = root.querySelector<HTMLElement>('.ks-hero')!;
   const b = block.getBoundingClientRect(), h = hero.getBoundingClientRect();
   const from = parts(block, '.ks-large', '.ks-block-sub'), to = parts(hero, '.ks-large', '.ks-block-title');
@@ -57,12 +74,23 @@ function folded(root: HTMLElement, block: HTMLElement): [HTMLElement, Keyframe][
   for (const k of ['name', 'sub'] as const) {
     const x = from[k]?.getBoundingClientRect(), y = to[k]?.getBoundingClientRect();
     if (!x || !y) continue;
-    const size = k === 'name' ? ` scale(${parseFloat(getComputedStyle(from[k]!).fontSize) / parseFloat(getComputedStyle(to[k]!).fontSize) || 1})` : '';
-    out.push([to[k]!, { transform: `translate(${x.left - y.left}px, ${x.top - b.top - (y.top - h.top)}px)${size}` }]);
+    const ratio = k === 'name' ? parseFloat(getComputedStyle(from[k]!).fontSize) / parseFloat(getComputedStyle(to[k]!).fontSize) || 1 : 1;
+    const look: Keyframe = { transform: `translate(${x.left - y.left}px, ${x.top - b.top - (y.top - h.top)}px)${k === 'name' ? ` scale(${ratio})` : ''}` };
+    // a tile beside others wraps its name (slice 0.7c); the header, as wide as the page, has it on one line
+    if (k === 'name' && x.height > y.height * ratio * 1.25) {
+      const e = twin(from.name!, x, h, b);
+      untwin(hero);
+      hero.append(e);
+      out.push([e, { opacity: 1 }]);
+      look.opacity = 0;
+    }
+    out.push([to[k]!, look]);
   }
   return out;
 }
-const open = (e: HTMLElement): Keyframe => (e.classList.contains('ks-hero') ? { transform: 'none', boxShadow: `0 0px 0 0 ${getComputedStyle(e).backgroundColor}` } : e.classList.contains('ks-page') ? { clipPath: FULL } : { transform: 'none' });
+const open = (e: HTMLElement): Keyframe => (e.classList.contains(TWIN) ? { opacity: 0 } : e.classList.contains('ks-hero') ? { transform: 'none', boxShadow: `0 0px 0 0 ${getComputedStyle(e).backgroundColor}` } : e.classList.contains('ks-page') ? { clipPath: FULL } : { transform: 'none' });
+/** Its look on the open page; a name that fades in from its twin ends seen. Exported for its test. */
+export const opened = (e: HTMLElement, k: Keyframe): Keyframe => ('opacity' in k && !e.classList.contains(TWIN) ? { ...open(e), opacity: 1 } : open(e));
 
 /** Opens a person's page (`path`) out of their block; false when it cannot. */
 export function unfold(path: string, update: () => void): boolean {
@@ -70,15 +98,15 @@ export function unfold(path: string, update: () => void): boolean {
   if (!able() || !from || !block) return false;
   familyAt = scrollY;
   const { box, page: old } = copy(from, false);
-  const twin = old.querySelector<HTMLElement>(`a.ks-block[href="${path}"]`)!;
+  const mirror = old.querySelector<HTMLElement>(`a.ks-block[href="${path}"]`)!;
   flushSync(update);
   const now = page();
   if (!now?.querySelector('.ks-hero')) { drop(box); return true; }
   openedAt = performance.now();
   now.classList.add('is-folding');
-  const all = folded(now, twin).map(([e, k]) => play(e, [together(k, 0), together(open(e), 1)], MS, { easing: EASE }));
+  const all = folded(now, mirror).map(([e, k]) => play(e, [together(k, 0), together(opened(e, k), 1)], MS, { easing: EASE }));
   play(now.querySelector('.ks-back'), [{ opacity: 0 }, { opacity: 1 }], 200, { delay: 200 });
-  const done = () => { now.classList.remove('is-folding'); drop(box); };
+  const done = () => { now.classList.remove('is-folding'); untwin(now); drop(box); };
   void all[0]?.finished.then(done, done);
   return true;
 }
@@ -103,8 +131,8 @@ export function fold(path: string, update: () => void): boolean {
     return true;
   }
   const all = folded(old, block).map(([e, k]) => {
-    const at = e === old ? 0 : e.classList.contains('ks-hero') ? 1 : e.classList.contains('ks-large') ? 2 : 3;
-    const now = open(e);
+    const at = e === old ? 0 : e.classList.contains('ks-hero') ? 1 : e.classList.contains('ks-large') ? 2 : e.classList.contains(TWIN) ? -1 : 3;
+    const now = opened(e, k);
     for (const p of Object.keys(k)) { const v = was[at]?.[p as 'transform']; if (v && v !== 'none') now[p] = v; }
     return play(e, [together(now, 0), together(k, 1)], MS, { easing: EASE, fill: 'both' });
   });
