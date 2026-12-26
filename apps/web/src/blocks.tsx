@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { play, SPRING } from './motion';
 import type { Celebration } from './api';
-import { inDays, longDay } from './format';
+import { inDays, longDay, today } from './format';
 import { t } from './i18n';
 import { Link } from './ui';
 
@@ -23,6 +23,9 @@ export function turnsText(c: Pick<Celebration, 'birthdays'>, who: (id: string) =
 }
 /** Whether it is this person's birthday alone (not one shared with others). */
 export const isOwnBirthday = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.length === 1 && c.birthdays[0]!.personId === personId;
+/** Whether today is this person's birthday on it (a shared one too): its own day, not another day chosen to celebrate it. */
+export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = today()) =>
+  c.ownDate === now && c.birthdays.some((b) => b.personId === personId);
 /** A celebration's name as its reader reads it: "Your birthday" for their own that Keepsake names, any other as it is. */
 export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
@@ -48,8 +51,8 @@ export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]):
   let n = 0;
   return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
 }
-/** "Christmas, 24 December" */
-export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
+/** "Christmas, 24 December"; "Your birthday, 4 March" to its person, given their id */
+export const titled = (c: Celebration, meId?: string) => `${meId ? nameFor(c, meId) : c.name}, ${longDay(c.nextDate)}`;
 
 /** Words as large as they fit one line of the screen, at most `max` px at the browser's default text size (set in rem,
  *  so the cap follows the reader's text size; the fit to the screen's width does not). `--w` is the longest word: where

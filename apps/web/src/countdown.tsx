@@ -9,7 +9,7 @@ import { play, still } from './motion';
 
 const KEY = 'keepsake.rolled';
 /** "9 days", "tomorrow", "today" */
-export const untilWords = (n: number) => (n > 1 ? `${n} days` : inDays(n));
+export const untilWords = (n: number) => (n > 1 ? t('countdown.days', { n }) : inDays(n));
 
 /** Whether today's number has not been shown yet on this device; from now on it has. */
 export function firstToday(id: string, now = today()): boolean {

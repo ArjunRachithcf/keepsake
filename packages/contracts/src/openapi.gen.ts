@@ -2532,9 +2532,9 @@ export interface components {
         SameDay: {
             /** @description The birthday the caller speaks for */
             mine: components["schemas"]["Id"];
-            /** @description The other one */
+            /** @description The other one, relative to `mine`: where the caller speaks only for the other birthday, this is the page's own celebration, so a client names `mine` instead */
             id: components["schemas"]["Id"];
-            /** @description The other one's name */
+            /** @description The name of `id` (relative to `mine`, so it may be the page's own celebration's) */
             name: string;
             /** @description The day they share, when it next comes */
             date: components["schemas"]["Day"];

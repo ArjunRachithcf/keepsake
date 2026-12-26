@@ -37,6 +37,8 @@ let root: Root;
 let routes: Record<string, unknown>;
 let asked: string[];
 beforeEach(async () => {
+  // "today" is the household's day (UTC here): 26 December 2026, whenever the tests run
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
   await setLocale('en'); setReader({ kid: false });
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   asked = [];
@@ -49,7 +51,7 @@ beforeEach(async () => {
     return { status: 200, ok: true, json: async () => body };
   });
 });
-afterEach(async () => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); await setLocale('en'); setReader({ kid: false }); });
+afterEach(async () => { vi.useRealTimers(); act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); await setLocale('en'); setReader({ kid: false }); });
 const show = async (el: ReturnType<typeof h>, hh = household()) => {
   act(() => root.render(h(HouseholdContext.Provider, { value: { household: hh, reload: async () => undefined } }, h(AddingProvider, null, el))));
   await wait(30);
@@ -108,9 +110,10 @@ describe('one\'s own birthday is said to them', () => {
     expect(turnsText(birthday('c_anne', 'p_anne', 'x'), who)).toBe('You turn 27');
     expect(turnsText(birthday('c_leo', 'p_leo', 'x', { birthdays: [{ personId: 'p_leo', turns: 30 }] }), who)).toBe('Turns 30');
     await setLocale('fr');
-    expect(turnsText(birthday('c_anne', 'p_anne', 'x'), who)).toBe('Vous aurez 27 ans');
+    // no tense: it reads true before the day and on it (no "Vous aurez" under "Joyeux anniversaire")
+    expect(turnsText(birthday('c_anne', 'p_anne', 'x'), who)).toBe('Vous fêtez vos 27 ans');
     setReader({ kid: true });
-    expect(turnsText(birthday('c_anne', 'p_anne', 'x', { birthdays: [{ personId: 'p_anne', turns: 9 }] }), who)).toBe('Tu auras 9 ans');
+    expect(turnsText(birthday('c_anne', 'p_anne', 'x', { birthdays: [{ personId: 'p_anne', turns: 9 }] }), who)).toBe('Tu fêtes tes 9 ans');
   });
   const home = (next: Celebration) => ({ together: [], thanked: [], questions: [], next, celebrations: [next], wishes: [], suggestions: [], toApprove: [], suggested: [], thanks: [], gave: [] });
   it('home: "Your birthday is in" before the day; on the day, a happy birthday with the age', async () => {
@@ -139,6 +142,88 @@ describe('one\'s own birthday is said to them', () => {
     const page = await show(h(MyWishes, {}));
     expect(page).toContain('Léo’s birthday is');
     expect(page).not.toContain('Happy birthday');
+  });
+  const fresh = () => { act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div'))); };
+  it('home: a happy birthday on the birthday itself, not on another day chosen to celebrate it', async () => {
+    // celebrated today, its own day in three days: no happy birthday, "Celebrating your birthday / today"
+    routes = { '/home': home(birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-29', birthdays: [{ personId: 'p_anne', turns: null }] })) };
+    let page = await show(h(MyWishes, {}));
+    expect(page).not.toContain('Happy birthday');
+    expect(page).not.toContain('It is your birthday');
+    expect(page).toContain('Celebrating your birthday');
+    fresh();
+    // its own day today, celebrated in two days: happy birthday with the age, though the celebration is still ahead
+    routes = { '/home': home(birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 2, nextDate: '2026-12-28', ownDate: '2026-12-26' })) };
+    page = await show(h(MyWishes, {}));
+    expect(page).toContain('You turn 27 today');
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).not.toContain('Your birthday is in');
+    expect(document.querySelector('.ks-next')?.className).toContain('tone-deep');
+  });
+  it('home: a shared birthday is festive on the day too, with the reader\'s own age; its name stays', async () => {
+    const shared = birthday('c_two', 'p_anne', 'Anne and Léo’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-26', people: ['p_anne', 'p_leo'],
+      birthdays: [{ personId: 'p_leo', turns: 30 }, { personId: 'p_anne', turns: 27 }] });
+    routes = { '/home': home(shared) };
+    const page = await show(h(MyWishes, {}));
+    expect(page).toContain('You turn 27 today');
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).toContain('Anne and Léo’s birthday, ');
+  });
+  it('home: the line over the countdown is one sentence in the page\'s language, and one\'s own list block is "Your birthday"', async () => {
+    routes = { '/home': home(birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 15, nextDate: '2027-01-10', ownDate: '2027-01-10' })) };
+    let page = await show(h(MyWishes, {}));
+    expect(page).toContain('Your birthday is in15 days');
+    expect(page).toContain('Your birthday, ');
+    expect(page).not.toContain('Anne’s birthday, ');
+    fresh();
+    await setLocale('fr');
+    routes = { '/home': home(birthday('c_anne', 'p_anne', 'L’anniversaire d’Anne', { daysUntil: 15, nextDate: '2027-01-10', ownDate: '2027-01-10' })) };
+    page = await show(h(MyWishes, {}));
+    expect(page).toContain('Votre anniversaire est dans15 jours');
+    expect(page).not.toContain(' is ');
+    fresh();
+    routes = { '/home': home(birthday('c_leo', 'p_leo', 'L’anniversaire de Léo', { daysUntil: 1, nextDate: '2026-12-27', ownDate: '2026-12-27' })) };
+    page = await show(h(MyWishes, {}));
+    // (the reel rolls over from yesterday's "2 jours" once a day)
+    expect(page).toMatch(/L’anniversaire de Léo, c’est(2 jours)?demain/);
+  });
+  it('one\'s own birthday page says "your birthday" inside its sentences too; someone else\'s keeps its name', async () => {
+    const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday');
+    routes = { '/celebrations/c_anne': { celebration: annes, lists: [{ person: anne, wishes: [] }] }, '/celebrations': { upcoming: [annes], past: [] } };
+    let page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Add a wish for your birthday');
+    expect(page).not.toContain('Anne’s birthday');
+    fresh();
+    const withWish = { person: anne, wishes: [{ id: 'w1', name: 'Kite', celebrationId: 'c_anne', state: 'listed' }, { id: 'w2', name: 'Book', celebrationId: null, state: 'listed' }] };
+    routes = { '/celebrations/c_anne': { celebration: annes, lists: [withWish] }, '/celebrations': { upcoming: [annes], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('1 for your birthday');
+    fresh();
+    const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { people: ['p_leo', 'p_anne'] });
+    routes = { '/celebrations/c_leo': { celebration: leos, lists: [{ person: anne, wishes: [] }] }, '/celebrations': { upcoming: [leos], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_leo' }));
+    expect(page).toContain('Add a wish for Léo’s birthday');
+    expect(page).not.toContain('your birthday');
+  });
+  it('the birthday page: no happy birthday on a day chosen to celebrate it; one on its own day with the celebration still ahead', async () => {
+    const moved = birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-29' });
+    routes = { '/celebrations/c_anne': { celebration: moved, lists: [] }, '/celebrations': { upcoming: [moved], past: [] } };
+    let page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).not.toContain('Happy birthday');
+    fresh();
+    const later = birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 2, nextDate: '2026-12-28', ownDate: '2026-12-26' });
+    routes = { '/celebrations/c_anne': { celebration: later, lists: [] }, '/celebrations': { upcoming: [later], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Happy birthday, Anne!');
+  });
+  it('the birthday page in French on the day: the age without a future tense', async () => {
+    await setLocale('fr');
+    const annes = birthday('c_anne', 'p_anne', 'L’anniversaire d’Anne', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-26' });
+    routes = { '/celebrations/c_anne': { celebration: annes, lists: [] }, '/celebrations': { upcoming: [annes], past: [] } };
+    const page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Joyeux anniversaire, Anne !');
+    expect(page).toContain('Vous fêtez vos 27 ans');
+    expect(page).not.toContain('aurez');
   });
   it('one\'s own birthday page: titled "Your birthday", and a happy birthday on the day', async () => {
     const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-26' });

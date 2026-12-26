@@ -3280,8 +3280,8 @@ components:
       required: [mine, id, name, date, ask, both, ours, theirs]
       properties:
         mine: { $ref: '#/components/schemas/Id', description: 'The birthday the caller speaks for' }
-        id: { $ref: '#/components/schemas/Id', description: 'The other one' }
-        name: { type: string, description: 'The other one''s name' }
+        id: { $ref: '#/components/schemas/Id', description: 'The other one, relative to `mine`: where the caller speaks only for the other birthday, this is the page''s own celebration, so a client names `mine` instead' }
+        name: { type: string, description: 'The name of `id` (relative to `mine`, so it may be the page''s own celebration''s)' }
         date: { $ref: '#/components/schemas/Day', description: 'The day they share, when it next comes' }
         ask: { enum: [none, sent, received], description: 'Whether the caller''s side asked for one celebration, or was asked' }
         both: { type: boolean, description: 'The caller speaks for both: no asking' }

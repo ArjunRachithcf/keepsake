@@ -393,8 +393,21 @@ const messages = {
   'birthday.happy': 'Happy birthday, {name}!',
   'birthday.today': 'It is your birthday',
   'birthday.todayTurns': 'You turn {age} today',
+  // its own day is today and the family celebrates it on another, or it is celebrated today away from its own day
+  'birthday.celebrating': 'Celebrating your birthday',
   // the home page's link to one's own birthday
   'birthday.see': 'See your birthday',
+  // inside sentences on one's own birthday page, where its title says "Your birthday"; {n} wishes for it
+  'birthday.addWish': 'Add a wish for your birthday',
+  'birthday.aWish': 'A wish for your birthday',
+  'birthday.forYours': '{n} for your birthday',
+  'birthday.nothingForYours': 'Nothing for your birthday yet',
+  // the home header over the countdown ("Christmas is in" / "9 days"; "Your birthday is" / "tomorrow"); {name} is the
+  // next celebration's name, "Your birthday" for one's own
+  'next.isIn': '{name} is in',
+  'next.is': '{name} is',
+  // the countdown's number of days, more than one
+  'countdown.days': '{n, plural, one {# day} other {# days}}',
   // another birthday on the same day, on the year's row (Celebrations.tsx) and the card on a birthday's page
   // (same-day.tsx); {name} is the other birthday's name ("Léo’s birthday"), never the one the row or page is about
   'sameDay.row': 'Same day as {name}',

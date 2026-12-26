@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
 import { t } from '../i18n';
-import { Large, isOwnBirthday, isOwnDay, listsWords, nameFor, tones, turnsText, type Tone } from '../blocks';
+import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
@@ -162,7 +162,10 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const title = nameFor(c, meId);
   const { me, name, who } = useHousehold();
   // one's own birthday on the day itself: said to them, festively
-  const happy = c.daysUntil === 0 && isOwnBirthday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
+  // (its own day, a shared one too; not another day chosen to celebrate it)
+  const happy = isBirthdayToday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
+  // where the title says "Your birthday", the sentences about it say "your birthday" too
+  const yours = title !== c.name;
   // On another day than their own nobody turns anything: the page's tile says it.
   const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, name);
@@ -171,7 +174,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
-  usePlus(inIt ? t('plus.wishFor', { name: c.name }) : null, () => setSheet('wish'), t('plus.wish'));
+  usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
   const back = { to: '/celebrations', label: 'The year' };
   const manages = useManagesDraw(c);
   const isNew = useJustMade(c.id);
@@ -207,7 +210,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
               const ws = knownWishes(l.wishes);
               const forIt = ws.filter((w) => w.celebrationId === c.id).length;
               const any = ws.length - forIt;
-              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? `${forIt} for ${c.name}` : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
+              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : `${forIt} for ${c.name}`) : yours ? t('birthday.nothingForYours') : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
               const body = <>
                 <span className="row-main">
                   <span className="row-title">{mine ? 'Your list' : l.person.name}</span>
@@ -223,7 +226,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
                 </li>
               );
             })}
-            {inIt && <AddRow label={`Add a wish for ${c.name}`} onClick={() => setSheet('wish')} />}
+            {inIt && <AddRow label={yours ? t('birthday.addWish') : `Add a wish for ${c.name}`} onClick={() => setSheet('wish')} />}
           </Group>
         </div>
         {hasDraw && (
@@ -235,7 +238,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       {!dayFirst && <DaySection c={c} onChanged={load} />}
       {c.canSplit && <SplitDay c={c} onChanged={load} />}
       </div>
-      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : yours ? t('birthday.aWish') : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
           <CelebrationForm celebration={c} onDone={() => { setSheet(null); void load(); }} />
           {!c.birthdays.length && <button type="button" className="btn btn-destructive btn-block" onClick={() => { setSheet(null); void remove(); }}>Remove {c.name}</button>}
