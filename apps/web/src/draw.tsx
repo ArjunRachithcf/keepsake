@@ -10,7 +10,7 @@ import { api, message, ApiError, type Celebration, type Draw, type DrawInput } f
 import { Large } from './blocks';
 import { dateTime, day, deviceZone, fromZoned, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
-import { decidersOf, groupOf, useHousehold } from './household';
+import { decidersOf, useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
@@ -74,7 +74,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const receiver = mine.receiver;
   // drawing a kid: a question to them reaches their parents (slice 1.3)
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
-  const kidAnswers = drawn?.role === 'kid' ? groupOf(decidersOf(drawn, household.people)) : undefined;
+  const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
   const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
   const open = async () => {
     if (!guard.start()) return; setError(null);

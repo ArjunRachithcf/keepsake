@@ -32,12 +32,13 @@ export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'a
 /**
  * Who settles what is for a kid (slice 1.3): a suggestion for them, a question to them and its answer. Their parents,
  * or the admins while they have none, as the server's `managesKid` has it; never the kid alone (a kid's own yes to a
- * suggestion still waits for one of them). `who` is what the messages choose by.
+ * suggestion still waits for one of them). `who` is what the messages choose by. A manager who is a kid manages no one
+ * on the server, so is left out; `ids` may then be empty (as in a household with no admin), and a sentence names no one.
  */
 export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[]): Deciders {
   const admins = kid.managers.length === 0;
-  const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id) : kid.managers.filter((x, i, all) => all.indexOf(x) === i);
+  const roleOf = (id: string) => people.find((p) => p.id === id)?.role;
+  const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
+    : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');
   return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? 'parent' : 'parents' };
 }
-/** For a sentence that names no one: the kid's parents, or the admins. */
-export const groupOf = (d: Deciders): 'parents' | 'admins' => (d.who === 'admin' || d.who === 'admins' ? 'admins' : 'parents');

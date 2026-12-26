@@ -11,7 +11,8 @@ import { AddingProvider } from '../src/adding';
 import { setDeviceZone, setTimeZone } from '../src/format';
 import { decidersOf, HouseholdContext, whoIn } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
-import { noticeText } from '../src/notify';
+import { DrawCard } from '../src/draw';
+import { noticeText, NoticesGroup } from '../src/notify';
 import { MyWishes, receivedTitle } from '../src/pages/MyWishes';
 import { Person } from '../src/pages/Person';
 import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
@@ -69,10 +70,24 @@ describe('who says yes to a suggestion for a kid', () => {
     expect(decidersOf({ managers: [] }, people)).toEqual({ ids: ['p_anne'], who: 'admin' });
   });
 
+  it('leaves out a manager who is a kid, as the server does, and names no one when nobody is left', () => {
+    const tom = { ...ada, id: 'p_tom', name: 'Tom', managers: [] };
+    const all = [...people, tom];
+    expect(decidersOf({ managers: ['p_anne', 'p_tom'] }, all)).toEqual({ ids: ['p_anne'], who: 'parent' });
+    expect(decidersOf({ managers: ['p_tom'] }, all).ids).toEqual([]);
+    const noAdmin = people.filter((p) => p.role !== 'admin');
+    expect(decidersOf({ managers: [] }, noAdmin).ids).toEqual([]);
+    const say = suggestionAbout({ ...ada, managers: [] }, 'p_ada', noAdmin, 'p_leo', who);
+    expect(say).toBe('A suggestion: a grown-up who looks after Ada’s list says yes before it joins it.');
+    expect(say).not.toMatch(/\(\)|, ,/);
+    expect(suggestionAbout({ ...ada, managers: ['p_tom'] }, 'p_ada', all, 'p_leo', who)).toBe('A suggestion: a grown-up who looks after Ada’s list says yes before it joins it.');
+  });
+
   it('in French', async () => {
     await setLocale('fr');
     expect(suggestionAbout(ada, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui d’un des parents d’Ada (Anne ou Robin) avant qu’elle rejoigne la liste d’Ada.');
     expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui de l’admin, Anne, avant qu’elle rejoigne la liste d’Ada.');
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people.filter((p) => p.role !== 'admin'), 'p_leo', who)).toBe('Une suggestion : il faut le oui d’un adulte qui s’occupe de la liste d’Ada avant qu’elle la rejoigne.');
   });
 
   it('the wish form says it to a giver suggesting for a kid', async () => {
@@ -122,6 +137,48 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     sweep(text);
   });
 
+  it('one parent, or one admin, in the singular: never "parents" for one person', async () => {
+    let text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'parent', questions: [q({}), q({ id: 'q2', state: 'declined' })], onChanged: () => undefined }));
+    expect([...document.querySelectorAll('.row-sub')].map((s) => s.textContent)).toEqual([
+      expect.stringMatching(/^Ada’s parent gets it 25 Dec at \d\d:\d\d, with the morning’s other questions$/),
+      'Ada’s parent would rather not say',
+    ]);
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Asked anonymously: nobody learns who asked. Ada’s parent answers for Ada, and everyone giving to Ada sees the answers.');
+    expect(text).not.toMatch(/parents/);
+    act(() => root.render(h('div')));
+    text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'admin', questions: [q({ state: 'declined' })], onChanged: () => undefined }));
+    expect(text).toContain('The admin would rather not say');
+    expect(text).toContain('The admin answers for Ada');
+    expect(text).not.toMatch(/admins/);
+    act(() => root.render(h('div')));
+    text = await render(leo, h(AskSheet, { name: 'Ada', kid: 'parent', url: '/people/p_ada/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
+    expect(text).toContain('Nobody learns it was you, Ada’s parent included.');
+    expect(text).toContain('No chat: Ada’s parent answers for Ada, and everyone giving to Ada sees it.');
+    act(() => root.render(h('div')));
+    text = await render(leo, h(AskSheet, { name: 'Ada', kid: 'admin', url: '/people/p_ada/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
+    expect(text).toContain('Nobody learns it was you, the admin included.');
+    expect(text).toContain('No chat: the admin answers for Ada, and everyone giving to Ada sees it.');
+  });
+
+  it('the page and the draw pass the singular on, from the household', async () => {
+    const solo = { ...ada, managers: ['p_anne'] };
+    answers['/people/p_ada'] = { person: solo, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false, reminder: null, shareUntil: null, questions: [q({ state: 'declined' })], ideas: [] };
+    const text = await render(leo, h(Person, { id: 'p_ada' }), { people: [anne, robin, leo, solo] });
+    expect(text).toContain('Ada’s parent would rather not say');
+    expect(text).toContain('Ada’s parent answers for Ada');
+  });
+
+  it('in French, one parent and one admin', async () => {
+    await setLocale('fr');
+    expect(t('question.reachesKid', { kid: 'Ada', who: 'parent', when: 'demain' })).toBe('Arrive chez le parent d’Ada demain, avec les autres questions du matin');
+    expect(t('ask.sentSubKid', { kid: 'Ada', who: 'parent', when: 'demain' })).toMatch(/^Le parent d’Ada la reçoit demain/);
+    expect(t('ask.sentSubKid', { kid: 'Ada', who: 'admin', when: 'demain' })).toMatch(/^L’admin la reçoit demain/);
+    expect(t('question.declinedKid', { kid: 'Ada', who: 'admin' })).toBe('L’admin préfère ne pas répondre');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'parent' })).toBe('« Laine ? » n’arrivera jamais au parent d’Ada.');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'admin' })).toBe('« Laine ? » n’arrivera jamais à l’admin.');
+    expect(t('question.footKid', { kid: 'Ada', who: 'parent' })).toContain('Le parent d’Ada répond pour Ada');
+  });
+
   it('while the kid has no parents chosen, the admins', async () => {
     const text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'admins', questions: [q({ state: 'declined' })], onChanged: () => undefined }));
     expect(text).toContain('The admins would rather not say');
@@ -134,6 +191,41 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     expect(text).toContain('Ada’s parents would rather not say');
     expect(text).toContain('Ada’s parents answer for Ada');
     sweep(text);
+    // the page's own Ask sheet (closed, it renders nothing): open it and read its promises
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Ask Ada something'))!.click(); });
+    await wait(30);
+    const sheet = [...document.querySelectorAll('dialog')].map((x) => x.textContent).join(' ') ?? '';
+    expect(sheet).toContain('Nobody learns it was you, Ada’s parents included.');
+    expect(sheet).toContain('No chat: Ada’s parents answer for Ada, and everyone giving to Ada sees it.');
+    sweep(sheet);
+  });
+
+  it('after a draw of a kid, the Ask sheet names the kid\'s parents', async () => {
+    const celebration = { id: 'c1', name: 'Christmas', host: null };
+    const draw = { drawn: true, redrawnAt: null, drawTogetherAt: null, budgetMinor: null, mine: { opened: true, canOpen: true, sealed: false, unreadable: false, receiverGuest: false, receiver: { id: 'p_ada', name: 'Ada' } } };
+    await render(leo, h(DrawCard, { draw: draw, setDraw: () => undefined, setError: () => undefined, celebration, onChanged: () => undefined, url: '/celebrations/c1/draw' } as unknown as Parameters<typeof DrawCard>[0]));
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hold to show your draw')!.click(); });
+    await wait(0);
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Ask Ada something')!.click(); });
+    await wait(30);
+    const sheet = [...document.querySelectorAll('dialog')].map((x) => x.textContent).join(' ') ?? '';
+    expect(sheet).toContain('Nobody learns it was you, Ada’s parents included.');
+    expect(sheet).toContain('No chat: Ada’s parents answer for Ada, and everyone giving to Ada sees it.');
+    sweep(sheet);
+  });
+
+  it('a parent of the kid reads "you" in the foot: alone, or beside the other parent', async () => {
+    const page = (kid: typeof ada) => ({ person: kid, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: true, reminder: null, shareUntil: null, questions: [q({ state: 'open' })], ideas: [] });
+    answers['/people/p_ada'] = page(ada);
+    let text = await render(anne, h(Person, { id: 'p_ada' }));
+    expect(document.querySelector('.group-foot')?.textContent ?? text).toContain('Asked anonymously: nobody learns who asked, you included. You or Robin answer for Ada, and everyone giving to Ada sees the answers.');
+    expect(text).not.toMatch(/Ada’s parents? answers?/);
+    const solo = { ...ada, managers: ['p_anne'] };
+    answers['/people/p_ada'] = page(solo);
+    act(() => root.render(h('div')));
+    text = await render(anne, h(Person, { id: 'p_ada' }), { people: [anne, robin, leo, solo] });
+    expect(text).toContain('Asked anonymously: nobody learns who asked, you included. You answer for Ada, and everyone giving to Ada sees the answers.');
+    expect(text).not.toMatch(/Ada’s parents? answers?/);
   });
 
   it('in French', async () => {
@@ -153,8 +245,23 @@ describe('the questions a parent answers on My wishes', () => {
   };
   it('says whose they are: yours, your kid\'s, or both', async () => {
     expect(await foot([q('p_anne', 'Anne')])).toBe('Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.');
-    expect(await foot([q('p_ada', 'Ada')])).toBe('Someone giving to Ada asked, and you are the one who answers. You never learn who asked, and nobody else does. Everyone giving to Ada sees your answer.');
-    expect(await foot([q('p_anne', 'Anne'), q('p_ada', 'Ada')])).toBe('Someone giving to you or to Ada asked. You never learn who, and nobody else does. Everyone giving to the one it is about sees your answer.');
+    expect(await foot([q('p_ada', 'Ada')])).toBe('Someone giving to Ada asked, and you answer for Ada. You never learn who asked, and nobody else does. Everyone giving to Ada sees your answer.');
+    expect(await foot([q('p_anne', 'Anne'), q('p_ada', 'Ada')])).toBe('Questions for you and Ada, each from someone giving to the one it is about. You never learn who asked, and nobody else does. Everyone giving to the one a question is about sees your answer.');
+  });
+  it('with two kids: one list, and never "you are the one who answers" (another parent may)', async () => {
+    const both = [q('p_anne', 'Anne'), q('p_ada', 'Ada'), { ...q('p_tom', 'Tom'), id: 'q_tom2' }, q('p_tom', 'Tom')];
+    expect(await foot(both)).toBe('Questions for you, Ada and Tom, each from someone giving to the one it is about. You never learn who asked, and nobody else does. Everyone giving to the one a question is about sees your answer.');
+    act(() => root.render(h('div')));
+    const kidsOnly = await foot([q('p_ada', 'Ada'), q('p_tom', 'Tom')]);
+    expect(kidsOnly).toBe('Questions for Ada and Tom, each from someone giving to the one it is about, and you answer for them. You never learn who asked, and nobody else does. Everyone giving to the one a question is about sees your answer.');
+    expect(kidsOnly).not.toMatch(/the one who answers| or Tom/);
+    // two kids of one name are two kids: by id, not by name
+    act(() => root.render(h('div')));
+    expect(await foot([q('p_ada', 'Ada'), q('p_ada2', 'Ada')])).toMatch(/^Questions for Ada and Ada, /);
+  });
+  it('in French', async () => {
+    await setLocale('fr');
+    expect(await foot([q('p_anne', 'Anne'), q('p_ada', 'Ada'), q('p_tom', 'Tom')])).toMatch(/^Des questions pour vous, Ada et Tom, chacune posée/);
   });
   it('answering for a kid says the kid never sees it', async () => {
     await render(anne, h(HomeQuestions, { questions: [q('p_ada', 'Ada')], meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
@@ -177,13 +284,25 @@ describe('notices about a kid', () => {
   it('gifts to thank for, and two birthdays on one day, without saying whose', () => {
     const c = { id: 'c1', name: 'Ada’s birthday' };
     expect(noticeText(n('say_thanks', { celebration: c }), isMe, isKid)?.text).toBe('The gifts for Ada’s birthday are here: say thank you');
-    expect(noticeText(n('birthday_asked', { celebration: c, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text).toBe('Léo’s birthday is on the same day as Ada’s birthday: celebrate them together?');
+    expect(noticeText(n('birthday_asked', { celebration: c, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text).toBe('Ada’s birthday and Léo’s birthday fall on the same day: celebrate them together?');
+    // the server's name for a shared birthday starts the sentence, never mid-sentence with its capital
+    expect(noticeText(n('birthday_asked', { celebration: { id: 'c2', name: 'Our shared birthday' }, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text).toBe('Our shared birthday and Léo’s birthday fall on the same day: celebrate them together?');
     for (const k of ['question', 'answered', 'say_thanks', 'birthday_asked'] as const) sweep(noticeText(n(k, { celebration: c, person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)!.text);
   });
   it('in French', async () => {
     await setLocale('fr');
     expect(noticeText(n('question', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Une question pour Ada vous est arrivée');
     expect(noticeText(n('answered', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Votre question pour Ada a une réponse');
+    // the server names a birthday "L’anniversaire d’Ada" (words.ts): it starts the sentence, so its capital is right
+    const text = noticeText(n('birthday_asked', { celebration: { id: 'c1', name: 'L’anniversaire d’Ada' }, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text;
+    expect(text).toBe('L’anniversaire d’Ada et l’anniversaire de Léo tombent le même jour : les fêter ensemble ?');
+    expect(text!.slice(1)).not.toMatch(/L’anniversaire/);
+  });
+  it('the notices on My wishes pass on who is a kid: an answer to a question for Ada is the reader\'s, not Ada\'s', async () => {
+    answers['/notices'] = { notices: [n('answered', { person: { id: 'p_ada', name: 'Ada' } })] };
+    const text = await render(leo, h(NoticesGroup, { refresh: 0 }));
+    expect(text).toContain('Your question for Ada has an answer');
+    sweep(text);
   });
 });
 
@@ -194,6 +313,16 @@ describe('gifts received, a parent\'s with their kids\'', () => {
     expect(receivedTitle([g('p_anne')], 'p_anne', name)).toBe('You received');
     expect(receivedTitle([g('p_anne'), g('p_ada'), g('p_ada')], 'p_anne', name)).toBe('You and Ada received');
     expect(receivedTitle([g('p_ada')], 'p_anne', name)).toBe('Received by Ada');
+  });
+  it('with two kids, one list with the reader at its head', async () => {
+    const all = [...people, { ...ada, id: 'p_tom', name: 'Tom' }];
+    const nameAll = (id: string) => all.find((p) => p.id === id)!.name;
+    const gifts = [g('p_anne'), g('p_ada'), g('p_tom')];
+    expect(receivedTitle(gifts, 'p_anne', nameAll)).toBe('You, Ada and Tom received');
+    expect(receivedTitle([g('p_ada'), g('p_tom')], 'p_anne', nameAll)).toBe('Received by Ada and Tom');
+    await setLocale('fr');
+    expect(receivedTitle(gifts, 'p_anne', nameAll)).toBe('Vous, Ada et Tom avez reçu');
+    expect(receivedTitle([g('p_anne'), g('p_ada')], 'p_anne', nameAll)).toBe('Vous et Ada avez reçu');
   });
   it('on My wishes, opened', async () => {
     answers['/home'] = { next: null, celebrations: [], wishes: [], suggestions: [], toApprove: [], suggested: [], thanked: [], gave: [], questions: [], together: [],

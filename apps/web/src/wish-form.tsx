@@ -66,7 +66,9 @@ export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undef
   const kid = who(personId).name;
   if (owner?.role !== 'kid') return t('suggest.about', { name: kid });
   const d = decidersOf(owner, people);
-  return t('suggest.aboutKid', { kid, who: d.who, names: eitherOf(d.ids.filter((x) => x !== meId).map((x) => who(x).name)) });
+  const names = d.ids.filter((x) => x !== meId).map((x) => who(x).name);
+  // nobody to name (no admin in the household, or only kids chosen as parents): a sentence that names no one
+  return names.length ? t('suggest.aboutKid', { kid, who: d.who, names: eitherOf(names) }) : t('suggest.aboutKidAnyone', { kid });
 }
 
 /** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */

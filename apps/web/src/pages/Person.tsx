@@ -10,7 +10,7 @@ import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, type Tone } from '../blocks';
 import { ago, eitherOf, since } from '../format';
-import { decidersOf, groupOf, useHousehold } from '../household';
+import { decidersOf, useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
@@ -27,7 +27,7 @@ import { toast } from '../toast';
 import { t } from '../i18n';
 
 export function Person({ id }: { id: string }) {
-  const { me, reload, household, person } = useHousehold();
+  const { me, reload, household, person, who } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const [chip, setChip] = useState('all');
@@ -78,8 +78,10 @@ export function Person({ id }: { id: string }) {
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = page.keeps ? `Add a wish for ${p.name}` : `Suggest a wish for ${p.name}`;
   const canRemove = p.canRemove;
-  // a kid's questions reach their parents, who answer them (slice 1.3)
-  const kidAnswers = p.role === 'kid' ? groupOf(decidersOf(p, household.people)) : undefined;
+  // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
+  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
+  const kidAnswers = deciders?.who;
+  const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
     if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
@@ -122,7 +124,7 @@ export function Person({ id }: { id: string }) {
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
-          {page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
+          {page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
           {hasProfile ? (

@@ -3,17 +3,18 @@
 // for someone. The server never sends who asked; "yours" is all anyone learns, and only about their own.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type AskedQuestion, type Celebration, type Celebrations, type Idea, type QuestionToAnswer } from './api';
-import { batchAt, batchPromise, day, eitherOf } from './format';
+import { batchAt, batchPromise, day, eitherOf, listOf } from './format';
 import { Icon } from './icons';
 import { Chips, Field, Group, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { WishForm } from './wish-form';
 import { t } from './i18n';
+import type { Deciders } from './household';
 
 /**
  * A kid's questions go to the kid's parents (the admins while the kid has none), who answer them; the kid never sees
  * them (ADR 0008, spec §6). Where a question is to a kid, its sentences name whoever answers (slice 1.3).
  */
-export type KidAnswers = 'parents' | 'admins';
+export type KidAnswers = Deciders['who'];
 
 const STARTERS = ['Which size?', 'Which colour?', 'Do you have one already?', 'Big or small?', 'Something to do, or something to keep?'];
 
@@ -89,10 +90,12 @@ const asked = (q: AskedQuestion, name: string, kid: KidAnswers | undefined) => q
       : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
 
 /** A person's questions as a giver sees them: answers for everyone giving; yours marked, with when it arrives. */
-export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid }: {
+export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, youAnswer }: {
   name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void;
   /** Set when `name` is a kid: who answers for them. */
   kid?: KidAnswers;
+  /** Set when the reader is one who answers for the kid: the others who do too (none when it is the reader alone). */
+  youAnswer?: string[];
 }) {
   const questions = knownQuestions(all);
   const ask = useConfirm();
@@ -102,7 +105,8 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid }: 
     try { await api(`/questions/${q.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
-    <Group title="Questions and answers" footer={kid ? t('question.footKid', { kid: name, who: kid }) : t('question.foot', { name })}>
+    <Group title="Questions and answers" footer={kid && youAnswer ? t('question.footKeeper', { kid: name, others: youAnswer.length ? 'some' : 'none', names: eitherOf(youAnswer) })
+      : kid ? t('question.footKid', { kid: name, who: kid }) : t('question.foot', { name })}>
       {questions.length === 0 && <li className="row"><span className="row-sub">No questions yet.</span></li>}
       {questions.map((q) => (
         <li key={q.id} className="row is-top" data-row={q.id}>
@@ -132,10 +136,12 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
   const [sheet, setSheet] = useState<{ q: QuestionToAnswer; kind: 'answer' | 'wish' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!questions.length) return null;
-  // the kids these questions are for, if any: the reader answers for them
-  const kids = questions.filter((q) => q.for.id !== meId).map((q) => q.for.name).filter((x, i, all) => all.indexOf(x) === i);
+  // the kids these questions are for, if any (once each, by id): the reader answers for them, maybe beside another parent
+  const kids = questions.filter((q, i, all) => q.for.id !== meId && all.findIndex((x) => x.for.id === q.for.id) === i).map((q) => q.for.name);
   const own = questions.some((q) => q.for.id === meId);
-  const foot = !kids.length ? t('question.homeFoot') : own ? t('question.homeFootBoth', { names: eitherOf(kids) }) : t('question.homeFootKids', { names: eitherOf(kids) });
+  const foot = !kids.length ? t('question.homeFoot')
+    : own ? t('question.homeFootBoth', { all: listOf([t('question.you'), ...kids]) })
+      : t('question.homeFootKids', { kids: listOf(kids), count: kids.length === 1 ? 'one' : 'several' });
   const decline = async (q: QuestionToAnswer) => {
     try { await api(`/questions/${q.id}/decline`, { method: 'POST' }); onChanged(); } catch (e) { setError(message(e)); }
   };

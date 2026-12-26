@@ -252,12 +252,13 @@ export function MyWishes({ list: open }: { list?: string }) {
 
 /**
  * Whose gifts these are: a parent's include their kids' (slice 1.3), so "You received" only when every one is the
- * reader's, else the kids are named ("You and Ada received", or "Received by Ada" when none is the reader's).
+ * reader's, else the kids are named ("You and Ada received", "You, Ada and Tom received", or "Received by Ada" when none is the reader's).
  */
 export function receivedTitle(thanks: Pick<Home['thanks'][number], 'wish'>[], meId: string, name: (id: string) => string): string {
   const kids = thanks.map((x) => x.wish.personId).filter((id, i, all) => id !== meId && all.indexOf(id) === i).map(name);
   if (!kids.length) return t('received.title');
-  return thanks.some((x) => x.wish.personId === meId) ? t('received.titleBoth', { names: listOf(kids) }) : t('received.titleKids', { names: listOf(kids) });
+  // one list with the reader in it: "You, Ada and Tom received"
+  return thanks.some((x) => x.wish.personId === meId) ? t('received.titleBoth', { names: listOf([t('received.you'), ...kids]) }) : t('received.titleKids', { names: listOf(kids) });
 }
 
 function Peek({ wish }: { wish: Wish }) {
