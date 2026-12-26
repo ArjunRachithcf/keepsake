@@ -88,7 +88,7 @@ describe('a person’s page', () => {
     expect(text).toContain('No wishes yet.Suggest one for Robin');
     expect(text).not.toContain('A tombstone');
     expect(text).not.toContain('1\u00a0wish');
-    expect(text).toContain('0\u00a0wishes');
+    expect(text).toContain('No\u00a0wishes\u00a0yet'); // the header's count of none (slice 1.8)
     expect(errors).toEqual([]);
   });
 

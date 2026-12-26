@@ -143,15 +143,26 @@ const messages = {
   'person.list': '{name}’s wishes',
   'person.listFor': '{name}’s list for {list}',
   'person.listAnyTime': '{name}’s wishes for any time',
-  'person.count': '{n, plural, one {#\u00a0wish} other {#\u00a0wishes}}',
+  // the same on one's own page, where the list is the reader's
+  'person.listSelf': 'Your wishes',
+  'person.listForSelf': 'Your list for {list}',
+  'person.listForYours': 'Your list for your birthday',
+  'person.listAnyTimeSelf': 'Your wishes for any time',
+  // the header's count, and the Family block's: none reads as the list below it does
+  'person.count': '{n, plural, =0 {No\u00a0wishes\u00a0yet} one {#\u00a0wish} other {#\u00a0wishes}}',
   // under a celebration's chip: "2 for Christmas", and with any-time wishes shown beside them "2 for Christmas · 1 any time"
   'person.countFor': '{n} for {list}',
   'person.countForAnyTime': '{n} for {list} · {any} any time',
   'person.countAnyTime': '{n} any time',
+  // under the chip of one's own birthday, on one's own page, where the chip reads "Your birthday"
+  'person.countForYours': '{n} for your birthday',
+  'person.countForYoursAnyTime': '{n} for your birthday · {any} any time',
   'person.noWishes': 'No wishes yet.',
   // the add row under "No wishes yet." on someone else's page: together they read "No wishes yet. Suggest one for Anne."
   'person.suggestOne': 'Suggest one for {name}',
   'person.addOne': 'Add one for {name}',
+  // on one's own page, which shows the list but keeps it on the Wishes tab
+  'person.addOnWishes': 'Add wishes on the Wishes tab',
   'person.changeBirthday': 'Change birthday',
   'person.addYourBirthday': 'Add your birthday',
   'person.addBirthday': 'Add {name}’s birthday',

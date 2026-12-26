@@ -8,7 +8,7 @@ import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
-import { comingLine, Large, type Tone } from '../blocks';
+import { comingLine, isOwnBirthday, Large, nameFor, type Tone } from '../blocks';
 import { ago, eitherOf, listOf, since } from '../format';
 import { decidersOf, parentNames, useHousehold } from '../household';
 import { Icon } from '../icons';
@@ -81,7 +81,9 @@ export function Person({ id }: { id: string }) {
   const anyTime = listed.filter((w) => w.celebrationId === null).length;
   const chosen = chosenChip(page, chip);
   const current = lists.find((c) => c.id === chosen);
-  const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: c.name })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
+  // on one's own page, one's own birthday is "Your birthday", as on Wishes and Year
+  const yours = self && current !== undefined && current.autoName && isOwnBirthday(current, me.id);
+  const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: nameFor(c, me.id) })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
   // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
@@ -111,7 +113,8 @@ export function Person({ id }: { id: string }) {
   const wishes = [...shown].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
   // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart
-  const count = current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
+  const count = yours ? (anyTime ? t('person.countForYoursAnyTime', { n: shown.length - anyTime, any: anyTime }) : t('person.countForYours', { n: shown.length }))
+    : current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
     : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : countText(listed.length);
   const line = [next ? comingLine(next, p.id, self) : null, count].filter(Boolean).join('. ');
 
@@ -132,10 +135,12 @@ export function Person({ id }: { id: string }) {
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
           <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name: p.name })}</p>
           {chips.length > 2 && <Chips label={t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
-          <Group label={current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
+          <Group label={self ? (yours ? t('person.listForYours') : current ? t('person.listForSelf', { list: current.name }) : chosen === 'any' ? t('person.listAnyTimeSelf') : t('person.listSelf'))
+            : current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
-            {!self && <AddRow label={addLabel} onClick={suggest} />}
+            {/* one's own list is kept on the Wishes tab: the page says where, rather than leave "No wishes yet." with nothing to do */}
+            {self ? <AddRow label={t('person.addOnWishes')} onClick={() => go('/')} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}

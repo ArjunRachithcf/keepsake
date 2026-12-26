@@ -2,6 +2,7 @@
 // wish-form.tsx.
 import { useState } from 'react';
 import { api, message, type Celebration, type Person, type Wish } from './api';
+import { nameFor } from './blocks';
 import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { decidersOf, useHousehold } from './household';
@@ -39,14 +40,16 @@ export function WishRow(props: RowProps) {
 }
 
 function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
-  const { household, name, person } = useHousehold();
+  const { household, me, name, person } = useHousehold();
   const [busy, guard] = useBusy();
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one
   const on = celebrations.find((c) => (wish.celebrationId ? c.id === wish.celebrationId : c.people.includes(wish.personId)));
   const occasion = on ? { name: on.name, date: on.nextDate } : null;
-  const forName = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId)?.name ?? 'A celebration' : 'Any time';
+  // one's own birthday reads "Your birthday" to its person, as on Wishes and Year
+  const forList = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId) : undefined;
+  const forName = wish.celebrationId ? (forList ? nameFor(forList, me.id) : 'A celebration') : 'Any time';
   const grp = wish.gift?.group;
   const price = wish.priceMinor !== null && household.currency ? shortMoney(wish.priceMinor, household.currency) : null;
   const mine = Boolean(wish.gift?.claims.some((c) => c.mine && c.state !== 'given'));

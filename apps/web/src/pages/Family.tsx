@@ -75,7 +75,8 @@ export function Family() {
     const n = wishes[p.id];
     return [
       c ? comingLine(c, p.id) : null,
-      n === undefined ? null : n === 0 ? 'No\u00a0wishes\u00a0yet' : `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`,
+      // the same words as the header of the page it opens (slice 1.8)
+      n === undefined ? null : t('person.count', { n }),
       waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
       p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');

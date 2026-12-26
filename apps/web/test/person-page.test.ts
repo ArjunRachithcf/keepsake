@@ -13,6 +13,7 @@ import { HouseholdContext, parentNames } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { Family } from '../src/pages/Family';
 import { Person } from '../src/pages/Person';
+import { Nav } from '../src/router';
 import { WishForm } from '../src/wish-form';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -137,7 +138,7 @@ describe('nothing twice', () => {
 });
 
 describe('an empty list', () => {
-  it('reads “No wishes yet. Suggest one for Robin.” to a giver, “Add one” to a keeper, and only “No wishes yet.” on one’s own page', async () => {
+  it('reads “No wishes yet. Suggest one for Robin.” to a giver, “Add one” to a keeper, and offers neither on one’s own page', async () => {
     routes['/people/p_robin'] = page(robin);
     let text = await show(leo, h(Person, { id: 'p_robin' }));
     expect(text).toContain('No wishes yet.Suggest one for Robin');
@@ -151,6 +152,39 @@ describe('an empty list', () => {
     expect(text).toContain('No wishes yet.');
     expect(text).not.toContain('Suggest one');
     expect(text).not.toContain('Add one');
+  });
+
+  it('on one’s own page, says the list is kept on the Wishes tab and goes there', async () => {
+    const went: string[] = [];
+    routes['/people/p_robin'] = page(robin, { keeps: true });
+    setReader({ kid: false });
+    act(() => root.render(h(Nav.Provider, { value: (to: string) => { went.push(to); } },
+      h(HouseholdContext.Provider, { value: { household: household(robin), reload: async () => undefined } }, h(AddingProvider, null, h(Person, { id: 'p_robin' }))))));
+    await wait(30);
+    expect(document.body.textContent).toContain('No wishes yet.Add wishes on the Wishes tab');
+    await press('Add wishes on the Wishes tab');
+    expect(went).toEqual(['/']);
+    // a giver's page keeps its own add row, without the Wishes tab
+    routes['/people/p_anne'] = page(anne);
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    const text = await show(robin, h(Person, { id: 'p_anne' }));
+    expect(text).not.toContain('Wishes tab');
+  });
+
+  it('the header says “No wishes yet” as the Family block does, not “0 wishes”, in French too', async () => {
+    routes['/people/p_anne'] = page(anne);
+    await show(leo, h(Person, { id: 'p_anne' }));
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toMatch(/No\u00a0wishes\u00a0yet$/);
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).not.toContain('0\u00a0wishes');
+    for (const who of [anne, robin, ada, tom]) routes[`/people/${who.id}`] = page(who, who === robin ? { wishes: [wish('w1', 'A kite', null)] } : {});
+    routes['/people/p_leo'] = page(leo);
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    await setLocale('fr');
+    await show(leo, h(Family));
+    const sub = (name: string) => [...document.querySelectorAll('.ks-block')].find((b) => b.querySelector('.ks-large')?.textContent === name)!.querySelector('.ks-block-sub')?.textContent ?? '';
+    expect(sub('Anne')).toContain('Pas\u00a0encore\u00a0de\u00a0souhait');
+    expect(sub('Robin')).toContain('1\u00a0souhait');
+    expect(sub('Robin')).not.toContain('wish');
   });
 
   it('a list with wishes keeps the usual add row', async () => {
@@ -225,6 +259,40 @@ describe('the chips', () => {
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Approve'))!.click(); });
     await wait(30);
     expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Robin’s wishes');
+  });
+
+  it('on one’s own page, name one’s own birthday “Your birthday” in the chip, the count, the tag and the list; a giver reads the name', async () => {
+    const own = celebration('c_own', 'Robin’s birthday', { autoName: true, people: ['p_robin'], birthdays: [{ personId: 'p_robin', turns: 40 }] } as Partial<Celebration>);
+    routes['/celebrations'] = { upcoming: [xmas, own], past: [] };
+    const list = [wish('w1', 'A tent', 'c_own'), wish('w2', 'A scarf', null), wish('w3', 'A kite', 'c_xmas')];
+    routes['/people/p_robin'] = page(robin, { keeps: true, celebrations: [xmas, own], wishes: list });
+    await show(robin, h(Person, { id: 'p_robin' }));
+    expect(chips()).toEqual(['All', 'Christmas', 'Your birthday', 'Any time']);
+    const tags = () => [...document.querySelectorAll('.ks-wish')].map((r) => r.querySelector('.row-sub')?.textContent ?? '');
+    expect(tags()).toEqual(['Your birthday', 'Any time', 'Christmas']);
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Your wishes');
+    await press('Your birthday');
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toContain('1 for your birthday · 1 any time');
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Your list for your birthday');
+    await press('Christmas');
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Your list for Christmas');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    routes['/people/p_robin'] = page(robin, { celebrations: [xmas, own], wishes: list });
+    await show(leo, h(Person, { id: 'p_robin' }));
+    expect(chips()).toEqual(['All', 'Christmas', 'Robin’s birthday', 'Any time']);
+    await press('Robin’s birthday');
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toContain('1 for Robin’s birthday · 1 any time');
+    // French, for a kid on their own page: "ton anniversaire"
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    await setLocale('fr');
+    const adaOwn = celebration('c_ada', 'Ada’s birthday', { autoName: true, people: ['p_ada'], birthdays: [{ personId: 'p_ada', turns: 11 }] } as Partial<Celebration>);
+    routes['/celebrations'] = { upcoming: [xmas, adaOwn], past: [] };
+    routes['/people/p_ada'] = page(ada, { keeps: true, celebrations: [xmas, adaOwn], wishes: [wish('w4', 'Un cerf-volant', 'c_ada', 'p_ada'), wish('w5', 'Un livre', 'c_xmas', 'p_ada')] });
+    await show(ada, h(Person, { id: 'p_ada' }));
+    expect(chips()).toEqual(['Tous', 'Christmas', 'Ton anniversaire']);
+    await press('Ton anniversaire');
+    expect(document.querySelector('.ks-hero .ks-block-title')!.textContent).toContain('1 pour ton anniversaire');
+    expect(document.querySelector('section[aria-label]')!.getAttribute('aria-label')).toBe('Ta liste pour ton anniversaire');
   });
 
   it('show no row when there is nothing to choose between', async () => {
