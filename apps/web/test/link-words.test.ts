@@ -15,8 +15,9 @@ describe('a link\'s days', () => {
   it('a time within a day is said on both clocks where the device is elsewhere (ADR 0017)', () => {
     setDeviceZone('Australia/Adelaide');
     expect(until('2026-12-26T10:00:00.000Z', now)).toBe('26 December, 20:30 for you (11:00 in Zurich)');
-    // a last day is the household's, so it is said once
-    expect(until('2027-01-18T23:00:00.000Z', now)).toBe('18 January');
+    // a last day is the household's, so it is said as the household's, with when it ends here (slice 1.2 review: the
+    // bare day hid that the link stops at 09:30 the next morning in Adelaide)
+    expect(until('2027-01-18T23:00:00.000Z', now)).toBe('18 January in Zurich (19 Jan, 09:30 for you)');
   });
   it('today, yesterday, or the day', () => {
     expect(ago('2026-12-25', now)).toBe('today');

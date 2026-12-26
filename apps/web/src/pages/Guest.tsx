@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, until } from '../format';
+import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -185,7 +185,7 @@ export function Guest() {
                   {known.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
                   {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
                 </ul>
-                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${mediumDate(page.lastDay)}.` : ''}</p>
+                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${throughDay(page.lastDay, mediumDate)}.` : ''}</p>
               </section>
             )}
           </div>
@@ -311,7 +311,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           <li key={q.id} className="row is-top">
             <span className="row-main">
               <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
-              <span className="row-sub wrap">{q.state === 'waiting' ? `${name} gets it ${batchAt(q.on, q.arrivesAt)}` : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
+              <span className="row-sub wrap">{q.state === 'waiting' ? t('question.reachesName', { name, when: batchAt(q.on, q.arrivesAt) }) : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
             </span>
           </li>
         ))}
@@ -323,7 +323,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           </button>
         </li>
       </ul>
-      <p className="group-foot">Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {batchDaily()}.</p>
+      <p className="group-foot">{t('question.guestFoot', { name, time: batchDaily() })}</p>
     </section>
   );
 }

@@ -124,7 +124,7 @@ describe('a group gift says only enough or not, and your own share (ADR 0003)', 
   });
 });
 
-describe('sign-in and one-time links say what went wrong (Arjun\'s click-through)', () => {
+describe('sign-in and one-time links say what went wrong (the owner\'s click-through)', () => {
   it('no passkey here matched anyone, or the browser used none: no passkey for Keepsake on this device yet', () => {
     expect(NO_PASSKEY).toBe('No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.');
     expect(signInWords(new ApiError(401, 'that passkey did not sign you in', 'passkey_no_match'))).toBe(NO_PASSKEY);

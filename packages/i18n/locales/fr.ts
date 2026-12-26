@@ -64,6 +64,9 @@ export const fr: Catalogue<Messages> = {
     'ask.oneAnswer': 'Pas de discussion : tous ceux qui offrent à {name} voient la réponse.',
     'ask.oneAnswerKid': 'Pas de discussion : {who, select, parent {le parent {kid, de} répond} admin {l’admin répond} admins {les admins répondent} other {les parents {kid, de} répondent}} pour {kid}, et tous ceux qui offrent à {kid} voient la réponse.',
     'question.reaches': 'Arrive {when}, avec les autres questions du matin',
+    'question.arrives': 'Arrive {when}, avec les autres questions du matin',
+    'question.reachesName': '{name} la reçoit {when}',
+    'question.guestFoot': 'Anonyme : {name} ne sait jamais qui a demandé. Les questions arrivent avec l’envoi du lendemain matin, à {time}.',
     'question.reachesKid': '{who, select, parent {Arrive chez le parent {kid, de}} admin {Arrive chez l’admin} admins {Arrive chez les admins} other {Arrive chez les parents {kid, de}}} {when}, avec les autres questions du matin',
     'question.declined': 'Préfère ne pas répondre',
     'question.declinedKid': '{who, select, parent {Le parent {kid, de} préfère} admin {L’admin préfère} admins {Les admins préfèrent} other {Les parents {kid, de} préfèrent}} ne pas répondre',
@@ -277,6 +280,8 @@ export const fr: Catalogue<Messages> = {
     'clock.dayEndsBefore@kid': 'Ici, les jours finissent à minuit à {place} : {time} la veille pour toi.',
     'clock.alreadyThere': 'On est déjà le {day, selectordinal, one {#er} other {#}} à {place}.',
     'clock.stillThere': 'On est encore le {day, selectordinal, one {#er} other {#}} à {place}.',
+    'clock.untilEnd': '{date} à {place} ({time} pour vous)',
+    'clock.untilEnd@kid': '{date} à {place} ({time} pour toi)',
     'clock.placeTime': 'Heures à {place}.',
 
     'household.clock': 'Fuseau horaire',
@@ -294,6 +299,7 @@ export const fr: Catalogue<Messages> = {
     'decline.yes': 'Refuser',
     'decline.no': 'Le garder',
 
+    'draw.togetherHint': 'Facultatif : personne n’ouvre le sien avant cette heure, pour que tout le monde ouvre en même temps.',
     'draw.runTitle': '{n, plural, one {Tirer le nom pour # personne ?} other {Tirer les noms pour # personnes ?}}',
     'draw.runBody': 'Tout le monde est prévenu.',
     'draw.runBodyGuests': 'Tout le monde est prévenu. Les invités par lien le voient en ouvrant leur lien.',
