@@ -194,8 +194,26 @@ describe('one\'s own birthday is said to them', () => {
   it('the birthday page: a happy birthday on the day itself when it was celebrated earlier', async () => {
     const annes = early();
     routes = { '/celebrations/c_anne': { celebration: annes, lists: [] }, '/celebrations': { upcoming: [annes], past: [] } };
-    const page = await show(h(CelebrationView, { id: 'c_anne' }));
+    let page = await show(h(CelebrationView, { id: 'c_anne' }));
     expect(page).toContain('Happy birthday, Anne!');
+    // under it this year's age, as home says it, not next year's that is sent
+    expect(page).toContain('You turn 27 today');
+    expect(page).not.toContain('turn 28');
+    fresh();
+    const shared = early({ name: 'Anne and Léo’s birthday', people: ['p_anne', 'p_leo'], birthdays: [{ personId: 'p_leo', turns: 30 }, { personId: 'p_anne', turns: 28 }] });
+    routes = { '/celebrations/c_anne': { celebration: shared, lists: [] }, '/celebrations': { upcoming: [shared], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).toContain('Léo turns 29, you 27');
+    expect(page).not.toContain('30');
+    fresh();
+    await setLocale('fr');
+    const fr = early({ name: 'L’anniversaire d’Anne' });
+    routes = { '/celebrations/c_anne': { celebration: fr, lists: [] }, '/celebrations': { upcoming: [fr], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Joyeux anniversaire, Anne !');
+    expect(page).toContain('Vous avez 27 ans aujourd’hui');
+    expect(page).not.toContain('28');
   });
   it('one\'s own list page adds "a wish for your birthday"; someone else\'s keeps its name; in French too', async () => {
     const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday');
@@ -214,6 +232,15 @@ describe('one\'s own birthday is said to them', () => {
     routes = { '/home': home(fr) };
     page = await show(h(MyWishes, { list: 'c_anne' }));
     expect(page).toContain('Ajouter un souhait pour votre anniversaire');
+    // the any-time list and what is left of earlier celebrations are in French too, not English beside it
+    fresh();
+    const kite = { id: 'w1', name: 'Cerf-volant', personId: 'p_anne', celebrationId: 'c_gone', state: 'listed' };
+    routes = { '/home': { ...home(fr), wishes: [kite] } };
+    page = await show(h(MyWishes, { list: 'any' }));
+    expect(page).toContain('Toute occasion');
+    expect(page).toContain('Ajouter un souhait pour toute occasion');
+    expect(page).toContain('Des fêtes passées');
+    expect(page).not.toMatch(/Any time|any time|From earlier/);
   });
   it('home: a shared birthday is festive on the day too, with the reader\'s own age; its name stays', async () => {
     const shared = birthday('c_two', 'p_anne', 'Anne and Léo’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-26', people: ['p_anne', 'p_leo'],

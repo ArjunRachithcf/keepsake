@@ -456,6 +456,10 @@ const messages = {
   'birthday.aWish': 'A wish for your birthday',
   'birthday.forYours': '{n} for your birthday',
   'birthday.nothingForYours': 'Nothing for your birthday yet',
+  // My wishes' lists: the any-time list and its add row, and the list of wishes left from celebrations that are over
+  'wishes.anyTime': 'Any time',
+  'wishes.addAnyTime': 'Add a wish for any time',
+  'wishes.earlier': 'From earlier celebrations',
   // the home header over the countdown ("Christmas is in" / "9 days"; "Your birthday is" / "tomorrow"); {name} is the
   // next celebration's name, "Your birthday" for one's own
   'next.isIn': '{name} is in',

@@ -39,8 +39,8 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>, meId?: stri
   const earlier = wishes.filter((w) => w.celebrationId && !known.has(w.celebrationId));
   return [
     ...home.celebrations.map((c) => ({ id: c.id, title: titled(c, meId), add: meId && nameFor(c, meId) !== c.name ? t('birthday.addWish') : t('plus.wishFor', { name: c.name }), tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
-    ...(earlier.length ? [{ id: 'earlier', title: 'From earlier celebrations', add: '', tone: 'teal' as const, wishes: earlier }] : []),
-    { id: 'any', title: 'Any time', add: 'Add a wish for any time', tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
+    ...(earlier.length ? [{ id: 'earlier', title: t('wishes.earlier'), add: '', tone: 'teal' as const, wishes: earlier }] : []),
+    { id: 'any', title: t('wishes.anyTime'), add: t('wishes.addAnyTime'), tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
   ];
 }
 

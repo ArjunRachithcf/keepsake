@@ -39,6 +39,14 @@ export function ageToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId
   const age = sent - (Number(c.ownDate.slice(0, 4)) - Number(now.slice(0, 4)));
   return age > 0 ? age : null;
 }
+/** On the reader's birthday celebrated earlier this year, the ages turned today, not next year's that are sent: "You
+ *  turn 36 today" on their own, "Léo turns 30, you 36" on a shared one. */
+export function turnsToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, meId: string, who: (id: string) => { me: boolean; name: string }, now = today()): string {
+  const birthdays = c.birthdays.map((b) => ({ ...b, turns: ageToday(c, b.personId, now) }));
+  const mine = birthdays.length === 1 && birthdays[0]!.personId === meId ? birthdays[0]!.turns : undefined;
+  if (mine !== undefined) return mine === null ? '' : t('birthday.todayTurns', { age: mine });
+  return turnsText({ birthdays }, who);
+}
 /** A celebration's name as its reader reads it: "Your birthday" for their own that Keepsake names, any other as it is. */
 export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
