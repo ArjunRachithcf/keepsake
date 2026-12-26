@@ -57,7 +57,7 @@ import { thankRecipients, writeThanks } from './thanks/thanks';
 import { dropPicture, fetchPicture, letPhotos, setPicture, shopPictures } from './wishes/pictures';
 import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, type WishInput } from './wishes/wishes';
 
 export { isBirthday } from './celebrations/birthdays';
@@ -142,12 +142,20 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     tellLater('new_admin', id, { people: household(db).map((p) => p.id).filter((p) => p !== id && p !== by) });
   /**
    * A kid's parents changed (slice 1.4): one audit row, the notice's subject, so it can say who did it; told are the
-   * newly made parents but whoever made them.
+   * newly made parents but whoever made them, and not again while an earlier "made you a parent" of the same kid is
+   * still unread (a tick undone and done again is no new push).
    */
   const tellParentsMade = (by: string, kidId: string, made: string[]) => {
     const id = ulid();
     db.insert(t.audit).values({ id, at: new Date().toISOString(), actorId: by, action: 'managers_changed', subjectId: kidId }).run();
-    const told = made.filter((m) => m !== by);
+    const changes = db.select({ id: t.audit.id }).from(t.audit).where(and(eq(t.audit.subjectId, kidId), eq(t.audit.action, 'managers_changed')));
+    // still to be made at the next tick (pending_notice), or made and not read yet
+    const pending = new Set(db.select({ people: t.pendingNotice.people }).from(t.pendingNotice)
+      .where(and(eq(t.pendingNotice.kind, 'parent_made'), inArray(t.pendingNotice.subjectId, changes))).all()
+      .flatMap((x) => (x.people ? (JSON.parse(x.people) as string[]) : [])));
+    const unread = (m: string) => pending.has(m) || db.select({ id: t.notice.id }).from(t.notice)
+      .where(and(eq(t.notice.personId, m), eq(t.notice.kind, 'parent_made'), isNull(t.notice.readAt), inArray(t.notice.subjectId, changes))).get() !== undefined;
+    const told = made.filter((m) => m !== by && !unread(m));
     if (told.length) tellLater('parent_made', id, { people: told });
   };
   pusher.resolve('answered', (id) => askersOf(db, id));

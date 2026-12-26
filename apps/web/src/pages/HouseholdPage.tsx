@@ -8,7 +8,7 @@ import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTim
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
-import { batchClock, birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
+import { batchClock, birthdayText, dateTime, day, fractionDigits, money, weekdayDate, zoneName } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
@@ -26,6 +26,16 @@ function Sec({ title, sub, children }: { title: string; sub?: ReactNode; childre
       <div className="sec-body">{children}</div>
     </section>
   );
+}
+
+/**
+ * What changing the currency does to the amounts already there: they keep their stored numbers, which read the same
+ * between currencies with the same cents, and otherwise read as another amount (2500 is CHF 25.00, then ¥2,500).
+ */
+export function currencyChange(n: number, before: string, after: string): string {
+  if (fractionDigits(before) === fractionDigits(after)) return t('currency.changeBody', { n });
+  const x = 25 * 10 ** fractionDigits(before);
+  return t('currency.changeBodyDigits', { n, before: money(x, before), after: money(x, after) });
 }
 
 export function HouseholdPage() {
@@ -58,15 +68,16 @@ export function HouseholdPage() {
   const currencies = useMemo(() => currencyOptions(household.currency, locale()), [household.currency, lang]);
 
   /**
-   * The household's currency (slice 1.4): a code the browser knows, from a list; changing it relabels every price, so
-   * an admin is told how many keep their numbers first. Choosing the first one asks nothing: there is nothing to relabel.
+   * The household's currency (slice 1.4): a code the browser knows, from a list; changing it relabels every amount
+   * (prices, group-gift targets, draw budgets), so an admin is told how many keep their numbers first, and, between
+   * currencies with other cents (CHF and JPY), what one reads as after. Choosing the first one asks nothing.
    */
   const saveCurrency = async () => {
     const before = household.currency;
     if (!currency || currency === before) return;
-    const n = household.prices ?? 0;
+    const n = household.amounts ?? 0;
     if (before && n > 0 && !(await ask({
-      title: t('currency.changeTitle', { code: currency }), body: t('currency.changeBody', { n }),
+      title: t('currency.changeTitle', { code: currency }), body: currencyChange(n, before, currency),
       confirm: t('currency.changeYes', { code: currency }), dismiss: t('currency.changeNo', { code: before }),
     }))) { setCurrency(before); return; }
     void run(async () => { await api('/household', { method: 'PATCH', body: { currency } }); toast({ text: t('toast.currencySaved') }); });

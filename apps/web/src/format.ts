@@ -287,6 +287,17 @@ export function weekHeads(): string[] {
 }
 /** The household's today (or the zone's), as YYYY-MM-DD. */
 export function today(now = new Date(), tz?: string): string { const p = at(now, tz); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
+/**
+ * A celebration's next day on or after `from`, as the server works it out (celebrations/dates.ts `nextDate`): its date,
+ * or for a yearly one typed in the past this year's day, or next year's once that has passed (29 February on the 28th).
+ */
+export function nextOn(date: string, yearly: boolean, from: string): string {
+  if (!yearly || date >= from) return date;
+  const leap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const on = (y: number) => `${y}${date.slice(4, 10) === '-02-29' && !leap(y) ? '-02-28' : date.slice(4, 10)}`;
+  const year = Number(from.slice(0, 4));
+  return on(year) >= from ? on(year) : on(year + 1);
+}
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** "January 2027" of "2027-01" */
 export const monthName = (m: string) => written({ y: Number(m.slice(0, 4)), m: Number(m.slice(5)) - 1, day: 1 }, { month: 'long', year: 'numeric' });

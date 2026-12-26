@@ -381,7 +381,8 @@ const messages = {
   'currency.sub': 'Every price in Keepsake is in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, one {The # price keeps its number.} other {The # prices keep their numbers.}} Nothing is converted.',
+  'currency.changeBody': '{n, plural, one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
+  'currency.changeBodyDigits': '{n, plural, one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
 } as const;

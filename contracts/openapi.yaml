@@ -2263,7 +2263,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, prices, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
+      required: [mode, me, people, currency, amounts, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
       properties:
         placeName:
           description: 'The name an admin typed for the household''s place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone''s main city)'
@@ -2287,8 +2287,8 @@ components:
         currency:
           description: 'ISO 4217; null until an admin sets it (prices wait for it)'
           type: [string, 'null']
-        prices:
-          description: 'Admins only: how many wish prices the admin sees, which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else'
+        amounts:
+          description: 'Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and draw budgets), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else'
           type: [integer, 'null']
           minimum: 0
 

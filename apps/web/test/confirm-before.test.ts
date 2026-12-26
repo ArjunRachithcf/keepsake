@@ -7,11 +7,13 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Draw, Household, Notice, Wish } from '../src/api';
+import { CelebrationForm } from '../src/celebration-form';
 import { DrawForm, DrawRest, drawInput, defaultDrawOptions, revealProblem } from '../src/draw';
+import { nextOn } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
 import { noticeText } from '../src/notify';
-import { HouseholdPage } from '../src/pages/HouseholdPage';
+import { HouseholdPage, currencyChange } from '../src/pages/HouseholdPage';
 import { currentToast, dismissToast } from '../src/toast';
 import { ConfirmHost } from '../src/ui';
 import { WishRow } from '../src/wish';
@@ -26,7 +28,7 @@ const leo = { id: 'p_leo', name: 'Léo', role: 'adult', managers: [], signsIn: t
 const robin = { id: 'p_robin', name: 'Robin', role: 'adult', managers: [], signsIn: true };
 const ada = { id: 'p_ada', name: 'Ada', role: 'kid', managers: ['p_leo'], signsIn: false };
 const household = (over: Record<string, unknown> = {}) => ({
-  me: anne, people: [anne, leo, robin, ada], currency: 'CHF', prices: 37, addFromLink: false, mode: 'standalone', timeZone: 'UTC', placeName: null, ...over,
+  me: anne, people: [anne, leo, robin, ada], currency: 'CHF', amounts: 37, addFromLink: false, mode: 'standalone', timeZone: 'UTC', placeName: null, ...over,
 }) as unknown as Household;
 
 let root: Root;
@@ -176,6 +178,39 @@ describe('the day to show who drew whom, checked in the form', () => {
   });
 });
 
+describe('a new celebration\'s draw, for a yearly day typed in the past', () => {
+  it('works out the next return as the server does: this year\'s day, or next year\'s once passed; 29 February on the 28th', () => {
+    expect(nextOn('2025-12-25', true, '2026-12-26')).toBe('2027-12-25');
+    expect(nextOn('2025-12-28', true, '2026-12-26')).toBe('2026-12-28');
+    expect(nextOn('2024-02-29', true, '2026-12-26')).toBe('2027-02-28');
+    expect(nextOn('2024-02-29', true, '2027-12-26')).toBe('2028-02-29');
+    expect(nextOn('2025-12-25', false, '2026-12-26')).toBe('2025-12-25');
+    expect(nextOn('2027-01-05', true, '2026-12-26')).toBe('2027-01-05');
+  });
+
+  it('checks the reveal day against that next return, starts the date field the day after it, and sends nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+    try {
+      render(h(CelebrationForm, { onDone: () => undefined }));
+      const set = (el: HTMLInputElement, v: string) => act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
+      const switchFor = (label: string) => document.getElementById([...document.querySelectorAll('label')].find((l) => l.textContent === label)!.htmlFor) as HTMLInputElement;
+      await press('Christmas');
+      set(document.querySelector<HTMLInputElement>('input[type="date"]')!, '2025-12-25');
+      if (!switchFor('Draw names').checked) await act(async () => { switchFor('Draw names').click(); });
+      await act(async () => { switchFor('Show who drew whom').click(); });
+      const reveal = [...document.querySelectorAll<HTMLInputElement>('input[type="date"]')].at(-1)!;
+      expect(reveal.min).toBe('2027-12-26');
+      expect(reveal.value).toBe('2027-12-26');
+      set(reveal, '2026-12-30');
+      await act(async () => { reveal.closest('form')!.requestSubmit(); });
+      await wait(5);
+      expect(sent()).toEqual([]);
+      expect(page()).toContain('Who drew whom can be shown from 26 Dec 2027, the day after the celebration, or kept secret for good.');
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('Family settings: a kid\'s parents', () => {
   const tick = async (label: string) => {
     const box = document.getElementById([...document.querySelectorAll<HTMLLabelElement>('.ks-check label')].find((l) => l.textContent?.trim() === label)!.htmlFor) as HTMLInputElement;
@@ -237,13 +272,13 @@ describe('Family settings: the currency', () => {
     expect([...select().options].find((x) => x.value === 'CHF')?.textContent).toBe('Swiss Franc (CHF)');
   });
 
-  it('a change says the prices keep their numbers; Keep CHF sends nothing and puts the list back; yes saves it', async () => {
+  it('a change says the prices and budgets keep their numbers; Keep CHF sends nothing and puts the list back; yes saves it', async () => {
     render(h(HouseholdPage));
     await wait(0);
     choose('EUR');
     await save();
     expect(page()).toContain('Change the currency to EUR?');
-    expect(page()).toContain('The 37 prices keep their numbers. Nothing is converted.');
+    expect(page()).toContain('The 37 prices and budgets keep their numbers. Nothing is converted.');
     await press('Keep CHF');
     expect(sent()).toEqual([]);
     expect(select().value).toBe('CHF');
@@ -255,7 +290,7 @@ describe('Family settings: the currency', () => {
   });
 
   it('the first currency, or one with no price yet, asks nothing', async () => {
-    render(h(HouseholdPage), household({ currency: null, prices: 0 }));
+    render(h(HouseholdPage), household({ currency: null, amounts: 0 }));
     await wait(0);
     expect(select().value).toBe('');
     choose('INR');
@@ -263,12 +298,29 @@ describe('Family settings: the currency', () => {
     expect(sent()).toEqual([{ method: 'PATCH', url: '/api/household', body: { currency: 'INR' } }]);
   });
 
+  it('between currencies with other cents it says what an amount reads as after (CHF 25.00 becomes JP¥2,500), and in French', async () => {
+    render(h(HouseholdPage));
+    await wait(0);
+    choose('JPY');
+    await save();
+    expect(page()).toContain('The 37 prices and budgets are not converted, and they read differently: CHF 25.00 becomes JP¥2,500.');
+    expect(page()).not.toContain('keep their numbers');
+    await press('Keep CHF');
+    expect(sent()).toEqual([]);
+    // the same cents read the same: the plain sentence
+    expect(currencyChange(2, 'CHF', 'EUR')).toBe('The 2 prices and budgets keep their numbers. Nothing is converted.');
+    expect(currencyChange(2, 'CHF', 'KWD').replace(/\s/g, ' ')).toBe('The 2 prices and budgets are not converted, and they read differently: CHF 25.00 becomes KWD 2.500.');
+    expect(currencyChange(2, 'JPY', 'CHF').replace(/\s/g, ' ')).toBe('The 2 prices and budgets are not converted, and they read differently: JP¥25 becomes CHF 0.25.');
+    await setLocale('fr');
+    try { expect(currencyChange(2, 'CHF', 'JPY')).toMatch(/^Les 2\u00a0prix et budgets ne sont pas convertis et se lisent autrement : 25,00\s?CHF devient 2\s?500\s?JPY\.$/); } finally { await setLocale('en'); }
+  });
+
   it('one price in the singular, and in French', async () => {
-    render(h(HouseholdPage), household({ prices: 1 }));
+    render(h(HouseholdPage), household({ amounts: 1 }));
     await wait(0);
     choose('EUR');
     await save();
-    expect(page()).toContain('The 1 price keeps its number. Nothing is converted.');
+    expect(page()).toContain('The one price or budget keeps its number. Nothing is converted.');
     await press('Keep CHF');
     await setLocale('fr');
     try {
@@ -277,7 +329,7 @@ describe('Family settings: the currency', () => {
       choose('EUR');
       await save();
       expect(page()).toContain('Passer la devise en EUR ?');
-      expect(page()).toContain('Les 37 prix gardent leur nombre. Rien n’est converti.');
+      expect(page()).toContain('Les 37 prix et budgets gardent leur nombre. Rien n’est converti.');
     } finally { await setLocale('en'); }
   });
 });

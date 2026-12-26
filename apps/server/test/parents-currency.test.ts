@@ -1,12 +1,13 @@
 // Slice 1.4, the server's part: a kid's parents changed on Family settings are audited (`managers_changed`) and whoever
-// is newly made a parent is told (`parent_made`, while they still are one); an admin's household answer says how many
-// prices keep their numbers when the currency changes, counting only the prices that admin sees.
-import { eq } from 'drizzle-orm';
+// is newly made a parent is told (`parent_made`, while they still are one, once per kid); an admin's household answer
+// says how many amounts keep their numbers when the currency changes (wish prices, group-gift targets, draw budgets),
+// counting only what that admin sees.
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { fakeWebAuthn, household, ORIGIN, sessionCookie, standalone } from './helpers';
+import { fakeWebAuthn, household, ORIGIN, sessionCookie, standalone, withDraws } from './helpers';
 
 // Alex is an admin, Sam and Robin grown-ups, Mia (Sam's) and Leo kids.
 let built: BuiltApp;
@@ -54,6 +55,22 @@ describe('a kid\'s parents, ticked by an admin', () => {
     expect(audits('p_mia')).toEqual([]);
   });
 
+  it('a tick undone and done again while the first is unread tells nothing new; once read, the latest only shows', async () => {
+    const rows = () => db.select().from(t.notice).where(and(eq(t.notice.personId, 'p_robin'), eq(t.notice.kind, 'parent_made'))).all();
+    await parents('p_alex', 'p_mia', ['p_sam', 'p_robin']);
+    await parents('p_alex', 'p_mia', ['p_sam']);
+    await parents('p_alex', 'p_mia', ['p_sam', 'p_robin']);
+    expect(await told('p_robin')).toEqual([['p_mia', 'p_alex']]);
+    expect(rows()).toHaveLength(1);
+    db.update(t.notice).set({ readAt: new Date().toISOString() }).where(eq(t.notice.personId, 'p_robin')).run();
+    await parents('p_alex', 'p_mia', ['p_sam']);
+    await parents('p_alex', 'p_mia', ['p_sam', 'p_robin']);
+    await built.pusher.idle();
+    expect(rows()).toHaveLength(2);
+    const shown = (await send('p_robin', 'GET', '/notices')).json() as { notices: { kind: string; read: boolean }[]; unread: number };
+    expect(shown.notices.filter((n) => n.kind === 'parent_made')).toEqual([expect.objectContaining({ read: false })]);
+  });
+
   it('a refused change writes nothing: a grown-up who is no admin, a kid as a parent', async () => {
     expect((await parents('p_sam', 'p_mia', ['p_sam', 'p_robin'])).statusCode).toBe(403);
     expect((await parents('p_alex', 'p_mia', ['p_leo'])).statusCode).toBe(400);
@@ -62,24 +79,40 @@ describe('a kid\'s parents, ticked by an admin', () => {
   });
 });
 
-describe('how many prices keep their numbers', () => {
+describe('how many amounts keep their numbers', () => {
   beforeEach(() => {
     for (const id of ['w_alex_tent', 'w_sam_book', 'w_mia_bike', 'w_sug_for_mia']) db.update(t.wish).set({ priceMinor: 2500, priceCurrency: 'CHF' }).where(eq(t.wish.id, id)).run();
   });
-  const prices = async (who: string) => (await send(who, 'GET', '/household')).json().prices;
+  const amounts = async (who: string) => (await send(who, 'GET', '/household')).json().amounts;
 
-  it('an admin reads the prices they see: not a suggestion for a kid whose parent is someone else', async () => {
-    expect(await prices('p_alex')).toBe(3);
+  it('an admin reads the prices and group-gift targets they see: not a suggestion for a kid whose parent is someone else', async () => {
+    // three prices, and the group gift for Sam's pan that Alex organises
+    expect(await amounts('p_alex')).toBe(4);
+  });
+
+  it('a draw budget counts, so a household with only a budget is asked too', async () => {
+    withDraws(db);
+    db.update(t.wish).set({ priceMinor: null, priceCurrency: null }).run();
+    db.delete(t.groupGift).run();
+    expect(await amounts('p_alex')).toBe(0);
+    db.update(t.draw).set({ budgetMinor: 5000, budgetCurrency: 'CHF' }).where(eq(t.draw.id, 'd_xmas')).run();
+    expect(await amounts('p_alex')).toBe(1);
+  });
+
+  it('a group gift its admin may not see (one for their own wish) is not counted', async () => {
+    db.update(t.person).set({ role: 'admin' }).where(eq(t.person.id, 'p_sam')).run();
+    // Sam sees all four prices (the suggestion for Mia too: he is her parent), not the group gift for his own pan
+    expect(await amounts('p_sam')).toBe(4);
   });
 
   it('nobody but an admin reads it', async () => {
-    expect(await prices('p_sam')).toBeNull();
-    expect(await prices('p_mia')).toBeNull();
+    expect(await amounts('p_sam')).toBeNull();
+    expect(await amounts('p_mia')).toBeNull();
   });
 
   it('a currency must be one the runtime knows: three capitals are not enough', async () => {
     expect((await send('p_alex', 'PATCH', '/household', { currency: 'XYZ' })).statusCode).toBe(400);
     expect((await send('p_alex', 'PATCH', '/household', { currency: 'EUR' })).statusCode).toBe(200);
-    expect((await send('p_alex', 'GET', '/household')).json()).toMatchObject({ currency: 'EUR', prices: 3 });
+    expect((await send('p_alex', 'GET', '/household')).json()).toMatchObject({ currency: 'EUR', amounts: 4 });
   });
 });
