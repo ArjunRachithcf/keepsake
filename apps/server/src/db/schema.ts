@@ -71,7 +71,7 @@ export const setting = sqliteTable('setting', {
 
 // Standalone sign-in (Philobiblos ADR 0010): passkeys, sessions and one-time links. Tokens are stored as SHA-256.
 /**
- * An admin's reset of someone's passkeys (Gate routes M1, decided by Arjun): it happens once a second admin says yes
+ * An admin's reset of someone's passkeys (Gate routes M1, decided by the owner): it happens once a second admin says yes
  * or, in a household with one admin, a day after it was asked (`notBefore`). The person and the other admins are told
  * when it is asked; the person and the people of their open draws when it is done.
  */
