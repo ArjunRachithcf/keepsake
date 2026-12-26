@@ -1417,6 +1417,11 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-link-row[disabled] { cursor: default; }
 .ks-link-row .is-asked { color: var(--k-link); font-weight: 600; }
 .ks-link-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+/* a stopped link is history: its name in the muted colour, so it never reads as one that still works (slice 1.5) */
+.row.ks-link.is-stopped .row-title { color: var(--k-mute); }
+/* the make-link sheet's word when the end comes before a celebration, with the way to a later end under it */
+.ks-link-before { display: grid; gap: 8px; justify-items: start; }
+.ks-link-before .notice { justify-self: stretch; }
 .ks-guest-first { max-width: 520px; font-size: 1.0625rem; line-height: 1.3530; }
 .ks-guest-small { color: var(--text-2); font-size: 0.9375rem; line-height: 1.3334; }
 .ks-guest-by { padding: 14px var(--k-side); font-size: 1rem; line-height: 1.375; }

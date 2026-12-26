@@ -126,8 +126,15 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
  * answer and a guest's page name the household's place right after its zone (`placeName`, null until an admin names it).
  * Slice 1.4: the household's answer says, right after its currency, how many amounts keep their numbers if it changes
  * (`amounts`: wish prices, group-gift targets and draw budgets): for Alex, its one admin, what he sees of the seeded
- * household; null for everyone else.
+ * household; null for everyone else. Slice 1.5: a guest link names who made it (`madeBy`) and who stopped it
+ * (`revokedBy`, null for every seeded link); a share link's end lists the person's celebrations in the next 30 days
+ * (`soon`).
  */
+/** Who made each of `seeded`'s links (slice 1.5's `GuestLink.madeBy`). */
+const MADE_BY: Record<string, { id: string; name: string }> = { l_robin: { id: 'p_sam', name: 'Sam' }, l_sam: { id: 'p_alex', name: 'Alex' }, l_leo: { id: 'p_alex', name: 'Alex' } };
+/** Each person's celebrations in the 30 days after 10 December 2026 (slice 1.5's `ShareUntil.soon`). */
+const COUSINS = [{ name: 'Cousins\' exchange', day: '2026-12-20' }, { name: 'Christmas', day: '2026-12-24' }];
+const SOON: Record<string, { name: string; day: string }[]> = { p_alex: COUSINS, p_sam: COUSINS, p_robin: COUSINS, p_mia: [COUSINS[1]!], p_leo: [COUSINS[1]!], p_gone: [] };
 /** The amounts Alex sees in `seeded` (slice 1.4's `Household.amounts`): six wish prices, two group gifts, one budget. */
 const ALEX_AMOUNTS = 9;
 export function sinceSnapshot(snapshot: string): string {
@@ -142,6 +149,14 @@ export function sinceSnapshot(snapshot: string): string {
       for (const k of after) delete o[k];
       o.placeName = null;
       for (const [k, x] of moved) o[k] = x;
+    }
+    // Slice 1.5: a link names who made it and who stopped it (after `holds`); a share link's end lists the person's
+    // celebrations in the next 30 days (after its celebration).
+    if ('reissueCount' in o && 'holds' in o && !('madeBy' in o)) { o.madeBy = MADE_BY[o.id as string] ?? null; o.revokedBy = null; }
+    for (const k of ['shareUntil', 'until']) {
+      const until = o[k] as Record<string, unknown> | null | undefined;
+      const person = (o.person as { id?: string } | null | undefined)?.id;
+      if (until && typeof until === 'object' && !('soon' in until) && person) until.soon = SOON[person] ?? [];
     }
     if ('addFromLink' in o && 'currency' in o && !('amounts' in o)) {
       const after = Object.keys(o).slice(Object.keys(o).indexOf('currency') + 1);

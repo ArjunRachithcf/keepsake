@@ -59,7 +59,8 @@ export function HouseholdPage() {
   // What signs people in under HomersLab, by the name its household gives it (KEEPSAKE_EDGE_NAME).
   const edge = household.edgeName ?? DEFAULT_EDGE_NAME;
   useEffect(() => { api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setCelebrations(c.upcoming), () => undefined); }, []);
-  useEffect(() => { api<{ links: unknown[] }>('/links').then((l) => setLinks(l.links.length), () => undefined); }, []);
+  // The links that still stand: a stopped one is history in the list below (slice 1.5).
+  useEffect(() => { api<{ links: { revokedAt: string | null }[] }>('/links').then((l) => setLinks(l.links.filter((x) => !x.revokedAt).length), () => undefined); }, []);
   const run = async (f: () => Promise<unknown>) => {
     setError(null);
     try { await f(); await reload(); } catch (e) { setError(message(e)); }

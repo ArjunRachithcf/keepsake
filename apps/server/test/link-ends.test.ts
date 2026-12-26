@@ -38,7 +38,7 @@ describe('how long, and how often', () => {
     const last = new Date(Date.parse(link.endsAt as string) - 1).toISOString().slice(0, 10);
     expect({ last, opens: link.maxOpens }).toEqual({ last: shareUntil.day, opens: 20 });
     const next = (await by('alex').send('GET', '/people/p_robin')).json().celebrations[0];
-    expect(shareUntil).toEqual({ celebration: next.name, day: new Date(Date.parse(next.nextDate) + 7 * 24 * HOUR).toISOString().slice(0, 10) });
+    expect(shareUntil).toMatchObject({ celebration: next.name, day: new Date(Date.parse(next.nextDate) + 7 * 24 * HOUR).toISOString().slice(0, 10) });
     // Whoever may not share their wishes is told nothing about it.
     expect((await by('robin').send('GET', '/people/p_robin')).json().shareUntil).toBeNull();
     expect((await by('mia').send('GET', '/people/p_robin')).json().shareUntil).toBeNull();
