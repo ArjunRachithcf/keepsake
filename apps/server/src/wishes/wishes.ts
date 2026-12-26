@@ -247,33 +247,38 @@ function withGift(db: Db, ids: string[]): Set<string> {
   ]);
 }
 
+/** The most recently removed first; one order for what is kept (`keepRemovedWithin`) and what is listed (`removedFor`). */
+const byRemoved = (a: Pick<Wish, 'id' | 'removedAt'>, b: Pick<Wish, 'id' | 'removedAt'>) =>
+  (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || a.id.localeCompare(b.id);
+
 /** Deletes a person's removed wishes with no gift on them beyond the `MAX_REMOVED_SHOWN` most recently removed. */
 function keepRemovedWithin(db: Db, personId: string): void {
   const removed = db.select({ id: t.wish.id, removedAt: t.wish.removedAt }).from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all();
   const held = withGift(db, removed.map((w) => w.id));
   const over = removed.filter((w) => !held.has(w.id))
-    .sort((a, b) => (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || b.id.localeCompare(a.id))
-    .slice(MAX_REMOVED_SHOWN).map((w) => w.id);
+    .sort(byRemoved).slice(MAX_REMOVED_SHOWN).map((w) => w.id);
   if (over.length) db.delete(t.wish).where(inArray(t.wish.id, over)).run();
 }
 
 /**
  * Who sees a removed wish under "Removed by", and may put it back: whoever keeps its person (a kid's parents; the
- * admins when none is set), never the kid themselves (slice 1.13). A kid who has become a grown-up keeps their own:
- * nobody else keeps them now, and nothing of a gift shows in a `RemovedWish`.
+ * admins when none is set), never the kid themselves (slice 1.13). A kid who has become a grown-up keeps their own, but
+ * only for the `REMOVED_DAYS` in which every removed wish is kept alike: past them only one with a gift on it is left
+ * (`purgeRemoved`), so showing it would tell them someone has a gift on it.
  */
-export function seesRemoved(db: Db, me: Person, w: Wish): boolean {
+export function seesRemoved(db: Db, me: Person, w: Wish, now: Date = new Date()): boolean {
   if (w.state !== 'removed') return false;
   const owner = getPerson(db, w.personId);
   if (!owner) return false;
-  return owner.id === me.id ? owner.role !== 'kid' : keeps(db, me, owner);
+  if (owner.id !== me.id) return keeps(db, me, owner);
+  return owner.role !== 'kid' && w.removedAt !== null && w.removedAt > purgedUpTo(now);
 }
 
 /** The removed wishes of a person the viewer keeps, the 100 most recently removed first; none for anyone else. */
-export function removedFor(db: Db, me: Person, personId: string): Wish[] {
+export function removedFor(db: Db, me: Person, personId: string, now: Date = new Date()): Wish[] {
   return db.select().from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all()
-    .filter((w) => seesRemoved(db, me, w))
-    .sort((a, b) => (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || a.id.localeCompare(b.id))
+    .filter((w) => seesRemoved(db, me, w, now))
+    .sort(byRemoved)
     .slice(0, MAX_REMOVED_SHOWN);
 }
 /** How many removed wishes a keeper's page lists, as for the other lists cut at 100. */
@@ -288,7 +293,8 @@ export const MAX_REMOVED_SHOWN = 100;
  */
 export function restoreWish(db: Db, me: Person, id: string): Wish {
   const w = getWish(db, id);
-  if (!w || !seesRemoved(db, me, w)) throw new Refused(404, 'no_such_wish');
+  // Only one listed under "Removed by": past the 100 most recent, one with no gift has gone (`keepRemovedWithin`).
+  if (!w || !removedFor(db, me, w.personId).some((x) => x.id === id)) throw new Refused(404, 'no_such_wish');
   checkRoom(db, w.personId);
   const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
   const state = mustGetPerson(db, w.personId).role === 'kid' ? w.removedFrom ?? 'listed' : 'listed';
@@ -304,6 +310,8 @@ export function restoreWish(db: Db, me: Person, id: string): Wish {
 
 /** How long a removed wish with nothing given on it is kept (ADR 0018). */
 export const REMOVED_DAYS = 30;
+/** A removed wish with no gift that was removed at or before this instant is gone, or goes at the next morning batch. */
+const purgedUpTo = (now: Date) => new Date(now.getTime() - REMOVED_DAYS * 86_400_000).toISOString();
 
 /**
  * Deletes the removed wishes whose 30 days are over and that carry no claim and no group gift (ADR 0018): a claim,
@@ -311,7 +319,7 @@ export const REMOVED_DAYS = 30;
  * gift does. Returns how many went.
  */
 export function purgeRemoved(db: Db, now: Date): number {
-  const before = new Date(now.getTime() - REMOVED_DAYS * 86_400_000).toISOString();
+  const before = purgedUpTo(now);
   const old = db.select({ id: t.wish.id, removedAt: t.wish.removedAt }).from(t.wish).where(eq(t.wish.state, 'removed')).all()
     .filter((w) => w.removedAt !== null && w.removedAt <= before).map((w) => w.id);
   if (!old.length) return 0;
@@ -352,10 +360,13 @@ export function orderWishes(db: Db, me: Person, personId: string, ids: string[],
     .orderBy(asc(t.wish.position), asc(t.wish.createdAt)).all().map((r) => r.id);
   const seen = new Set(visible(owner.id));
   const mine = all.filter((x) => seen.has(x));
-  if (ids.length !== mine.length || new Set(ids).size !== ids.length || !ids.every((x) => mine.includes(x))) {
+  // One a kid removed that the viewer still sees as it was (slice 1.13) is on their page, so it may come along; it has
+  // no place on the list to take, so it is left out of the order.
+  const sent = ids.filter((x) => all.includes(x) || !seen.has(x));
+  if (sent.length !== mine.length || new Set(ids).size !== ids.length || !sent.every((x) => mine.includes(x))) {
     throw new Refused(400, 'wish_ids_each_once');
   }
-  const next = [...ids];
+  const next = [...sent];
   const order = all.map((x) => (seen.has(x) ? next.shift()! : x));
   db.transaction((tx) => order.forEach((wid, i) => tx.update(t.wish).set({ position: i }).where(eq(t.wish.id, wid)).run()));
 }

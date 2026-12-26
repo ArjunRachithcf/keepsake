@@ -142,7 +142,9 @@ describe('the answers, state by state', () => {
     for (const owner of ['p_alex', 'p_sam', 'p_mia', 'p_leo']) for (const addedBy of [owner, 'p_robin']) {
       const id = `w_x_${owner}_${addedBy}`;
       ids.push(id);
-      put(id, owner, state, { addedBy, celebrationId: owner === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF' });
+      // A removed one as a kid's removal leaves it, just now (a grown-up sees their own for 30 days, kid-removal.test.ts).
+      const removal = state === 'removed' ? { removedAt: new Date().toISOString(), removedBy: owner, removedFrom: 'listed' as const } : {};
+      put(id, owner, state, { addedBy, celebrationId: owner === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF', ...removal });
     }
     const bodies = await everything();
     const seenBy = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k.split(' ')[0]!);

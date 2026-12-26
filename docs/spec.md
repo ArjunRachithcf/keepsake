@@ -351,8 +351,8 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   was, to give, release or settle it; the kid's parents see "Removed by {kid}" on the kid's page with "Put it back",
   which brings it back as it was, claims included; what the kid already received keeps its thank-you; a kid's edit
   keeps a wish listed, but a kid's new picture still sends it back to a parent (ADR 0013), so that part stays open; a
-  parent may correct a kid's birthdate; a kid who grows up keeps their own removed wishes. The notices (parents,
-  givers) come with 4.6 (ADR 0018).
+  parent may correct a kid's birthdate; a kid who grows up keeps their own removed wishes for 30 days. The notices
+  (parents, givers) come with 4.6 (ADR 0018).
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

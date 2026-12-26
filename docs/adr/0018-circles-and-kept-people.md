@@ -139,7 +139,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
   30 days are over).
 - **A kid who becomes a grown-up** keeps their own removed wishes: nobody else keeps them now, so they see them under
   "Removed by you" on their own page and may put one back (listed: a grown-up's wish needs no yes); its givers still see
-  it meanwhile. Nothing of a gift shows in a `RemovedWish`, so this tells them nothing about who gives what.
+  it meanwhile. Nothing of a gift shows in a `RemovedWish`, but after 30 days only one with a gift on it is left, so
+  they see and put back only those removed in the last 30 days (an older one is a 404, as for a missing wish); one kept
+  for its gift stays for its givers. The 100-most-recent cut keeps and lists in one order, so it shows nothing either.
 - **What stays open of 3.2 C:** a kid's new or dropped picture on a listed wish still sends it back to a parent (ADR
   0013), and while it waits its givers do not see it, though their claim is kept and comes back with the parent's yes.
   Whether a kid's picture should keep a wish listed is a change to ADR 0013, left to its own decision.

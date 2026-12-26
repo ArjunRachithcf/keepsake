@@ -6,7 +6,7 @@
 // "Removed by {kid}" and may put it back, to the state it was removed from, with the giver's claim intact. A kid's edit
 // keeps a listed wish listed; a kid's new picture still sends it back to a parent (ADR 0013), and a waiting wish
 // removed is kept too, so that cannot get round "Put it back". A removed wish with no gift goes 30 days later (and
-// beyond the 100 most recent at once); one with a gift stays. A kid who grows up keeps their own.
+// beyond the 100 most recent at once); one with a gift stays. A kid who grows up keeps their own for those 30 days.
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -325,6 +325,49 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     expect((await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_mia_slime/restore'))).json().state).toBe('listed');
   });
 
+  it('a grown-up who removed it as a kid sees it for 30 days only: past them, whether someone has a gift on it changes nothing they read', async () => {
+    const [plain, claimed] = [await home(), await home()];
+    await ok(as(claimed, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    for (const h of [plain, claimed]) {
+      await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+      await ok(as(h, 'p_alex').send('PATCH', '/api/people/p_mia', { role: 'adult' }));
+    }
+    // Within the 30 days, every removed wish is kept alike: she sees hers either way.
+    vi.setSystemTime(new Date(Date.parse('2026-12-10T09:00:00.000Z') + (REMOVED_DAYS - 1) * 86_400_000));
+    for (const h of [plain, claimed]) h.built.morning(new Date());
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    expect((await as(claimed, 'p_mia').get('/api/people/p_mia')).json().removed.map((w: { id: string }) => w.id)).toEqual(['w_mia_bike']);
+    // On day 30 the one with no gift goes (at the next morning batch); she no longer sees the one with a gift either,
+    // before that batch and after it, and cannot put it back.
+    vi.setSystemTime(new Date(Date.parse('2026-12-10T09:00:00.000Z') + REMOVED_DAYS * 86_400_000));
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    vi.setSystemTime(new Date('2027-01-20T09:00:00.000Z'));
+    for (const h of [plain, claimed]) h.built.morning(new Date());
+    expect([getWish(plain.db, 'w_mia_bike'), getWish(claimed.db, 'w_mia_bike')?.state]).toEqual([undefined, 'removed']);
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    expect((await as(claimed, 'p_mia').get('/api/people/p_mia')).json()).not.toHaveProperty('removed');
+    for (const h of [plain, claimed]) {
+      const [r, missing] = [await as(h, 'p_mia').send('POST', '/api/wishes/w_mia_bike/restore'), await as(h, 'p_mia').send('POST', '/api/wishes/w_nothing/restore')];
+      expect([r.statusCode, r.json()]).toEqual([missing.statusCode, missing.json()]);
+    }
+    // Its giver still sees it, as it was.
+    expect((await as(claimed, 'p_robin').get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id)).toContain('w_mia_bike');
+  });
+
+  it('puts back only one listed under "Removed by": past the 100 most recent, as for no wish', async () => {
+    const h = await home();
+    await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    h.db.update(t.wish).set({ state: 'removed', removedBy: 'p_mia', removedFrom: 'listed', removedAt: NOW }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    h.db.insert(t.wish).values(Array.from({ length: MAX_REMOVED_SHOWN }, (_, i) => ({
+      id: `w_gone_${String(i).padStart(3, '0')}`, personId: 'p_mia', name: `Wish ${i}`, state: 'removed' as const, position: 0, addedBy: 'p_mia',
+      removedBy: 'p_mia', removedFrom: 'listed' as const, removedAt: new Date(Date.parse(NOW) + (i + 1) * 60_000).toISOString(), createdAt: NOW, updatedAt: NOW,
+    }))).run();
+    expect((await as(h, 'p_sam').get('/api/people/p_mia')).json().removed.map((w: { id: string }) => w.id)).not.toContain('w_mia_bike');
+    expect((await as(h, 'p_sam').send('POST', '/api/wishes/w_mia_bike/restore')).statusCode).toBe(404);
+    expect(getWish(h.db, 'w_mia_bike')!.state).toBe('removed');
+    await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_gone_000/restore'));
+  });
+
   it('lists the 100 most recently removed', async () => {
     const h = await home();
     h.db.insert(t.wish).values(Array.from({ length: MAX_REMOVED_SHOWN + 5 }, (_, i) => ({
@@ -349,6 +392,28 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     const r = await as(h, 'p_sam').send('POST', '/api/wishes/w_mia_bike/restore');
     expect([r.statusCode, r.json().code]).toEqual([409, 'list_full']);
     expect(getWish(h.db, 'w_mia_bike')!.state).toBe('removed');
+  });
+});
+
+describe('ordering a kid\'s list', () => {
+  it('a parent with a gift on one she removed sends her list as their page shows it; that one takes no place', async () => {
+    const h = await home();
+    await ok(as(h, 'p_sam').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    const sam = as(h, 'p_sam');
+    const ids = (await sam.get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id) as string[];
+    expect(ids).toContain('w_mia_bike');
+    const position = getWish(h.db, 'w_mia_bike')!.position;
+    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: [...ids].reverse() })).statusCode).toBe(204);
+    expect((await sam.send('PUT', '/api/people/p_mia/wish-order', { wishIds: ids.filter((x) => x !== 'w_mia_bike') })).statusCode).toBe(204);
+    expect(getWish(h.db, 'w_mia_bike')).toMatchObject({ state: 'removed', position });
+    // Her other parent, with no gift on it, cannot send it: as for no wish.
+    h.db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_alex' }).run();
+    const alex = as(h, 'p_alex');
+    const theirs = (await alex.get('/api/people/p_mia')).json().wishes.map((w: { id: string }) => w.id) as string[];
+    expect(theirs).not.toContain('w_mia_bike');
+    expect((await alex.send('PUT', '/api/people/p_mia/wish-order', { wishIds: [...theirs, 'w_mia_bike'] })).statusCode).toBe(400);
+    expect((await alex.send('PUT', '/api/people/p_mia/wish-order', { wishIds: theirs })).statusCode).toBe(204);
   });
 });
 

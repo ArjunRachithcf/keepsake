@@ -585,7 +585,7 @@ export interface paths {
         put?: never;
         /**
          * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
-         * @description It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid), and for a wish that is not removed. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
+         * @description It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after each removal), and for a wish that is not removed or not among the 100 most recently removed that the caller is shown. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
          */
         post: operations["restoreWish"];
         delete?: never;
@@ -2677,7 +2677,7 @@ export interface components {
             wishes: components["schemas"]["Wish"][];
             /** @description Whether the caller keeps this person's list and profile */
             keeps: boolean;
-            /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid), and only when there is one; absent otherwise */
+            /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
         };
         RemovedWish: {

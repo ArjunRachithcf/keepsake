@@ -547,7 +547,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   return {
     /**
      * The ids of a person's wishes the viewer orders: their list as this viewer sees it (Gate surprise L2: a received
-     * wish is gone from its person's list, so it is not theirs to order). Never sent: wishes.ts checks an order with it.
+     * wish is gone from its person's list, so it is not theirs to order; one a kid removed that its giver still sees as
+     * it was is on it, as on their page, and wishes.ts leaves it out of the order, slice 1.13). Never sent: wishes.ts
+     * checks an order with it.
      */
     orderable: (personId: string): string[] => present(seen(wishesOf(db, [personId])))
       .filter(({ w }) => w.state === 'listed' || w.state === 'awaiting_parent').map(({ w }) => w.id),

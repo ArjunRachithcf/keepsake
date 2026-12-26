@@ -49,7 +49,7 @@ export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChang
   );
 }
 
-/** Theirs to set, or a parent's for a kid who has never signed in (`setsBirthday`: the server decides). */
+/** Theirs to set, or for a kid their parents' too, signed in or not (`setsBirthday`: the server decides). */
 export function BirthdayForm({ person, onDone, save: saveWord = 'Save' }: { person: Person; onDone: () => void; save?: string }) {
   const { me, reload } = useHousehold();
   const was = person.birthday;

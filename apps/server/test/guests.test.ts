@@ -851,6 +851,22 @@ describe('a wish waiting for a parent, or removed by a kid, stays within a guest
     expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true, state: 'bought' })]);
   });
 
+  it('a kid\'s removal: a revoked link\'s claim settles as on any wish, one only claimed goes and one bought stays unnamed', async () => {
+    const [claimedOnly, bought] = [await home(), await home()];
+    for (const h of [claimedOnly, bought]) await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(bought, 'gM').send('PATCH', '/api/guest/wishes/w_mia_bike/claim', { state: 'bought' }));
+    for (const h of [claimedOnly, bought]) {
+      await ok(as(h, 'mia').send('DELETE', '/api/wishes/w_mia_bike'));
+      expect((await as(h, 'sam').send('DELETE', '/api/links/l_gM')).statusCode).toBe(204);
+    }
+    const left = (h: Home) => h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.guestId, c.state]);
+    expect([left(claimedOnly), left(bought)]).toEqual([[], [[null, 'bought']]]);
+    // So one only claimed no longer keeps it: it goes 30 days later; one bought stays with its gift.
+    for (const h of [claimedOnly, bought]) h.built.morning(new Date(Date.now() + 31 * 86_400_000));
+    const state = (h: Home) => h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()?.state;
+    expect([state(claimedOnly), state(bought)]).toEqual([undefined, 'removed']);
+  });
+
   it('a kid\'s removal: a guest who releases their claim no longer sees it; a guest with none never did', async () => {
     const h = await home();
     await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
