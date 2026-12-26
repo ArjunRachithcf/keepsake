@@ -59,6 +59,63 @@ const messages = {
   'removed.footSelf': 'You took these off your list. Put one back and it is on your list again, as it was.',
   'removed.putBackLabelSelf': 'Put it back: {wish}, on your list',
   'removed.backToastSelf': '{wish} is back on your list.',
+
+  // who says yes for a kid (slice 1.3): a suggestion for a kid, a question to a kid and its answer are the kid's
+  // parents' to settle (the admins' while the kid has none, as the server's managesKid has it), never the kid's alone,
+  // and a parent who reads about them reads the kid's name, not "you". {kid} is the kid's name; {who} says who decides:
+  // parent or parents (the kid's), admin or admins (none chosen), so a sentence never says "one of" a single person;
+  // {names} is their names ("Anne or Léo"); {when} is the morning batch's day and time ("25 Dec at 08:00")
+  'suggest.about': 'A suggestion: {name} says yes or no before it is on their list.',
+  'suggest.aboutKid': 'A suggestion: {who, select, parent {{kid}’s parent, {names}, says} admin {the admin, {names}, says} admins {one of the admins ({names}) says} other {one of {kid}’s parents ({names}) says}} yes before it joins {kid}’s list.',
+  // on My wishes, above the suggestions for the reader: a kid's yes is not the last one
+  'suggested.foot': 'Say yes and it joins your list.',
+  'suggested.foot@kid': 'Say yes, and a grown-up who looks after your list says yes too. Then it joins your list.',
+  // the Ask sheet (questions.tsx); a kid's question reaches the kid's parents, who answer it, and the kid never sees it
+  'ask.sentSub': '{name} gets it {when}, with the morning’s other questions. You’ll see the answer on {name}’s page.',
+  'ask.sentSubKid': '{who, select, admins {The admins get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions. You’ll see the answer on {kid}’s page.',
+  'ask.anonymous': '{name} never learns it was you. Nobody else does either.',
+  'ask.anonymousKid': 'Nobody learns it was you, {who, select, admins {the admins} other {{kid}’s parents}} included.',
+  'ask.oneAnswer': 'No chat: everyone giving to {name} sees it.',
+  'ask.oneAnswerKid': 'No chat: {who, select, admins {the admins answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees it.',
+  // a question as a giver sees it on a person's page: waiting, or turned down
+  'question.reaches': 'Gets it {when}, with the morning’s other questions',
+  'question.reachesKid': '{who, select, admins {The admins get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
+  'question.declined': 'They’d rather not say',
+  'question.declinedKid': '{who, select, admins {The admins would} other {{kid}’s parents would}} rather not say',
+  'question.foot': 'Asked anonymously: nobody learns who asked, {name} included. Everyone giving to {name} sees the answers.',
+  'question.footKid': 'Asked anonymously: nobody learns who asked. {who, select, admins {The admins answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees the answers.',
+  'question.takeBackBody': '“{question}” never reaches {name}.',
+  'question.takeBackBodyKid': '“{question}” never reaches {who, select, admins {the admins} other {{kid}’s parents}}.',
+  // the questions waiting on My wishes: one's own, and those for the kids one answers for ({names}: "Ada and Tom")
+  'question.homeFoot': 'Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.',
+  'question.homeFootKids': 'Someone giving to {names} asked, and you are the one who answers. You never learn who asked, and nobody else does. Everyone giving to {names} sees your answer.',
+  'question.homeFootBoth': 'Someone giving to you or to {names} asked. You never learn who, and nobody else does. Everyone giving to the one it is about sees your answer.',
+  'question.answerHint': 'One answer: everyone giving to you sees it.',
+  'question.answerHintKid': 'One answer, for {kid}: everyone giving to {kid} sees it. {kid} does not.',
+  // notices (notify.tsx) about a question: a kid's reaches the parent, and a parent answers it
+  'notice.question': 'A question reached you',
+  'notice.questionFor': 'A question for {name} reached you',
+  'notice.answered': '{name} answered your question',
+  'notice.answeredKid': 'Your question for {name} has an answer',
+  // the gifts that came, after a celebration: the reader's, and for a parent a kid's ({celebration} is its name)
+  'notice.sayThanks': 'The gifts for {celebration} are here: say thank you',
+  'notice.sayThanksAny': 'Gifts are here: say thank you',
+  // two birthdays on one day: whoever asked may be a kid's parent, and the birthday asked about a kid's
+  // ({name} is whose birthday asks, {celebration} the reader's side of it: "Ada’s birthday")
+  'notice.birthdayAsked': '{name}’s birthday is on the same day as {celebration}: celebrate them together?',
+  'notice.birthdayAskedAny': '{name}’s birthday is on the same day as one of yours: celebrate them together?',
+  // gifts received (My wishes): a parent's include their kids' ({names}: "Ada and Tom")
+  'received.title': 'You received',
+  'received.titleKids': 'Received by {names}',
+  'received.titleBoth': 'You and {names} received',
+  // whether a kid adds photos of their own (pages/Person.tsx), for whoever keeps the kid; {names} the other parents
+  // ("Léo"), or the other admins while the kid has none
+  'photos.title': 'Photos',
+  'photos.kidMay': '{kid} may add their own photos',
+  'photos.onYou': 'You still say yes to each of {kid}’s wishes, with its photo.',
+  'photos.onOthers': 'You or {names} still say yes to each of {kid}’s wishes, with its photo.',
+  'photos.off': 'Pictures from shops come either way.',
+
   // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own wish (listed or waiting for
   // a parent), which whoever looks after their list can put back (only kids read it); removeGone: anyone else's
   // removal, which deletes it

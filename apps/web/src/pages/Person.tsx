@@ -9,8 +9,8 @@ import { api, message, type Celebration, type PersonPage, type Profile, type Rem
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, type Tone } from '../blocks';
-import { ago, since } from '../format';
-import { useHousehold } from '../household';
+import { ago, eitherOf, since } from '../format';
+import { decidersOf, groupOf, useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
@@ -78,6 +78,8 @@ export function Person({ id }: { id: string }) {
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = page.keeps ? `Add a wish for ${p.name}` : `Suggest a wish for ${p.name}`;
   const canRemove = p.canRemove;
+  // a kid's questions reach their parents, who answer them (slice 1.3)
+  const kidAnswers = p.role === 'kid' ? groupOf(decidersOf(p, household.people)) : undefined;
 
   const signOutKid = async () => {
     if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
@@ -120,7 +122,7 @@ export function Person({ id }: { id: string }) {
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
-          {page.questions && <QuestionsGroup name={p.name} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
+          {page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
           {hasProfile ? (
@@ -149,7 +151,7 @@ export function Person({ id }: { id: string }) {
       </div>
 
       </div>
-      {canAsk && <AskSheet name={p.name} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
+      {canAsk && <AskSheet name={p.name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
       <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? 'Your birthday' : `${p.name}’s birthday`) : sheet === 'profile' ? 'Sizes and likes' : sheet && typeof sheet === 'object' && sheet.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
@@ -194,8 +196,13 @@ function RemovedGroup({ kid, self, removed, onChanged }: { kid: string; self: bo
   );
 }
 
-/** Whether a kid adds photos of their own: their parents decide. The shop's pictures come either way. */
+/**
+ * Whether a kid adds photos of their own: their parents decide. The shop's pictures come either way. Only a kid's
+ * keepers see it; each wish still waits for one of them, so the line names the others beside "you" (slice 1.3).
+ */
 function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: () => Promise<unknown> }) {
+  const { me, household, who } = useHousehold();
+  const others = decidersOf(kid, household.people).ids.filter((x) => x !== me.id).map((x) => who(x).name);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const set = async (allowed: boolean) => {
@@ -204,8 +211,9 @@ function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: (
     try { await api(`/people/${kid.id}/own-photos`, { method: 'PUT', body: { allowed } }); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   return (
-    <Group title="Photos">
-      <Switch row label={`${kid.name} may add their own photos`} hint={kid.ownPhotos ? 'You still say yes to each wish, with its photo.' : 'Pictures from shops come either way.'} checked={kid.ownPhotos} disabled={busy} onChange={(v) => void set(v)} />
+    <Group title={t('photos.title')}>
+      <Switch row label={t('photos.kidMay', { kid: kid.name })}
+        hint={!kid.ownPhotos ? t('photos.off') : others.length ? t('photos.onOthers', { kid: kid.name, names: eitherOf(others) }) : t('photos.onYou', { kid: kid.name })} checked={kid.ownPhotos} disabled={busy} onChange={(v) => void set(v)} />
       {error && <li className="row"><span className="row-error" role="alert">{error}</span></li>}
     </Group>
   );

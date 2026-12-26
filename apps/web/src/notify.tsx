@@ -15,15 +15,20 @@ import { t, useLocale } from './i18n';
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
 const unknownKind = (_kind: never): null => null;
 
-export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean): { text: string; to: string | null } | null {
+/**
+ * A notice's sentence and where it leads. `isKid`: whether someone is a kid, whose questions their parents answer
+ * (slice 1.3): a question for a kid reaches the parent, not the kid, and an answer to one is the parent's.
+ */
+export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false): { text: string; to: string | null } | null {
   const c = n.celebration;
   switch (n.kind) {
-    case 'question': return { text: n.person && !isMe(n.person.id) ? `A question reached ${n.person.name}` : 'A question reached you', to: '/' };
-    case 'answered': return { text: `${n.person?.name ?? 'Someone'} answered your question`, to: n.person ? `/family/${n.person.id}` : null };
+    case 'question': return { text: n.person && !isMe(n.person.id) ? t('notice.questionFor', { name: n.person.name }) : t('notice.question'), to: '/' };
+    case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: n.person ? `/family/${n.person.id}` : null };
     case 'draw': return { text: c ? `Names are drawn for ${c.name}: open yours` : 'Names are drawn: open yours', to: c ? `/celebrations/${c.id}` : null };
     case 'remind': return { text: n.person ? `${n.person.name}’s ${c?.name ?? 'celebration'} is coming` : `${c?.name ?? 'A celebration'} is coming`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
     case 'reveal': return { text: c ? `${c.name}: everyone’s draw is shown now` : 'A draw is shown now', to: c ? `/celebrations/${c.id}` : null };
-    case 'say_thanks': return { text: c ? `Your ${c.name} gifts are here: say thank you` : 'Gifts are here: say thank you', to: null };
+    // to the person, and to a kid's parents: the gifts may be the kid's
+    case 'say_thanks': return { text: c ? t('notice.sayThanks', { celebration: c.name }) : t('notice.sayThanksAny'), to: null };
     case 'thanked': return { text: `${n.person?.name ?? 'Someone'} thanked you`, to: null };
     // Gate routes M1: a reset of someone's sign-in, asked or done, and by whom.
     case 'reset_asked': return n.person && isMe(n.person.id)
@@ -40,7 +45,11 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: c ? `/celebrations/${c.id}` : null };
     case 'day_set': return { text: c ? `The day for ${c.name} is chosen` : 'A day is chosen', to: c ? `/celebrations/${c.id}` : null };
     case 'link_asked': return { text: `${n.guest ?? 'Someone'} asked for a new link to ${n.person ? `${n.person.name}’s wishes` : c ? `${c.name}’s draw` : 'a list'}`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
-    case 'birthday_asked': return { text: `${n.person?.name ?? 'Someone'} would like to celebrate your birthdays together`, to: '/' };
+    // a kid's parent may have asked, and the birthday asked about may be the reader's kid's
+    case 'birthday_asked': {
+      const name = n.person?.name ?? t('person.someone');
+      return { text: c ? t('notice.birthdayAsked', { name, celebration: c.name }) : t('notice.birthdayAskedAny', { name }), to: '/' };
+    }
     case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: c ? `/celebrations/${c.id}` : null };
     case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
     default: return unknownKind(n.kind);
@@ -49,13 +58,13 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
 
 /** The notices at the top of My wishes, while any is unread; "Mark seen" marks them read. */
 export function NoticesGroup({ refresh }: { refresh: number }) {
-  const { who, me } = useHousehold();
+  const { who, me, person } = useHousehold();
   const [data, setData] = useState<Notices | null>(null);
   const [all, setAll] = useState(false);
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
-  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? who(id).me : false)); return t ? [{ n, t }] : []; });
+  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid'); return t ? [{ n, t }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
   if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);

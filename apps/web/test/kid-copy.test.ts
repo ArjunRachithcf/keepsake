@@ -1,0 +1,219 @@
+// @vitest-environment happy-dom
+// Who decides for a kid, and the words about a child (slice 1.3): a suggestion for a kid waits for one of the kid's
+// parents (the admins while the kid has none), a question to a kid reaches the parents, who answer it, and a parent
+// who reads about a kid reads the kid's name, never "you" or the kid as the one deciding. A sweep of every string a
+// giver or a keeper sees about a kid, in English and in French.
+import { act, createElement as h, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AskedQuestion, Household, Notice, QuestionToAnswer } from '../src/api';
+import { AddingProvider } from '../src/adding';
+import { setDeviceZone, setTimeZone } from '../src/format';
+import { decidersOf, HouseholdContext, whoIn } from '../src/household';
+import { setLocale, setReader, t } from '../src/i18n';
+import { noticeText } from '../src/notify';
+import { MyWishes, receivedTitle } from '../src/pages/MyWishes';
+import { Person } from '../src/pages/Person';
+import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
+import { ConfirmHost } from '../src/ui';
+import { suggestionAbout, WishForm } from '../src/wish-form';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+const anne = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true };
+const robin = { id: 'p_robin', name: 'Robin', role: 'adult', managers: [], signsIn: true };
+const leo = { id: 'p_leo', name: 'Léo', role: 'adult', managers: [], signsIn: true };
+const ada = { id: 'p_ada', name: 'Ada', role: 'kid', managers: ['p_anne', 'p_robin'], signsIn: false, letsPhotos: false, ownPhotos: false, setsBirthday: false, canRemove: false, canInvite: false };
+const people = [anne, robin, leo, ada];
+const household = (me: typeof anne, over: Record<string, unknown> = {}) => ({ me, people, currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'UTC', placeName: null, ...over }) as unknown as Household;
+
+// what a sentence about a kid must never say: the kid deciding, the kid getting or answering a question
+const WRONG = [/Ada says yes/, /Ada gets it/, /Ada never learns/, /Ada answered/, /reached Ada/, /They’d rather not say/, /Ada dit oui/, /Ada la reçoit/, /Ada ne saura/];
+const sweep = (text: string) => { for (const w of WRONG) expect(text, String(w)).not.toMatch(w); };
+
+let root: Root;
+let host: HTMLDivElement;
+let answers: Record<string, unknown>;
+beforeEach(() => {
+  setTimeZone(null); setDeviceZone('UTC');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  answers = {};
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = url.replace(/^\/api/, '').split('?')[0]!;
+    const body = answers[path] ?? (path === '/celebrations' ? { upcoming: [], past: [] } : path === '/links' ? { links: [] } : path === '/notices' ? { notices: [] } : {});
+    return { status: 200, ok: true, type: 'basic', json: async () => body };
+  });
+});
+afterEach(async () => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); setReader({ kid: false }); await setLocale('en'); });
+const render = async (me: typeof anne, el: ReactElement, over: Record<string, unknown> = {}) => {
+  act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(me, over), reload: async () => undefined } }, h(AddingProvider, null, el, h(ConfirmHost)))));
+  await wait(30);
+  return document.body.textContent ?? '';
+};
+
+describe('who says yes to a suggestion for a kid', () => {
+  const who = (id: string) => whoIn(household(leo), id);
+  it('names the kid\'s parents, one of them, or the admins while the kid has none; never the kid', () => {
+    expect(suggestionAbout(robin, 'p_robin', people, 'p_leo', who)).toBe('A suggestion: Robin says yes or no before it is on their list.');
+    expect(suggestionAbout(ada, 'p_ada', people, 'p_leo', who)).toBe('A suggestion: one of Ada’s parents (Anne or Robin) says yes before it joins Ada’s list.');
+    expect(suggestionAbout({ ...ada, managers: ['p_anne'] }, 'p_ada', people, 'p_leo', who)).toBe('A suggestion: Ada’s parent, Anne, says yes before it joins Ada’s list.');
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who)).toBe('A suggestion: the admin, Anne, says yes before it joins Ada’s list.');
+    const twoAdmins = [...people.filter((p) => p.id !== 'p_robin'), { ...robin, role: 'admin' }];
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', twoAdmins, 'p_leo', who)).toBe('A suggestion: one of the admins (Anne or Robin) says yes before it joins Ada’s list.');
+  });
+
+  it('follows the server: managers when set (once each), else every admin', () => {
+    expect(decidersOf(ada, people)).toEqual({ ids: ['p_anne', 'p_robin'], who: 'parents' });
+    expect(decidersOf({ managers: ['p_robin', 'p_robin'] }, people)).toEqual({ ids: ['p_robin'], who: 'parent' });
+    expect(decidersOf({ managers: [] }, people)).toEqual({ ids: ['p_anne'], who: 'admin' });
+  });
+
+  it('in French', async () => {
+    await setLocale('fr');
+    expect(suggestionAbout(ada, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui d’un des parents d’Ada (Anne ou Robin) avant qu’elle rejoigne la liste d’Ada.');
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui de l’admin, Anne, avant qu’elle rejoigne la liste d’Ada.');
+  });
+
+  it('the wish form says it to a giver suggesting for a kid', async () => {
+    const text = await render(leo, h(WishForm, { personId: 'p_ada', celebrations: [], onDone: () => undefined }));
+    expect(document.querySelector('.ks-step-sub')!.textContent).toBe('A suggestion: one of Ada’s parents (Anne or Robin) says yes before it joins Ada’s list.');
+    sweep(text);
+  });
+
+  it('a kid reading the suggestions for them learns their yes is not the last one', () => {
+    expect(t('suggested.foot')).toBe('Say yes and it joins your list.');
+    setReader({ kid: true });
+    expect(t('suggested.foot')).toBe('Say yes, and a grown-up who looks after your list says yes too. Then it joins your list.');
+  });
+});
+
+describe('a question to a kid reaches the kid\'s parents', () => {
+  const q = (over: Partial<AskedQuestion>) => ({ id: 'q1', text: 'Wool or cotton?', on: '2026-12-25', state: 'waiting', answer: null, wish: null, mine: false, arrivesAt: null, ...over }) as AskedQuestion;
+
+  it('the Ask sheet promises it to them, and says so once sent', async () => {
+    answers['/people/p_ada/questions'] = q({ mine: true });
+    let text = await render(leo, h(AskSheet, { name: 'Ada', kid: 'parents', url: '/people/p_ada/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
+    expect(text).toContain('Nobody learns it was you, Ada’s parents included.');
+    expect(text).toContain('No chat: Ada’s parents answer for Ada, and everyone giving to Ada sees it.');
+    sweep(text);
+    const field = document.querySelector('textarea')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Wool or cotton?'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    await wait(0);
+    text = document.body.textContent ?? '';
+    expect(text).toMatch(/Ada’s parents get it 25 Dec at \d\d:\d\d, with the morning’s other questions\. You’ll see the answer on Ada’s page\./);
+    sweep(text);
+  });
+
+  it('a grown-up\'s Ask sheet is as it was', async () => {
+    const text = await render(anne, h(AskSheet, { name: 'Léo', url: '/people/p_leo/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
+    expect(text).toContain('Léo never learns it was you. Nobody else does either.');
+    expect(text).toContain('No chat: everyone giving to Léo sees it.');
+  });
+
+  it('on the kid\'s page: who it reaches, who turned it down, who answers', async () => {
+    const text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'parents', questions: [q({}), q({ id: 'q2', state: 'declined' })], onChanged: () => undefined }));
+    expect([...document.querySelectorAll('.row-sub')].map((s) => s.textContent)).toEqual([
+      expect.stringMatching(/^Ada’s parents get it 25 Dec at \d\d:\d\d, with the morning’s other questions$/),
+      'Ada’s parents would rather not say',
+    ]);
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Asked anonymously: nobody learns who asked. Ada’s parents answer for Ada, and everyone giving to Ada sees the answers.');
+    sweep(text);
+  });
+
+  it('while the kid has no parents chosen, the admins', async () => {
+    const text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'admins', questions: [q({ state: 'declined' })], onChanged: () => undefined }));
+    expect(text).toContain('The admins would rather not say');
+    expect(text).toContain('The admins answer for Ada');
+  });
+
+  it('the kid\'s page passes it on: a giver of a kid reads the parents in every question line', async () => {
+    answers['/people/p_ada'] = { person: ada, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false, reminder: null, shareUntil: null, questions: [q({ state: 'declined' })], ideas: [] };
+    const text = await render(leo, h(Person, { id: 'p_ada' }));
+    expect(text).toContain('Ada’s parents would rather not say');
+    expect(text).toContain('Ada’s parents answer for Ada');
+    sweep(text);
+  });
+
+  it('in French', async () => {
+    await setLocale('fr');
+    const text = await render(leo, h(QuestionsGroup, { name: 'Ada', kid: 'parents', questions: [q({ state: 'declined' })], onChanged: () => undefined }));
+    expect(text).toContain('Les parents d’Ada préfèrent ne pas répondre');
+    expect(text).toContain('Les parents d’Ada répondent pour Ada');
+    sweep(text);
+  });
+});
+
+describe('the questions a parent answers on My wishes', () => {
+  const q = (forId: string, name: string) => ({ id: `q_${forId}`, text: 'Which size?', on: '2026-12-24', for: { id: forId, name } }) as QuestionToAnswer;
+  const foot = async (qs: QuestionToAnswer[]) => {
+    await render(anne, h(HomeQuestions, { questions: qs, meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
+    return document.querySelector('.group-foot')!.textContent;
+  };
+  it('says whose they are: yours, your kid\'s, or both', async () => {
+    expect(await foot([q('p_anne', 'Anne')])).toBe('Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.');
+    expect(await foot([q('p_ada', 'Ada')])).toBe('Someone giving to Ada asked, and you are the one who answers. You never learn who asked, and nobody else does. Everyone giving to Ada sees your answer.');
+    expect(await foot([q('p_anne', 'Anne'), q('p_ada', 'Ada')])).toBe('Someone giving to you or to Ada asked. You never learn who, and nobody else does. Everyone giving to the one it is about sees your answer.');
+  });
+  it('answering for a kid says the kid never sees it', async () => {
+    await render(anne, h(HomeQuestions, { questions: [q('p_ada', 'Ada')], meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Answer')!.click(); });
+    await wait(0);
+    expect(document.body.textContent).toContain('One answer, for Ada: everyone giving to Ada sees it. Ada does not.');
+  });
+});
+
+describe('notices about a kid', () => {
+  const isMe = (id: string | undefined) => id === 'p_anne';
+  const isKid = (id: string) => id === 'p_ada';
+  const n = (kind: Notice['kind'], over: Partial<Notice> = {}) => ({ id: 'n1', kind, on: '2026-12-24', read: false, celebration: null, person: null, question: null, by: null, guest: null, ...over }) as Notice;
+  it('a question for a kid reached the parent; an answer to one is the parent\'s', () => {
+    expect(noticeText(n('question', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('A question for Ada reached you');
+    expect(noticeText(n('question', { person: { id: 'p_anne', name: 'Anne' } }), isMe, isKid)?.text).toBe('A question reached you');
+    expect(noticeText(n('answered', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Your question for Ada has an answer');
+    expect(noticeText(n('answered', { person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text).toBe('Léo answered your question');
+  });
+  it('gifts to thank for, and two birthdays on one day, without saying whose', () => {
+    const c = { id: 'c1', name: 'Ada’s birthday' };
+    expect(noticeText(n('say_thanks', { celebration: c }), isMe, isKid)?.text).toBe('The gifts for Ada’s birthday are here: say thank you');
+    expect(noticeText(n('birthday_asked', { celebration: c, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text).toBe('Léo’s birthday is on the same day as Ada’s birthday: celebrate them together?');
+    for (const k of ['question', 'answered', 'say_thanks', 'birthday_asked'] as const) sweep(noticeText(n(k, { celebration: c, person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)!.text);
+  });
+  it('in French', async () => {
+    await setLocale('fr');
+    expect(noticeText(n('question', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Une question pour Ada vous est arrivée');
+    expect(noticeText(n('answered', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Votre question pour Ada a une réponse');
+  });
+});
+
+describe('gifts received, a parent\'s with their kids\'', () => {
+  const g = (personId: string) => ({ wish: { personId } }) as Parameters<typeof receivedTitle>[0][number];
+  const name = (id: string) => people.find((p) => p.id === id)!.name;
+  it('"You received" only when every gift is the reader\'s', () => {
+    expect(receivedTitle([g('p_anne')], 'p_anne', name)).toBe('You received');
+    expect(receivedTitle([g('p_anne'), g('p_ada'), g('p_ada')], 'p_anne', name)).toBe('You and Ada received');
+    expect(receivedTitle([g('p_ada')], 'p_anne', name)).toBe('Received by Ada');
+  });
+  it('on My wishes, opened', async () => {
+    answers['/home'] = { next: null, celebrations: [], wishes: [], suggestions: [], toApprove: [], suggested: [], thanked: [], gave: [], questions: [], together: [],
+      thanks: [{ wish: { id: 'w1', personId: 'p_ada', name: 'A red kite', celebrationId: null }, celebration: null, on: '2026-12-20', from: [], sent: null }] };
+    await render(anne, h(MyWishes, { list: 'received' }));
+    expect(document.querySelector('h1')!.textContent).toMatch(/^Received by Ada/);
+  });
+});
+
+describe('a kid\'s own photos, for the kid\'s parents', () => {
+  const pageFor = (kid: typeof ada) => ({ person: kid, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: true, reminder: null, shareUntil: null });
+  it('names the other parent beside "you", and only "you" where there is none', async () => {
+    answers['/people/p_ada'] = pageFor({ ...ada, letsPhotos: true, ownPhotos: true });
+    let text = await render(anne, h(Person, { id: 'p_ada' }));
+    expect(text).toContain('Ada may add their own photos');
+    expect(text).toContain('You or Robin still say yes to each of Ada’s wishes, with its photo.');
+    const solo = { ...ada, managers: ['p_anne'], letsPhotos: true, ownPhotos: true };
+    answers['/people/p_ada'] = pageFor(solo);
+    act(() => root.render(h('div')));
+    text = await render(anne, h(Person, { id: 'p_ada' }), { people: [anne, robin, leo, solo] });
+    expect(text).toContain('You still say yes to each of Ada’s wishes, with its photo.');
+  });
+});
