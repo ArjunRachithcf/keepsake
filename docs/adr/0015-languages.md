@@ -71,6 +71,17 @@ screens Keepsake does not draw.
   since iOS Safari does not scale `rem` with the system size. `text-size-adjust` becomes `auto` only if a real Android
   phone with large system text shows no uneven inflation; otherwise it stays `100%` and this ADR records why.
   Breakpoints stay in px.
+  - **Slice 0.7a: `text-size-adjust` stays `100%`.** The kit's `components.css` sets it on `html` and Keepsake does not
+    override it. The gate is a real Android phone with large system text, and none was at hand when the slice was built,
+    so `auto` is unproven. The risk it gates is Chrome for Android's text inflation ("font boosting"), which picks a
+    size per block of text from the block's width, not one factor for the page: a paragraph can grow while the
+    button or the price beside it stays, which breaks the layouts the rem sizes are meant to keep whole. `100%` keeps
+    every size as the CSS says, and the browser's own text size and page zoom still apply to the rem sizes; slice 0.7b's
+    "Text size" setting covers readers whose system text size does not reach the page (iOS Safari, and Android while this
+    stays `100%`). To lift it: on an Android phone with the system font size at its largest, open the guest page, the
+    calendar and a wish sheet with `auto` (one line in `keepsake.css`); if every block grows by the same factor and
+    nothing clips, change it, update `test/rem.test.ts`, and amend this note. Whether a proposed way for a page to follow the
+    system text size (a `text-scale` meta tag, not verified here) suits Keepsake better is not checked.
 - **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
   ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
   changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.
