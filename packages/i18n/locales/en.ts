@@ -126,6 +126,44 @@ const messages = {
   'photos.onOthers': 'You or {names} still say yes to each of {kid}’s wishes, with its photo.',
   'photos.off': 'Pictures from shops come either way.',
 
+  // a person's page (pages/Person.tsx, slice 1.8): {name} is the person's name, {list} a celebration's
+  'person.chipAll': 'All',
+  'person.anyTime': 'Any time',
+  'person.chipsLabel': 'Show {name}’s wishes for',
+  'person.list': '{name}’s wishes',
+  'person.listFor': '{name}’s list for {list}',
+  'person.listAnyTime': '{name}’s wishes for any time',
+  'person.count': '{n, plural, one {#\u00a0wish} other {#\u00a0wishes}}',
+  // under a celebration's chip, "2 for Christmas · 1 any time": the two parts are joined by a middle dot
+  'person.countFor': '{n} for {list}',
+  'person.countAnyTime': '{n} any time',
+  'person.noWishes': 'No wishes yet.',
+  // the add row under "No wishes yet." on someone else's page: together they read "No wishes yet. Suggest one for Anne."
+  'person.suggestOne': 'Suggest one for {name}',
+  'person.addOne': 'Add one for {name}',
+  'person.changeBirthday': 'Change birthday',
+  'person.addYourBirthday': 'Add your birthday',
+  'person.addBirthday': 'Add {name}’s birthday',
+  // the line above the list: to a giver, to a kid (who claims nothing), and on one's own page
+  'person.privacy': 'Only givers see who’s getting what. {name} never does, and a wish given once is gone from every list.',
+  'person.privacy@kid': 'This is what {name} would like. Grown-ups mark what they’re getting, so ask one before you buy or make something.',
+  'person.privacySelf': 'You never see who’s getting what, so every gift stays a surprise.',
+  // a kid's parents, read-only on the kid's page and block (slice 1.8); {kid} is the kid's name, {names} the parents'
+  // ("You and Robin" on the page, "you and Robin" on the block); {who} is parent or parents, or, with none chosen,
+  // admin or admins (who then say yes)
+  'parents.title': 'Parents',
+  'parents.line': 'Parents: {names}',
+  'parents.you': 'you',
+  'parents.none': 'No parents chosen yet',
+  'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
+  'parents.footNone': '{who, select, admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
+  // an admin's button beside the title, to the Household page; the hidden part completes its name for a screen reader
+  'parents.change': 'Change',
+  'parents.choose': 'Choose',
+  'parents.changeFor': ' {kid}’s parents on the Household page',
+  // "Which list is it for?" on a person's page offers the lists with a wish and their own days; this shows the rest
+  'wishForm.otherList': 'Another list',
+
   // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own wish (listed or waiting for
   // a parent), which whoever looks after their list can put back (only kids read it); removeGone: anyone else's
   // removal, which deletes it

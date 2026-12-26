@@ -10,7 +10,7 @@ import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, type Tone } from '../blocks';
 import { ago, eitherOf, since } from '../format';
-import { decidersOf, useHousehold } from '../household';
+import { decidersOf, parentNames, useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
@@ -20,7 +20,7 @@ import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, 
 import { Loading } from '../logo';
 import { knownWishes, WishRow } from '../wish';
 import { WishForm } from '../wish-form';
-import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
+import { AskSheet, IdeasGroup, knownQuestions, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
 import { toast } from '../toast';
@@ -45,14 +45,14 @@ export function Person({ id }: { id: string }) {
   const load = useCallback(async () => {
     try {
       const [p, c] = await Promise.all([
-        api<PersonPage>(`/people/${id}${chip === 'all' ? '' : `?for=${encodeURIComponent(chip)}`}`),
+        api<PersonPage>(`/people/${id}`),
         api<{ upcoming: Celebration[]; past: Celebration[] }>('/celebrations'),
       ]);
       setAll(c.upcoming);
       setPage(p);
       setError(null);
     } catch (e) { setError(message(e)); }
-  }, [id, chip, setPage]);
+  }, [id, setPage]);
   useEffect(() => { void load(); }, [load, added]);
   usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, () => setSheet({ for: chip === 'all' || chip === 'any' ? null : chip }),
     page?.keeps ? t('plus.wish') : t('plus.suggest'));
@@ -70,13 +70,21 @@ export function Person({ id }: { id: string }) {
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
   const self = p.id === me.id;
-  const current = page.celebrations.find((c) => c.id === chip);
-  const chips = [{ id: 'all', label: 'All' }, ...page.celebrations.map((c) => ({ id: c.id, label: c.name })), { id: 'any', label: 'Any time' }];
+  // The chips filter here, from the whole list (slice 1.8): a celebration's chip only where a wish is for it, "Any time"
+  // only where one is for any time, and the row only once it chooses between two or more of them.
+  const listed = knownWishes(page.wishes);
+  const lists = page.celebrations.filter((c) => listed.some((w) => w.celebrationId === c.id));
+  const anyTime = listed.filter((w) => w.celebrationId === null).length;
+  const chosen = chip === 'any' ? (anyTime ? 'any' : 'all') : lists.some((c) => c.id === chip) ? chip : 'all';
+  const current = lists.find((c) => c.id === chosen);
+  const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: c.name })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
   const canAsk = Boolean(page.questions) && !page.keeps;
+  // a keeper cannot ask, so an empty Questions group would offer them nothing (slice 1.8): it shows once there is one
+  const showQuestions = page.questions && (canAsk || knownQuestions(page.questions).length > 0);
   const suggest = () => setSheet({ for: current?.id ?? null });
-  const addLabel = page.keeps ? `Add a wish for ${p.name}` : `Suggest a wish for ${p.name}`;
+  const addLabel = listed.length === 0 ? t(page.keeps ? 'person.addOne' : 'person.suggestOne', { name: p.name }) : t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: p.name });
   const canRemove = p.canRemove;
   // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
   const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
@@ -94,11 +102,13 @@ export function Person({ id }: { id: string }) {
 
   // what I am getting comes first, then what nobody has yet
   const mineFirst = (w: Wish) => (w.gift?.claims.some((c) => c.mine && c.state !== 'given') ? 0 : 1);
-  const listed = knownWishes(page.wishes);
-  const wishes = [...listed].sort((a, b) => mineFirst(a) - mineFirst(b));
+  const shown = chosen === 'all' ? listed : listed.filter((w) => w.celebrationId === null || (chosen !== 'any' && w.celebrationId === chosen));
+  const wishes = [...shown].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
-  const count = countText(listed.length);
-  const line = [next ? comingLine(next, p.id, self) : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
+  // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart
+  const count = current ? [t('person.countFor', { n: shown.length - anyTime, list: current.name }), anyTime ? t('person.countAnyTime', { n: anyTime }) : null].filter(Boolean).join(' · ')
+    : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : countText(listed.length);
+  const line = [next ? comingLine(next, p.id, self) : null, count].filter(Boolean).join('. ');
 
   return (
     <>
@@ -106,27 +116,27 @@ export function Person({ id }: { id: string }) {
       <Hero h1={h1} name={p.name} tone={toneOf(p.id, me.id, household.people, all)} line={self ? `You. ${line}` : line} />
       <div className="ks-body" ref={body}>
       {error && <Notice kind="error">{error}</Notice>}
-      {(canAsk || page.keeps) && (
+      {/* Asking is in the Questions group and sizes and likes have their own, so the one button left here is the birthday's (slice 1.8). */}
+      {p.setsBirthday && (
         <div className="ks-quick">
-          {canAsk && <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="ask" />Ask {p.name} something</button>}
-          {page.keeps && <button type="button" className="btn" onClick={() => setSheet('profile')}>Sizes and likes</button>}
-          {p.setsBirthday && <button type="button" className="btn" onClick={() => setSheet('birthday')}>{p.birthday ? 'Birthday' : self ? 'Add your birthday' : 'Add their birthday'}</button>}
+          <button type="button" className="btn" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : self ? 'person.addYourBirthday' : 'person.addBirthday', { name: p.name })}</button>
         </div>
       )}
       <div className="ks-two">
         <div>
-          {page.celebrations.length > 1 && <Chips label={`Show ${p.name}’s wishes for`} value={chip} options={chips} onChange={setChip} />}
-          <Group label={current ? `${p.name}’s list for ${current.name}` : `${p.name}’s wishes`}
-            footer={[current ? 'Their wishes for it and their any-time wishes.' : null,
-              listed.some((w) => w.gift) ? `${p.name} never sees who’s getting what. A wish given once is gone from every list.` : null].filter(Boolean).join(' ') || undefined}>
-            {listed.length === 0 && <li className="row"><span className="row-sub">No wishes here yet.</span></li>}
-            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
+          {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
+          <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name: p.name })}</p>
+          {chips.length > 2 && <Chips label={t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
+          <Group label={current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
+            {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
+            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
-          {page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
+          {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
+          {p.role === 'kid' && <ParentsGroup kid={p} />}
           {hasProfile ? (
             <Group title="Sizes and likes" head={page.keeps ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => setSheet('profile')}>Change</button> : undefined}>
               {pr.sizes.map((s) => <li key={`s-${s.label}`} className="row"><span className="row-main"><span className="row-label">{s.label}</span></span><span className="row-value">{s.value}</span></li>)}
@@ -157,7 +167,7 @@ export function Person({ id }: { id: string }) {
       <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? 'Your birthday' : `${p.name}’s birthday`) : sheet === 'profile' ? 'Sizes and likes' : sheet && typeof sheet === 'object' && sheet.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
-        {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
+        {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
   );
@@ -221,7 +231,26 @@ function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: (
   );
 }
 
-const countText = (n: number) => `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`;
+/**
+ * A kid's parents, for everyone who sees the kid's page (slice 1.8): who keeps the kid's list and says yes to what
+ * others suggest, or, with none chosen, that the admins do. Read-only here: admins choose them on the Household page,
+ * which an admin reaches from here.
+ */
+function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
+  const { me, household } = useHousehold();
+  const go = useGo();
+  const d = decidersOf(kid, household.people);
+  const chosen = d.who === 'parent' || d.who === 'parents';
+  const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}<span className="sr-only">{t('parents.changeFor', { kid: kid.name })}</span></button> : undefined;
+  return (
+    <Group title={t('parents.title')} head={change}
+      footer={chosen && d.ids.length ? t('parents.foot', { kid: kid.name, who: d.who }) : t('parents.footNone', { kid: kid.name, who: d.who })}>
+      <li className="row"><span className="row-main"><span className="row-label">{chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : t('parents.none')}</span></span></li>
+    </Group>
+  );
+}
+
+const countText = (n: number) => t('person.count', { n });
 
 /** Their name on their block's colour. The same spot that opened it closes it: the name, or anywhere on the colour. */
 function Hero({ h1, name, tone, line }: { h1: React.RefObject<HTMLHeadingElement | null>; name: string; tone: Tone; line: string }) {

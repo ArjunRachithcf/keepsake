@@ -1,6 +1,7 @@
 // The household everyone signed in shares (people, roles, the currency), loaded once and reloaded after a change.
 import { createContext, useContext } from 'react';
 import type { Household, Person } from './api';
+import { listOf } from './format';
 import { t } from './i18n';
 
 export interface HouseholdCtx { household: Household; reload: () => Promise<void> }
@@ -41,4 +42,10 @@ export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, '
   const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
     : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');
   return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? 'parent' : 'parents' };
+}
+
+/** "Anne and Robin", "You and Robin": a kid's parents by name, the reader first as "you". */
+export function parentNames(ids: string[], meId: string, h: Pick<Household, 'me' | 'people'>, you: string): string {
+  const sorted = [...ids].sort((a, b) => Number(b === meId) - Number(a === meId));
+  return listOf(sorted.map((x) => (x === meId ? you : whoIn(h, x).name)));
 }

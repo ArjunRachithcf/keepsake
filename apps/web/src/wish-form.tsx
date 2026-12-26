@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, type Celebration, type Draw, type LinkPreview, type Person, type Wish, type WishInput, type WishPatch } from './api';
 import { eitherOf, host, isBigAmount, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { decidersOf, useHousehold, type Who } from './household';
+import { isOwnDay } from './blocks';
 import { Icon, PopStar } from './icons';
 import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
@@ -72,8 +73,13 @@ export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undef
 }
 
 /** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */
-export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering }: {
+export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering, used }: {
   personId: string; wish?: Wish; celebrations: Celebration[]; initialFor?: string | null; onDone: () => void;
+  /**
+   * The celebrations the person has a wish for, where the page knows them (their own page, slice 1.8): "Which list is it
+   * for?" then offers those, the person's own days and the one chosen, with the rest behind "Another list".
+   */
+  used?: string[];
   /** "Add a wish instead": the new wish answers this question. */
   answering?: string;
 }) {
@@ -122,7 +128,13 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   // a price in another currency is said, never converted or filled in
   const elsewhere = read?.page?.pagePrice && pagePrice === null ? shortMoney(read.page.pagePrice.amountMinor, read.page.pagePrice.currency) : null;
 
-  const forOptions = [...celebrations.filter((c) => c.people.includes(personId)).map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
+  const [allLists, setAllLists] = useState(false);
+  // "Another list" leaves as the rest come in: the focus goes to the first of the lists rather than to the page
+  const picks = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (allLists) picks.current?.querySelector('button')?.focus(); }, [allLists]);
+  const theirs = celebrations.filter((c) => c.people.includes(personId));
+  const offered = used && !allLists ? theirs.filter((c) => used.includes(c.id) || isOwnDay(c) || c.id === forId) : theirs;
+  const forOptions = [...offered.map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
   const forName = forOptions.find((o) => o.id === forId)?.label ?? 'Any time';
   const owner = person(personId);
   const mine = personId === me.id;
@@ -250,8 +262,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         {(!currency) && <p className="ks-step-hint">Prices come once an admin sets the household’s currency.</p>}
 
         <p className="ks-step-label" id={`${id}-for`}>Which list is it for?</p>
-        <div className={`ks-pick${forOptions.length > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`}>
+        <div className={`ks-pick${forOptions.length + Number(offered.length < theirs.length) > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`} ref={picks}>
           {forOptions.map((o) => <button key={o.id} type="button" aria-pressed={o.id === forId} onClick={() => setForId(o.id)}>{o.label}</button>)}
+          {offered.length < theirs.length && <button type="button" onClick={() => setAllLists(true)}>{t('wishForm.otherList')}</button>}
         </div>
         <StepRow label="How many">
           <span className="ks-count" role="group" aria-label="How many">

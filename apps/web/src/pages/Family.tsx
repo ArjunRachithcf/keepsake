@@ -7,7 +7,8 @@ import { AddChild } from '../child';
 import { Icon } from '../icons';
 import { useGo } from '../router';
 import { Block, comingLine, isOwnDay, Strip, type Tone } from '../blocks';
-import { useHousehold } from '../household';
+import { decidersOf, parentNames, useHousehold } from '../household';
+import { t } from '../i18n';
 import { usePageTitle } from '../ui';
 import { knownWishes } from '../wish';
 
@@ -62,6 +63,11 @@ export function Family() {
 
   useEffect(() => { seen = { me: me.id, upcoming, waiting, wishes }; }, [me.id, upcoming, waiting, wishes]);
 
+  // a kid's parents, read-only, for everyone (slice 1.8); none chosen says nothing here: the kid's page explains it
+  const parentsLine = (p: Person) => {
+    const d = decidersOf(p, household.people);
+    return (d.who === 'parent' || d.who === 'parents') && d.ids.length ? t('parents.line', { names: parentNames(d.ids, me.id, household, t('parents.you')) }) : null;
+  };
   const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
   const order = inOrder(others, upcoming ?? []);
   const sub = (p: Person) => {
@@ -71,6 +77,7 @@ export function Family() {
       c ? comingLine(c, p.id) : null,
       n === undefined ? null : n === 0 ? 'No\u00a0wishes\u00a0yet' : `${n}\u00a0${n === 1 ? 'wish' : 'wishes'}`,
       waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
+      p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');
   };
   return (
