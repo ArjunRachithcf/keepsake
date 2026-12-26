@@ -19,7 +19,7 @@ describe('the words', () => {
     expect(birthdayName('fr', ['Anne'])).toBe('L’anniversaire d’Anne');
     expect(birthdayName('fr', ['Élodie'])).toBe('L’anniversaire d’Élodie');
     expect(birthdayName('fr', ['Hugo'])).toBe('L’anniversaire d’Hugo');
-    expect(birthdayName('fr', ['Hélène'])).toBe('L’anniversaire d’Hélène');
+    expect(birthdayName('fr', ['Héloïse'])).toBe('L’anniversaire d’Héloïse');
     expect(birthdayName('fr', ['Léo'])).toBe('L’anniversaire de Léo');
   });
 

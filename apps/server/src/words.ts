@@ -16,7 +16,7 @@ export const languageOf = (code: string | null | undefined): Language => (LANGUA
 const LOCALE: Record<Language, string> = { en: 'en-GB', fr: 'fr', de: 'de', hi: 'hi', ml: 'ml' };
 
 /**
- * "de Léo", "d'Anne", "d'Hélène": French "de" before a name (docs/i18n.md, the `{name, de}` filter). A name with an h
+ * "de Léo", "d'Anne", "d'Héloïse": French "de" before a name (docs/i18n.md, the `{name, de}` filter). A name with an h
  * elides too, as most do ("d'Henri"); the few names with an aspirated h are a known limit (docs/i18n.md).
  */
 const deFr = (name: string) => (/^[aeiouyhàâäæéèêëîïôöœùûü]/iu.test(name) ? `d’${name}` : `de ${name}`);
