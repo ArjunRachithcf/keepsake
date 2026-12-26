@@ -206,8 +206,10 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   const stop = async (l: GuestLink) => {
     const frees = l.kind === 'share' && l.holds ? ' What they only said they’d get is free for others again.' : '';
     if (!(await ask({ title: `Stop the link for ${l.label}?`, body: `It stops working at once, on every device, for good.${frees}`, confirm: 'Stop it', dismiss: 'Keep it', destructive: true }))) return;
-    void run(async () => { await api(`/links/${l.id}`, { method: 'DELETE' }); setLanding(l.id); });
+    void run(async () => { await api(`/links/${l.id}`, { method: 'DELETE' }); setLanding(l.id); setStoppedHere(true); });
   };
+  /** A link stopped from this list: the section stays, with the stopped row to land on, until the page is left. */
+  const [stoppedHere, setStoppedHere] = useState(false);
   // A stopped row loses its Stop button (the one the question gives the focus back to) and moves below the links that
   // stand: the focus goes to the row itself, once the list shows it stopped and the question has left (a modal's page
   // takes no focus until then).
@@ -229,8 +231,9 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   // A stopped link is history: below the ones that still stand; both newest made first, as the server lists them.
   const listed = links && [...links.filter((l) => !l.revokedAt), ...links.filter((l) => l.revokedAt)];
   // Where the edge lets no guest in, a person's "Shared by link" shows only while a link still stands (to stop it), or
-  // to say the list could not be read.
-  if (share && off && !error && !links?.some((l) => !l.revokedAt)) return null;
+  // to say the list could not be read. Stopping the last one keeps it until the page is left: the stopped row says the
+  // stop happened and takes the focus, which would otherwise fall to the page.
+  if (share && off && !error && !stoppedHere && !links?.some((l) => !l.revokedAt)) return null;
   return (
     <>
       <Group title={plain ? undefined : title} label={plain ? title : undefined} footer={footer}>

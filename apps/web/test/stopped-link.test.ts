@@ -169,6 +169,29 @@ describe('"Shared by link" while guests cannot come in', () => {
     expect(buttons()).not.toContain('Make a link');
   });
 
+  // slice 1.5 final review, nit 1: stopping the last link that stands must not take the section, and the focus, away
+  it('stopping the last link that stands keeps the section until the page is left, the focus on the stopped row', async () => {
+    links = [link({ id: 'l_stop', label: 'Neighbours' })];
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string } = {}) => {
+      if (init.method === 'DELETE') links = links.map((l) => (url.endsWith(`/links/${l.id}`) ? { ...l, revokedAt: new Date().toISOString(), revokedBy: anne } : l));
+      return { status: 200, ok: true, type: 'basic', json: async () => ({ links }) };
+    });
+    await render(h(ConfirmHost, null, h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() })), { guestLinks: false });
+    const row = () => document.querySelector<HTMLElement>('li[data-row="l_stop"] .ks-link-row');
+    await act(async () => { row()!.click(); });
+    const stop = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Stop the link for Neighbours')!;
+    await act(async () => { stop.focus(); stop.click(); });
+    await wait();
+    const yes = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Stop it')!;
+    await act(async () => { yes.focus(); yes.click(); });
+    for (let i = 0; i < 30 && !document.querySelector('li[data-row="l_stop"].is-stopped'); i++) await wait(50);
+    await wait(600);
+    expect(page()).toContain('Shared by link');
+    expect(page()).toContain('Stopped today by you');
+    expect(row()).not.toBeNull();
+    expect(document.activeElement).toBe(row());
+  });
+
   it('says so when the list cannot be read, never hiding the error', async () => {
     vi.stubGlobal('fetch', async () => ({ status: 500, ok: false, type: 'basic', json: async () => ({ error: 'internal', message: 'Something went wrong' }) }));
     await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }), { guestLinks: false });
