@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import * as schema from './schema';
 
 export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
@@ -31,10 +31,58 @@ export function openDb(file: string): Db {
   // asker). The WAL keeps older copies of a page until a checkpoint: `checkpoint` below, at every tick of the queue.
   client.pragma('secure_delete = ON');
   const db = drizzle(client, { schema });
-  migrate(db, { migrationsFolder: migrationsDir() });
+  migrate(client, migrationsDir());
   // The household's data is for Keepsake's user only, whatever the umask was (main.ts sets 077 too).
   if (file !== ':memory:') for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600);
   return db as Db;
+}
+
+/** Drizzle's own table of applied migrations, as its migrator makes it (one row per migration, its journal's `when`). */
+const JOURNAL_TABLE = '__drizzle_migrations';
+
+/**
+ * Applies the migrations not applied yet, as drizzle's `migrate()` does (same files, same bookkeeping table and rows,
+ * all pending ones in one transaction), with foreign keys off around it. A table rebuild (CREATE the new
+ * table, copy, DROP the old one, RENAME) inside a transaction with foreign keys on would make the DROP delete every
+ * row that points at the table, through ON DELETE CASCADE and SET NULL: rebuilding `wish` would take its claims,
+ * pictures, group gifts, shares and thank-yous with it. The `PRAGMA foreign_keys=OFF` that drizzle-kit writes into
+ * such a migration does nothing inside a transaction, so it is switched off here, before the transaction begins.
+ * Before the commit, `PRAGMA foreign_key_check` must find no row pointing at a missing parent; otherwise everything is
+ * rolled back and the start fails. The same check runs first, before the migrations, so a row that was already
+ * dangling is reported as such (and still stops them) rather than blamed on a migration. Each statement is prepared
+ * on its own, as drizzle does, so a chunk with two statements (a missing `--> statement-breakpoint`) is refused.
+ * Foreign keys are on again afterwards, whatever happened. The bookkeeping copies drizzle's by hand: a newer drizzle
+ * that changes its migrations table has to be followed here.
+ */
+export function migrate(client: Database.Database, migrationsFolder: string): void {
+  const migrations = readMigrationFiles({ migrationsFolder });
+  client.exec(`CREATE TABLE IF NOT EXISTS "${JOURNAL_TABLE}" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)`);
+  const last = client.prepare(`SELECT created_at FROM "${JOURNAL_TABLE}" ORDER BY created_at DESC LIMIT 1`).get() as { created_at: number | string } | undefined;
+  const pending = migrations.filter((m) => !last || Number(last.created_at) < m.folderMillis);
+  if (pending.length === 0) return;
+  client.pragma('foreign_keys = OFF');
+  try {
+    client.transaction(() => {
+      danglingRows(client, 'before');
+      const record = client.prepare(`INSERT INTO "${JOURNAL_TABLE}" ("hash", "created_at") VALUES (?, ?)`);
+      for (const m of pending) {
+        for (const statement of m.sql) client.prepare(statement).run();
+        record.run(m.hash, m.folderMillis);
+      }
+      danglingRows(client, 'after');
+    })();
+  } finally {
+    client.pragma('foreign_keys = ON');
+  }
+}
+
+/** Throws, naming up to 10 of them, if any row points at a row that is not there. */
+function danglingRows(client: Database.Database, when: 'before' | 'after'): void {
+  const broken = client.pragma('foreign_key_check') as { table: string; rowid: number | null; parent: string; fkid: number }[];
+  if (broken.length === 0) return;
+  const rows = broken.slice(0, 10).map((r) => `${r.table} row ${r.rowid ?? '?'} -> ${r.parent}`).join(', ');
+  throw new Error(`The database was not migrated: ${when} the migrations, ${broken.length} row(s) point at a row that is not there `
+    + `(${rows}${broken.length > 10 ? ', ...' : ''}). Nothing was changed; keep the data file and report this.`);
 }
 
 /**
