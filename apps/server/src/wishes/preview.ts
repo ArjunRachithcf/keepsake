@@ -307,10 +307,12 @@ export function minorUnits(amount: string, currency: string): number | null {
 
 /**
  * Thousands grouped in threes ("1,234,567"), or as India groups them: lakhs and crores in twos before the last three
- * ("1,29,900", "12,34,56,789").
+ * ("1,29,900", "12,34,56,789"); never after a leading zero ("0.500", "0,299").
  */
 function grouped(groups: string[]): boolean {
   const rest = groups.slice(1);
+  // "0.500": a first group of thousands never starts with a zero
+  if (rest.length > 0 && groups[0]!.startsWith('0')) return false;
   if (rest.every((g) => g.length === 3)) return true;
   return groups[0]!.length <= 2 && rest.at(-1)!.length === 3 && rest.slice(0, -1).every((g) => g.length === 2);
 }
