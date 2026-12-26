@@ -45,7 +45,8 @@ const messages = {
   'account.aboutYou': 'About you',
   'account.aboutYouSub': 'Sizes, likes and birthday',
   'account.language': 'Language',
-  // a language whose catalogue nobody in the family has read yet ({name} is the language's own name)
+  // a language not ready yet (not in READY: its screens are not all in it, or no native reader has checked them;
+  // French too until the extraction sweep); {name} is the language's own name
   'account.languageBeta': '{name} (beta)',
   'account.languageFoot': 'Keepsake is in this language on every device you sign in on. A language marked beta still shows some words in English.',
   'account.timeZone': 'Time zone',
@@ -70,8 +71,23 @@ const messages = {
   'motion.full': 'Full',
   'motion.reduce': 'Reduced',
   'account.notifications': 'Notifications',
-  'account.notifyPhone': 'On this phone',
-  'account.notifyDevice': 'On this device',
+  'account.notifyPhone': 'Notifications on this phone',
+  'account.notifyDevice': 'Notifications on this device',
+  'account.notifyHint': 'One a day at most, at 8:00. It says only “Something new in Keepsake”: never a gift or a person.',
+  'account.notifyOff': 'This Keepsake does not send notifications. What is new shows on My wishes.',
+  'account.notifyUnsupported': 'This browser cannot show notifications from Keepsake (on an iPhone: add Keepsake to the Home Screen first).',
+  'account.notifyBlocked': 'Notifications are blocked for Keepsake in this browser’s settings.',
+  // the regions the time zones are grouped under (the IANA name's first part)
+  'zone.Africa': 'Africa',
+  'zone.America': 'America',
+  'zone.Antarctica': 'Antarctica',
+  'zone.Arctic': 'Arctic',
+  'zone.Asia': 'Asia',
+  'zone.Atlantic': 'Atlantic',
+  'zone.Australia': 'Australia',
+  'zone.Europe': 'Europe',
+  'zone.Indian': 'Indian Ocean',
+  'zone.Pacific': 'Pacific',
 
   // the text size on this device (text-size.tsx): the account sheet, the guest page and the pages before an account
   'textSize.title': 'Text size',

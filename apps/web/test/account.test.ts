@@ -6,7 +6,7 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AboutYou, AccountSheet, currencyOptions, deviceZone, STEP_MS, YourSettings, zoneGroups, zoneName } from '../src/account';
+import { AboutYou, AccountSheet, currencyOptions, deviceZone, regionName, STEP_MS, YourSettings, zoneGroups, zoneName } from '../src/account';
 import type { Household, Settings } from '../src/api';
 import { HouseholdContext } from '../src/household';
 import { language, LocaleProvider, setLocale } from '../src/i18n';
@@ -19,7 +19,7 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(async () => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); localStorage.clear(); await setLocale('en'); });
 
 const me = { id: 'p_robin', name: 'Robin', role: 'adult', managers: [], signsIn: true, birthday: '1990-02-03' };
-const household = { me, people: [me], currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'Europe/Zurich', signOutUrl: null, inviteUrl: null, edgeName: null } as unknown as Household;
+const household = { me, people: [me], currency: 'NZD', addFromLink: false, mode: 'standalone', timeZone: 'Pacific/Auckland', signOutUrl: null, inviteUrl: null, edgeName: null } as unknown as Household;
 const SAVED: Settings = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -96,6 +96,15 @@ describe('the account sheet, regrouped', () => {
     expect(patches).toEqual([]);
   });
 
+  it('Notifications is in the page\'s language too, its footer included', async () => {
+    server();
+    await setLocale('fr');
+    await render(h(AccountSheet, { open: true, onClose: () => undefined, onSignOut: () => undefined }));
+    const text = document.querySelector('dialog')!.textContent!;
+    expect(text).toContain('Ce Keepsake n’envoie pas de notifications.');
+    expect(text).not.toContain('does not send notifications');
+  });
+
   it('"About you" is named once (by its row), not by its group too', async () => {
     server();
     await render(h(AboutYou, { onClose: () => undefined }));
@@ -153,7 +162,42 @@ describe('language', () => {
     expect(language()).toBe('en');
     expect(select('Language').value).toBe('en');
     expect(localStorage.getItem('keepsake-language-person')).toBeNull();
-    expect(host.querySelector('.notice')!.textContent).toContain('Keepsake is down for a moment.');
+    // right under the box that failed (a notice after all three sat below a phone's screen), and it describes the box
+    const why = host.querySelector('.ks-language-pick [role="alert"]')!;
+    expect(why.textContent).toContain('Keepsake is down for a moment.');
+    expect(why.previousElementSibling).toBe(select('Language'));
+    expect(select('Language').getAttribute('aria-describedby')!.split(' ')).toContain(why.id);
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it('a failed save says why under its own box only, and the next save there clears it', async () => {
+    server(SAVED, true);
+    await render(h(YourSettings));
+    await choose(select('Show prices in'), 'JPY');
+    expect(host.querySelector('.ks-prices-pick [role="alert"]')!.textContent).toContain('Keepsake is down for a moment.');
+    expect(host.querySelector('.ks-language-pick [role="alert"]')).toBeNull();
+    expect(select('Show prices in').value).toBe('');
+    server(SAVED);
+    await choose(select('Show prices in'), 'JPY');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('no network: the catalogue\'s sentence, not the browser\'s "Failed to fetch"', async () => {
+    server();
+    await render(h(YourSettings));
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    await choose(select('Language'), 'de');
+    const why = host.querySelector('.ks-language-pick [role="alert"]')!;
+    expect(why.textContent).toBe('Keepsake did not answer.');
+  });
+
+  it('each box is described by its foot line', async () => {
+    server();
+    await render(h(YourSettings));
+    for (const name of ['Language', 'Time zone', 'Show prices in']) {
+      const ids = select(name).getAttribute('aria-describedby')!.split(' ');
+      expect(ids.map((i) => document.getElementById(i)!.className)).toContain('group-foot');
+    }
   });
 
   it('a choice made signed out, not saved yet, is settled by this one; the device\'s own choice stays', async () => {
@@ -168,9 +212,9 @@ describe('language', () => {
   });
 
   it('shows the saved language', async () => {
-    server({ ...SAVED, language: 'ml' });
+    server({ ...SAVED, language: 'de' });
     await render(h(YourSettings));
-    expect(select('Language').value).toBe('ml');
+    expect(select('Language').value).toBe('de');
   });
 });
 
@@ -193,36 +237,47 @@ describe('time zone', () => {
     server({ ...SAVED, timeZone: 'Pacific/Galapagos', timeZoneAuto: false });
     await render(h(YourSettings));
     expect(select('Time zone').value).toBe('Pacific/Galapagos');
-    expect(zoneGroups('Pacific/Galapagos', ['Europe/Zurich']).find((g) => g.region === 'Pacific')!.zones).toEqual(['Pacific/Galapagos']);
+    expect(zoneGroups('Pacific/Galapagos', ['Atlantic/Reykjavik']).find((g) => g.region === 'Pacific')!.zones).toEqual(['Pacific/Galapagos']);
   });
 
-  it('lists each zone once under its current name, as the server saves it (Kolkata, never Calcutta), and UTC', async () => {
-    // Chrome's list still says Calcutta, Kiev, Saigon; and has no UTC
-    const browser = ['Asia/Calcutta', 'Asia/Saigon', 'Europe/Kiev', 'Europe/Zurich', 'America/Argentina/Buenos_Aires'];
-    const groups = zoneGroups('Asia/Kolkata', browser);
-    expect(groups.map((g) => g.region)).toEqual([null, 'America', 'Asia', 'Europe']);
+  it('lists each zone once under its current name, as the server saves it (Kyiv, never Kiev), and UTC', async () => {
+    // Chrome's list still says Kiev, Saigon; and has no UTC
+    const browser = ['Asia/Saigon', 'Asia/Tokyo', 'Europe/Kiev', 'Atlantic/Reykjavik', 'America/Argentina/Buenos_Aires'];
+    const groups = zoneGroups('Europe/Kyiv', browser);
+    expect(groups.map((g) => g.region)).toEqual([null, 'America', 'Asia', 'Atlantic', 'Europe']);
     expect(groups[0]!.zones).toEqual(['UTC']);
-    expect(groups.find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Kolkata']);
-    expect(groups.find((g) => g.region === 'Europe')!.zones).toEqual(['Europe/Kyiv', 'Europe/Zurich']);
+    expect(groups.find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Tokyo']);
+    expect(groups.find((g) => g.region === 'Europe')!.zones).toEqual(['Europe/Kyiv']);
     // an old spelling saved before is shown under the current one too
-    expect(zoneGroups('Asia/Calcutta', browser).find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Kolkata']);
+    expect(zoneGroups('Asia/Saigon', browser).find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Tokyo']);
   });
 
-  it('a device that says Calcutta is Automatic (Kolkata), and that is what is sent', async () => {
+  it('a device that says Saigon is Automatic (Ho Chi Minh), and that is what is sent', async () => {
     const real = Intl.DateTimeFormat.prototype.resolvedOptions;
-    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), timeZone: 'Asia/Calcutta' }; });
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), timeZone: 'Asia/Saigon' }; });
     try {
-      expect(deviceZone()).toBe('Asia/Kolkata');
+      expect(deviceZone()).toBe('Asia/Ho_Chi_Minh');
       const patches = server({ ...SAVED, timeZone: 'Asia/Tokyo', timeZoneAuto: false });
       await render(h(YourSettings));
-      expect(select('Time zone').options[0]!.textContent).toBe('Automatic (Kolkata)');
+      expect(select('Time zone').options[0]!.textContent).toBe('Automatic (Ho Chi Minh)');
       await choose(select('Time zone'), '');
-      expect(patches).toEqual([{ timeZoneAuto: true, timeZone: 'Asia/Kolkata' }]);
+      expect(patches).toEqual([{ timeZoneAuto: true, timeZone: 'Asia/Ho_Chi_Minh' }]);
     } finally { vi.restoreAllMocks(); }
   });
 
+  it('names the regions in the page\'s language', async () => {
+    server();
+    await setLocale('fr');
+    await render(h(YourSettings));
+    const labels = [...select('Fuseau horaire').querySelectorAll('optgroup')].map((g) => g.label);
+    expect(labels).toContain('Europe');
+    expect(labels).toContain('Amérique');
+    expect(labels).not.toContain('America');
+    expect(regionName('Somewhere_Else')).toBe('Somewhere Else');
+  });
+
   it('writes a zone as its city', () => {
-    expect(zoneName('Europe/Zurich')).toBe('Zurich');
+    expect(zoneName('Atlantic/Reykjavik')).toBe('Reykjavik');
     expect(zoneName('America/Argentina/Buenos_Aires')).toBe('Buenos Aires, Argentina');
     expect(zoneName('UTC')).toBe('UTC');
   });
@@ -233,16 +288,16 @@ describe('show prices in', () => {
     const patches = server();
     await render(h(YourSettings));
     const s = select('Show prices in');
-    expect(s.options[0]!.textContent).toBe('The family’s currency (CHF)');
+    expect(s.options[0]!.textContent).toBe('The family’s currency (NZD)');
     expect([...s.options].some((o) => o.value === 'EUR' && o.textContent === 'Euro (EUR)')).toBe(true);
-    await choose(s, 'INR');
-    expect(select('Show prices in').value).toBe('INR');
+    await choose(s, 'JPY');
+    expect(select('Show prices in').value).toBe('JPY');
     await choose(select('Show prices in'), '');
-    expect(patches).toEqual([{ currency: 'INR' }, { currency: null }]);
+    expect(patches).toEqual([{ currency: 'JPY' }, { currency: null }]);
   });
 
   it('names currencies in the page\'s language', () => {
-    expect(currencyOptions(null, 'fr', ['EUR', 'CHF']).map((c) => c.code)).toEqual(['EUR', 'CHF']);
+    expect(currencyOptions(null, 'fr', ['JPY', 'EUR']).map((c) => c.code)).toEqual(['EUR', 'JPY']);
     expect(currencyOptions('XYZ', 'en', ['EUR']).map((c) => c.code)).toContain('XYZ');
   });
 });
@@ -306,18 +361,34 @@ describe('saving as you choose, by keyboard too', () => {
     expect(patches).toEqual([{ language: 'de' }, { timeZone: z.value }]);
   });
 
+  it('Escape drops a step still waiting: nothing is sent, and the box shows what is saved', async () => {
+    const patches = server();
+    await render(h(YourSettings));
+    const s = select('Language');
+    act(() => s.focus());
+    await step(s);
+    expect(s.value).toBe('fr');
+    await key(s, 'Escape');
+    expect(s.value).toBe('en');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await act(async () => { await new Promise((r) => setTimeout(r, STEP_MS + 50)); });
+    expect(patches).toEqual([]);
+    expect(language()).toBe('en');
+  });
+
   it('a choice made while a save runs is saved after it', async () => {
     let release!: () => void;
     const patches = server(SAVED, false, new Promise<void>((r) => { release = r; }));
     await render(h(YourSettings));
     const s = select('Show prices in');
     await choose(s, 'EUR');
-    await choose(s, 'INR');
+    await choose(s, 'JPY');
     expect(patches).toEqual([{ currency: 'EUR' }]);
-    expect(s.value).toBe('INR');
+    expect(s.value).toBe('JPY');
     await act(async () => { release(); });
     await settle();
-    expect(patches).toEqual([{ currency: 'EUR' }, { currency: 'INR' }]);
-    expect(s.value).toBe('INR');
+    expect(patches).toEqual([{ currency: 'EUR' }, { currency: 'JPY' }]);
+    expect(s.value).toBe('JPY');
   });
 });

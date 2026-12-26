@@ -996,6 +996,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-text-size-pick .segmented button { height: auto; min-height: 44px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; hyphens: auto; text-align: center; } /* "Plus grande" wraps in its third */
 /* what is yours wherever you sign in: a heading that names its box, the box as large as the sheet's buttons */
 .sheet.is-plain .ks-setting .select { width: 100%; min-height: 52px; font-size: 1.0625rem; background-color: var(--k-plain); }
+/* why a box's save failed, right under it, where the eye is */
+.sheet.is-plain .ks-setting-error { margin: 8px var(--row-pad-x) 0; font-size: 1rem; }
 /* Appearance holds three pickers, each under a smaller heading of its own */
 .sheet.is-plain .ks-appearance { gap: var(--space-4); }
 .sheet.is-plain .ks-appearance > .group-head { margin-block-end: 0; }

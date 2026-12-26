@@ -28,9 +28,10 @@ screens Keepsake does not draw.
   everyone (a family app); Hindi "आप" / "तुम"; Malayalam "നിങ്ങൾ" / "നീ". No sentence agrees in gender with a person,
   since Keepsake does not store one: sentences are written around it. "Keepsake" stays in Latin letters in every
   language. `docs/i18n.md` is the translator's guide.
-- **Native check.** A language that no native reader has checked on the screens is shown
-  in the picker marked "beta", not hidden. German, Hindi and Malayalam start as beta until such a reader has gone
-  through the screens; the Hindi and Malayalam address forms above need the same check.
+- **Native check.** The picker marks a language "beta", not hidden, until it is ready (`READY` in `@keepsake/i18n`:
+  the screens are in it), which includes French until the extraction sweep (2.1–2.4) completes it. A language that no
+  native reader has checked on the screens stays beta even once ready: German, Hindi and Malayalam stay beta until
+  such a reader has gone through the screens; the Hindi and Malayalam address forms above need the same check.
 - **Which language a page uses.** Signed in: the person's saved language. A guest: the language chosen on that device,
   else the link's language. Signed out (welcome, sign-in, enrol, birthday gate, error screen): the device's choice,
   then `?l=` on the address, then `navigator.languages`, then English. A tag from `?l=` or the browser matches on its

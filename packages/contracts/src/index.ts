@@ -70,8 +70,8 @@ export const MAX_DAYS = 12;
 
 /**
  * Time zones ICU still names the old way, and the current IANA name of each (newer runtimes already write the new one).
- * The server stores the current name (celebrations/dates.ts); the web shows a zone under it too, so Kolkata is listed
- * once and never as Calcutta.
+ * The server stores the current name (celebrations/dates.ts); the web shows a zone under it too, so Kyiv is listed
+ * once and never as Kiev.
  */
 export const ZONE_RENAMES: Readonly<Record<string, string>> = {
   'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon',
@@ -83,7 +83,7 @@ export const ZONE_RENAMES: Readonly<Record<string, string>> = {
   'America/Mendoza': 'America/Argentina/Mendoza', 'America/Indianapolis': 'America/Indiana/Indianapolis',
   'America/Louisville': 'America/Kentucky/Louisville',
 };
-/** A zone under its current IANA name ("Asia/Calcutta" is "Asia/Kolkata"; a current name stays). */
+/** A zone under its current IANA name ("Europe/Kiev" is "Europe/Kyiv"; a current name stays). */
 export const currentZone = (zone: string): string => ZONE_RENAMES[zone] ?? zone;
 
 // M4
