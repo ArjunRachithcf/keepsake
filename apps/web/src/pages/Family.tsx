@@ -66,7 +66,7 @@ export function Family() {
   // a kid's parents, read-only, for everyone (slice 1.8); none chosen says nothing here: the kid's page explains it
   const parentsLine = (p: Person) => {
     const d = decidersOf(p, household.people);
-    return (d.who === 'parent' || d.who === 'parents') && d.ids.length ? t('parents.line', { names: parentNames(d.ids, me.id, household, t('parents.you')) }) : null;
+    return d.who === 'parent' || d.who === 'parents' ? t('parents.line', { names: parentNames(d.ids, me.id, household, t('parents.you')) }) : null;
   };
   const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
   const order = inOrder(others, upcoming ?? []);

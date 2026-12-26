@@ -24,9 +24,7 @@ export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => 
  * nobody here knows reads as having parents, as the state's name says.
  */
 export function waitingFor(kid: Pick<Person, 'managers'> | undefined, people: Pick<Person, 'id' | 'role'>[]): string {
-  if (!kid) return t('wish.waiting', { who: 'parent' });
-  const d = decidersOf(kid, people);
-  return t('wish.waiting', { who: d.ids.length ? d.who : 'anyone' });
+  return t('wish.waiting', { who: kid ? decidersOf(kid, people).who : 'parent' });
 }
 
 type RowProps = {

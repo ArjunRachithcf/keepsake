@@ -78,14 +78,14 @@ const messages = {
   'suggested.foot@kid': 'Say yes, and a grown-up who looks after your list says yes too. Then it joins your list.',
   // the Ask sheet (questions.tsx); a kid's question reaches the kid's parents, who answer it, and the kid never sees it
   'ask.sentSub': '{name} gets it {when}, with the morning’s other questions. You’ll see the answer on {name}’s page.',
-  'ask.sentSubKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions. You’ll see the answer on {kid}’s page.',
+  'ask.sentSubKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} other {{kid}’s parents get it}} {when}, with the morning’s other questions. You’ll see the answer on {kid}’s page.',
   'ask.anonymous': '{name} never learns it was you. Nobody else does either.',
-  'ask.anonymousKid': 'Nobody learns it was you, {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} other {{kid}’s parents}} included.',
+  'ask.anonymousKid': 'Nobody learns it was you, {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} other {{kid}’s parents}} included.',
   'ask.oneAnswer': 'No chat: everyone giving to {name} sees it.',
-  'ask.oneAnswerKid': 'No chat: {who, select, parent {{kid}’s parent answers} admin {the admin answers} admins {the admins answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees it.',
+  'ask.oneAnswerKid': 'No chat: {who, select, parent {{kid}’s parent answers} admin {the admin answers} admins {the admins answer} anyone {a grown-up who looks after {kid}’s list answers} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees it.',
   // a question as a giver sees it on a person's page: waiting, or turned down
   'question.reaches': 'Gets it {when}, with the morning’s other questions',
-  'question.reachesKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
+  'question.reachesKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
   // the asker's own question, waiting for the morning batch; {when} is "25 Dec at 08:00", or both clocks
   'question.arrives': 'Arrives {when}, with the morning’s other questions',
   // a guest's list (Guest.tsx): a question waiting for the morning batch, and the list's foot; {time} is the batch's
@@ -93,13 +93,13 @@ const messages = {
   'question.reachesName': '{name} gets it {when}',
   'question.guestFoot': 'Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {time}.',
   'question.declined': 'They’d rather not say',
-  'question.declinedKid': '{who, select, parent {{kid}’s parent would} admin {The admin would} admins {The admins would} other {{kid}’s parents would}} rather not say',
+  'question.declinedKid': '{who, select, parent {{kid}’s parent would} admin {The admin would} admins {The admins would} anyone {A grown-up who looks after {kid}’s list would} other {{kid}’s parents would}} rather not say',
   'question.foot': 'Asked anonymously: nobody learns who asked, {name} included. Everyone giving to {name} sees the answers.',
-  'question.footKid': 'Asked anonymously: nobody learns who asked. {who, select, parent {{kid}’s parent answers} admin {The admin answers} admins {The admins answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees the answers.',
+  'question.footKid': 'Asked anonymously: nobody learns who asked. {who, select, parent {{kid}’s parent answers} admin {The admin answers} admins {The admins answer} anyone {A grown-up who looks after {kid}’s list answers} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees the answers.',
   // the same, for one who answers for the kid; {names}: the others who do too ("Robin"), when {others} is some
   'question.footKeeper': 'Asked anonymously: nobody learns who asked, you included. {others, select, none {You answer} other {You or {names} answer}} for {kid}, and everyone giving to {kid} sees the answers.',
   'question.takeBackBody': '“{question}” never reaches {name}.',
-  'question.takeBackBodyKid': '“{question}” never reaches {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} other {{kid}’s parents}}.',
+  'question.takeBackBodyKid': '“{question}” never reaches {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} other {{kid}’s parents}}.',
   // the questions waiting on My wishes: one's own, and those for the kids one answers for, perhaps beside another parent
   // ({kids}: "Ada" or "Ada and Tom"; {count}: one or several kids; {all}: the reader with them, "you, Ada and Tom")
   'question.homeFoot': 'Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.',
@@ -167,10 +167,10 @@ const messages = {
   'parents.you': 'you',
   'parents.none': 'No parents chosen yet',
   'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
-  'parents.footNone': '{who, select, admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
+  'parents.footNone': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps {kid}’s list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
   // the same, said to the kid on their own page; {names} is "Anne and Robin"
   'parents.footOwn': '{who, select, parent {{names} keeps your list and says yes to the wishes others suggest.} other {{names} keep your list and say yes to the wishes others suggest.}}',
-  'parents.footNoneOwn': '{who, select, admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
+  'parents.footNoneOwn': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
   // the same, said to a reader who keeps the list themselves (a parent, or with none chosen an admin); {others} is none
   // or some, {names} the other keepers ("Robin", "Robin and Léo")
   'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',

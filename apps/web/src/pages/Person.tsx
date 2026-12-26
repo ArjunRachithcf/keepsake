@@ -84,15 +84,16 @@ export function Person({ id }: { id: string }) {
   const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: c.name })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
-  const canAsk = Boolean(page.questions) && !page.keeps;
+  // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
+  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
+  const kidAnswers = deciders?.who;
+  // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then
+  const canAsk = Boolean(page.questions) && !page.keeps && kidAnswers !== 'anyone';
   // a keeper cannot ask, so an empty Questions group would offer them nothing (slice 1.8): it shows once there is one
   const showQuestions = page.questions && (canAsk || knownQuestions(page.questions).length > 0);
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = listed.length === 0 ? t(page.keeps ? 'person.addOne' : 'person.suggestOne', { name: p.name }) : t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: p.name });
   const canRemove = p.canRemove;
-  // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
-  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
-  const kidAnswers = deciders?.who;
   const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
@@ -247,7 +248,8 @@ function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
   const { me, household, who } = useHousehold();
   const go = useGo();
   const d = decidersOf(kid, household.people);
-  const chosen = d.who === 'parent' || d.who === 'parents';
+  // parents chosen, whether or not any of them is still a grown-up (`who` is `anyone` when none is)
+  const chosen = kid.managers.length > 0;
   const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
   const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
   // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"
