@@ -6,7 +6,7 @@ import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
 import { Block, isOwnDay, Large, listsWords, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, Orbs } from '../countdown';
-import { day, shortMoney } from '../format';
+import { day, listOf, shortMoney } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
@@ -16,6 +16,7 @@ import { Loading } from '../logo';
 import { knownWishes, WishRow } from '../wish';
 import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
+import { t } from '../i18n';
 import { NoticesGroup, ThankYou } from '../notify';
 import { inPlaces, moved, useReorder } from '../reorder';
 import { isFresh, isWrapped, keepUnwrapped, Unwrap, unwrapped, useFrom } from '../unwrap';
@@ -43,7 +44,7 @@ export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>): List[] {
 }
 
 export function MyWishes({ list: open }: { list?: string }) {
-  const { household, me, name } = useHousehold();
+  const { household, me, name, who } = useHousehold();
   const { add, added, celebrate } = useAdding();
   const [home, setHome, setHomeNow] = useRows<Home>();
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +122,7 @@ export function MyWishes({ list: open }: { list?: string }) {
   }
 
   const wrapped = home.thanks.filter((x) => isWrapped(x, opened));
+  const received = receivedTitle(home.thanks, me.id, (id) => who(id).name);
   if (open === 'received') {
     const now = home.thanks.find((x) => x.wish.id === current) ?? null;
     const shown = home.thanks.filter((x) => x !== now && !wrapped.includes(x));
@@ -131,7 +133,7 @@ export function MyWishes({ list: open }: { list?: string }) {
         <section className="ks-open tone-teal has-orbs">
           <Balls />
           <div className="ks-inner">
-            <h1 ref={h1} tabIndex={-1} className="ks-block-title">You received<span className="sr-only"> {home.thanks.length}</span></h1>
+            <h1 ref={h1} tabIndex={-1} className="ks-block-title">{received}<span className="sr-only"> {home.thanks.length}</span></h1>
             <div aria-hidden="true"><Large max={150} wide={180}>{home.thanks.length}</Large></div>
             {(wrapped.length > 0 || now) && <p className="ks-block-title" role="status">{wrapped.length ? `${wrapped.length} still wrapped` : 'All unwrapped'}</p>}
             {(wrapped.length > 0 || now) && <Unwrap gifts={wrapped} current={now} onOpen={(id) => { setCurrent(id); keep([id]); }} onNext={() => setCurrent(null)} onAll={() => { setCurrent(null); keep(wrapped.map((x) => x.wish.id)); }} onChanged={load} />}
@@ -220,7 +222,7 @@ export function MyWishes({ list: open }: { list?: string }) {
         <TogetherAsks asks={home.together} onChanged={load} />
         <HomeQuestions questions={home.questions} meId={me.id} celebrations={home.celebrations} onChanged={load} />
         {knownWishes(home.suggestions).length > 0 && (
-          <Group title="Suggested for you" footer="Say yes and it joins your list.">
+          <Group title="Suggested for you" footer={t('suggested.foot')}>
             {home.suggestions.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} />)}
           </Group>
         )}
@@ -236,16 +238,27 @@ export function MyWishes({ list: open }: { list?: string }) {
         )}
       </div>
       <nav className="ks-blocks" aria-label="Your lists">
-        {fresh && <Block to="/wishes/received" tone="teal" title="You received" large={home.thanks.length} sub={wrapped.length ? `${wrapped.length} still wrapped` : waiting ? `${waiting} to say thank you for` : 'All thanked'} />}
+        {fresh && <Block to="/wishes/received" tone="teal" title={received} large={home.thanks.length} sub={wrapped.length ? `${wrapped.length} still wrapped` : waiting ? `${waiting} to say thank you for` : 'All thanked'} />}
         {big.map(block)}
         {rest.map((l) => <Strip key={l.id} to={`/wishes/${l.id}`} tone={l.tone} title={l.title} count={l.wishes.length} />)}
         {home.gave.length > 0 && <Strip to="/wishes/given" tone="deep" title="Gifts you gave" count={home.gave.length} />}
-        {home.thanks.length > 0 && !fresh && <Strip to="/wishes/received" tone="teal" title="You received" count={home.thanks.length} />}
+        {home.thanks.length > 0 && !fresh && <Strip to="/wishes/received" tone="teal" title={received} count={home.thanks.length} />}
         {block(any)}
       </nav>
       {edit}
     </>
   );
+}
+
+/**
+ * Whose gifts these are: a parent's include their kids' (slice 1.3), so "You received" only when every one is the
+ * reader's, else the kids are named ("You and Ada received", "You, Ada and Tom received", or "Received by Ada" when none is the reader's).
+ */
+export function receivedTitle(thanks: Pick<Home['thanks'][number], 'wish'>[], meId: string, name: (id: string) => string): string {
+  const kids = thanks.map((x) => x.wish.personId).filter((id, i, all) => id !== meId && all.indexOf(id) === i).map(name);
+  if (!kids.length) return t('received.title');
+  // one list with the reader in it: "You, Ada and Tom received"
+  return thanks.some((x) => x.wish.personId === meId) ? t('received.titleBoth', { names: listOf([t('received.you'), ...kids]) }) : t('received.titleKids', { names: listOf(kids) });
 }
 
 function Peek({ wish }: { wish: Wish }) {

@@ -3,10 +3,18 @@
 // for someone. The server never sends who asked; "yours" is all anyone learns, and only about their own.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type AskedQuestion, type Celebration, type Celebrations, type Idea, type QuestionToAnswer } from './api';
-import { batchAt, batchPromise, day } from './format';
+import { batchAt, batchPromise, day, eitherOf, listOf } from './format';
 import { Icon } from './icons';
 import { Chips, Field, Group, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { WishForm } from './wish-form';
+import { t } from './i18n';
+import type { Deciders } from './household';
+
+/**
+ * A kid's questions go to the kid's parents (the admins while the kid has none), who answer them; the kid never sees
+ * them (ADR 0008, spec §6). Where a question is to a kid, its sentences name whoever answers (slice 1.3).
+ */
+export type KidAnswers = Deciders['who'];
 
 const STARTERS = ['Which size?', 'Which colour?', 'Do you have one already?', 'Big or small?', 'Something to do, or something to keep?'];
 
@@ -14,8 +22,10 @@ const STARTERS = ['Which size?', 'Which colour?', 'Do you have one already?', 'B
  * The Ask sheet: one question and its promises; once sent, "Sent, anonymously" says when it arrives, with "Take it
  * back" (a member's, while it waits) and "Done". `url`: where it goes (a person's, or a guest's).
  */
-export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true }: {
+export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true, kid }: {
   name: string; url: string; open: boolean; onClose: () => void; onSent: () => void; canTakeBack?: boolean;
+  /** Set when `name` is a kid: who answers for them. */
+  kid?: KidAnswers;
 }) {
   const id = useId();
   const [text, setText] = useState('');
@@ -38,7 +48,7 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
     <Sheet open={open} onClose={onClose} closable={!sent}
       title={sent ? 'Sent, anonymously' : `Ask ${name}`}
       icon={sent ? <span className="sheet-icon" aria-hidden="true"><Icon name="check" /></span> : undefined}
-      sub={sent ? `${name} gets it ${batchAt(sent.on, sent.arrivesAt)}, with the morning’s other questions. You’ll see the answer on ${name}’s page.` : 'Anonymously: nobody learns it was you.'}
+      sub={sent ? (kid ? t('ask.sentSubKid', { kid: name, who: kid, when: batchAt(sent.on, sent.arrivesAt) }) : t('ask.sentSub', { name, when: batchAt(sent.on, sent.arrivesAt) })) : 'Anonymously: nobody learns it was you.'}
       footer={sent ? <>
         {canTakeBack && sent.state === 'waiting' && <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>Take it back</button>}
         <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>Done</button>
@@ -51,9 +61,9 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
       ) : (
         <form onSubmit={send} noValidate>
           <ul className="ks-promises">
-            <li><Icon name="shield" /><span><b>Anonymous.</b><small>{name} never learns it was you. Nobody else does either.</small></span></li>
+            <li><Icon name="shield" /><span><b>Anonymous.</b><small>{kid ? t('ask.anonymousKid', { kid: name, who: kid }) : t('ask.anonymous', { name })}</small></span></li>
             <li><Icon name="calendar" /><span><b>{batchPromise()}</b><small>Questions arrive together each morning, so the time gives nobody away.</small></span></li>
-            <li><Icon name="ask" /><span><b>One answer.</b><small>No chat: everyone giving to {name} sees it.</small></span></li>
+            <li><Icon name="ask" /><span><b>One answer.</b><small>{kid ? t('ask.oneAnswerKid', { kid: name, who: kid }) : t('ask.oneAnswer', { name })}</small></span></li>
           </ul>
           <Chips label="Start from" value={'' as string} options={STARTERS.map((s) => ({ id: s, label: s }))} onChange={(v) => setText(v)} />
           <Field label={`Your question for ${name}`} id={`${id}-q`} hint="Up to 200 characters, about their wishes.">
@@ -72,28 +82,37 @@ const QUESTION_STATES: Record<AskedQuestion['state'], true> = { waiting: true, o
  * guest's, as a wish of an unknown state renders none (slice 0.8); the Record keeps the known ones exhaustive. */
 export const knownQuestions = <Q extends Pick<AskedQuestion, 'state'>>(questions: Q[]): Q[] => questions.filter((q) => Object.hasOwn(QUESTION_STATES, q.state));
 
-const asked = (q: AskedQuestion) => q.state === 'waiting' ? `${q.mine ? 'Arrives' : 'Gets it'} ${batchAt(q.on, q.arrivesAt)}, with the morning’s other questions`
+const asked = (q: AskedQuestion, name: string, kid: KidAnswers | undefined) => q.state === 'waiting'
+  ? (q.mine ? `Arrives ${batchAt(q.on, q.arrivesAt)}, with the morning’s other questions`
+    : kid ? t('question.reachesKid', { kid: name, who: kid, when: batchAt(q.on, q.arrivesAt) }) : t('question.reaches', { when: batchAt(q.on, q.arrivesAt) }))
   : q.state === 'open' ? 'No answer yet'
-    : q.state === 'declined' ? 'They’d rather not say'
+    : q.state === 'declined' ? (kid ? t('question.declinedKid', { kid: name, who: kid }) : t('question.declined'))
       : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
 
 /** A person's questions as a giver sees them: answers for everyone giving; yours marked, with when it arrives. */
-export function QuestionsGroup({ name, questions: all, onAsk, onChanged }: { name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void }) {
+export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, youAnswer }: {
+  name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void;
+  /** Set when `name` is a kid: who answers for them. */
+  kid?: KidAnswers;
+  /** Set when the reader is one who answers for the kid: the others who do too (none when it is the reader alone). */
+  youAnswer?: string[];
+}) {
   const questions = knownQuestions(all);
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const takeBack = async (q: AskedQuestion) => {
-    if (!(await ask({ title: 'Take this question back?', body: `“${q.text}” never reaches ${name}.`, confirm: 'Take it back', dismiss: 'Leave it' }))) return;
+    if (!(await ask({ title: 'Take this question back?', body: kid ? t('question.takeBackBodyKid', { question: q.text, kid: name, who: kid }) : t('question.takeBackBody', { question: q.text, name }), confirm: 'Take it back', dismiss: 'Leave it' }))) return;
     try { await api(`/questions/${q.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
-    <Group title="Questions and answers" footer={`Asked anonymously: nobody learns who asked, ${name} included. Everyone giving to ${name} sees the answers.`}>
+    <Group title="Questions and answers" footer={kid && youAnswer ? t('question.footKeeper', { kid: name, others: youAnswer.length ? 'some' : 'none', names: eitherOf(youAnswer) })
+      : kid ? t('question.footKid', { kid: name, who: kid }) : t('question.foot', { name })}>
       {questions.length === 0 && <li className="row"><span className="row-sub">No questions yet.</span></li>}
       {questions.map((q) => (
         <li key={q.id} className="row is-top" data-row={q.id}>
           <span className="row-main">
             <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
-            <span className="row-sub wrap">{asked(q)}</span>
+            <span className="row-sub wrap">{asked(q, name, kid)}</span>
           </span>
           {q.mine && q.state === 'waiting' && <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void takeBack(q)}>Take it back</button></span>}
         </li>
@@ -117,12 +136,18 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
   const [sheet, setSheet] = useState<{ q: QuestionToAnswer; kind: 'answer' | 'wish' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!questions.length) return null;
+  // the kids these questions are for, if any (once each, by id): the reader answers for them, maybe beside another parent
+  const kids = questions.filter((q, i, all) => q.for.id !== meId && all.findIndex((x) => x.for.id === q.for.id) === i).map((q) => q.for.name);
+  const own = questions.some((q) => q.for.id === meId);
+  const foot = !kids.length ? t('question.homeFoot')
+    : own ? t('question.homeFootBoth', { all: listOf([t('question.you'), ...kids]) })
+      : t('question.homeFootKids', { kids: listOf(kids), count: kids.length === 1 ? 'one' : 'several' });
   const decline = async (q: QuestionToAnswer) => {
     try { await api(`/questions/${q.id}/decline`, { method: 'POST' }); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
     <>
-      <Group title="Questions for you" footer="Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.">
+      <Group title="Questions for you" footer={foot}>
         {questions.map((q) => (
           <li key={q.id} className="row is-top" data-row={q.id}>
             <span className="row-main">
@@ -139,7 +164,7 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
       <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? 'Add a wish instead' : 'Answer'} sub={sheet ? `“${sheet.q.text}”` : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
-        {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} onDone={() => { setSheet(null); onChanged(); }} />}
+        {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} kid={sheet.q.for.id !== meId} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet?.kind === 'wish' && (sheet.q.for.id === meId
           ? <WishForm personId={meId} celebrations={celebrations} answering={sheet.q.id} onDone={() => { setSheet(null); onChanged(); }} />
           : <KidWish q={sheet.q} onDone={() => { setSheet(null); onChanged(); }} />)}
@@ -162,7 +187,7 @@ function KidWish({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) {
   return <WishForm personId={q.for.id} celebrations={cs} answering={q.id} onDone={onDone} />;
 }
 
-function AnswerForm({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) {
+function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onDone: () => void }) {
   const id = useId();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -172,7 +197,7 @@ function AnswerForm({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) 
   };
   return (
     <form onSubmit={send} noValidate>
-      <Field label="Your answer" id={`${id}-a`} hint="One answer: everyone giving to you sees it.">
+      <Field label="Your answer" id={`${id}-a`} hint={kid ? t('question.answerHintKid', { kid: q.for.name }) : t('question.answerHint')}>
         <textarea className="textarea" id={`${id}-a`} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-a-hint`} />
       </Field>
       {error && <Notice kind="error">{error}</Notice>}

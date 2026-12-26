@@ -85,7 +85,7 @@ describe('a person’s page', () => {
   it('with only a wish of an unknown state, says there are none, and counts none', async () => {
     routes['/people/p_robin'] = personPage({ wishes: [wish('w1', 'x', 'A tombstone')] });
     const text = await show(h(Person, { id: 'p_robin' }));
-    expect(text).toContain('No wishes here yet.');
+    expect(text).toContain('No wishes yet.Suggest one for Robin');
     expect(text).not.toContain('A tombstone');
     expect(text).not.toContain('1\u00a0wish');
     expect(text).toContain('0\u00a0wishes');

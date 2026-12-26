@@ -4,7 +4,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, type Celebration, type Draw, type LinkPreview, type Person, type Wish, type WishInput, type WishPatch } from './api';
 import { eitherOf, host, isBigAmount, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
-import { useHousehold, type Who } from './household';
+import { decidersOf, useHousehold, type Who } from './household';
+import { isOwnDayOf } from './blocks';
 import { Icon, PopStar } from './icons';
 import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
@@ -41,15 +42,15 @@ function useShopPage(link: string | null, on: boolean): Read | null {
  * while a kid has none: a kid's own yes still waits for one of them), never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
  * toast comes with slice 5.1).
  */
-export function addedNote({ personId, me, owner, keeps, forId, forName, admins, who }: {
+export function addedNote({ personId, me, owner, keeps, forId, forName, people, who }: {
   personId: string; me: Pick<Person, 'id' | 'role'>; owner: Pick<Person, 'role' | 'managers'> | undefined; keeps: boolean;
-  forId: string; forName: string; admins: string[]; who: (id: string) => Who;
+  forId: string; forName: string; people: Pick<Person, 'id' | 'role'>[]; who: (id: string) => Who;
 }): { text: string; to?: string } | null {
   const mine = personId === me.id;
   if (!keeps) {
     // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it
-    const deciders = owner?.role === 'kid' ? (owner.managers.length ? owner.managers : admins) : [personId];
-    const names = deciders.filter((x, i, all) => x !== me.id && all.indexOf(x) === i).map((x) => who(x).name);
+    const deciders = owner?.role === 'kid' ? decidersOf(owner, people).ids : [personId];
+    const names = deciders.filter((x) => x !== me.id).map((x) => who(x).name);
     return { text: t('toast.suggested', { names: eitherOf(names) }) };
   }
   if (mine && me.role === 'kid') return null;
@@ -57,9 +58,28 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, admins, 
   return { text: forId ? t('toast.added', { list: forName }) : t('toast.addedAnyTime'), to: `/wishes/${forId || 'any'}` };
 }
 
+/**
+ * The line above a suggestion: who says yes before it is on the list. A grown-up says yes or no to their own; for a kid
+ * it is one of their parents, or of the admins while they have none, named (slice 1.3): the kid's own yes still waits
+ * for one of them. The one suggesting is never among them (they would keep the list, and add instead).
+ */
+export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undefined, personId: string, people: Pick<Person, 'id' | 'role'>[], meId: string, who: (id: string) => Who): string {
+  const kid = who(personId).name;
+  if (owner?.role !== 'kid') return t('suggest.about', { name: kid });
+  const d = decidersOf(owner, people);
+  const names = d.ids.filter((x) => x !== meId).map((x) => who(x).name);
+  // nobody to name (no admin in the household, or only kids chosen as parents): a sentence that names no one
+  return names.length ? t('suggest.aboutKid', { kid, who: d.who, names: eitherOf(names) }) : t('suggest.aboutKidAnyone', { kid });
+}
+
 /** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */
-export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering }: {
+export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering, used }: {
   personId: string; wish?: Wish; celebrations: Celebration[]; initialFor?: string | null; onDone: () => void;
+  /**
+   * The celebrations the person has a wish for, where the page knows them (their own page, slice 1.8): "Which list is it
+   * for?" then offers those, the person's own days and the one chosen, with the rest behind "More lists…".
+   */
+  used?: string[];
   /** "Add a wish instead": the new wish answers this question. */
   answering?: string;
 }) {
@@ -108,12 +128,18 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   // a price in another currency is said, never converted or filled in
   const elsewhere = read?.page?.pagePrice && pagePrice === null ? shortMoney(read.page.pagePrice.amountMinor, read.page.pagePrice.currency) : null;
 
-  const forOptions = [...celebrations.filter((c) => c.people.includes(personId)).map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
+  const [allLists, setAllLists] = useState(false);
+  // "More lists…" leaves as the rest come in: the focus goes to the first of the lists rather than to the page
+  const picks = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (allLists) picks.current?.querySelector('button')?.focus(); }, [allLists]);
+  const theirs = celebrations.filter((c) => c.people.includes(personId));
+  const offered = used && !allLists ? theirs.filter((c) => used.includes(c.id) || isOwnDayOf(c, personId) || c.id === forId) : theirs;
+  const forOptions = [...offered.map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
   const forName = forOptions.find((o) => o.id === forId)?.label ?? 'Any time';
   const owner = person(personId);
   const mine = personId === me.id;
   const keeps = mine || (owner?.role === 'kid' && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
-  const about = !wish && !keeps ? `A suggestion: ${nameOf(personId)} says yes or no before it is on their list.`
+  const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who)
     : !wish && mine && me.role === 'kid' ? 'A grown-up looks at it first, then everyone can see it.' : null;
 
   const move = (to: 1 | 2) => { stepped.current = true; setError(null); setStep(to); };
@@ -162,8 +188,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     });
   };
   const added = () => {
-    const admins = household.people.filter((p) => p.role === 'admin').map((p) => p.id);
-    const note = addedNote({ personId, me, owner, keeps, forId, forName, admins, who });
+    const note = addedNote({ personId, me, owner, keeps, forId, forName, people: household.people, who });
     if (note) toast({ text: note.text, action: note.to && location.pathname !== note.to ? { label: t('toast.see'), run: () => go(note.to!) } : undefined });
   };
   const remove = async () => {
@@ -237,8 +262,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         {(!currency) && <p className="ks-step-hint">Prices come once an admin sets the household’s currency.</p>}
 
         <p className="ks-step-label" id={`${id}-for`}>Which list is it for?</p>
-        <div className={`ks-pick${forOptions.length > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`}>
+        <div className={`ks-pick${forOptions.length + Number(offered.length < theirs.length) > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`} ref={picks}>
           {forOptions.map((o) => <button key={o.id} type="button" aria-pressed={o.id === forId} onClick={() => setForId(o.id)}>{o.label}</button>)}
+          {offered.length < theirs.length && <button type="button" className="is-more" onClick={() => setAllLists(true)}>{t('wishForm.otherList')}</button>}
         </div>
         <StepRow label="How many">
           <span className="ks-count" role="group" aria-label="How many">

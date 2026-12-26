@@ -10,7 +10,7 @@ import { api, message, ApiError, type Celebration, type Draw, type DrawInput } f
 import { Large } from './blocks';
 import { dateTime, day, deviceZone, fromZoned, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
-import { useHousehold } from './household';
+import { decidersOf, useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
@@ -72,6 +72,9 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const cur = household.currency;
   const mine = d.mine;
   const receiver = mine.receiver;
+  // drawing a kid: a question to them reaches their parents (slice 1.3)
+  const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
+  const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
   const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
   const open = async () => {
     if (!guard.start()) return; setError(null);
@@ -102,7 +105,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
         {mine.opened && !receiver && mine.unreadable && say('It does not open', `Its key is not on the server any more. ${celebration.host ? `${celebration.host.name} can draw the names again.` : 'The host can draw the names again.'}`)}
         {mine.opened && !receiver && !mine.unreadable && say('They have left', 'The person you drew is no longer in the household.')}
       </div>
-      {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
+      {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} kid={kidAnswers} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
     </DrawStage>
   );
 }

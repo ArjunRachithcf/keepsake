@@ -335,7 +335,7 @@ describe('the toast in the stylesheet', () => {
 describe('what a new wish\'s toast says', () => {
   const people: Record<string, string> = { me: 'Anne', robin: 'Robin', papa: 'Papa', maman: 'Maman', boss: 'Sam' };
   const who = (id: string) => ({ me: id === 'me', name: people[id] ?? 'Someone' });
-  const base = { me: { id: 'me', role: 'adult' as const }, admins: ['boss'], who, forName: 'Any time', forId: '' };
+  const base = { me: { id: 'me', role: 'adult' as const }, people: [{ id: 'me', role: 'adult' as const }, { id: 'boss', role: 'admin' as const }, { id: 'papa', role: 'adult' as const }], who, forName: 'Any time', forId: '' };
 
   it('says where your wish went, with the way there', () => {
     expect(addedNote({ ...base, personId: 'me', owner: { role: 'adult', managers: [] }, keeps: true, forId: 'c1', forName: 'Robin’s birthday' }))

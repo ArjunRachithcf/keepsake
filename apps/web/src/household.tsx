@@ -1,6 +1,7 @@
 // The household everyone signed in shares (people, roles, the currency), loaded once and reloaded after a change.
 import { createContext, useContext } from 'react';
 import type { Household, Person } from './api';
+import { listOf } from './format';
 import { t } from './i18n';
 
 export interface HouseholdCtx { household: Household; reload: () => Promise<void> }
@@ -26,3 +27,25 @@ export const whoIn = (h: Pick<Household, 'me' | 'people'>, id: string): Who => (
 export const nameIn = (h: Pick<Household, 'me' | 'people'>, id: string): string => (id === h.me.id ? 'You' : h.people.find((p) => p.id === id)?.name || 'Someone');
 
 export const roleLabel = (p: Pick<Person, 'role'>) => t(`role.${p.role}`);
+
+/** Who says yes for a kid: how many, and whether they are the kid's parents or, while the kid has none, the admins. */
+export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' };
+/**
+ * Who settles what is for a kid (slice 1.3): a suggestion for them, a question to them and its answer. Their parents,
+ * or the admins while they have none, as the server's `managesKid` has it; never the kid alone (a kid's own yes to a
+ * suggestion still waits for one of them). `who` is what the messages choose by. A manager who is a kid manages no one
+ * on the server, so is left out; `ids` may then be empty (as in a household with no admin), and a sentence names no one.
+ */
+export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[]): Deciders {
+  const admins = kid.managers.length === 0;
+  const roleOf = (id: string) => people.find((p) => p.id === id)?.role;
+  const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
+    : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');
+  return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? 'parent' : 'parents' };
+}
+
+/** "Anne and Robin", "You and Robin": a kid's parents by name, the reader first as "you". */
+export function parentNames(ids: string[], meId: string, h: Pick<Household, 'me' | 'people'>, you: string): string {
+  const sorted = [...ids].sort((a, b) => Number(b === meId) - Number(a === meId));
+  return listOf(sorted.map((x) => (x === meId ? you : whoIn(h, x).name)));
+}

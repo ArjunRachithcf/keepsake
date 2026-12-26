@@ -393,6 +393,8 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 1rem; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; hyphens: auto; cursor: pointer; }
 .ks-pick.is-many button { flex: 0 1 auto; padding: 6px 18px; background: var(--k-key); }
 .ks-pick button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
+/* "More lists…" opens the rest rather than being one: no fill, underlined, in the link colour */
+.ks-pick button.is-more, .ks-pick.is-many button.is-more { background: none; color: var(--k-link); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .ks-count { display: flex; align-items: center; gap: 12px; }
 .ks-count button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--k-key); color: inherit; cursor: pointer; }
 .ks-count button[disabled] { opacity: 0.4; cursor: default; }
@@ -616,6 +618,9 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-foot { padding-top: 12px; border-top: 1px solid var(--k-rule); font-size: 1rem; line-height: 1.375; }
 .ks-text { min-height: 44px; padding: 0; border: 0; background: none; color: var(--k-link); font: inherit; font-weight: 600; cursor: pointer; }
 .ks-quick { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 18px; }
+/* who sees what is getting given, said above a person's list (slice 1.8) */
+.ks-privacy { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; font-size: 1rem; line-height: 1.375; color: var(--k-mute); }
+.ks-privacy .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--k-link); }
 
 /* lists lie flat on the page: lines between, no card */
 .ks-page .group.glass, .ks-auth .group.glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-radius: 0; overflow: visible; }
@@ -1477,6 +1482,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-block-rows > span,
   .ks-row-button,
   .ks-foot,
+  .ks-privacy,
   .ks-page .group-head h2,
   .ks-page .group-foot,
   .ks-page :is(.row-title, .row-label),
