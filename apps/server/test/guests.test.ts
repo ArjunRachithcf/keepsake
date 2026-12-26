@@ -822,7 +822,7 @@ describe('a wish waiting for a parent, or removed by a kid, stays within a guest
     expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike')).toMatchObject({ note: 'A blue one', gift: { claims: [expect.objectContaining({ mine: true })] } });
   });
 
-  it('one waiting for a parent (from before 1.13) keeps the guest\'s claim, theirs again once approved', async () => {
+  it('one waiting for a parent (a kid\'s new picture sends a listed wish back, ADR 0013) keeps the guest\'s claim, theirs again once approved', async () => {
     const h = await home();
     await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
     h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
@@ -832,16 +832,37 @@ describe('a wish waiting for a parent, or removed by a kid, stays within a guest
     expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true })]);
   });
 
-  it('a kid\'s removal: gone from the guest\'s page, the claim kept through every change, theirs again once a parent puts it back', async () => {
+  it('a kid\'s removal: the guest with a claim still sees it as it was, gives or releases it, and the claim stays through every change until a parent puts it back', async () => {
     const h = await home();
     await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
     await ok(as(h, 'mia').send('DELETE', '/api/wishes/w_mia_bike'));
-    expect((await as(h, 'gM').get('/api/guest')).body).not.toContain('w_mia_bike');
-    expect((await as(h, 'gM').send('DELETE', '/api/guest/wishes/w_mia_bike/claim')).statusCode).toBe(404);
+    // A promise never vanishes (ADR 0018): listed, as it read before, with the guest's claim; no new claim on it.
+    const seen = (await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike');
+    expect(seen).toMatchObject({ state: 'listed', canEdit: false, gift: { claims: [expect.objectContaining({ mine: true })] } });
+    expect((await as(h, 'gM').get('/api/guest')).body).not.toContain('"removed"');
+    h.db.insert(t.wishPicture).values({ wishId: 'w_mia_bike', jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) }).run();
+    expect((await as(h, 'gM').get('/api/guest/wishes/w_mia_bike/picture')).statusCode).toBe(200);
+    const more = await as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 });
+    expect([more.statusCode, more.json().code]).toEqual([409, 'listed_only']);
+    await ok(as(h, 'gM').send('PATCH', '/api/guest/wishes/w_mia_bike/claim', { state: 'bought' }));
     await ok(as(h, 'alex').send('PATCH', '/api/wishes/w_alex_tent', { note: 'Any change settles guests\' claims' }));
-    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.guestId, c.state])).toEqual([['l_gM', 'claimed']]);
+    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.guestId, c.state])).toEqual([['l_gM', 'bought']]);
     await ok(as(h, 'sam').send('POST', '/api/wishes/w_mia_bike/restore'));
-    expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true })]);
+    expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true, state: 'bought' })]);
+  });
+
+  it('a kid\'s removal: a guest who releases their claim no longer sees it; a guest with none never did', async () => {
+    const h = await home();
+    await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(h, 'mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    expect((await as(h, 'gM').send('DELETE', '/api/guest/wishes/w_mia_bike/claim')).statusCode).toBe(204);
+    expect((await as(h, 'gM').get('/api/guest')).body).not.toContain('w_mia_bike');
+    h.db.insert(t.wishPicture).values({ wishId: 'w_mia_bike', jpeg: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) }).run();
+    const [r, missing] = [await as(h, 'gM').get('/api/guest/wishes/w_mia_bike/picture'), await as(h, 'gM').get('/api/guest/wishes/w_nothing/picture')];
+    expect([r.statusCode, r.json()]).toEqual([missing.statusCode, missing.json()]);
+    const more = await as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 });
+    expect(more.statusCode).toBe(404);
+    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all()).toEqual([]);
   });
 });
 

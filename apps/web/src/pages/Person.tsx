@@ -119,7 +119,7 @@ export function Person({ id }: { id: string }) {
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
-          {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} removed={page.removed} onChanged={load} />}
+          {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
           {page.questions && <QuestionsGroup name={p.name} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
@@ -160,10 +160,11 @@ export function Person({ id }: { id: string }) {
 }
 
 /**
- * What a kid removed from their list, for whoever keeps the kid (slice 1.13): each with "Put it back", which lists it
- * again with anything someone was getting for it as it was. The server sends it to those keepers only.
+ * What a kid removed from their list, for whoever keeps the kid (slice 1.13): each with "Put it back", which returns it
+ * to the list as it was, with anything someone was getting for it. The server sends it to those keepers only, and to
+ * the person themselves (`self`) once they are no longer a kid.
  */
-function RemovedGroup({ kid, removed, onChanged }: { kid: string; removed: RemovedWish[]; onChanged: () => Promise<unknown> }) {
+function RemovedGroup({ kid, self, removed, onChanged }: { kid: string; self: boolean; removed: RemovedWish[]; onChanged: () => Promise<unknown> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const putBack = async (w: RemovedWish) => {
@@ -172,11 +173,11 @@ function RemovedGroup({ kid, removed, onChanged }: { kid: string; removed: Remov
     try {
       await api(`/wishes/${w.id}/restore`, { method: 'POST' });
       await onChanged();
-      toast({ text: t('removed.backToast', { wish: w.name, name: kid }) });
+      toast({ text: t(self ? 'removed.backToastSelf' : 'removed.backToast', { wish: w.name, name: kid }) });
     } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   return (
-    <Group title={t('removed.title', { name: kid })} footer={t('removed.foot', { name: kid })}>
+    <Group title={t(self ? 'removed.titleSelf' : 'removed.title', { name: kid })} footer={t(self ? 'removed.footSelf' : 'removed.foot', { name: kid })}>
       {removed.map((w) => (
         <li className="row" key={w.id} data-row={w.id}>
           <span className="row-main">
@@ -184,7 +185,7 @@ function RemovedGroup({ kid, removed, onChanged }: { kid: string; removed: Remov
             <span className="row-sub">{w.celebration ? t('removed.subFor', { list: w.celebration.name, when: ago(w.removedOn) }) : t('removed.subAny', { when: ago(w.removedOn) })}</span>
           </span>
           <span className="row-trail">
-            <button type="button" className="btn btn-sm" disabled={busy} aria-label={t('removed.putBackLabel', { wish: w.name, name: kid })} onClick={() => void putBack(w)}>{t('removed.putBack')}</button>
+            <button type="button" className="btn btn-sm" disabled={busy} aria-label={t(self ? 'removed.putBackLabelSelf' : 'removed.putBackLabel', { wish: w.name, name: kid })} onClick={() => void putBack(w)}>{t('removed.putBack')}</button>
           </span>
         </li>
       ))}

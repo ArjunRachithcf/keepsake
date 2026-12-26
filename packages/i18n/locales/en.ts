@@ -52,8 +52,14 @@ const messages = {
   // the button's name starts with the words it shows (WCAG 2.5.3 Label in Name)
   'removed.putBackLabel': 'Put it back: {wish}, on {name}’s list',
   'removed.backToast': '{wish} is back on {name}’s list.',
-  // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own listed wish, which whoever
-  // looks after their list can put back (only kids read it); removeGone: anyone else's removal, which deletes it
+  // the same on one's own page, once a kid who removed them has become a grown-up (they keep their own then)
+  'removed.titleSelf': 'Removed by you',
+  'removed.footSelf': 'You took these off your list. Put one back and it is on your list again, as it was.',
+  'removed.putBackLabelSelf': 'Put it back: {wish}, on your list',
+  'removed.backToastSelf': '{wish} is back on your list.',
+  // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own wish (listed or waiting for
+  // a parent), which whoever looks after their list can put back (only kids read it); removeGone: anyone else's
+  // removal, which deletes it
   'wish.removeTitle': 'Remove “{wish}”?',
   'wish.removeKept': 'It goes from your list. The grown-ups who look after your list can put it back.',
   'wish.removeGone': 'It goes from every list it is on. This cannot be undone.',

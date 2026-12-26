@@ -125,9 +125,9 @@ function settleDue(db: Db, today: string): void {
   const cal = calendarOf(db);
   db.transaction((tx) => {
     for (const c of due) {
+      // A removed wish's too (slice 1.13): its giver still sees it and chose the day; its person has it only once the
+      // wish is put back (computeRevealed).
       const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
-      // A removed wish's claim waits (slice 1.13): it is still due once a keeper puts the wish back.
-      if (w.state === 'removed') continue;
       // updated_at too: a gift given since the names were drawn holds a re-draw back (draws.ts giftBought).
       tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: occasionOf(w, c.giveOn!, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
@@ -220,8 +220,9 @@ function giving(db: Db, me: Person, wishId: string): Wish {
   if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
   return w;
 }
+/** A new claim or group gift only on a listed wish: not on one a kid removed, which its givers still see (slice 1.13). */
 const listed = (w: Wish) => {
-  if (w.state !== 'listed') throw new Refused(409, 'listed_only');
+  if (w.state !== 'listed' || w.removedAt !== null) throw new Refused(409, 'listed_only');
 };
 const overNow = (db: Db, w: Wish, g: Given, today: string) => isOver(w, g, calendarOf(db), today);
 /** Marked given today: the occasion's day as it is now is kept, so the reveal can only move later from here. */
@@ -434,6 +435,8 @@ export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, 
   // would let a giver find their amounts (Gate surprise L3).
   if (amountMinor > g.targetMinor) throw new Refused(409, 'over_target');
   const mine = myShare(db, me, w.id);
+  // A wish a kid removed takes no new share (slice 1.13); one already in may still change.
+  if (!mine && w.removedAt !== null) throw new Refused(409, 'listed_only');
   if (mine?.amountMinor === amountMinor) return w;
   db.transaction((tx0) => {
     const tx = asDb(tx0);

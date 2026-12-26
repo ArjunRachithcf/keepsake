@@ -41,8 +41,8 @@ describe('enum_rebuild', () => {
   it('keeps every row and every answer of the release before, and makes every question anonymous', async () => {
     const { db, before, done } = migrated();
     try {
-      // question.kind is 0017's; wish.removed_at and removed_by come with kid_removal (0018), empty on every row.
-      expect(everyRow(db.$client, { question: ['kind'], wish: ['removed_at', 'removed_by'] })).toEqual(before);
+      // question.kind is 0017's; wish.removed_at, removed_by and removed_from come with kid_removal (0018), empty on every row.
+      expect(everyRow(db.$client, { question: ['kind'], wish: ['removed_at', 'removed_by', 'removed_from'] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       expect(new Set(db.select({ kind: t.question.kind }).from(t.question).all().map((q) => q.kind))).toEqual(new Set(['anonymous']));
       expect(JSON.stringify(await answers(db), null, 1)).toBe(SNAPSHOT);

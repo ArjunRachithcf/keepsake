@@ -148,8 +148,9 @@ describe('the answers, state by state', () => {
     const seenBy = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k.split(' ')[0]!);
     if (state === 'removed') {
       // Only on a kid's page, to whoever keeps the kid (Sam keeps Mia; Leo has no parent set, so the admin Alex keeps
-      // him), never to the kid, in no other answer; on a grown-up's list, to nobody.
-      const keepers: Record<string, string[]> = { p_alex: [], p_sam: [], p_mia: ['p_sam'], p_leo: ['p_alex'] };
+      // him), never to the kid, in no other answer; on a grown-up's list (a kid's removal from before they grew up), to
+      // that grown-up only. Nobody has a gift on these, so no giver sees one (kid-removal.test.ts).
+      const keepers: Record<string, string[]> = { p_alex: ['p_alex'], p_sam: ['p_sam'], p_mia: ['p_sam'], p_leo: ['p_alex'] };
       for (const id of ids) {
         const owner = id.split('_').slice(2, 4).join('_');
         const where = Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k);

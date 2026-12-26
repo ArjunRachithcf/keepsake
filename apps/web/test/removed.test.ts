@@ -86,6 +86,28 @@ describe('"Removed by {kid}"', () => {
     expect(document.body.textContent).not.toContain('Put it back');
   });
 
+  it('on one\'s own page, once a kid who removed them has grown up: "Removed by you", in English and French', async () => {
+    const grown = { ...ada, role: 'adult', managers: [] };
+    const own = { ...household, me: grown, people: [me, grown] } as unknown as Household;
+    const showOwn = async () => {
+      act(() => root.render(h(HouseholdContext.Provider, { value: { household: own, reload: async () => undefined } }, h(AddingProvider, null, h(Person, { id: 'p_ada' })))));
+      await wait(30);
+    };
+    const mine = () => [...document.querySelectorAll('section')].find((x) => ['Removed by you', 'Retirés par vous'].includes(x.querySelector('h2')?.textContent ?? ''));
+    answer = page({ person: grown, removed });
+    await showOwn();
+    expect(mine()!.querySelector('.group-foot')!.textContent).toBe('You took these off your list. Put one back and it is on your list again, as it was.');
+    expect(mine()!.querySelector('button')!.getAttribute('aria-label')).toBe('Put it back: A red kite, on your list');
+    await act(async () => { mine()!.querySelector('button')!.click(); });
+    await wait(30);
+    expect(currentToast()?.text).toBe('A red kite is back on your list.');
+    await act(async () => { await setLocale('fr'); });
+    answer = page({ person: grown, removed: [removed[1]] });
+    await showOwn();
+    expect(mine()!.querySelector('h2')!.textContent).toBe('Retirés par vous');
+    expect(mine()!.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre « A puzzle book » sur votre liste');
+  });
+
   it('in French', async () => {
     await act(async () => { await setLocale('fr'); });
     answer = page({ removed: [removed[1]] });
@@ -101,9 +123,11 @@ describe('"Put it back" is named with the words it shows (WCAG 2.5.3 Label in Na
   it('in English and French', () => {
     for (const cat of [en, fr]) {
       const tr = translator(cat, en, { kid: false });
-      const label = tr.text('removed.putBackLabel', { wish: 'A red kite', name: 'Ada' }), words = tr.text('removed.putBack');
-      expect(label, cat.code).toContain('A red kite');
-      expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+      for (const key of ['removed.putBackLabel', 'removed.putBackLabelSelf'] as const) {
+        const label = tr.text(key, { wish: 'A red kite', name: 'Ada' }), words = tr.text('removed.putBack');
+        expect(label, cat.code).toContain('A red kite');
+        expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+      }
     }
   });
 });
@@ -137,9 +161,10 @@ describe('a kid removing her own wish', () => {
     expect(c.body).not.toMatch(/Remove|Keep it/);
   });
 
-  it('is told that one still waiting for a parent goes for good (nobody was getting it, so nothing is kept)', async () => {
+  it('is told the same of one still waiting for a parent: it is kept too, for the grown-ups to put back', async () => {
     const c = await confirmFor(wish('awaiting_parent'));
     expect(c.title).toBe('Remove “A red kite”?');
-    expect(c.body).toContain('It goes from every list it is on. This cannot be undone.');
+    expect(c.body).toContain('It goes from your list. The grown-ups who look after your list can put it back.');
+    expect(c.body).not.toContain('cannot be undone');
   });
 });

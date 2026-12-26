@@ -26,9 +26,9 @@ describe('money_columns', () => {
       const before = everyRow(raw, NEW_COLUMNS);
       raw.close();
       const db = openDb(file);
-      // enum_rebuild (0017) comes after it in drizzle/ and adds question.kind, kid_removal (0018) wish.removed_at and
-      // removed_by: left out too.
-      expect(everyRow(db.$client, { ...NEW_COLUMNS, wish: [...NEW_COLUMNS.wish!, 'removed_at', 'removed_by'], question: ['kind'] })).toEqual(before);
+      // enum_rebuild (0017) comes after it in drizzle/ and adds question.kind, kid_removal (0018) wish.removed_at,
+      // removed_by and removed_from: left out too.
+      expect(everyRow(db.$client, { ...NEW_COLUMNS, wish: [...NEW_COLUMNS.wish!, 'removed_at', 'removed_by', 'removed_from'], question: ['kind'] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       // Every amount has the household's currency; no amount, no currency.
       expect(db.$client.prepare('select id, price_minor, price_currency from wish where price_minor is not null or price_currency is not null order by id').all()).toEqual(

@@ -3808,6 +3808,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "removed_from": {
+          "name": "removed_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

@@ -39,7 +39,7 @@ import { getPerson, household, managesKid, mustGetPerson, type Person } from '..
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
 import type { Keyring } from '../draws/sealed';
-import { getWish, type Wish } from '../wishes/wishes';
+import { asBefore, getWish, type Wish } from '../wishes/wishes';
 
 export type GuestLink = typeof t.guestLink.$inferSelect;
 /**
@@ -472,10 +472,23 @@ export function reachOf(db: Db, l: GuestLink, ring: Keyring): { personId: string
 export const reaches = (reach: { personId: string; celebrationId: string | null } | null, w: Pick<Wish, 'personId' | 'state' | 'celebrationId'>) =>
   Boolean(reach) && w.state === 'listed' && w.personId === reach!.personId && (reach!.celebrationId === null || w.celebrationId === null || w.celebrationId === reach!.celebrationId);
 
+/**
+ * A wish as a guest reaches it, or undefined: a listed one on what their link reaches; and one a kid removed from the
+ * list on which this guest has a claim, as it read before (slice 1.13, ADR 0018: a promise never vanishes), so they can
+ * still give it, release it or say when, and no new claim (gifts.ts `listed`).
+ */
+export function reachedWish(db: Db, reach: { personId: string; celebrationId: string | null } | null, linkId: string, w: Wish | undefined): Wish | undefined {
+  if (!w) return undefined;
+  const held = w.state === 'removed' && w.removedFrom !== 'awaiting_parent'
+    && Boolean(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, w.id), eq(t.claim.guestId, linkId))).get());
+  const v = held ? asBefore(w) : w;
+  return reaches(reach, v) ? v : undefined;
+}
+
 /** The wish a guest acts on (404 like any wish they cannot see); claims wait for their name. */
 export function guestGiving(db: Db, l: GuestLink, ring: Keyring, wishId: string): Wish {
-  const w = getWish(db, wishId);
-  if (!w || !reaches(reachOf(db, l, ring), w)) throw new Refused(404, 'no_such_wish');
+  const w = reachedWish(db, reachOf(db, l, ring), l.id, getWish(db, wishId));
+  if (!w) throw new Refused(404, 'no_such_wish');
   if (!l.guestName) throw new Refused(409, 'guest_name_first');
   return w;
 }

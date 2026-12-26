@@ -346,11 +346,13 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   an edit keeps the earlier text, a declined suggestion can be brought back.
 - A kid's removal never destroys a gift someone already claimed or bought: the giver's claim stays, and givers are
   told at the morning batch that it is off the list.
-- First built (1.13, 2026-12-26): a kid's removal keeps the wish as removed, gone for the kid and every giver at once;
-  the kid's parents see "Removed by {kid}" on the kid's page with "Put it back", which brings back the claims as they
-  were; what the kid already received keeps its thank-you; a wish still waiting for a parent that nobody is getting
-  goes for good; a kid's edit keeps a wish listed; a parent may correct a kid's birthdate. The notices (parents,
-  givers) come with 4.6; whether givers keep seeing a removed wish meanwhile waits for the owner (ADR 0018).
+- First built (1.13, 2026-12-26): a kid's removal keeps the wish as removed (one still waiting for a parent too), gone
+  at once for the kid and everyone without a gift on it; whoever has a claim or a share on it keeps seeing it as it
+  was, to give, release or settle it; the kid's parents see "Removed by {kid}" on the kid's page with "Put it back",
+  which brings it back as it was, claims included; what the kid already received keeps its thank-you; a kid's edit
+  keeps a wish listed, but a kid's new picture still sends it back to a parent (ADR 0013), so that part stays open; a
+  parent may correct a kid's birthdate; a kid who grows up keeps their own removed wishes. The notices (parents,
+  givers) come with 4.6 (ADR 0018).
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

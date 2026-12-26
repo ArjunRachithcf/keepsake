@@ -211,10 +211,12 @@ export const dayAnswer = sqliteTable('day_answer', {
 /**
  * A wish's states (ADR 0007, 0019): 'listed' (the household sees it), 'awaiting_parent' (a kid's, until a manager
  * approves it), 'suggested' (someone else's idea for the person, until the person or a kid's manager approves it), and
- * three tombstones the CHECK allows from `enum_rebuild` (slice 0.3c) and nothing writes yet: 'declined' (a suggestion
- * said no to, slice 5.1), 'removed' (a kid's removal, kept 30 days, slice 1.13), 'offlist' (a gift brought from off the
- * list, slice 5.5). Until its slice, a tombstone is seen by nobody (wishes.ts `canSee`) and is outside the 300-wish cap
- * and positions. Answers never carry one before slice 0.8's tolerant web has been live a release (ADR 0021).
+ * three tombstones the CHECK allows from `enum_rebuild` (slice 0.3c): 'declined' (a suggestion said no to, slice 5.1),
+ * 'removed' (a kid's removal, slice 1.13: written since then), 'offlist' (a gift brought from off the list, slice 5.5).
+ * A tombstone is outside the 300-wish cap and positions. Until its slice, one is seen by nobody (wishes.ts `canSee`).
+ * A removed one is seen by whoever keeps its person as a `RemovedWish`, and by whoever has a gift on it as it read
+ * before (wishes.ts `asBefore`): no answer carries the state itself, nor any tombstone before slice 0.8's tolerant web
+ * has been live a release (ADR 0021).
  */
 export const WISH_STATES = ['listed', 'awaiting_parent', 'suggested', 'declined', 'removed', 'offlist'] as const;
 export type WishState = (typeof WISH_STATES)[number];
@@ -263,6 +265,11 @@ export const wish = sqliteTable('wish', {
    */
   removedAt: text('removed_at'),
   removedBy: text('removed_by').references(() => person.id, { onDelete: 'set null' }),
+  /**
+   * The state it had when the kid removed it (slice 1.13): "Put it back" returns it there, and only one removed from
+   * the list is still seen by whoever has a gift on it (a waiting one never was). Set and cleared with `removed_at`.
+   */
+  removedFrom: text('removed_from', { enum: WISH_ON_LIST }),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
@@ -317,6 +324,8 @@ export const AUDIT_ACTIONS = [
   'sessions_ended',
   // A guest link kept longer by whoever may make it, and a guest's ask for that (ADR 0009, 2026-12-25).
   'link_kept', 'link_asked',
+  // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): 4.6a's `kid_did` notice points at the first.
+  'wish_kid_removed', 'wish_put_back',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

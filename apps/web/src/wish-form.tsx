@@ -150,9 +150,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   };
   const remove = async () => {
     if (!wish) return;
-    // A kid's own listed wish is kept for whoever looks after their list to put back (slice 1.13); anything else goes
-    // for good, a kid's wish still waiting for a parent included (nobody was getting it).
-    const kept = me.role === 'kid' && wish.personId === me.id && wish.state === 'listed';
+    // A kid's own wish, listed or waiting for a parent, is kept for whoever looks after their list to put back (slice
+    // 1.13); anyone else's removal deletes it.
+    const kept = me.role === 'kid' && wish.personId === me.id && (wish.state === 'listed' || wish.state === 'awaiting_parent');
     if (!(await ask({ title: t('wish.removeTitle', { wish: wish.name }), body: t(kept ? 'wish.removeKept' : 'wish.removeGone'), confirm: t('wish.remove'), dismiss: t('wish.keep'), destructive: true }))) return;
     if (!guard.start()) return; setError(null);
     try { await api(`/wishes/${wish.id}`, { method: 'DELETE' }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }

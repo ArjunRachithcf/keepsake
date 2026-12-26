@@ -27,7 +27,7 @@ import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKi
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, canApprove, canEdit, canSee, getWish, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -37,7 +37,7 @@ import { Refused } from '../errors';
 import * as t from '../db/schema';
 import { answersFor, getQuestion, givesTo, isAsker, isDelivered, questionsFor, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
-import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reaches, sharesFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
+import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, sharesFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq } from 'drizzle-orm';
@@ -282,9 +282,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const shownCalendar = lazy(() => calendarOf(db, (c) => asSeenBy(db, c, viewer.id)));
   // What the household has received: the same work whatever is hidden from this viewer (gifts/gifts.ts `revealed`).
   const received = lazy(() => revealed(db, now).received);
-  /** The first step of every list: only what the viewer may see, and gifts read only for the wishes of a giver's. */
+  /**
+   * The first step of every list: only what the viewer may see, as they see it (a removed wish its giver still sees, as
+   * it read before: `asBefore`; never to a sealed viewer, whose own gifts read as anyone's), and gifts read only for the
+   * wishes of a giver's.
+   */
   const seen = (rows: Wish[]): Seen[] => {
-    const shown = rows.filter((w) => canSee(db, viewer, w));
+    const shown = rows.filter((w) => canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId))).map(asBefore);
     const gifts = giftsOf(db, shown.filter((w) => seesGifts(viewer, w)).map((w) => w.id));
     return shown.map((w) => (seesGifts(viewer, w) ? { w, gift: gift(w, gifts.get(w.id) ?? NO_GIFTS) } : { w }));
   };
@@ -414,9 +418,26 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   // Thank-yous (ADR 0010): the viewer's received gifts (and a kid's, for their parents), with the thank-you written for
   // each, if any; and the thank-yous for gifts the viewer gave. The writer never learns who the givers are.
   // A wish a kid removed (slice 1.13) whose gift its person already had keeps that gift's thank-you, for the kid, their
-  // parents and its givers alike: shown as the wish it was when listed (never with the state 'removed'), so removing
-  // the rest of a wish hides nothing already received. Only such a wish is in `over` (gifts.ts computeRevealed).
-  const hadIt = (w: Wish): Wish => (w.state === 'removed' && revealed(db, now).over.some((o) => o.wishId === w.id) ? { ...w, state: 'listed' } : w);
+  // parents and its givers alike: shown as it read before (`asBefore`, never with the state 'removed', never to be
+  // changed), so removing the rest of a wish hides nothing already received. Only such a wish is in `over` (gifts.ts
+  // computeRevealed), and these lists hold only the viewer's own entries of it.
+  const hadIt = asBefore;
+  /**
+   * One wish, as `seeWish` gives it; and a removed wish whose gift its person already had, to whoever its thank-you
+   * shows to (its person, a kid's parents: thanksFor; its givers: gaveBy, thankedBy), so the routes behind those
+   * entries (the picture, a giver's name on it) answer as the entries do. A sealed viewer gets the 404 of a missing wish
+   * for any removed one, as for a list.
+   */
+  const seeOne = (id: string): Wish => {
+    const row = getWish(db, id);
+    if (row?.state === 'removed') {
+      if (sealedFor(row.personId)) throw new Refused(404, 'no_such_wish');
+      const owner = people().get(row.personId);
+      const reader = row.personId === viewer.id || (owner !== undefined && managesKid(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
+      if (reader && revealed(db, now).over.some((o) => o.wishId === row.id) && canSee(db, viewer, asBefore(row))) return asBefore(row);
+    }
+    return seeWish(db, viewer, id);
+  };
   const thanksList = (): api.Thanks[] => {
     const xs = thanksFor(db, viewer, now);
     const sent = thankYouFor(db, xs.map((x) => x.wishId));
@@ -562,9 +583,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** The viewer's own passkeys: nobody lists someone else's. */
     passkeys: (): Viewed<api.Passkeys> => answer({ passkeys: passkeysOf(db, viewer.id).map((k) => ({ ...k })) }),
     /** One wish the viewer may see (404 otherwise, the same answer whether it exists or is hidden). */
-    wish: (id: string): Viewed<api.Wish> => answer(wish(seen([seeWish(db, viewer, id)])[0]!)),
+    wish: (id: string): Viewed<api.Wish> => answer(wish(seen([seeOne(id)])[0]!)),
     /** The picture of a wish the viewer sees. */
-    picture: (id: string): Viewed<api.Picture> => answer(pictureAnswer(db, seeWish(db, viewer, id).id)),
+    picture: (id: string): Viewed<api.Picture> => answer(pictureAnswer(db, seeOne(id).id)),
     /** A shop's picture on its way to the viewer's device, which draws it anew. */
     shopPicture: (image: string): Viewed<api.Picture> => answer({ image }),
     home: (f: ListFor): Viewed<api.Home> => {
@@ -793,14 +814,14 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
   const wishes = (reach: ReturnType<typeof reachNow>) => {
-    const rows = reach ? wishesOf(db, [reach.personId]).filter((w) => reaches(reach, w)) : [];
+    const rows = reach ? wishesOf(db, [reach.personId]).flatMap((w) => reachedWish(db, reach, l.id, w) ?? []) : [];
     const gifts = giftsOf(db, rows.map((w) => w.id));
     return rows.map((w) => ({ w, g: gifts.get(w.id) ?? NO_GIFTS })).filter(({ w, g }) => !fullyGiven(w, g))
       .sort((a, b) => a.w.position - b.w.position || a.w.createdAt.localeCompare(b.w.createdAt)).map(({ w, g }) => wishOf(w, g));
   };
   const questions = (reach: ReturnType<typeof reachNow>) => {
     if (!reach) return [];
-    const wishName = (id: string) => { const w = getWish(db, id); return w && reaches(reach, w) ? w.name : null; };
+    const wishName = (id: string) => reachedWish(db, reach, l.id, getWish(db, id))?.name ?? null;
     return questionsFor(db, [reach.personId])
       .filter((q) => isAsker(q, { guestId: l.id }) || (isDelivered(q, instant) && (q.state === 'open' || q.state === 'answered')))
       .sort(byMorning).map((q) => askedOf(q, isAsker(q, { guestId: l.id }), instant, cfg.timezone, wishName));
@@ -845,15 +866,14 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     },
     /** One wish the guest reaches (404 otherwise). */
     wish: (id: string): Viewed<api.Wish> => {
-      const reach = reachNow();
-      const w = getWish(db, id);
-      if (!w || !reaches(reach, w)) throw new Refused(404, 'no_such_wish');
+      const w = reachedWish(db, reachNow(), l.id, getWish(db, id));
+      if (!w) throw new Refused(404, 'no_such_wish');
       return answer(wishOf(w, giftsOf(db, [w.id]).get(w.id) ?? NO_GIFTS));
     },
     /** The picture of a wish the guest reaches. */
     picture: (id: string): Viewed<api.Picture> => {
-      const w = getWish(db, id);
-      if (!w || !reaches(reachNow(), w)) throw new Refused(404, 'no_such_wish');
+      const w = reachedWish(db, reachNow(), l.id, getWish(db, id));
+      if (!w) throw new Refused(404, 'no_such_wish');
       return answer(pictureAnswer(db, w.id));
     },
     question: (id: string): Viewed<api.AskedQuestion> => answer(one(getQuestion(db, id), reachNow())),

@@ -296,7 +296,7 @@ describe('migrations', () => {
     }
   });
 
-  it('0018 (kid_removal) adds who removed a wish and when, empty on every row, keeping every row; removing that person keeps the wish', () => {
+  it('0018 (kid_removal) adds who removed a wish, when and from which state, empty on every row, keeping every row; removing that person keeps the wish', () => {
     const { file, cleanup } = head(17);
     try {
       const c = openDb(file).$client;
@@ -307,7 +307,8 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0018 comes next
       const now = openDb(file).$client;
       expect(everyRow(now, LATER)).toEqual(before);
-      expect(now.prepare('select id, removed_at, removed_by from wish order by id').all()).toEqual([{ id: 'w1', removed_at: null, removed_by: null }, { id: 'w2', removed_at: null, removed_by: null }]);
+      expect(now.prepare('select id, removed_at, removed_by, removed_from from wish order by id').all())
+        .toEqual([{ id: 'w1', removed_at: null, removed_by: null, removed_from: null }, { id: 'w2', removed_at: null, removed_by: null, removed_from: null }]);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       // Who removed it is a person; when they go, the wish stays, with nobody named.
@@ -487,6 +488,9 @@ function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}
   return out;
 }
 
+/** Columns that migrations after 0017 add, empty on every row they find: left out when 0016 and 0017 are compared. */
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'] };
+
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
  * a guest's claim, a group gift and its share, a wish picture, a thank-you, a draw with its sealed assignments, a guest
@@ -494,8 +498,6 @@ function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}
  * every ON DELETE SET NULL column that points at them (a wish's celebration and `was_for`, an answer's wish, a merged
  * birthday, a guest's question).
  */
-/** Columns that migrations after 0017 add, empty on every row they find: left out when 0016 and 0017 are compared. */
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by'] };
 
 function seedChildren(c: Database.Database) {
   const at = '2026-11-01T10:00:00.000Z';
@@ -574,7 +576,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0015_people_settings': { sha256: '52fae2984e309549576316693e96d7e488c9cf320df1b60fec17140c18092228', when: 1798222056797 },
   '0016_money_columns': { sha256: '71b19a1aa3938820f195ed0434f4e24012eac33db9c1c85c0659a565167f442e', when: 1798225941803 },
   '0017_enum_rebuild': { sha256: 'ce71b8440bef26b637649c9f551b279d181f32d54bfc53993f6d9ee893ee85da', when: 1798227047497 },
-  '0018_kid_removal': { sha256: '3cc3afc0e098b8c85e865e3a5734c5b9f9b92c56127e54271150f1c0efa7e4f2', when: 1798273188659 },
+  '0018_kid_removal': { sha256: 'bb08c4f8530909d24944d43b64a00c5da8f84ccb4b122782e4f62f88ab0cbfdd', when: 1798273188659 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

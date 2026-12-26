@@ -542,7 +542,7 @@ export interface paths {
         post?: never;
         /**
          * Removes a wish (same people as changing it)
-         * @description A kid's removal of their own listed wish keeps it, with its claims and shares, as removed (slice 1.13): gone for the kid and every giver at once, the same whether or not anyone claimed it; whoever keeps the kid sees it in the person page's `removed` and may put it back. A kid's wish still waiting for a parent is kept the same way only when a gift is on it, and deleted otherwise. Anyone else's removal deletes it.
+         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it.
          */
         delete: operations["removeWish"];
         options?: never;
@@ -585,7 +585,7 @@ export interface paths {
         put?: never;
         /**
          * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
-         * @description It is listed again, at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included, and for a wish that is not removed.
+         * @description It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid), and for a wish that is not removed. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
          */
         post: operations["restoreWish"];
         delete?: never;
@@ -2677,7 +2677,7 @@ export interface components {
             wishes: components["schemas"]["Wish"][];
             /** @description Whether the caller keeps this person's list and profile */
             keeps: boolean;
-            /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid), and only when there is one; absent otherwise */
+            /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
         };
         RemovedWish: {
@@ -3891,7 +3891,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Listed again */
+            /** @description Back on the list */
             200: {
                 headers: {
                     [name: string]: unknown;
