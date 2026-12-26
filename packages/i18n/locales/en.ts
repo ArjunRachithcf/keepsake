@@ -438,6 +438,12 @@ const messages = {
   // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name
   'birthday.yours': 'Your birthday',
   'birthday.youTurn': 'You turn {age}',
+  // someone else's age on their birthday page; on a shared one each, in order, the first said whole and the rest after
+  // it, as in "Léo turns 30, you 27" (blocks.tsx turnsText); {name} is a person's name, {age} the age they turn
+  'birthday.turns': 'Turns {age}',
+  'birthday.nameTurns': '{name} turns {age}',
+  'birthday.thenYou': 'you {age}',
+  'birthday.thenName': '{name} {age}',
   'birthday.happy': 'Happy birthday, {name}!',
   'birthday.today': 'It is your birthday',
   'birthday.todayTurns': 'You turn {age} today',

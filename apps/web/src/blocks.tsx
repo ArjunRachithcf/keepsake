@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { play, SPRING } from './motion';
 import type { Celebration } from './api';
-import { inDays, longDay, today } from './format';
+import { inDays, longDay, nextOn, today } from './format';
 import { t } from './i18n';
 import { Link } from './ui';
 
@@ -18,14 +18,27 @@ export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => 
 /** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */
 export function turnsText(c: Pick<Celebration, 'birthdays'>, who: (id: string) => { me: boolean; name: string }): string {
   const known = c.birthdays.filter((b) => b.turns !== null);
-  if (c.birthdays.length < 2) return !known[0] ? '' : who(known[0].personId).me ? t('birthday.youTurn', { age: known[0].turns! }) : `Turns ${known[0].turns}`;
-  return known.map((b, i) => { const w = who(b.personId); return `${w.me ? (i ? 'you' : 'You turn') : `${w.name}${i ? '' : ' turns'}`} ${b.turns}`; }).join(', ');
+  if (c.birthdays.length < 2) return !known[0] ? '' : t(who(known[0].personId).me ? 'birthday.youTurn' : 'birthday.turns', { age: known[0].turns! });
+  return known.map((b, i) => {
+    const w = who(b.personId);
+    return t(w.me ? (i ? 'birthday.thenYou' : 'birthday.youTurn') : i ? 'birthday.thenName' : 'birthday.nameTurns', { name: w.name, age: b.turns! });
+  }).join(', ');
 }
 /** Whether it is this person's birthday alone (not one shared with others). */
 export const isOwnBirthday = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.length === 1 && c.birthdays[0]!.personId === personId;
-/** Whether today is this person's birthday on it (a shared one too): its own day, not another day chosen to celebrate it. */
-export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = today()) =>
-  c.ownDate === now && c.birthdays.some((b) => b.personId === personId);
+/** Whether today is this person's birthday on it (a shared one too): its own day, not another day chosen to celebrate it.
+ *  Celebrated earlier this year, its next own day is already next year's on the birthday itself (the server's
+ *  `occurrence`); its date still says it is today. */
+export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'date' | 'recurrence' | 'birthdays'>, personId: string, now = today()) =>
+  c.birthdays.some((b) => b.personId === personId) && (c.ownDate === now || nextOn(c.date, c.recurrence === 'yearly', now) === now);
+/** The age this person turns today, on their birthday: the age sent is the one they turn on its next own day, a year
+ *  on when it was celebrated earlier this year. */
+export function ageToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = today()): number | null {
+  const sent = turning(c, personId);
+  if (sent === null) return null;
+  const age = sent - (Number(c.ownDate.slice(0, 4)) - Number(now.slice(0, 4)));
+  return age > 0 ? age : null;
+}
 /** A celebration's name as its reader reads it: "Your birthday" for their own that Keepsake names, any other as it is. */
 export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */

@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Household, SameDay } from '../src/api';
 import { AddingProvider } from '../src/adding';
-import { nameFor, turnsText } from '../src/blocks';
+import { ageToday, isBirthdayToday, nameFor, turnsText } from '../src/blocks';
 import { DrawCard } from '../src/draw';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
@@ -115,6 +115,17 @@ describe('one\'s own birthday is said to them', () => {
     setReader({ kid: true });
     expect(turnsText(birthday('c_anne', 'p_anne', 'x', { birthdays: [{ personId: 'p_anne', turns: 9 }] }), who)).toBe('Tu fêtes tes 9 ans');
   });
+  it('someone else\'s age and a shared birthday\'s ages in the page\'s language, not English beside French', async () => {
+    const who = (id: string) => ({ me: id === 'p_anne', name: id === 'p_anne' ? 'Anne' : 'Léo' });
+    const shared = (...b: [string, number][]) => birthday('c_two', 'p_anne', 'x', { birthdays: b.map(([personId, turns]) => ({ personId, turns })) });
+    expect(turnsText(shared(['p_leo', 30], ['p_anne', 27]), who)).toBe('Léo turns 30, you 27');
+    await setLocale('fr');
+    expect(turnsText(birthday('c_leo', 'p_leo', 'x', { birthdays: [{ personId: 'p_leo', turns: 30 }] }), who)).toBe('Fête ses 30 ans');
+    expect(turnsText(shared(['p_anne', 27], ['p_leo', 30]), who)).toBe('Vous fêtez vos 27 ans, Léo ses 30 ans');
+    expect(turnsText(shared(['p_leo', 30], ['p_anne', 27]), who)).toBe('Léo fête ses 30 ans, vous vos 27 ans');
+    setReader({ kid: true });
+    expect(turnsText(shared(['p_leo', 30], ['p_anne', 9]), who)).toBe('Léo fête ses 30 ans, toi tes 9 ans');
+  });
   const home = (next: Celebration) => ({ together: [], thanked: [], questions: [], next, celebrations: [next], wishes: [], suggestions: [], toApprove: [], suggested: [], thanks: [], gave: [] });
   it('home: "Your birthday is in" before the day; on the day, a happy birthday with the age', async () => {
     routes = { '/home': home(birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 14 })) };
@@ -159,6 +170,50 @@ describe('one\'s own birthday is said to them', () => {
     expect(page).toContain('Happy birthday, Anne!');
     expect(page).not.toContain('Your birthday is in');
     expect(document.querySelector('.ks-next')?.className).toContain('tone-deep');
+  });
+  // Celebrated two days early: once that day has passed, the server's next own day is next year's on the birthday itself
+  // (celebrations/dates.ts `occurrence`), and the age it sends is next year's; the birthday's date still says today.
+  const early = (over: Partial<Celebration> = {}) => birthday('c_anne', 'p_anne', 'Anne’s birthday',
+    { date: '2025-12-26', daysUntil: 365, nextDate: '2027-12-26', ownDate: '2027-12-26', birthdays: [{ personId: 'p_anne', turns: 28 }], ...over });
+  it('a birthday celebrated earlier is still its own day on the day itself, with this year\'s age', () => {
+    expect(isBirthdayToday(early(), 'p_anne')).toBe(true);
+    expect(ageToday(early(), 'p_anne')).toBe(27);
+    expect(isBirthdayToday(early(), 'p_leo')).toBe(false);
+    expect(isBirthdayToday(early({ date: '2025-12-27', nextDate: '2026-12-27', ownDate: '2026-12-27', daysUntil: 1 }), 'p_anne')).toBe(false);
+    expect(ageToday(early({ birthdays: [{ personId: 'p_anne', turns: null }] }), 'p_anne')).toBe(null);
+  });
+  it('home: a happy birthday on the day itself when the family celebrated it earlier', async () => {
+    routes = { '/home': home(early()) };
+    const page = await show(h(MyWishes, {}));
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).toContain('You turn 27 today');
+    expect(page).not.toContain('Your birthday is in');
+    expect(page).not.toContain('28');
+    expect(document.querySelector('.ks-next')?.className).toContain('tone-deep');
+  });
+  it('the birthday page: a happy birthday on the day itself when it was celebrated earlier', async () => {
+    const annes = early();
+    routes = { '/celebrations/c_anne': { celebration: annes, lists: [] }, '/celebrations': { upcoming: [annes], past: [] } };
+    const page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Happy birthday, Anne!');
+  });
+  it('one\'s own list page adds "a wish for your birthday"; someone else\'s keeps its name; in French too', async () => {
+    const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday');
+    const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { daysUntil: 100, nextDate: '2027-04-05', ownDate: '2027-04-05' });
+    routes = { '/home': { ...home(annes), celebrations: [annes, leos] } };
+    let page = await show(h(MyWishes, { list: 'c_anne' }));
+    expect(page).toContain('Your birthday, ');
+    expect(page).toContain('Add a wish for your birthday');
+    expect(page).not.toContain('Add a wish for Anne’s birthday');
+    fresh();
+    page = await show(h(MyWishes, { list: 'c_leo' }));
+    expect(page).toContain('Add a wish for Léo’s birthday');
+    fresh();
+    await setLocale('fr');
+    const fr = birthday('c_anne', 'p_anne', 'L’anniversaire d’Anne');
+    routes = { '/home': home(fr) };
+    page = await show(h(MyWishes, { list: 'c_anne' }));
+    expect(page).toContain('Ajouter un souhait pour votre anniversaire');
   });
   it('home: a shared birthday is festive on the day too, with the reader\'s own age; its name stays', async () => {
     const shared = birthday('c_two', 'p_anne', 'Anne and Léo’s birthday', { daysUntil: 0, nextDate: '2026-12-26', ownDate: '2026-12-26', people: ['p_anne', 'p_leo'],
