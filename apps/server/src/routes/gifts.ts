@@ -33,8 +33,9 @@ export function giftRoutes(api: Router, data: Data) {
   });
 
   api.post('/wishes/:wishId/group', (r) => {
-    const target = required(int(object(r.body, ['targetMinor']), 'targetMinor', 1, MONEY), 'targetMinor');
-    return data.view(r).wish(data.gifts.startGroup(r, r.params.wishId, target));
+    const b = object(r.body, ['targetMinor', 'myShareMinor']);
+    const target = required(int(b, 'targetMinor', 1, MONEY), 'targetMinor');
+    return data.view(r).wish(data.gifts.startGroup(r, r.params.wishId, target, int(b, 'myShareMinor', 1, MONEY)));
   });
 
   api.patch('/wishes/:wishId/group', (r) => {

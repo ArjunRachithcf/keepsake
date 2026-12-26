@@ -705,7 +705,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes a wish a group gift with a target (a giver; not a wish someone has claimed; in the wish's currency, or the household's for a wish without a price) */
+        /** Makes a wish a group gift with a target, and with `myShareMinor` chips in at once (a giver; not a wish someone has claimed; in the wish's currency, or the household's for a wish without a price) */
         post: operations["startGroupGift"];
         /** Back to a plain wish, while nobody else has chipped in */
         delete: operations["endGroupGift"];
@@ -2092,6 +2092,8 @@ export interface components {
         };
         GroupInput: {
             targetMinor: number;
+            /** @description Your own share, chipped in at once (at most the target; counts as one of the day's share changes). Leave it out to start the group gift without chipping in */
+            myShareMinor?: number;
         };
         GroupPatch: {
             targetMinor?: number;

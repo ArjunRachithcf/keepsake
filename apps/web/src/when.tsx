@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import { api, message, type Wish } from './api';
 import { addDays, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
+import { t } from './i18n';
 import { Icon } from './icons';
 import { Level, Notice, Sheet, useBusy } from './ui';
 
@@ -75,7 +76,7 @@ function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: 
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
         <button type="button" className="ks-cta" disabled={busy || !day} aria-busy={busy} onClick={() => void save(day)}><span>{day ? `Give it on ${longDay(day)}` : 'Pick a day above'}</span></button>
         <button type="button" className="ks-level-text" disabled={busy} onClick={() => void save(null)}>I don’t know the day yet</button>
-        {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>Share the cost with others</button>}
+        {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>{t('group.title')}</button>}
       </Level>
     </div>
   );

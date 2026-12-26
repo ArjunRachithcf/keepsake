@@ -116,7 +116,7 @@ describe('a group gift says only enough or not, and your own share (ADR 0003)', 
   it('never a total, never what the others gave', () => {
     const w = groupWords(g({}), 'CHF');
     expect(w.state).toBe('Not enough yet');
-    expect(w.mine).toMatch(/^Your share CHF.?40\.00$/);
+    expect(w.mine).toMatch(/^Your share CHF.?40$/); // a round share without its ".00" (slice 1.1)
     expect(JSON.stringify(w)).not.toMatch(/80|120/);
     expect(groupWords(g({ enough: true }), 'CHF').state).toBe('Enough');
     expect(groupWords(g({ myShareMinor: null }), 'CHF').mine).toBeNull();

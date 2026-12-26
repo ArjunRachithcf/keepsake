@@ -123,8 +123,10 @@ describe('adding from a link', () => {
     type(field(/Paste a link/), LINK);
     await wait(400);
     act(() => button(/^Next/).click());
-    expect(document.body.textContent).toMatch(/€99\.00|EUR.?99\.00/);
-    expect(field(/^Price in CHF/).value).toBe('');
+    // a round price without its ".00" (slice 1.1)
+    expect(document.body.textContent).toMatch(/(€|EUR.?)99 at /);
+    expect(field(/^Price, if you know it/).value).toBe('');
+    expect(field(/^Price, if you know it/).placeholder).toBe('Price in CHF');
   });
 
   it('takes a wish in plain words too, and asks no shop', async () => {

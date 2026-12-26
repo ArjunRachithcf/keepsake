@@ -76,6 +76,15 @@ describe('reading a page', () => {
     expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '9' } }) + '<meta property="og:price:currency" content="CHF">').currency).toBe('CHF');
     const minor = (amount: string) => proposal('l', { name: 'Kite', amount, currency: null }, 'CHF').pagePrice;
     expect([minor('CHF 25.–'), minor('25,50 €'), minor('$25'), minor('25'), minor('CHFX 25')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'EUR', amountMinor: 2550 }, null, null, null]);
+    // Swiss and Indian ways of writing it (slice 1.1, contracts/amounts.json)
+    expect([minor('Fr. 25.–'), minor('25.– CHF'), minor('₹1,29,900')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'CHF', amountMinor: 2500 }, { currency: 'INR', amountMinor: 12990000 }]);
+  });
+  it('an amount that writes another currency than its page names is no price', () => {
+    const said = (amount: string, currency: string) => proposal('l', { name: 'Kite', amount, currency }, 'CHF');
+    expect(said('₹1,299', 'CHF')).toMatchObject({ priceMinor: null, pagePrice: null });
+    expect(said('25 €', 'CHF')).toMatchObject({ priceMinor: null, pagePrice: null });
+    expect(said('CHF 25.–', 'CHF')).toMatchObject({ priceMinor: 2500 });
+    expect(said('25.–', 'CHF')).toMatchObject({ priceMinor: 2500 });
   });
   it('a page that keeps robots out names no wish; a product called so does', () => {
     for (const title of ['Just a moment...', 'Attention Required! | Cloudflare', 'Access Denied', 'Robot Check', '404 Not Found', 'Are you a human?']) expect(read(`<title>${title}</title>`).name, title).toBeNull();

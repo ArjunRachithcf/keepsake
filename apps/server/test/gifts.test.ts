@@ -635,6 +635,25 @@ describe('group gifts', () => {
     expect(db.select().from(t.share).all().filter((s) => s.wishId === 'w_sam_book')).toEqual([]);
     expect((await as('uma').send('PUT', `${url}/share`, { amountMinor: 100 })).statusCode).toBe(404);
   });
+  it('started with your own share in one go (slice 1.14): a share like any other', async () => {
+    // over the target alone: refused, and nothing is started
+    expect((await as('quinn').send('POST', url, { targetMinor: 15900, myShareMinor: 15901 })).json()).toEqual(refusal('over_target'));
+    expect(db.select().from(t.groupGift).where(eq(t.groupGift.wishId, 'w_sam_book')).all()).toEqual([]);
+    expect((await as('quinn').send('POST', url, { targetMinor: 15900, myShareMinor: 0 })).statusCode).toBe(400);
+    expect((await as('quinn').send('POST', url, { targetMinor: 15900, myShareMinor: 40.5 })).statusCode).toBe(400);
+    const g = (await as('quinn').send('POST', url, { targetMinor: 15900, myShareMinor: 4000 })).json().gift.group;
+    expect(g).toMatchObject({ organizer: { name: 'Quinn' }, targetMinor: 15900, enough: false, myShareMinor: 4000, canManage: true, givers: [{ giver: { id: 'p_quinn', name: 'Quinn' }, mine: true }] });
+    // the others see that Quinn chipped in, never how much
+    const seen = (await as('uma').get('/api/people/p_sam')).body;
+    expect(seen).toContain('w_sam_book');
+    expect(seen).not.toContain('4000');
+    // it counts as one of the day's three changes: two more, then refused
+    await ok(as('quinn').send('PUT', `${url}/share`, { amountMinor: 5000 }));
+    await ok(as('quinn').send('PUT', `${url}/share`, { amountMinor: 6000 }));
+    expect((await as('quinn').send('PUT', `${url}/share`, { amountMinor: 7000 })).json()).toEqual(refusal('share_changes_today'));
+    // still not while someone else has it as a group gift, nor on another's claim
+    expect((await as('uma').send('POST', url, { targetMinor: 15900, myShareMinor: 100 })).json()).toEqual(refusal('group_gift_already'));
+  });
   it('the organizer gone from the household: whoever chipped in runs it', async () => {
     await ok(as('quinn').send('POST', url, { targetMinor: 6000 }));
     await ok(as('uma').send('PUT', `${url}/share`, { amountMinor: 2000 }));

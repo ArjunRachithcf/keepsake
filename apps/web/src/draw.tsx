@@ -8,13 +8,14 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { dateTime, day, fractionDigits, mediumDate, parseMoney, shortMoney, toMoneyText } from './format';
+import { dateTime, day, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { Icon } from './icons';
 import { useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
 import { DrawStage, HoldToOpen } from './hold';
+import { t } from './i18n';
 
 /** An instant as the datetime-local field shows it (the browser's own time zone). */
 const toLocalInput = (iso: string | null) => {
@@ -229,12 +230,24 @@ const optionsOf = (d: Draw): DrawOptions => ({
 
 /** The input the API takes, or a message for the person. */
 export function drawInput(o: DrawOptions, currency: string | null): DrawInput | string {
-  const budgetMinor = o.budget.trim() && currency ? parseMoney(o.budget, currency) : null;
-  if (budgetMinor === undefined) return 'The budget is not an amount.';
+  const typed = currency ? parseMoney(o.budget, currency) : null;
+  if (typed === undefined) return t('budget.notANumber');
+  if (typed && namesOther(typed, currency!)) return t('budget.otherCurrency', { currency: currency! });
+  const budgetMinor = typed ? typed.minor : null;
   return {
     people: o.people, kidsDraw: o.kidsDraw, notLastYear: o.notLastYear, budgetMinor: budgetMinor || null,
     drawTogetherAt: fromLocalInput(o.together), revealOn: o.reveal ? o.revealOn || null : null, exclusions: o.exclusions,
   };
+}
+
+/**
+ * Whether to save a budget that looks typed in another currency (over 2,000 units) once its typist is asked; a budget
+ * that has not changed (`before`) is not asked about again.
+ */
+export function bigBudgetOk(ask: ReturnType<typeof useConfirm>, input: DrawInput, before: number | null, currency: string | null): Promise<boolean> {
+  const b = input.budgetMinor ?? null;
+  if (b === null || !currency || b === before || !isBigAmount(b, currency)) return Promise.resolve(true);
+  return ask({ title: t('budget.bigTitle', { amount: shortMoney(b, currency) }), body: t('budget.bigBody', { currency }), confirm: t('budget.bigYes'), dismiss: t('price.bigNo') });
 }
 
 /** The draw's options, for a new celebration's form and for the draw's own sheet. */
@@ -278,7 +291,7 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
       )}
       {!locked && cur && (
         <Field label={`Budget (${cur})`} id={`${id}-b`} hint="Optional: what each gift should cost about.">
-          <input className="input input-short" id={`${id}-b`} inputMode="decimal" value={value.budget} placeholder={fractionDigits(cur) ? '30.00' : '30'} onChange={(e) => set({ budget: e.target.value })} aria-describedby={`${id}-b-hint`} />
+          <input className="input input-short" id={`${id}-b`} inputMode="decimal" value={value.budget} placeholder="30" onChange={(e) => set({ budget: e.target.value })} aria-describedby={`${id}-b-hint`} />
         </Field>
       )}
       {!locked && (
@@ -340,6 +353,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
     e.preventDefault();
     const input = drawInput(o, household.currency);
     if (typeof input === 'string') { setError(input); return; }
+    if (!draw?.over && !(await bigBudgetOk(ask, input, draw?.budgetMinor ?? null, household.currency))) return;
     const before = draw ? optionsOf(draw) : null;
     const key = (x: DrawOptions) => JSON.stringify([[...x.people].sort(), x.kidsDraw, x.notLastYear, x.exclusions.map((p) => [...p].sort().join()).sort()]);
     if (draw?.drawn && before && key(before) !== key(o)

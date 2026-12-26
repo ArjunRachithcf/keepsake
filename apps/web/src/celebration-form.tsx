@@ -2,10 +2,10 @@
 // a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
-import { DrawFields, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
+import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
 import { useHousehold } from './household';
 import { Icon } from './icons';
-import { Check, Field, Notice, Switch, useBusy } from './ui';
+import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -36,6 +36,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
+  const ask = useConfirm();
   // The celebration was made but its draw was refused: why, and the way to its page.
   const [made, setMade] = useState<{ c: Celebration; why: string } | null>(null);
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));
@@ -61,6 +62,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people };
     const drawBody = drawing ? drawInput(drawOpts, household.currency) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
+    if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
       const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined } : body })

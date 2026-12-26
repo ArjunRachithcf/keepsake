@@ -412,7 +412,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
-      startGroup: (r: Req, wishId: string, targetMinor: number) => changed(startGroup(db, onWish(r, wishId), wishId, targetMinor).id),
+      startGroup: (r: Req, wishId: string, targetMinor: number, myShareMinor?: number) => changed(startGroup(db, onWish(r, wishId), wishId, targetMinor, myShareMinor, day()).id),
       editGroup: (r: Req, wishId: string, patch: { targetMinor?: number; state?: GroupState }) => changed(atomically(() => editGroup(db, onWish(r, wishId), wishId, patch, day(), (people) => tellLater('target_raised', wishId, { people }))).id),
       endGroup: (r: Req, wishId: string) => changed(endGroup(db, onWish(r, wishId), wishId)),
       chipIn: (r: Req, wishId: string, amountMinor: number) => changed(chipIn(db, onWish(r, wishId), wishId, amountMinor, day()).id),

@@ -190,21 +190,102 @@ export function money(minor: number, currency: string, cents = true): string {
 /** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
 export const shortMoney = (minor: number, currency: string) => money(minor, currency, minor % 10 ** fractionDigits(currency) !== 0);
 
-/** What someone typed as a price ("12.50", "12,5", "1 200") in minor units; undefined if it is not a price. */
-export function parseMoney(text: string, currency: string): number | null | undefined {
-  const s = text.replace(/[\s'’]/g, '').replace(',', '.');
-  if (!s) return null;
-  if (!/^\d+(\.\d+)?$/.test(s)) return undefined;
-  const digits = fractionDigits(currency);
-  const [whole, frac = ''] = s.split('.');
-  if (frac.length > digits) return undefined;
-  return Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0') || 0);
+/** A price as someone typed it: its minor units, and the currency it names ("€20": EUR), if it names one. */
+export interface TypedPrice {
+  minor: number;
+  /** An ISO 4217 code, or a sign several currencies use ("$", "¥", "kr"): see `namesOther`. Null: it names none. */
+  names: string | null;
 }
 
+/** The words and signs a typed price may carry before or after it, and the currency each names. */
+const NAMES: Record<string, string> = {
+  chf: 'CHF', fr: 'CHF', sfr: 'CHF', franc: 'CHF', francs: 'CHF', franken: 'CHF', 'fr.': 'CHF', 'sfr.': 'CHF',
+  '€': 'EUR', euro: 'EUR', euros: 'EUR', '£': 'GBP', pound: 'GBP', pounds: 'GBP',
+  '₹': 'INR', rs: 'INR', 'rs.': 'INR', rupee: 'INR', rupees: 'INR', '₨': 'INR',
+  '$': '$', dollar: '$', dollars: '$', 'us$': 'USD', '¥': '¥', yen: 'JPY', '円': 'JPY', kr: 'kr', 'kr.': 'kr', '₩': 'KRW',
+};
+/** The currencies a shared sign may mean: typed in one of them, it names the household's own. */
+const SHARED: Record<string, readonly string[]> = {
+  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN'], '¥': ['JPY', 'CNY'], kr: ['SEK', 'NOK', 'DKK', 'ISK'],
+};
+let codes: Set<string> | undefined;
+const nameOf = (mark: string): string | null | undefined => {
+  if (!mark) return null;
+  const m = mark.toLowerCase();
+  if (NAMES[m]) return NAMES[m];
+  codes ??= new Set(Intl.supportedValuesOf('currency'));
+  return /^[a-z]{3}$/.test(m) && codes.has(m.toUpperCase()) ? m.toUpperCase() : undefined;
+};
+
+/** Whether a typed price names another currency than `currency` ("₹1,299" where prices are in CHF). */
+export const namesOther = (p: TypedPrice, currency: string) => p.names !== null && p.names !== currency && !SHARED[p.names]?.includes(currency);
+
+/**
+ * What someone typed as a price, in minor units: "24", "12,5", "50.-", "1'299.50", "39,90", "1 299,50", "1,29,900",
+ * "CHF 20", "20 francs", "₹1,299". Null when nothing is typed; undefined when it is not a price. A comma or point
+ * followed by one or two digits at the end is the decimal one; three digits after it group thousands ("1,299"), in
+ * threes or as India groups them. Read as the server reads a shop page's price (`minorUnits`, preview.ts): the two are
+ * held to the same amounts in contracts/amounts.json (ADR 0016).
+ */
+export function parseMoney(text: string, currency: string): TypedPrice | null | undefined {
+  const s = text.trim();
+  if (!s) return null;
+  const first = s.search(/\d/);
+  if (first < 0) return undefined;
+  let last = s.length - 1;
+  while (!/\d/.test(s[last]!)) last--;
+  // "50.-": no minor units; the dash and the separator before it are neither the amount nor a currency
+  const after = s.slice(last + 1).replace(/^\s*[.,]?\s*[-\u2013\u2014]+/, '').trim();
+  const before = s.slice(0, first).trim();
+  if (before && after) return undefined;
+  const names = nameOf(before || after);
+  if (names === undefined) return undefined;
+  const minor = amountIn(s.slice(first, last + 1), currency);
+  return minor === null ? undefined : { minor, names };
+}
+
+/** The largest amount Keepsake keeps, in minor units (the server's `MONEY_MAX`). */
+const MONEY_MAX = 100_000_000_000;
+
+/** Digits and separators ("1'299.50") in the currency's minor units, or null: `minorUnits` without the marks. */
+function amountIn(core: string, currency: string): number | null {
+  const s = core.replace(/[\s'\u2019]/g, '');
+  if (!/^\d+([.,]\d+)*$/.test(s)) return null;
+  const groups = s.split(/[.,]/);
+  const seps = s.replace(/\d/g, '').split('');
+  const digits = fractionDigits(currency);
+  const lastLen = groups.at(-1)!.length;
+  // a currency with three minor digits (KWD) writes three after its only "." ("12.345")
+  const dinars = digits >= 3 && seps.at(-1) === '.' && seps.indexOf('.') === seps.length - 1 && lastLen <= digits;
+  const frac = groups.length > 1 && (lastLen <= 2 || dinars) ? groups.pop()! : null;
+  const rest = groups.slice(1);
+  const threes = rest.every((g) => g.length === 3);
+  const lakhs = groups[0]!.length <= 2 && rest.at(-1)?.length === 3 && rest.slice(0, -1).every((g) => g.length === 2);
+  if (groups[0]!.length > 12 || !(threes || lakhs)) return null;
+  const whole = groups.join('');
+  const cents = (frac ?? '').padEnd(Math.max(digits, 2), '0');
+  const n = digits === 0 ? Math.round(Number(`${whole}.${cents}`)) : Number(whole) * 10 ** digits + Number(cents.slice(0, digits));
+  return Number.isSafeInteger(n) && n <= MONEY_MAX ? n : null;
+}
+
+/**
+ * Where 2,000 of a currency's units buys little (¥2,000, ₹2,000), the units a price may reach before it is asked about:
+ * about what 2,000 francs, euros or dollars buy, rounded, until rates arrive (slice 3.1, ADR 0016).
+ */
+const BIG: Record<string, number> = {
+  JPY: 300_000, KRW: 3_000_000, INR: 200_000, CNY: 15_000, HKD: 20_000, TWD: 70_000, THB: 80_000, PHP: 130_000,
+  IDR: 40_000_000, VND: 60_000_000, SEK: 25_000, NOK: 25_000, DKK: 15_000, ISK: 300_000, PLN: 10_000, CZK: 50_000,
+  HUF: 800_000, MXN: 40_000, BRL: 12_000, ZAR: 40_000, CLP: 2_000_000, COP: 9_000_000,
+};
+
+/** Whether `minor` looks like a price typed in another currency: over 2,000 of the currency's units, or its `BIG`. */
+export const isBigAmount = (minor: number, currency: string) => minor > (BIG[currency] ?? 2000) * 10 ** fractionDigits(currency);
+
+/** An amount as it is typed back into a box: "129", "129.50", never "129.00". */
 export const toMoneyText = (minor: number | null, currency: string | null) => {
   if (minor === null || !currency) return '';
   const digits = fractionDigits(currency);
-  return digits ? (minor / 10 ** digits).toFixed(digits) : String(minor);
+  return digits && minor % 10 ** digits !== 0 ? (minor / 10 ** digits).toFixed(digits) : String(Math.round(minor / 10 ** digits));
 };
 
 export const host = (link: string) => { try { return new URL(link).hostname.replace(/^www\./, ''); } catch { return ''; } };
