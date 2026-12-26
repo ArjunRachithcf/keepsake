@@ -3,9 +3,10 @@
 // answer to every seeded viewer is byte for byte what the release before gave (the snapshot under __answers__ was
 // written by that release, on the same household). Without a household currency, a database holding an amount does
 // not start: the operator is told why, and nothing is changed.
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open';
-import { answers, copyRows, everyRow, folder, seeded } from './answers';
+import { answers, copyRows, everyRow, folder, seeded, sinceSnapshot } from './answers';
 
 /** The last migration before `money_columns`. */
 const BEFORE = 15;
@@ -25,8 +26,9 @@ describe('money_columns', () => {
       const before = everyRow(raw, NEW_COLUMNS);
       raw.close();
       const db = openDb(file);
-      // enum_rebuild (0017) comes after it in drizzle/ and adds question.kind: left out too.
-      expect(everyRow(db.$client, { ...NEW_COLUMNS, question: ['kind'] })).toEqual(before);
+      // enum_rebuild (0017) comes after it in drizzle/ and adds question.kind, kid_removal (0018) wish.removed_at,
+      // removed_by and removed_from: left out too.
+      expect(everyRow(db.$client, { ...NEW_COLUMNS, wish: [...NEW_COLUMNS.wish!, 'removed_at', 'removed_by', 'removed_from'], question: ['kind'] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       // Every amount has the household's currency; no amount, no currency.
       expect(db.$client.prepare('select id, price_minor, price_currency from wish where price_minor is not null or price_currency is not null order by id').all()).toEqual(
@@ -34,7 +36,8 @@ describe('money_columns', () => {
           .map(([id, price_minor]) => ({ id, price_minor, price_currency: 'CHF' })));
       expect(db.$client.prepare('select wish_id, currency from group_gift order by wish_id').all()).toEqual([{ wish_id: 'w_mia_bike', currency: 'CHF' }, { wish_id: 'w_sam_pan', currency: 'CHF' }]);
       expect(db.$client.prepare('select id, budget_minor, budget_currency from draw').all()).toEqual([{ id: 'd_xmas', budget_minor: 5000, budget_currency: 'CHF' }]);
-      await expect(JSON.stringify(await answers(db), null, 1)).toMatchFileSnapshot('./__answers__/money-columns.json');
+      // The snapshot this release wrote, as later slices changed those answers on purpose (`sinceSnapshot`).
+      expect(JSON.stringify(await answers(db), null, 1)).toBe(sinceSnapshot(readFileSync(new URL('./__answers__/money-columns.json', import.meta.url), 'utf8')));
       db.$client.close();
     } finally {
       cleanup();

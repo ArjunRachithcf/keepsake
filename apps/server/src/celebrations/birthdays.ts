@@ -7,7 +7,7 @@ import { LANGUAGES, type Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { hasPasskey, household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
+import { household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
 import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 import { birthdayName } from '../words';
@@ -37,9 +37,12 @@ export function birthdayOf(db: Db, personId: string): Celebration | undefined {
   return db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get();
 }
 
-/** Only the person, whoever else asks; for a kid who has never signed in here, a manager, since nobody else could. */
-export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'externalId'>) =>
-  me.id === p.id || (managesKid(db, me, p) && !p.externalId && !hasPasskey(db, p.id));
+/**
+ * The person; and for a kid, the kid's parents (the admins when none is set) too, signed in or not, so a parent can
+ * correct a kid's birthdate (slice 1.13, ADR 0018). A grown-up's is theirs alone.
+ */
+export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role'>) =>
+  me.id === p.id || managesKid(db, me, p);
 
 
 /** The last time that day came, on or before today: the celebration's first date, so its next return is the next one. */

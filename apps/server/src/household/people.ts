@@ -115,9 +115,14 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
   });
 }
 
-/** A former kid's waiting wishes are theirs to keep now: listed. */
+/**
+ * A former kid's waiting wishes are theirs to keep now: listed. So is one removed while it waited (slice 1.13): its
+ * givers see it again, as they would have had it not been removed, to give or release what they promised.
+ */
 function settleKidWishes(db: Db, personId: string): void {
   db.update(t.wish).set({ state: 'listed' }).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'awaiting_parent'))).run();
+  db.update(t.wish).set({ removedFrom: 'listed' })
+    .where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'), eq(t.wish.removedFrom, 'awaiting_parent'))).run();
 }
 
 export function removePerson(db: Db, id: string, by: string): void {

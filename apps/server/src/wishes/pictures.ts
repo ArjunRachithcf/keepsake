@@ -6,7 +6,8 @@
 // - A shop's picture comes through the egress, only the one the page just read names: the page's answer carries a
 //   ticket, never an address the caller chooses. The ticket is the caller's, for ten minutes, fetched once.
 // - Whoever may change the wish changes its picture. A kid's own photo needs their parents' leave (person.own_photos);
-//   the shop's picture does not. A kid's new picture on a listed wish goes back to a parent, as any change of theirs.
+//   the shop's picture does not. A kid's new picture on a listed wish goes back to a parent (ADR 0013), though their
+//   other changes keep it listed since slice 1.13: its givers do not see it until a parent says yes (ADR 0018).
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { ulid } from 'ulid';

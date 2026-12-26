@@ -39,3 +39,6 @@ gone everywhere (for everyone but its person until the celebration is over, ADR 
 have a list for it; the others join in), and a yearly celebration may be movable (one date per year, from the host,
 a public calendar, computed rules or a shipped table). ADR 0017: "the household's time zone" above is the rules'
 clock (`houseDay`); what a reader sees as today is their own (`myDay`).
+
+**Amended** (2026-12-26, ADR 0018, slice 1.13): a kid's parents (the admins when none is set) may set or correct the
+kid's birthdate whether or not the kid has signed in; a grown-up's is still theirs alone.

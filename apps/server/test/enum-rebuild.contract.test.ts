@@ -3,17 +3,17 @@
 // viewer is byte for byte what the release before gave: release 0.3b, run on this same household, wrote exactly the
 // bytes of __answers__/money-columns.json (written by the release before 0.3b), so that file is the snapshot here too,
 // read and never rewritten (`vitest -u` cannot move it). A tombstone the new CHECK lets in (declined, removed, offlist), in every person's
-// list, changes no answer either: until its slice, nobody sees one.
+// list, changes no answer either: until its slice, nobody sees one (removed's came with 1.13 and left this test).
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { answers, copyRows, everyRow, folder, PEOPLE, seeded } from './answers';
+import { answers, copyRows, everyRow, folder, PEOPLE, seeded, sinceSnapshot } from './answers';
 
 /** The last migration before `enum_rebuild`. */
 const BEFORE = 16;
-/** What the release before answered (see above). */
-const SNAPSHOT = readFileSync(new URL('./__answers__/money-columns.json', import.meta.url), 'utf8');
+/** What the release before answered (see above), with what later slices changed on purpose (`sinceSnapshot`). */
+const SNAPSHOT = sinceSnapshot(readFileSync(new URL('./__answers__/money-columns.json', import.meta.url), 'utf8'));
 
 /**
  * The release before's household, migrated by `enum_rebuild`, with its rows as they were before; `done` closes it and
@@ -41,7 +41,8 @@ describe('enum_rebuild', () => {
   it('keeps every row and every answer of the release before, and makes every question anonymous', async () => {
     const { db, before, done } = migrated();
     try {
-      expect(everyRow(db.$client, { question: ['kind'] })).toEqual(before);
+      // question.kind is 0017's; wish.removed_at, removed_by and removed_from come with kid_removal (0018), empty on every row.
+      expect(everyRow(db.$client, { question: ['kind'], wish: ['removed_at', 'removed_by', 'removed_from'] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       expect(new Set(db.select({ kind: t.question.kind }).from(t.question).all().map((q) => q.kind))).toEqual(new Set(['anonymous']));
       expect(JSON.stringify(await answers(db), null, 1)).toBe(SNAPSHOT);
@@ -50,11 +51,13 @@ describe('enum_rebuild', () => {
     }
   });
 
-  it('a tombstone in every state, on every person\'s list and suggested by everyone, changes no answer', async () => {
+  // 'removed' left this test with its slice (1.13): a kid's removal shows to whoever keeps the kid, under "Removed by
+  // {kid}" (test/kid-removal.test.ts, wish-states.test.ts); the other tombstones still change no answer.
+  it('a tombstone in every state but removed, on every person\'s list and suggested by everyone, changes no answer', async () => {
     const { db, done } = migrated();
     try {
       const at = '2026-11-01T10:00:00.000Z';
-      const rows = t.WISH_TOMBSTONES.flatMap((state) => PEOPLE.flatMap((personId, i) => [
+      const rows = t.WISH_TOMBSTONES.filter((s) => s !== 'removed').flatMap((state) => PEOPLE.flatMap((personId, i) => [
         // On the person's own list, first and last, for Christmas and for any time, with a price.
         { id: `w_${state}_${personId}_own`, personId, name: `A ${state} wish`, state, position: 0, addedBy: personId, celebrationId: 'c_xmas', priceMinor: 100, priceCurrency: 'CHF', createdAt: at, updatedAt: at },
         { id: `w_${state}_${personId}_end`, personId, name: `A ${state} wish`, state, position: 999, addedBy: personId, celebrationId: null, createdAt: at, updatedAt: at },

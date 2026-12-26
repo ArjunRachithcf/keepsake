@@ -108,11 +108,11 @@ describe('adding, approving, declining', () => {
     expect((await as('robin').get('/api/people/p_mia')).body).toContain('A paint set');
   });
 
-  it('a kid\'s change to a listed wish goes back to a manager', async () => {
+  it('a kid\'s change to a listed wish keeps it listed (slice 1.13): givers see the change at once', async () => {
     const r = await as('mia').send('PATCH', '/api/wishes/w_mia_bike', { name: 'A red bike with a bell' });
-    expect(r.json().state).toBe('awaiting_parent');
-    expect((await as('robin').get('/api/people/p_mia')).body).not.toContain('A red bike');
-    expect((await as('sam').send('POST', '/api/wishes/w_mia_bike/approve')).json().state).toBe('listed');
+    expect(r.json().state).toBe('listed');
+    expect((await as('robin').get('/api/people/p_mia')).body).toContain('A red bike with a bell');
+    expect((await as('sam').send('POST', '/api/wishes/w_mia_bike/approve')).statusCode).toBe(403);
   });
 
   it('changing and removing: the keeper (a kid\'s manager too); a suggestion only by whoever made it', async () => {

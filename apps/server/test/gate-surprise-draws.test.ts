@@ -115,14 +115,19 @@ describe('M1 (probe P5): a draw guest\'s claim stays, unnamed, while the draw or
     expect(onTarget()).toBe(1);
   });
 
-  it('a kid\'s edit of a listed wish sends it back to a parent: the cousin\'s reservation is kept, there when the parent says yes', async () => {
+  it('a kid\'s edit keeps a listed wish listed, and her removal keeps it: the cousin\'s reservation is kept, there when the parent puts it back', async () => {
     for (let i = 0; i < 40; i++) {
       const x = await drawnWithCousin();
       if (x.target !== 'p_mia') continue;
+      const guestClaims = () => x.db.select().from(t.claim).all().filter((c) => c.wishId === 'w_mia_xmas').map((c) => Boolean(c.guestId)).sort();
       await ok(x.s.person('p_mia').send('PATCH', '/api/wishes/w_mia_xmas', { note: 'The 1000-piece one' }));
-      expect(x.db.select().from(t.wish).all().find((w) => w.id === 'w_mia_xmas')!.state).toBe('awaiting_parent');
-      await ok(x.s.person('p_sam').send('POST', '/api/wishes/w_mia_xmas/approve'));
-      expect(x.db.select().from(t.claim).all().filter((c) => c.wishId === 'w_mia_xmas').map((c) => Boolean(c.guestId)).sort()).toEqual([false, true]);
+      expect(x.db.select().from(t.wish).all().find((w) => w.id === 'w_mia_xmas')!.state).toBe('listed');
+      expect(guestClaims()).toEqual([false, true]);
+      await ok(x.s.person('p_mia').send('DELETE', '/api/wishes/w_mia_xmas'));
+      expect(x.db.select().from(t.wish).all().find((w) => w.id === 'w_mia_xmas')!.state).toBe('removed');
+      expect(guestClaims()).toEqual([false, true]);
+      await ok(x.s.person('p_sam').send('POST', '/api/wishes/w_mia_xmas/restore'));
+      expect(guestClaims()).toEqual([false, true]);
       return;
     }
     throw new Error('the cousin never drew Mia');

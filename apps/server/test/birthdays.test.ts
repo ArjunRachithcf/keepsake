@@ -62,16 +62,22 @@ describe('setting a birthday', () => {
     expect((await set('p_alex', 'p_nobody', '2000-05-09')).statusCode).toBe(404);
   });
 
-  it('a kid who has never signed in: a parent, until the kid does', async () => {
+  it('a kid\'s: the kid and the kid\'s parent, signed in or not (slice 1.13: a parent may correct it); nobody else', async () => {
     const mia = async (who: string) => (await send(who, 'GET', '/people/p_mia')).json().person.setsBirthday;
     const all = async () => [(await set('p_sam', 'p_mia', '2018-05-09')).statusCode, (await set('p_alex', 'p_mia', '2018-05-09')).statusCode, await mia('p_sam'), await mia('p_alex')];
     db.update(t.person).set({ externalId: null }).where(eq(t.person.id, 'p_mia')).run();
     expect(await all()).toEqual([200, 403, true, false]);
     db.insert(t.passkey).values({ id: 'pk_mia', personId: 'p_mia', publicKey: Buffer.from([1]), label: 'Tablet', createdAt: '2026-11-01T10:00:00.000Z' }).run();
-    expect(await all()).toEqual([403, 403, false, false]);
+    expect(await all()).toEqual([200, 403, true, false]);
+    // The kid set it herself, wrongly; her parent corrects it.
+    expect((await set('p_mia', 'p_mia', '2018-06-09')).statusCode).toBe(200);
+    expect((await set('p_sam', 'p_mia', '2018-05-09')).statusCode).toBe(200);
+    expect(rows('p_mia').map((c) => c.date.slice(5))).toEqual(['05-09']);
     db.delete(t.passkey).where(eq(t.passkey.id, 'pk_mia')).run();
     db.update(t.person).set({ externalId: 'hl-mia' }).where(eq(t.person.id, 'p_mia')).run(); // known to HomersLab
-    expect(await all()).toEqual([403, 403, false, false]);
+    expect(await all()).toEqual([200, 403, true, false]);
+    // A grown-up's is theirs alone, an admin's asking or not.
+    expect((await set('p_alex', 'p_robin', '1985-03-12')).statusCode).toBe(403);
   });
 
   it('only days that exist and have come', async () => {

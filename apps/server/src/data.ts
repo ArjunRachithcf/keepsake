@@ -58,7 +58,7 @@ import { dropPicture, fetchPicture, letPhotos, setPicture, shopPictures } from '
 import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
 import { and, eq } from 'drizzle-orm';
-import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, type WishInput } from './wishes/wishes';
+import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, type WishInput } from './wishes/wishes';
 
 export { isBirthday } from './celebrations/birthdays';
 export type { CelebrationInput } from './celebrations/celebrations';
@@ -391,7 +391,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       add: (r: Req, personId: string, i: WishInput) => changed(addWish(db, me(r), personId, i).id),
       // A wish moved out of a draw guest's reach takes their only-made claim along (review L-a).
       edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch); settled(0); },
+      // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away.
       remove: (r: Req, id: string) => changed(removeWish(db, me(r), id)),
+      /** "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; it may come back as any time (`settled`). */
+      restore: (r: Req, id: string) => { restoreWish(db, me(r), id); settled(0); },
       approve: (r: Req, id: string) => { approveWish(db, me(r), id); changed(0); },
       decline: (r: Req, id: string) => changed(declineWish(db, me(r), id)),
       order: (r: Req, personId: string, ids: string[]) => orderWishes(db, me(r), personId, ids, (id) => viewOf(r).orderable(id)),

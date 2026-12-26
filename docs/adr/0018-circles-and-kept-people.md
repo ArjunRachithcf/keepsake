@@ -2,7 +2,7 @@
 
 Status: accepted, 2026-12-25 (decided by the user: circles, Model R, with the recommended answers on co-celebrants,
 kids, people without an account and who adds a child). Built in slices 1.13, 4.1–4.9. Amends ADR 0006 (who invites)
-and the spec's 2026-11-25 M2 line on kids and gifts. Leaves the spec's 2026-12-25 line on adding a child as it is.
+and the spec's 2026-11-25 M2 line on kids and gifts; with 1.13, ADR 0007 (a parent corrects a kid's birthdate). Leaves the spec's 2026-12-25 line on adding a child as it is.
 
 ## Context
 
@@ -92,6 +92,71 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - **What a kid sees of a suggestion**: its name and picture; never who suggested it, its price or note.
 - **"I'm making or buying something for {name}"**: table `kid_gift`, free text, seen by the kid and the kid's parents
   other than the recipient. Not a claim: it never reaches a claim feed, a count or the recipient.
+
+## As built in 1.13
+
+- Migration `kid_removal` adds `wish.removed_at`, `wish.removed_by` (a person, `ON DELETE SET NULL`) and
+  `wish.removed_from` (the state it was removed from: `listed` or `awaiting_parent`).
+- `removeWish` (`wishes/wishes.ts`): a kid's removal of their own wish, listed or waiting for a parent, sets state
+  `removed`, `removed_at`, `removed_by` and `removed_from`, and writes an audit row (`wish_kid_removed`, which 4.6a's
+  `kid_did` points at); claims, group gift, shares and picture stay. A waiting wish is kept too, whether or not a gift is
+  on it: a kid's new or dropped picture still sends a listed wish back to a parent (ADR 0013, kept on purpose), so a
+  waiting wish may have been listed and claimed, and deleting waiting ones would get round "Put it back". At most the
+  100 most recently removed with no gift on them are kept per person (the oldest go at once), so adding and removing in
+  a loop leaves no more rows than the person page lists. Anyone else's removal deletes, as before (a parent removing
+  the kid's wish included).
+- **A removed wish is never sent with the state `removed`.** Keepers read it in the person page's `removed`
+  (`RemovedWish`: id, name, what it was for, who removed it, the day), present only when there is one and the viewer
+  keeps the kid (`seesRemoved`: `keeps()`, never the kid). Anyone who sees it as a wish (below) gets it as it read
+  before (`asBefore`: its state then), so `shownState` still refuses the tombstone and no shell needs to know a new
+  state: this does not wait a release after 0.8.
+- **A promise never vanishes: its givers keep seeing it.** (This replaces the interim "givers do not see it either"
+  of the first draft: the Decision above holds as written.) Whoever has a gift on a wish removed from the list (their
+  claim, their share, or the group gift they started; `giverSees`, and a guest with a claim on it, guests.ts
+  `reachedWish`) keeps seeing that one wish wherever they saw it, as it read before, with `canEdit` and `canApprove`
+  false. They can mark it bought or given, say when they give it (a chosen day settles as for any wish), change a share
+  already in, release their claim or share (then it is gone for them too) and put their name on what its person
+  already had; nobody can claim it anew, start a group gift on it or chip in for the first time (409 `listed_only`), and
+  nobody changes it. Everyone without a gift on it, the kid included, reads it as no wish at all: every route answers as
+  for a missing wish. A sealed viewer (a reset not yet confirmed) does not see it, as their own gifts read as anyone's.
+  A wish removed while it waited for a parent stays hidden from its givers, as it was before the removal, until its
+  person stops being a kid: their waiting wishes are listed then, so it counts as removed from the list and its givers
+  see it again, to give or release it (`settleKidWishes`). A question answered with a removed wish names it only to
+  whoever sees it, never to a sealed viewer (`view.ts wishName`). Until 4.6a's
+  `claim_lost`, a giver is not told it was removed.
+- **Nothing new reaches the kid while it is removed.** For a removed wish `computeRevealed` counts only the gifts
+  already latched as received (`revealed_on`) and latches none: a giver's chosen day still turns the claim given, but
+  its person has it only once the wish is put back. So the kid's answers are the same, byte for byte, before the
+  occasion and after it, whether or not anyone claimed it or gave more of it, a wish partly received before it was
+  removed included (`test/kid-removal.test.ts`, over every reading route). What its person already had keeps its
+  thank-you: the kid's and the parents' `thanks`, and the givers' `gave` and `thanked`, still list it as it read before,
+  and the routes behind those entries answer to the same people (its picture; a giver's name on their gift). Put back,
+  the claims settle and reveal as any other.
+- **"Put it back"** is `POST /api/wishes/{id}/restore`, for whoever keeps the kid: back in the state it was removed
+  from (a waiting wish waits for a parent's yes again, so a kid's new picture is still seen by a parent first), at the
+  end of the list (`nextPosition`), with its claims as they were, and an audit row (`wish_put_back`); a wish for a
+  celebration the kid has left comes back as any time; a full list is a 409 (`list_full`); anyone else gets the 404 of
+  a missing wish.
+- The morning batch purges removed wishes 30 days after `removed_at` when no claim and no group gift is on them; one
+  with a gift on it stays while the gift does, and goes at the first batch after the last giver releases it (once those
+  30 days are over).
+- **A kid who becomes a grown-up** keeps their own removed wishes: nobody else keeps them now, so they see them under
+  "Removed by you" on their own page and may put one back (listed: a grown-up's wish needs no yes); its givers still see
+  it meanwhile. Nothing of a gift shows in a `RemovedWish`, but after 30 days only one with a gift on it is left, so
+  they see and put back only those removed in the last 30 days (an older one is a 404, as for a missing wish); one kept
+  for its gift stays for its givers. The 100-most-recent cut keeps and lists in one order, but past the 100 only one
+  with a gift on it is kept, and putting one back would bring it up: so while they removed more than 100 of their own
+  in the last 30 days (counted from the audit's `wish_kid_removed`, the same whatever anyone gave), they see none and
+  put none back. One kept past the 100 for its gift has at least 100 removals after it, so while it is within the 30
+  days more than 100 are; once they are not, it is past them too (`test/kid-removal.test.ts`, twin households).
+- **What stays open of 3.2 C:** a kid's new or dropped picture on a listed wish still sends it back to a parent (ADR
+  0013), and while it waits its givers do not see it, though their claim is kept and comes back with the parent's yes.
+  Whether a kid's picture should keep a wish listed is a change to ADR 0013, left to its own decision.
+- A kid's other edits of a listed wish keep it listed (the earlier text and the parents' notice come with 4.6b), and a
+  kid's parents (the admins when none is set) may set the kid's birthdate whether or not the kid signed in
+  (`maySetBirthday`). The web: the kid's page shows keepers a "Removed by {kid}" group with "Put it back".
+- `RemovedWish.removedOn` is the household's day, as every other day in an answer until 3.5 splits `myDay` from
+  `houseDay` (ADR 0017); that slice moves it with the rest.
 
 ## Consequences
 

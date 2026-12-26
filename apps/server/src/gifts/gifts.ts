@@ -125,6 +125,8 @@ function settleDue(db: Db, today: string): void {
   const cal = calendarOf(db);
   db.transaction((tx) => {
     for (const c of due) {
+      // A removed wish's too (slice 1.13): its giver still sees it and chose the day; its person has it only once the
+      // wish is put back (computeRevealed).
       const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
       // updated_at too: a gift given since the names were drawn holds a re-draw back (draws.ts giftBought).
       tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: occasionOf(w, c.giveOn!, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
@@ -145,7 +147,11 @@ function computeRevealed(db: Db, today: string): Revealed {
   const latch: { claims: string[]; groups: string[] } = { claims: [], groups: [] };
   for (const w of wishes) {
     const g = gifts.get(w.id)!;
-    const done: Given[] = g.group ? (isOver(w, g.group, cal, today) ? [g.group] : []) : g.claims.filter((c) => isOver(w, c, cal, today));
+    // A wish a kid removed (slice 1.13) reveals nothing new while it is removed: only what its person already had (a
+    // latched gift) still counts, so what the kid reads is the same whether or not anyone gave more of it since. Put
+    // back, it reveals as any wish does.
+    const had = (x: Given) => isOver(w, x, cal, today) && (w.state !== 'removed' || x.revealedOn !== null);
+    const done: Given[] = g.group ? (had(g.group) ? [g.group] : []) : g.claims.filter(had);
     if (!done.length) continue;
     if (g.group && !g.group.revealedOn) latch.groups.push(g.group.wishId);
     for (const c of g.group ? [] : (done as Claim[])) if (!c.revealedOn) latch.claims.push(c.id);
@@ -214,8 +220,9 @@ function giving(db: Db, me: Person, wishId: string): Wish {
   if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
   return w;
 }
+/** A new claim or group gift only on a listed wish: not on one a kid removed, which its givers still see (slice 1.13). */
 const listed = (w: Wish) => {
-  if (w.state !== 'listed') throw new Refused(409, 'listed_only');
+  if (w.state !== 'listed' || w.removedAt !== null) throw new Refused(409, 'listed_only');
 };
 const overNow = (db: Db, w: Wish, g: Given, today: string) => isOver(w, g, calendarOf(db), today);
 /** Marked given today: the occasion's day as it is now is kept, so the reveal can only move later from here. */
@@ -428,6 +435,8 @@ export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, 
   // would let a giver find their amounts (Gate surprise L3).
   if (amountMinor > g.targetMinor) throw new Refused(409, 'over_target');
   const mine = myShare(db, me, w.id);
+  // A wish a kid removed takes no new share (slice 1.13); one already in may still change.
+  if (!mine && w.removedAt !== null) throw new Refused(409, 'listed_only');
   if (mine?.amountMinor === amountMinor) return w;
   db.transaction((tx0) => {
     const tx = asDb(tx0);
