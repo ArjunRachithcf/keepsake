@@ -159,8 +159,15 @@ const messages = {
   'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
   'parents.footNone': '{who, select, admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
   // the same, said to the kid on their own page; {names} is "Anne and Robin"
-  'parents.footOwn': '{names} keep your list and say yes to the wishes others suggest.',
+  'parents.footOwn': '{who, select, parent {{names} keeps your list and says yes to the wishes others suggest.} other {{names} keep your list and say yes to the wishes others suggest.}}',
   'parents.footNoneOwn': '{who, select, admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
+  // the same, said to a reader who keeps the list themselves (a parent, or with none chosen an admin); {others} is none
+  // or some, {names} the other keepers ("Robin", "Robin and Léo")
+  'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
+  'parents.footNoneKeeper': '{others, select, none {Until parents are chosen, you keep {kid}’s list and say yes to the wishes others suggest.} other {Until parents are chosen, you and {names} keep {kid}’s list and say yes to the wishes others suggest.}}',
+  // parents were chosen, but none of them is a grown-up any more: nobody keeps the list until an admin chooses again
+  'parents.noneLeft': 'No parents at the moment',
+  'parents.footNoneLeft': 'Admins choose parents on the Household page.',
   // an admin's button beside the title, to the Household page; the label is its whole name for a screen reader
   'parents.change': 'Change',
   'parents.choose': 'Choose',

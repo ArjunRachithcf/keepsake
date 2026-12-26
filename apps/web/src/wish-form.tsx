@@ -264,7 +264,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         <p className="ks-step-label" id={`${id}-for`}>Which list is it for?</p>
         <div className={`ks-pick${forOptions.length + Number(offered.length < theirs.length) > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`} ref={picks}>
           {forOptions.map((o) => <button key={o.id} type="button" aria-pressed={o.id === forId} onClick={() => setForId(o.id)}>{o.label}</button>)}
-          {offered.length < theirs.length && <button type="button" className="is-more" aria-expanded={false} onClick={() => setAllLists(true)}>{t('wishForm.otherList')}</button>}
+          {offered.length < theirs.length && <button type="button" className="is-more" onClick={() => setAllLists(true)}>{t('wishForm.otherList')}</button>}
         </div>
         <StepRow label="How many">
           <span className="ks-count" role="group" aria-label="How many">

@@ -9,7 +9,7 @@ import { api, message, type Celebration, type PersonPage, type Profile, type Rem
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, type Tone } from '../blocks';
-import { ago, eitherOf, since } from '../format';
+import { ago, eitherOf, listOf, since } from '../format';
 import { decidersOf, parentNames, useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -237,22 +237,30 @@ function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: (
 
 /**
  * A kid's parents, for everyone who sees the kid's page (slice 1.8): who keeps the kid's list and says yes to what
- * others suggest, or, with none chosen, that the admins do. Read-only here: admins choose them on the Household page,
- * which an admin reaches from here.
+ * others suggest, or, with none chosen, that the admins do; said as "you" to the reader who keeps the list, and to the
+ * kid on their own page about "your list". Read-only here: admins choose them on the Household page, which an admin
+ * reaches from here.
  */
 function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
-  const { me, household } = useHousehold();
+  const { me, household, who } = useHousehold();
   const go = useGo();
   const d = decidersOf(kid, household.people);
   const chosen = d.who === 'parent' || d.who === 'parents';
   const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
   const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
-  // on the kid's own page it is said to the kid, about their list
+  // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"
   const own = kid.id === me.id;
-  const foot = names ? t(own ? 'parents.footOwn' : 'parents.foot', { kid: kid.name, who: d.who, names }) : t(own ? 'parents.footNoneOwn' : 'parents.footNone', { kid: kid.name, who: d.who });
+  const keeper = !own && d.ids.includes(me.id);
+  const others = d.ids.filter((x) => x !== me.id).map((x) => who(x).name);
+  const keepers = { kid: kid.name, others: others.length ? 'some' : 'none', names: listOf(others) };
+  // chosen, but none of them a grown-up any more (a role changed since): nobody keeps the list, admins included
+  const left = chosen && !d.ids.length;
+  const foot = left ? t('parents.footNoneLeft')
+    : names ? (own ? t('parents.footOwn', { who: d.who, names }) : keeper ? t('parents.footKeeper', keepers) : t('parents.foot', { kid: kid.name, who: d.who }))
+    : own ? t('parents.footNoneOwn', { who: d.who }) : keeper ? t('parents.footNoneKeeper', keepers) : t('parents.footNone', { kid: kid.name, who: d.who });
   return (
     <Group title={t('parents.title')} head={change} footer={foot}>
-      <li className="row"><span className="row-main"><span className="row-label">{names ?? t('parents.none')}</span></span></li>
+      <li className="row"><span className="row-main"><span className="row-label">{names ?? t(left ? 'parents.noneLeft' : 'parents.none')}</span></span></li>
     </Group>
   );
 }

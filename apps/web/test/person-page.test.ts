@@ -241,7 +241,8 @@ describe('the chips', () => {
     const picks = () => [...document.querySelectorAll('.ks-pick button')].map((b) => b.textContent);
     expect(picks()).toEqual(['Christmas', 'Robin’s birthday', 'Any time', 'More lists…']);
     const more = document.querySelector('.ks-pick button.is-more')!;
-    expect([more.textContent, more.getAttribute('aria-expanded'), more.hasAttribute('aria-pressed')]).toEqual(['More lists…', 'false', false]);
+    // pressing it removes it, so it claims no expanded state; the focus moving to the first list says what happened
+    expect([more.textContent, more.hasAttribute('aria-expanded'), more.hasAttribute('aria-pressed')]).toEqual(['More lists…', false, false]);
     await press('More lists…');
     expect(picks()).toEqual(['Christmas', 'Mother’s Day', 'Diwali', 'Robin’s birthday', 'Any time']);
     expect(document.activeElement?.textContent).toBe('Christmas');
@@ -278,11 +279,40 @@ describe('a kid’s parents', () => {
     expect(text).toContain('ParentsYou and Anne');
   });
 
+  it('say “you” to a parent reading their kid’s page, alone or beside another', async () => {
+    routes['/people/p_ada'] = page(ada, { keeps: true });
+    let text = await show(robin, h(Person, { id: 'p_ada' }));
+    expect(text).toContain('You and Anne keep Ada’s list and say yes to the wishes others suggest. Admins choose parents on the Household page.');
+    expect(text).not.toContain('They keep');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    routes['/people/p_ada'] = page({ ...ada, managers: ['p_robin'] }, { keeps: true });
+    people[3] = { ...ada, managers: ['p_robin'] };
+    try {
+      text = await show(robin, h(Person, { id: 'p_ada' }));
+      expect(text).toContain('ParentsYou');
+      expect(text).toContain('You keep Ada’s list and say yes to the wishes others suggest. Admins choose parents on the Household page.');
+      expect(text).not.toContain('This parent');
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      await setLocale('fr');
+      text = await show(robin, h(Person, { id: 'p_ada' }));
+      expect(text).toContain('Vous vous occupez de la liste d’Ada et dites oui aux souhaits que d’autres suggèrent. Les admins choisissent les parents sur la page Foyer.');
+    } finally { people[3] = ada; }
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    routes['/people/p_ada'] = page(ada, { keeps: true });
+    text = await show(robin, h(Person, { id: 'p_ada' }));
+    expect(text).toContain('Vous et Anne vous occupez de la liste d’Ada et dites oui aux souhaits que d’autres suggèrent.');
+  });
+
   it('with none chosen, say the admins keep the list; an admin is offered to choose them', async () => {
     routes['/people/p_tom'] = page(tom);
-    const text = await show(anne, h(Person, { id: 'p_tom' }));
+    let text = await show(leo, h(Person, { id: 'p_tom' }));
     expect(text).toContain('No parents chosen yet');
     expect(text).toContain('Until parents are chosen, the admin keeps Tom’s list and says yes to the wishes others suggest.');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    // the admin reading it keeps the list themselves
+    text = await show(anne, h(Person, { id: 'p_tom' }));
+    expect(text).toContain('Until parents are chosen, you keep Tom’s list and say yes to the wishes others suggest.');
+    expect(text).not.toContain('the admin keeps');
     const choose = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose')!;
     expect(choose.getAttribute('aria-label')).toBe('Choose Tom’s parents on the Household page');
   });
@@ -309,6 +339,41 @@ describe('a kid’s parents', () => {
     routes['/people/p_tom'] = page(tom, { keeps: false });
     text = await show(tom, h(Person, { id: 'p_tom' }));
     expect(text).toContain('Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.');
+  });
+
+  it('on the kid’s own page, read in the singular with one parent, in French too', async () => {
+    const solo = { ...ada, managers: ['p_anne'] };
+    people[3] = solo;
+    try {
+      routes['/people/p_ada'] = page(solo, { keeps: false });
+      let text = await show(solo, h(Person, { id: 'p_ada' }));
+      expect(text).toContain('ParentsAnne');
+      expect(text).toContain('Anne keeps your list and says yes to the wishes others suggest.');
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      await setLocale('fr');
+      text = await show(solo, h(Person, { id: 'p_ada' }));
+      expect(text).toContain('Anne s’occupe de ta liste et dit oui aux souhaits que d’autres suggèrent.');
+    } finally { people[3] = ada; }
+  });
+
+  it('with the chosen parents no longer grown-ups, name nobody as keeping the list', async () => {
+    // Robin chosen as a parent, then made a kid: on the server nobody keeps Ada's list now, admins included
+    const kidRobin = { ...robin, role: 'kid' };
+    people[1] = kidRobin;
+    people[3] = { ...ada, managers: ['p_robin'] };
+    try {
+      routes['/people/p_ada'] = page(people[3]);
+      let text = await show(anne, h(Person, { id: 'p_ada' }));
+      expect(text).toContain('No parents at the moment');
+      expect(text).toContain('Admins choose parents on the Household page.');
+      expect(text).not.toContain('No parents chosen yet');
+      expect(text).not.toContain('keep');
+      expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Change')).toBe(true);
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      text = await show(people[3], h(Person, { id: 'p_ada' }));
+      expect(text).toContain('No parents at the moment');
+      expect(text).not.toContain('Until parents are chosen');
+    } finally { people[1] = robin; people[3] = ada; }
   });
 
   it('are on the kid’s block on Family, and not on a grown-up’s', async () => {
