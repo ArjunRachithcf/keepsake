@@ -42,7 +42,7 @@ describe('the ICU subset', () => {
 
   it('elides French "de" before a vowel or an h, and leaves other languages\' names alone', () => {
     const src = 'L’anniversaire {name, de}';
-    expect(['Léo', 'Anne', 'Hélène', 'Yann'].map((name) => text(src, { name }, 'fr'))).toEqual(['L’anniversaire de Léo', 'L’anniversaire d’Anne', 'L’anniversaire d’Hélène', 'L’anniversaire d’Yann']);
+    expect(['Léo', 'Anne', 'Héloïse', 'Yann'].map((name) => text(src, { name }, 'fr'))).toEqual(['L’anniversaire de Léo', 'L’anniversaire d’Anne', 'L’anniversaire d’Héloïse', 'L’anniversaire d’Yann']);
     expect(text('{name, de}', { name: 'Anne' }, 'en-GB')).toBe('Anne');
   });
 

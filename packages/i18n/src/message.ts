@@ -143,7 +143,7 @@ export function tagsOf(nodes: Node[], into = new Set<string>()): Set<string> {
 }
 
 /**
- * French "de" before a name (docs/i18n.md): "de Léo", "d’Anne", "d’Hélène" (before a vowel or an h; the few names
+ * French "de" before a name (docs/i18n.md): "de Léo", "d’Anne", "d’Héloïse" (before a vowel or an h; the few names
  * with an aspirated h are a known limit). Other languages keep the name as it is.
  */
 export function de(locale: string, name: string): string {
