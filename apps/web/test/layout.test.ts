@@ -2,8 +2,8 @@
 // Layout at any text size and zoom (slice 0.7c): a price wraps whole, a word breaks only where it may be hyphenated, a
 // wish row too narrow for its words puts what to do under them, the calendar's level is not sticky on a short screen,
 // a Family tile's name wraps between its words and fits the tile, the plus shows short words below about 1000 px with
-// the long label as its name, and the stylesheet uses logical properties, so a right-to-left language needs only its
-// catalogue and `dir`.
+// the long label as its name, the bar on an iPad never covers the back button at any text size and lets it be clicked,
+// and the stylesheet uses logical properties, so a right-to-left language needs only its catalogue and `dir`.
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -64,6 +64,60 @@ describe('the plus below about 1000 px', () => {
         expect(c, page).toMatch(/t\((?:'plus\.(?:wish|suggest)For'|page\.keeps \? 'plus\.wishFor' : 'plus\.suggestFor')/);
       }
     }
+  });
+});
+
+describe('the bar on an iPad and wider (slice 0.7c review)', () => {
+  const ipad = /^@media \(min-width: 641px\) and \(max-width: 899px\)$/;
+  const wide = (sel: string) => all.find((r) => r.sel === sel && r.at.join() === '@media (min-width: 641px)' && !/container/.test(r.body))!;
+  const px = (v: string | undefined) => Number(/^(-?[\d.]+)px$/.exec(v ?? '')?.[1] ?? NaN);
+  it('shows the back button as its round chevron below 900 px, its words its name, as on a phone', () => {
+    const back = all.find((r) => r.sel === '.ks-back' && r.at.length === 1 && ipad.test(r.at[0]!))!;
+    expect(decl(back.body, 'width')).toBe('44px');
+    expect(decl(back.body, 'padding')).toBe('0');
+    const words = all.find((r) => r.sel === '.ks-back span' && r.at.length === 1 && ipad.test(r.at[0]!))!;
+    expect(decl(words.body, 'clip-path')).toBe('inset(50%)');
+    expect(decl(words.body, 'display')).toBeUndefined(); // still read out: the link's only name
+  });
+  it('keeps the room up to the round back button\'s end on a deeper page, so the tabs start after it', () => {
+    const back = wide('.ks-back');
+    const end = px(decl(back.body, 'inset-inline-start')) + 44;
+    const bar = all.find((r) => r.sel === '.ks-bar.is-deep' && r.at.length === 1 && ipad.test(r.at[0]!))!;
+    expect(decl(bar.body, 'grid-template-columns')).toBe(`minmax(calc(${end}px - var(--k-side)), 1fr) auto auto 52px`);
+  });
+  it('is a container from 641 px only (on a phone its tabs and plus are fixed to the screen, which a container would hold)', () => {
+    const at = all.filter((r) => r.sel === '.ks-bar' && /container:\s*bar\s*\/\s*inline-size/.test(r.body)).map((r) => r.at.join());
+    expect(at).toEqual(['@media (min-width: 641px)']);
+  });
+  it('makes the plus its round icon where the tabs\' and the plus\'s words and the px around them do not fit', () => {
+    // the px the threshold must hold: the back's room or the mark, three gaps, the tabs' and the plus's paddings, the account
+    const gap = px(decl(wide('.ks-bar').body, 'gap'));
+    const face = px(decl(wide('.ks-tab-face').body, 'padding')!.split(/\s+/)[1]);
+    const tabs = 2 * px(decl(all.find((r) => r.sel === '.ks-tabbar' && !r.at.length && /padding/.test(r.body))!.body, 'padding')) + 6 * face;
+    const plus = 2 * px(decl(wide('.ks-plus').body, 'padding')!.split(/\s+/)[1]);
+    const me = px(decl(wide('.ks-me').body, 'width'));
+    const room = { deep: 144 - 40, front: 44 - 2 * 5 }; // the round back's end less the side, or the mark (44 px, -5 px margins)
+    for (const [kind, sel] of [['deep', '.ks-bar.is-deep .ks-plus'], ['front', '.ks-bar:not(.is-deep) .ks-plus']] as const) {
+      const r = all.find((x) => x.sel === sel && x.at.length === 1 && x.at[0]!.startsWith('@container bar'))!;
+      const [, p, em] = /^@container bar \(width < calc\(([\d.]+)px \+ ([\d.]+)em\)\)$/.exec(r.at[0]!)!;
+      expect(Number(p), kind).toBeGreaterThanOrEqual(room[kind] + 3 * gap + tabs + plus + me);
+      // the words in the bar's em: the three tabs (9.4em in English) and "Suggest a wish" or "New celebration"
+      expect(Number(em), kind).toBeGreaterThanOrEqual(16.5);
+      expect(decl(r.body, 'width')).toBe('52px');
+      const icon = all.find((x) => x.sel === `${sel} .icon` && x.at.join() === r.at[0])!;
+      expect(decl(icon.body, 'display')).toBe('block');
+      expect(all.some((x) => x.sel === `${sel} .ks-wide` && x.at.join() === r.at[0] && /display:\s*none/.test(x.body))).toBe(true);
+    }
+  });
+  it('keeps the short words up to 1200 px above the Default text size, where the long ones took three lines', () => {
+    const at = '@media (min-width: 1000px) and (max-width: 1199px)';
+    expect(all.some((r) => r.at.join() === at && r.sel === ':root[data-text-size] .ks-plus-long' && /display:\s*none/.test(r.body))).toBe(true);
+    expect(all.some((r) => r.at.join() === at && r.sel === ':root[data-text-size] .ks-plus-short' && /display:\s*inline/.test(r.body))).toBe(true);
+  });
+  it('lets the back button under its empty stretch take the click: only what is in the bar takes a pointer', () => {
+    // the bar is absolute, full width, above the page (whose view-transition-name makes it a stacking context)
+    expect(decl(all.find((r) => r.sel === '.ks-bar' && !r.at.length && /pointer-events/.test(r.body))!.body, 'pointer-events')).toBe('none');
+    expect(decl(all.find((r) => r.sel === '.ks-bar > *' && !r.at.length)!.body, 'pointer-events')).toBe('auto');
   });
 });
 
@@ -128,6 +182,25 @@ describe('a word longer than its column', () => {
   it('keeps a label\'s word whole beside its value only while the word fits the row', () => {
     const main = all.find((r) => r.sel === '.ks-page .row:has(> .row-value) > .row-main')!;
     expect(main.body).toMatch(/min-width:\s*min-content;\s*min-width:\s*calc-size\(min-content,\s*min\(size,\s*100%\)\)/);
+  });
+  it('breaks a value\'s word longer than what is left beside its label on a phone, never running off the screen', () => {
+    const r = all.find((x) => x.sel === '.ks-page .row:has(> .row-value) > .row-value' && x.at.join() === '@media (max-width: 640px)')!;
+    expect(decl(r.body, 'min-width')).toBe('0');
+    expect(decl(r.body, 'overflow-wrap')).toBe('break-word');
+  });
+  it('lets the row wrap instead, where calc-size() is not known (Safari, Firefox), so the label never widens the page', () => {
+    const at = '@supports not (min-width: calc-size(min-content, size))';
+    expect(decl(all.find((r) => r.at.join() === at && r.sel === '.ks-page .row:has(> .row-value)')!.body, 'flex-wrap')).toBe('wrap');
+    const main = all.find((r) => r.at.join() === at && r.sel === '.ks-page .row:has(> .row-value) > .row-main')!;
+    expect(decl(main.body, 'min-width')).toBe('0');
+    expect(decl(main.body, 'flex')).toBe('1 1 auto'); // its words' width, so the value wraps under it rather than squeezing it
+  });
+  it('breaks inside a block\'s title or its line under it, which the block would otherwise cut', () => {
+    for (const sel of ['.ks-block-title', '.ks-block-sub']) {
+      const r = all.find((x) => x.sel === sel && !x.at.length)!;
+      expect(decl(r.body, 'overflow-wrap'), sel).toBe('break-word');
+      expect(decl(r.body, 'hyphens'), sel).toBe('auto');
+    }
   });
   it('breaks inside a tile\'s row beside a figure that never wraps', () => {
     expect(decl(all.find((r) => r.sel === '.ks-block-rows > span > span:first-child')!.body, 'min-width')).toBe('0');

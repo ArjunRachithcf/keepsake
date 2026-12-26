@@ -90,10 +90,12 @@ screens Keepsake does not draw.
     px places clear of the words; `orbs.ts` measures every card again when the size changes. The small orb (a card's
     `::after`) stays: the words keep clear of it by width (`max-width: calc(100% - 76px)`), which holds at any size. On
     a phone (480 px or less) above Default the four glass levels take two rows, so none is cut.
-  - **Slice 0.7c: layout at any size.** Every `@media` breakpoint stays in px. Three container queries are in em
-    instead: the wish row (`wish`), the year (`year`) and the phone's tab bar (`tabs`), because only the rem text sizes
-    (the setting and the browser's own) make those too narrow for their words, and a px query cannot see that;
-    `test/text-size.test.ts` allows em in those three only. The calendar's level stops being sticky under a height in
+  - **Slice 0.7c: layout at any size.** Every `@media` breakpoint stays in px. Four container queries are in em
+    instead: the wish row (`wish`), the year (`year`), the phone's tab bar (`tabs`) and, from 641 px, the bar (`bar`:
+    the plus becomes its round icon where its words do not fit beside the tabs, a threshold of the px around the words
+    plus their em), because only the rem text sizes (the setting and the browser's own) make those too narrow for their
+    words, and a px query cannot see that; `test/text-size.test.ts` allows em in those four only. Below 900 px a deeper
+    page's back button is its round chevron, so the room the bar keeps for it is a fixed px. The calendar's level stops being sticky under a height in
     em (35em, 45em above Default) for the same reason. Words break with `overflow-wrap: break-word` and `hyphens: auto`,
     `anywhere` only in a link or a code to copy; as `break-word` leaves a word's min-content whole, a grid or flex item
     holding such words gets `min-width: 0` (or a `minmax(0, 1fr)` track), or a long name widens its column past the

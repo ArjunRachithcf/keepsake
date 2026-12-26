@@ -10,8 +10,9 @@ import { useGo } from './router';
 import { Sheet } from './ui';
 import { WishForm } from './wish-form';
 
-/** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px, where the
- *  long label ("Suggest a wish for Ida Vandermeulen") would push the tabs over the back button (slice 0.7c). */
+/** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px (1200 px
+ *  above the Default text size), where the long label ("Suggest a wish for Ida Vandermeulen") would crowd the tabs
+ *  (slice 0.7c). Where even the short words do not fit beside the tabs, the plus is its round "+". */
 export interface Plus { label: string; short?: string; run: () => void }
 interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number;
   /** Opens a new celebration's form; it lands on its page, where `made` is its id until the page has `landed`. */
@@ -28,7 +29,8 @@ export function usePlus(label: string | null, run: () => void, short?: string) {
 }
 
 /** The plus: its long label is its name at every width; with a short one, the stylesheet shows the long words from
- *  1000 px and the short ones below (on a phone the words are hidden and the plus is a round "+"). */
+ *  1000 px (1200 px above the Default text size) and the short ones below (on a phone, and in a bar too narrow for its
+ *  words, the words are hidden and the plus is a round "+"). */
 export function PlusButton({ plus }: { plus: Plus }) {
   return (
     <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}>
