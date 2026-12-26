@@ -45,8 +45,8 @@ describe('dates, day first', () => {
   });
 });
 
-describe('times in the household\'s time zone, not the device\'s', () => {
-  it('writes the household\'s day and time even where the device is elsewhere and the day would flip', () => {
+describe('days in the household\'s time zone; a clock time in both where the device is elsewhere (ADR 0017)', () => {
+  it('writes the household\'s day, and the time on both clocks where the device is elsewhere and the day would flip', () => {
     const was = process.env.TZ;
     process.env.TZ = 'America/New_York';
     try {
@@ -56,7 +56,7 @@ describe('times in the household\'s time zone, not the device\'s', () => {
       expect(day(drawn, now)).toBe('26 Nov');
       setTimeZone('Europe/Zurich');
       expect(day(drawn, now)).toBe('27 Nov');
-      expect(dateTime(drawn)).toBe('Fri, 27 Nov 2026, 00:30');
+      expect(dateTime(drawn)).toBe('Thu, 26 Nov 2026, 18:30 for you (27 Nov, 00:30 in Zurich)');
       expect(weekdayDate(drawn)).toBe('Fri, 27 Nov 2026');
       // the year turns there too
       expect(day('2026-12-31T23:30:00.000Z', new Date('2026-12-31T12:00:00Z'))).toBe('1 Jan 2027');

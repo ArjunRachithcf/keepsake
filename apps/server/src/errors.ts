@@ -242,7 +242,7 @@ export const FIELDS = [
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url',
-  'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices',
+  'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
   'hidden', 'kids',
 ] as const;
 export type Field = (typeof FIELDS)[number];

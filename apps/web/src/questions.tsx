@@ -3,7 +3,7 @@
 // for someone. The server never sends who asked; "yours" is all anyone learns, and only about their own.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type AskedQuestion, type Celebration, type Celebrations, type Idea, type QuestionToAnswer } from './api';
-import { day } from './format';
+import { batchAt, batchPromise, day } from './format';
 import { Icon } from './icons';
 import { Chips, Field, Group, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { WishForm } from './wish-form';
@@ -38,7 +38,7 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
     <Sheet open={open} onClose={onClose} closable={!sent}
       title={sent ? 'Sent, anonymously' : `Ask ${name}`}
       icon={sent ? <span className="sheet-icon" aria-hidden="true"><Icon name="check" /></span> : undefined}
-      sub={sent ? `${name} gets it ${day(sent.on)} at 8:00, with the morning’s other questions. You’ll see the answer on ${name}’s page.` : 'Anonymously: nobody learns it was you.'}
+      sub={sent ? `${name} gets it ${batchAt(sent.on, sent.arrivesAt)}, with the morning’s other questions. You’ll see the answer on ${name}’s page.` : 'Anonymously: nobody learns it was you.'}
       footer={sent ? <>
         {canTakeBack && sent.state === 'waiting' && <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>Take it back</button>}
         <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>Done</button>
@@ -52,7 +52,7 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
         <form onSubmit={send} noValidate>
           <ul className="ks-promises">
             <li><Icon name="shield" /><span><b>Anonymous.</b><small>{name} never learns it was you. Nobody else does either.</small></span></li>
-            <li><Icon name="calendar" /><span><b>Tomorrow at 8:00.</b><small>Questions arrive together each morning, so the time gives nobody away.</small></span></li>
+            <li><Icon name="calendar" /><span><b>{batchPromise()}</b><small>Questions arrive together each morning, so the time gives nobody away.</small></span></li>
             <li><Icon name="ask" /><span><b>One answer.</b><small>No chat: everyone giving to {name} sees it.</small></span></li>
           </ul>
           <Chips label="Start from" value={'' as string} options={STARTERS.map((s) => ({ id: s, label: s }))} onChange={(v) => setText(v)} />
@@ -72,7 +72,7 @@ const QUESTION_STATES: Record<AskedQuestion['state'], true> = { waiting: true, o
  * guest's, as a wish of an unknown state renders none (slice 0.8); the Record keeps the known ones exhaustive. */
 export const knownQuestions = <Q extends Pick<AskedQuestion, 'state'>>(questions: Q[]): Q[] => questions.filter((q) => Object.hasOwn(QUESTION_STATES, q.state));
 
-const asked = (q: AskedQuestion) => q.state === 'waiting' ? `${q.mine ? 'Arrives' : 'Gets it'} ${day(q.on)} at 8:00, with the morning’s other questions`
+const asked = (q: AskedQuestion) => q.state === 'waiting' ? `${q.mine ? 'Arrives' : 'Gets it'} ${batchAt(q.on, q.arrivesAt)}, with the morning’s other questions`
   : q.state === 'open' ? 'No answer yet'
     : q.state === 'declined' ? 'They’d rather not say'
       : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;

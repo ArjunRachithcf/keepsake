@@ -23,7 +23,7 @@ import { languageOf, personName } from '../words';
 import { daysBetween, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
-import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, type Person } from '../household/people';
+import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, placeName, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
@@ -569,7 +569,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signedIn: (): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: true, setupNeeded: false, person: person(viewer) }),
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
-      addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone,
+      addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone, placeName: placeName(db),
       guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
       signOutUrl: cfg.mode === 'homerslab' ? cfg.signOutUrl ?? null : null,
@@ -847,7 +847,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       const receiver = own && own !== 'unreadable' ? ps.find((p) => p.id === own) : undefined;
       const person = reach ? mustGetPerson(db, reach.personId) : null;
       return answer({
-        link: l.id, kind: l.kind, name: l.guestName, currency: currency(db), timeZone: cfg.timezone,
+        link: l.id, kind: l.kind, name: l.guestName, currency: currency(db), timeZone: cfg.timezone, placeName: placeName(db),
         person: person ? { id: person.id, name: personName(lang, person.name) } : null,
         // A godmother buying clothes needs the sizes: the reached person's only (a draw guest's once opened).
         profile: person ? profile(getProfile(db, person.id)) : null,

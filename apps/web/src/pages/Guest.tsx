@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, until } from '../format';
+import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, until } from '../format';
 import { GiftLine, isBought } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -45,7 +45,7 @@ export function Guest() {
   const [token] = useState(tokenInAddress);
   const [page, setPage] = useState<GuestPage | null>(null);
   // the household's days and times, before anything on the page writes one
-  if (page) setTimeZone(page.timeZone);
+  if (page) setTimeZone(page.timeZone, page.placeName);
   const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
@@ -310,7 +310,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           <li key={q.id} className="row is-top">
             <span className="row-main">
               <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
-              <span className="row-sub wrap">{q.state === 'waiting' ? `${name} gets it ${day(q.on)} at 8:00` : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
+              <span className="row-sub wrap">{q.state === 'waiting' ? `${name} gets it ${batchAt(q.on, q.arrivesAt)}` : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
             </span>
           </li>
         ))}
@@ -322,7 +322,7 @@ export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQue
           </button>
         </li>
       </ul>
-      <p className="group-foot">Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at 8:00.</p>
+      <p className="group-foot">Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {batchDaily()}.</p>
     </section>
   );
 }

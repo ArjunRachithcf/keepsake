@@ -3,7 +3,7 @@
 // never the device's; one way to write CHF per language; day first, the 24-hour clock and Latin digits everywhere;
 // Malayalam's dates put day, month, year; every formatter takes a zone of its own.
 import { afterEach, describe, expect, it } from 'vitest';
-import { dateTime, inDays, listOf, longDay, mediumDate, money, monthName, ordinal, setTimeZone, shortMoney, since, slotTime, until, weekdayDate, weekHeads, ago, birthdayText } from '../src/format';
+import { dateTime, inDays, listOf, longDay, mediumDate, money, monthName, ordinal, setDeviceZone, setTimeZone, shortMoney, since, slotTime, until, weekdayDate, weekHeads, ago, birthdayText } from '../src/format';
 import { language, setLocale, setReader, t, type Lang } from '../src/i18n';
 
 /** Intl writes some spaces as no-break ones (French groups with U+202F): compared as plain spaces. */
@@ -15,7 +15,7 @@ async function inEach<T>(f: () => T): Promise<Record<string, T>> {
   return out;
 }
 
-afterEach(async () => { await setLocale('en'); setReader({ kid: false }); setTimeZone(null); });
+afterEach(async () => { await setLocale('en'); setReader({ kid: false }); setTimeZone(null); setDeviceZone(undefined); });
 
 describe('money: one format per language, whatever the device says', () => {
   it('writes CHF one way in each language', async () => {
@@ -44,6 +44,7 @@ describe('dates written out, day first, in each language', () => {
   it('a day in a sentence, with its weekday, and an instant on the 24-hour clock', async () => {
     expect(await inEach(() => weekdayDate('2026-12-25'))).toEqual({ en: 'Fri, 25 Dec 2026', fr: 'ven. 25 déc. 2026', de: 'Fr., 25. Dez. 2026', hi: 'शुक्र, 25 दिस॰ 2026', ml: 'വെള്ളി 25 ഡിസം 2026' });
     setTimeZone('Pacific/Auckland');
+    setDeviceZone('Pacific/Auckland'); // one clock: both are written where they differ (clock.test.ts)
     const r = await inEach(() => dateTime('2026-12-24T07:05:00Z'));
     expect(r.en).toBe('Thu, 24 Dec 2026, 20:05');
     expect(r.fr).toBe('jeu. 24 déc. 2026 à 20:05');
@@ -55,6 +56,7 @@ describe('dates written out, day first, in each language', () => {
   });
   it('every formatter takes its own zone, which wins over the household\'s', async () => {
     setTimeZone('Atlantic/Reykjavik');
+    setDeviceZone('Atlantic/Reykjavik');
     const late = '2026-12-24T20:30:00Z'; // 20:30 in Reykjavik, 09:30 on the 25th in Auckland
     expect(dateTime(late)).toBe('Thu, 24 Dec 2026, 20:30');
     expect(dateTime(late, 'Pacific/Auckland')).toBe('Fri, 25 Dec 2026, 09:30');

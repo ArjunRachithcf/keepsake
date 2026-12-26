@@ -1123,6 +1123,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
 .ks-days-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ks-days-times .ks-box { width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
+.ks-days-times .ks-step-hint { grid-column: 1 / -1; }
 @media (max-width: 360px) { .ks-days-times .ks-box { padding-inline: 12px 8px; } .ks-days-times .ks-box::-webkit-calendar-picker-indicator { display: none; } }
 .ks-days-answer { display: grid; padding: 14px 0 18px; border-top: 1px solid var(--k-rule); font-size: 1.0625rem; line-height: 1.3530; }
 .ks-days-answer > div { margin-top: 10px; }
@@ -1240,6 +1241,11 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-reel { position: relative; }
 .ks-reel.is-rolling { clip-path: inset(0 -40px -0.7em); }
 .ks-reel-was { position: absolute; inset-block: 0 auto; inset-inline: 0 auto; }
+/* whose day the countdown counts on, where this device's is another (ADR 0017) */
+.ks-reel-zone { margin: 4px 0 0; max-width: 36ch; font-size: 0.9375rem; line-height: 1.35; color: var(--k-mute); }
+.ks-next.tone-deep .ks-reel-zone { color: var(--k-soft-on-deep); }
+/* clear of the large number's descenders (the y of "days") */
+@media (min-width: 641px) { .ks-reel-zone { margin-top: 28px; font-size: 1rem; } }
 .ks-next.tone-deep { position: relative; overflow: clip; padding-bottom: 24px; }
 .ks-next.tone-deep > :not(.ks-rising, .sr-only) { position: relative; z-index: 1; }
 .ks-next.tone-deep + .ks-first:not(:empty) { padding-top: 22px; }
@@ -1532,6 +1538,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-guest-first,
   .ks-guest-small,
   .ks-guest-by,
+  .ks-reel-zone,
   .input,
   .select,
   .textarea,

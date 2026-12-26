@@ -3,7 +3,7 @@
 // here, through the API, as the person.
 import { useCallback, useEffect, useId, useState } from 'react';
 import { api, message, type Notice as NoticeT, type Notices, type PushInfo, type Thanks } from './api';
-import { day } from './format';
+import { batchDaily, day } from './format';
 import { b64uToBytes, browserOwner, freshSubscription, syncSubscription, type PushServer } from './push';
 import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
@@ -177,7 +177,7 @@ export function PushSwitch() {
       ? undefined
       : t('account.notifyOff')}>
       {info.available && supported && <Switch row label={t(phone ? 'account.notifyPhone' : 'account.notifyDevice')} checked={on} onChange={(v) => void set(v)}
-        hint={t('account.notifyHint')} />}
+        hint={t('account.notifyHint', { time: batchDaily() })} />}
       {info.available && !supported && <li className="row"><span className="row-sub wrap">{t('account.notifyUnsupported')}</span></li>}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
     </Group>
