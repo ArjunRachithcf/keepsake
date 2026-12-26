@@ -422,14 +422,15 @@ const messages = {
   'toast.saved': 'Saved.',
 
   // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
-  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices there are
+  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices and budgets the
+  // admin sees; with none it still asks, with no number, since amounts they cannot see (a group gift for their own wish) change too
   'currency.title': 'Currency',
   'currency.label': 'The family’s currency',
   'currency.sub': 'Every price in Keepsake is in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
-  'currency.changeBodyDigits': '{n, plural, one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
+  'currency.changeBody': '{n, plural, =0 {Amounts keep their numbers.} one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
+  'currency.changeBodyDigits': '{n, plural, =0 {Amounts are not converted, and they read differently:} one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
 
@@ -437,6 +438,12 @@ const messages = {
   // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name
   'birthday.yours': 'Your birthday',
   'birthday.youTurn': 'You turn {age}',
+  // someone else's age on their birthday page; on a shared one each, in order, the first said whole and the rest after
+  // it, as in "Léo turns 30, you 27" (blocks.tsx turnsText); {name} is a person's name, {age} the age they turn
+  'birthday.turns': 'Turns {age}',
+  'birthday.nameTurns': '{name} turns {age}',
+  'birthday.thenYou': 'you {age}',
+  'birthday.thenName': '{name} {age}',
   'birthday.happy': 'Happy birthday, {name}!',
   'birthday.today': 'It is your birthday',
   'birthday.todayTurns': 'You turn {age} today',
@@ -449,6 +456,10 @@ const messages = {
   'birthday.aWish': 'A wish for your birthday',
   'birthday.forYours': '{n} for your birthday',
   'birthday.nothingForYours': 'Nothing for your birthday yet',
+  // My wishes' lists: the any-time list and its add row, and the list of wishes left from celebrations that are over
+  'wishes.anyTime': 'Any time',
+  'wishes.addAnyTime': 'Add a wish for any time',
+  'wishes.earlier': 'From earlier celebrations',
   // the home header over the countdown ("Christmas is in" / "9 days"; "Your birthday is" / "tomorrow"); {name} is the
   // next celebration's name, "Your birthday" for one's own
   'next.isIn': '{name} is in',

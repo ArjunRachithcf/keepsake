@@ -70,13 +70,15 @@ export function HouseholdPage() {
   /**
    * The household's currency (slice 1.4): a code the browser knows, from a list; changing it relabels every amount
    * (prices, group-gift targets, draw budgets), so an admin is told how many keep their numbers first, and, between
-   * currencies with other cents (CHF and JPY), what one reads as after. Choosing the first one asks nothing.
+   * currencies with other cents (CHF and JPY), what one reads as after. Choosing the first one asks nothing. With no
+   * amount the admin sees it still asks, with no number: the count leaves out what they may not see (a group gift for
+   * their own wish), which changes too, and asking only sometimes would tell them something is there.
    */
   const saveCurrency = async () => {
     const before = household.currency;
     if (!currency || currency === before) return;
     const n = household.amounts ?? 0;
-    if (before && n > 0 && !(await ask({
+    if (before && !(await ask({
       title: t('currency.changeTitle', { code: currency }), body: currencyChange(n, before, currency),
       confirm: t('currency.changeYes', { code: currency }), dismiss: t('currency.changeNo', { code: before }),
     }))) { setCurrency(before); return; }
