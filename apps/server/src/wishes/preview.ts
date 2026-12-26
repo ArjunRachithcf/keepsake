@@ -254,11 +254,13 @@ const MAX_AMOUNT = 40;
 const SKIPPED = new Set([' ', '\t', '\n', '\r', '\u00a0', '\u2009', '\u202f', "'", '\u2019']);
 const DASHES = new Set(['-', '\u2013', '\u2014']);
 const isDigit = (c: string) => c >= '0' && c <= '9';
-const isMark = (c: string) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c === '$' || c === '\u20ac' || c === '\u00a3' || c === '\u00a5';
+const isMark = (c: string) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c === '$' || c === '\u20ac' || c === '\u00a3' || c === '\u00a5' || c === '\u20b9';
 
 /**
- * An amount as pages write it ("1234.5", "1'234.50", "1,234.50", "12,50", "CHF 25.–") in minor units, or null. Read by
- * plain scanning of at most 40 characters: no pattern runs over a page's text (PR #12 review, M1).
+ * An amount as pages write it ("1234.5", "1'234.50", "1,234.50", "12,50", "CHF 25.–", "₹1,29,900") in minor units, or
+ * null. Read by plain scanning of at most 40 characters: no pattern runs over a page's text (PR #12 review, M1). The
+ * web reads a typed price the same way (`parseMoney`, apps/web/src/format.ts); contracts/amounts.json holds the
+ * amounts both must read alike.
  */
 export function minorUnits(amount: string, currency: string): number | null {
   if (amount.length > MAX_AMOUNT) return null;
@@ -290,12 +292,22 @@ export function minorUnits(amount: string, currency: string): number | null {
   const dinars = digits >= 3 && seps.at(-1) === '.' && seps.indexOf('.') === seps.length - 1 && lastLen <= digits;
   const last = groups.length > 1 && (lastLen <= 2 || dinars) ? groups.pop()! : null;
   if (last !== null) seps.pop();
-  if (groups[0]!.length > 12 || groups.slice(1).some((g) => g.length !== 3)) return null;
+  if (groups[0]!.length > 12 || !grouped(groups)) return null;
   const whole = groups.join('');
   const frac = last === null ? '00' : last.padEnd(2, '0');
   // In the currency's own minor units (ADR 0016): whole yen, cents, or thousandths of a dinar.
   const n = digits === 0 ? Math.round(Number(`${whole}.${frac}`)) : Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0').slice(0, digits));
   return Number.isSafeInteger(n) && n >= 0 && n <= MONEY_MAX ? n : null;
+}
+
+/**
+ * Thousands grouped in threes ("1,234,567"), or as India groups them: lakhs and crores in twos before the last three
+ * ("1,29,900", "12,34,56,789").
+ */
+function grouped(groups: string[]): boolean {
+  const rest = groups.slice(1);
+  if (rest.every((g) => g.length === 3)) return true;
+  return groups[0]!.length <= 2 && rest.at(-1)!.length === 3 && rest.slice(0, -1).every((g) => g.length === 2);
 }
 
 const writtenCurrency = (amount: string): string | null => /^[^A-Za-z]{0,20}(CHF|EUR|GBP|USD)(?![A-Za-z])/i.exec(amount.slice(0, MAX_AMOUNT))?.[1]?.toUpperCase()

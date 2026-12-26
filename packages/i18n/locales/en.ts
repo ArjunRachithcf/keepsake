@@ -66,6 +66,25 @@ const messages = {
   'wish.remove': 'Remove',
   'wish.keep': 'Keep it',
 
+  // a wish's price (wish-form.tsx, slice 1.1); {currency} is the household's currency code ("CHF"), {typed} what was
+  // typed ("₹1,299"), {amount} and {budget} amounts already written ("CHF 12,990")
+  'price.label': 'Price, if you know it',
+  'price.placeholder': 'Price in {currency}',
+  'price.notANumber': 'The price is a number, like 24 or 24.50.',
+  'price.otherCurrency': 'Prices here are in {currency}. Type the price in {currency}, or leave it empty and write “{typed}” in the note.',
+  // a price that looks typed in another currency, asked before it is saved
+  'price.bigTitle': 'Save {amount}?',
+  'price.bigBody': 'That is more than most presents cost. Is it the price in {currency}?',
+  'price.bigBodyDraw': 'That is more than 20 times the draw’s budget of {budget}. Is it the price in {currency}?',
+  'price.bigYes': 'Yes, save it',
+  'price.bigNo': 'Change it',
+  // a draw's budget (draw.tsx), the same way
+  'budget.notANumber': 'The budget is a number, like 30 or 30.50.',
+  'budget.otherCurrency': 'Budgets here are in {currency}. Type the budget in {currency}.',
+  'budget.bigTitle': 'A budget of {amount} for each gift?',
+  'budget.bigBody': 'That is more than most presents cost. Is it the budget in {currency}?',
+  'budget.bigYes': 'Yes, that is right',
+
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
   'account.aboutYouSub': 'Sizes, likes and birthday',

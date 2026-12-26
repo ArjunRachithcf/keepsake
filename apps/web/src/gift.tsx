@@ -6,7 +6,7 @@
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, type Gift, type Wish } from './api';
-import { fractionDigits, longDay, money, parseMoney, toMoneyText } from './format';
+import { fractionDigits, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { still } from './motion';
@@ -26,7 +26,7 @@ export const worthSharing = (priceMinor: number | null, currency: string) => pri
 export function groupWords(g: NonNullable<Gift['group']>, currency: string | null): { state: string; mine: string | null } {
   return {
     state: g.state === 'bought' ? 'Bought' : g.state === 'given' ? 'Given' : g.enough ? 'Enough' : 'Not enough yet',
-    mine: g.myShareMinor !== null && currency ? `Your share ${money(g.myShareMinor, currency)}` : null,
+    mine: g.myShareMinor !== null && currency ? `Your share ${shortMoney(g.myShareMinor, currency)}` : null,
   };
 }
 
@@ -148,7 +148,8 @@ function AmountForm({ currency, wish, kind, onDone }: { currency: string; wish: 
   const [saving, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const minor = parseMoney(text, currency);
+    const typed = parseMoney(text, currency);
+    const minor = typed && !namesOther(typed, currency) ? typed.minor : 0;
     if (!minor) return setError('An amount, like 30 or 30.50.');
     if (!guard.start()) return;
     try {

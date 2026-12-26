@@ -77,8 +77,13 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   that look like another currency") to relabel by hand. Nothing is relabelled by itself.
 - **Typing a price** (1.1): `parseMoney` accepts "50.-", "1,299", "1'299.50", "39,90", "1 299,50", "1,29,900",
   and an amount with a currency word, symbol or code before or after it ("20 kr", "€20", "EUR 20", "20 CHF"), with the
-  same test vectors as the server's `minorUnits`. A comma followed by exactly two digits at the end is a decimal;
-  otherwise it groups thousands.
+  same test vectors as the server's `minorUnits` (`contracts/amounts.json`, read by both). A comma (or point) followed
+  by one or two digits at the end is a decimal ("39,90", "12,5": one digit never groups thousands, and both readers
+  already took it so); otherwise it groups thousands, in threes or as India groups them ("1,29,900"). Until 3.1 a price
+  that names another currency than the household's is not saved: the box says which currency prices are in and
+  suggests writing the price in the note. A price over 2,000 of the household currency's units, or over 20 times the
+  budget of the draw on the list it is for, is saved once its typist confirms it; a draw's budget over 2,000 units
+  likewise. Round amounts are written without ".00".
 - **The client name.** The egress client's User-Agent becomes the generic `Keepsake/<version>`: today's names the
   repository and its owner (`net/egress.ts`), which every shop, push service, rate and calendar service would read.
   ADR 0011 already promised `Keepsake/<version>`.
