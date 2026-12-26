@@ -369,20 +369,26 @@ export interface TypedPrice {
 
 /** The words and signs a typed price may carry before or after it, and the currency each names. */
 const NAMES: Record<string, string> = {
-  chf: 'CHF', fr: 'CHF', sfr: 'CHF', franc: 'CHF', francs: 'CHF', franken: 'CHF', 'fr.': 'CHF', 'sfr.': 'CHF',
+  chf: 'CHF', sfr: 'CHF', franken: 'CHF', 'sfr.': 'CHF', fr: 'fr', 'fr.': 'fr', franc: 'fr', francs: 'fr',
   '€': 'EUR', euro: 'EUR', euros: 'EUR', '£': 'GBP', pound: 'GBP', pounds: 'GBP',
-  '₹': 'INR', rs: 'INR', 'rs.': 'INR', rupee: 'INR', rupees: 'INR', '₨': 'INR',
+  '₹': 'INR', rs: 'rs', 'rs.': 'rs', rupee: 'rs', rupees: 'rs', '₨': 'rs',
   '$': '$', dollar: '$', dollars: '$', 'us$': 'USD', '¥': '¥', yen: 'JPY', '円': 'JPY', kr: 'kr', 'kr.': 'kr', '₩': 'KRW',
 };
-/** The currencies a shared sign may mean: typed in one of them, it names the household's own. */
+/**
+ * The currencies a shared sign or word may mean: typed in one of them, it names the household's own ("Rs. 500" in
+ * rupees of Pakistan, "20 francs" in CFA francs, "$500" in Argentine pesos).
+ */
 const SHARED: Record<string, readonly string[]> = {
-  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN'], '¥': ['JPY', 'CNY'], kr: ['SEK', 'NOK', 'DKK', 'ISK'],
+  $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN', 'CLP', 'COP', 'ARS', 'UYU', 'TWD'], '¥': ['JPY', 'CNY'],
+  kr: ['SEK', 'NOK', 'DKK', 'ISK'], rs: ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'], fr: ['CHF', 'XOF', 'XAF', 'XPF'],
 };
 let codes: Set<string> | undefined;
 const nameOf = (mark: string): string | null | undefined => {
   if (!mark) return null;
   const m = mark.toLowerCase();
   if (NAMES[m]) return NAMES[m];
+  // "20 CHF." as the server reads it: a point straight after a word's letters is the sentence's, not the amount's
+  if (/\p{L}\.$/u.test(m)) return nameOf(m.slice(0, -1));
   codes ??= new Set(Intl.supportedValuesOf('currency'));
   return /^[a-z]{3}$/.test(m) && codes.has(m.toUpperCase()) ? m.toUpperCase() : undefined;
 };
@@ -410,7 +416,10 @@ export function parseMoney(text: string, currency: string): TypedPrice | null | 
   if (before && after) return undefined;
   const names = nameOf(before || after);
   if (names === undefined) return undefined;
-  const minor = amountIn(s.slice(first, last + 1), currency);
+  const core = s.slice(first, last + 1);
+  // a currency with no minor units (yen, won) has no fraction to round: "1.5" there is a typo, not ¥2
+  if (fractionDigits(currency) === 0 && /[.,](?:[1-9]\d?|0[1-9])$/.test(core.replace(/[\s'\u2019]/g, ''))) return undefined;
+  const minor = amountIn(core, currency);
   return minor === null ? undefined : { minor, names };
 }
 
@@ -431,7 +440,8 @@ function amountIn(core: string, currency: string): number | null {
   const rest = groups.slice(1);
   const threes = rest.every((g) => g.length === 3);
   const lakhs = groups[0]!.length <= 2 && rest.at(-1)?.length === 3 && rest.slice(0, -1).every((g) => g.length === 2);
-  if (groups[0]!.length > 12 || !(threes || lakhs)) return null;
+  // "0.500", "0,299": a first group of thousands never starts with a zero; read as CHF 500 it would be a typo kept
+  if (groups[0]!.length > 12 || !(threes || lakhs) || (rest.length > 0 && groups[0]!.startsWith('0'))) return null;
   const whole = groups.join('');
   const cents = (frac ?? '').padEnd(Math.max(digits, 2), '0');
   const n = digits === 0 ? Math.round(Number(`${whole}.${cents}`)) : Number(whole) * 10 ** digits + Number(cents.slice(0, digits));

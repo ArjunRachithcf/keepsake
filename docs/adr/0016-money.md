@@ -79,8 +79,12 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   and an amount with a currency word, symbol or code before or after it ("20 kr", "€20", "EUR 20", "20 CHF"), with the
   same test vectors as the server's `minorUnits` (`contracts/amounts.json`, read by both). A comma (or point) followed
   by one or two digits at the end is a decimal ("39,90", "12,5": one digit never groups thousands, and both readers
-  already took it so); otherwise it groups thousands, in threes or as India groups them ("1,29,900"). Until 3.1 a price
-  that names another currency than the household's is not saved: the box says which currency prices are in and
+  already took it so); otherwise it groups thousands, in threes or as India groups them ("1,29,900"), never after a
+  leading zero ("0.500" and "0,299" are refused by both readers, not read as 500 and 299). In a currency with no minor
+  units (yen, won) the box refuses a fraction ("1.5") rather than round it; ".00" is taken. A sign or word several
+  currencies share ("$", "¥", "kr", "Rs", "₨", "rupees", "fr.", "francs") names the household's own where it is one of
+  them ("Rs. 500" in Pakistani rupees, "20 francs" in CFA francs); "₹", "CHF" and other codes name one currency. Until
+  3.1 a price that names another currency than the household's is not saved: the box says which currency prices are in and
   suggests writing the price in the note; a share or a target in another currency is refused the same way. A price
   someone typed over 2,000 of the household currency's units, or over 20 times the budget of the draw on the list it is
   for, is saved once its typist confirms it; a draw's budget over 2,000 units likewise. Where 2,000 units buys little

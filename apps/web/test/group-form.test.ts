@@ -168,4 +168,62 @@ describe('"Share the cost with others": the gift costs, and your share', () => {
     await click(button('Start the group gift'));
     expect(invalid()).toEqual([field('Your share (CHF)').id]);
   });
+
+  it('a refusal from the server is in the reader\'s language, not the server\'s English (review of 1.14)', async () => {
+    const answer = (code: string, error: string) => vi.stubGlobal('fetch', async () => ({ status: 409, ok: false, json: async () => ({ error, code }) }));
+    await open(wish(15_900));
+    answer('group_gift_already', 'it is a group gift already');
+    await click(button('Start the group gift'));
+    expect(errors()).toEqual(['Someone has made this a group gift already.']);
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => { await setLocale('fr'); });
+    await open(wish(15_900), undefined, 'Partager le coût avec d’autres');
+    for (const [code, english, french] of [
+      ['group_gift_already', 'it is a group gift already', 'Quelqu’un en a déjà fait un cadeau commun.'],
+      ['taken', 'someone is getting it already', 'Quelqu’un l’offre déjà.'],
+      ['share_changes_today', 'you changed your share 3 times today: again tomorrow', 'Vous avez modifié votre part 3 fois aujourd’hui. Vous pourrez la modifier de nouveau demain.'],
+    ]) {
+      answer(code, english);
+      await click(button('Lancer le cadeau commun'));
+      expect(errors()).toEqual([french]);
+    }
+    // a code the catalogue does not write yet still shows the server's English
+    answer('no_such_wish', 'no such wish');
+    await click(button('Lancer le cadeau commun'));
+    expect(errors()).toEqual(['No such wish']);
+  });
+
+  it('an error is read with its field: each field\'s notice is in its aria-describedby while it shows (review of 1.14)', async () => {
+    await open(wish(15_900));
+    const described = (label: string) => (field(label).getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((x) => document.getElementById(x)?.textContent);
+    expect(described('The gift costs (CHF)')).toEqual([]);
+    type(field('Your share (CHF)'), '160');
+    await click(button('Start the group gift'));
+    expect(described('Your share (CHF)')).toEqual([expect.stringMatching(/^Leave it empty to chip in later/), 'Your share is at most what the gift costs.']);
+    expect(described('The gift costs (CHF)')).toEqual([]);
+    type(field('Your share (CHF)'), '');
+    type(field('The gift costs (CHF)'), 'lots');
+    await click(button('Start the group gift'));
+    expect(described('The gift costs (CHF)')).toEqual(['What the gift costs is a number, like 159 or 159.50.']);
+    expect(described('Your share (CHF)')).toEqual([expect.stringMatching(/^Leave it empty to chip in later/)]);
+  });
+});
+
+describe('"Chip in" on a group gift someone started', () => {
+  const grouped = { ...wish(15_900), gift: { claimed: 0, left: 1, given: false, claims: [], mine: null,
+    group: { state: 'open', myShareMinor: null, enough: false, givers: [], canManage: false } } } as unknown as Wish;
+
+  it('in French: the opener, the sheet, its field and its error, linked to the field (review of 1.14)', async () => {
+    await act(async () => { await setLocale('fr'); });
+    await open(grouped, undefined, 'Participer');
+    expect(document.querySelector('.sheet-title')!.textContent).toBe('Participer');
+    expect(document.querySelector('.sheet .notice')!.textContent).toMatch(/^Les autres personnes qui offrent voient que vous participez/);
+    const box = field('Votre part (CHF)');
+    expect(box.getAttribute('aria-describedby')).toBeNull();
+    await click([...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(-1)!);
+    expect(errors()).toEqual(['Un montant, comme 30 ou 30,50.']);
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe('Un montant, comme 30 ou 30,50.');
+    expect(document.body.textContent).not.toMatch(/Chip in|Your share|An amount/);
+  });
 });

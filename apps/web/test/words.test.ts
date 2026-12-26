@@ -10,7 +10,8 @@ import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
 import { deviceWord, linkWords, NO_PASSKEY, passkeyName, signInWords } from '../src/pages/SignIn';
 import { ApiError, message } from '../src/api';
-import { REFUSALS } from '../../server/src/errors';
+import { FIELD_PROBLEMS, REFUSALS } from '../../server/src/errors';
+import { en } from '@keepsake/i18n';
 import { PasskeyNotUsed } from '../src/passkeys';
 
 describe('dates, day first', () => {
@@ -150,5 +151,18 @@ describe('a refusal that names a request field is said in words (persona review 
     const e = new ApiError(400, 'revealOn: a day after the celebration, or never', 'reveal_on_after');
     expect(message(e)).toBe('Choose a day after the celebration to show who drew whom, or keep it secret for good.');
     expect(message(e)).not.toMatch(/revealOn/i);
+  });
+});
+
+describe('a refusal the catalogue writes (docs/i18n.md: `refusal.<code>`)', () => {
+  it('every refusal key names a code the server sends', () => {
+    const keys = Object.keys(en.messages).filter((k) => k.startsWith('refusal.'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) expect([...Object.keys(REFUSALS), ...Object.keys(FIELD_PROBLEMS)]).toContain(k.slice('refusal.'.length));
+  });
+  it('is written from the catalogue; a code without a key shows the server\'s English', () => {
+    expect(message(new ApiError(409, 'it is a group gift already', 'group_gift_already'))).toBe('Someone has made this a group gift already.');
+    expect(message(new ApiError(404, 'no such wish', 'no_such_wish'))).toBe('No such wish');
+    expect(message(new ApiError(409, 'something new', null))).toBe('Something new');
   });
 });
