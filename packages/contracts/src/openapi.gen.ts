@@ -438,6 +438,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your own settings (spec §11–13): the language you read, your time zone, the currency you read amounts in, night pushes, and the notices about your kids. Each is used from the slice that needs it (ADR 0015–0018) */
+        get: operations["getMySettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes your own settings; only the fields given change */
+        patch: operations["editMySettings"];
+        trace?: never;
+    };
+    "/people/{personId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes the settings of someone you keep (a kid's parent; the admins while a kid has no parent set) or your own; only the fields given change. Anyone else: 403 */
+        patch: operations["editPersonSettings"];
+        trace?: never;
+    };
     "/people/{personId}/wish-order": {
         parameters: {
             query?: never;
@@ -1578,6 +1615,11 @@ export interface components {
         Role: "admin" | "adult" | "kid";
         /** @enum {unknown} */
         Mode: "homerslab" | "standalone";
+        /**
+         * @description A language Keepsake reads in (ADR 0015). Adding one adds its code here, to LANGUAGES (@keepsake/contracts) and a catalogue
+         * @enum {unknown}
+         */
+        Language: "en" | "fr" | "de" | "hi" | "ml";
         Error: {
             error: string;
         };
@@ -1622,6 +1664,12 @@ export interface components {
             canInvite: boolean;
             /** @description Whether the viewer may remove them: an admin, never themselves; under HomersLab only a kid added in Keepsake */
             canRemove: boolean;
+            /** @description Their language (ADR 0015); null: not chosen. Only for themselves, their keepers (a kid's parents) and admins; absent for anyone else */
+            language?: components["schemas"]["Language"] | null;
+            /** @description Their IANA time zone (ADR 0017); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
+            timeZone?: string | null;
+            /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
+            currency?: string | null;
         };
         BirthdayInput: {
             /** @description A day that has come, YYYY-MM-DD */
@@ -1708,6 +1756,31 @@ export interface components {
         };
         HouseholdPatch: {
             currency: string | null;
+        };
+        /** @description A person's own settings (slice 0.2). Each is used from the slice that needs it; until then it is kept and read back only */
+        Settings: {
+            /** @description The language they read (ADR 0015); null: not chosen yet (the device's choice, then the browser's) */
+            language: components["schemas"]["Language"] | null;
+            /** @description An IANA time zone (ADR 0017); null: the household's */
+            timeZone: string | null;
+            /** @description Whether the app keeps timeZone in step with the device's (on by default) */
+            timeZoneAuto: boolean;
+            /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's */
+            currency: string | null;
+            /** @description Whether immediate pushes reach them from 21:00 to 08:00 their time (off by default; ADR 0017) */
+            nightPush: boolean;
+            /** @description A parent's: whether they are told what their kids do (on by default; ADR 0018) */
+            kidNotices: boolean;
+        };
+        SettingsPatch: {
+            language?: components["schemas"]["Language"] | null;
+            /** @description An IANA name such as Europe/Zurich (checked by constructing Intl.DateTimeFormat; offsets refused; stored under one name per zone: the name Intl resolves it to, in its current IANA spelling, so europe/oslo is stored as Europe/Oslo and Asia/Saigon as Asia/Ho_Chi_Minh), or null. A time zone given without timeZoneAuto turns timeZoneAuto off; null without it turns it back on */
+            timeZone?: string | null;
+            timeZoneAuto?: boolean;
+            /** @description An ISO 4217 code the server knows (Intl), or null */
+            currency?: string | null;
+            nightPush?: boolean;
+            kidNotices?: boolean;
         };
         PersonInput: {
             name: string;
@@ -3461,6 +3534,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getMySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    editMySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    editPersonSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
                 };
             };
             400: components["responses"]["BadRequest"];

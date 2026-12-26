@@ -19,6 +19,8 @@ export const MESSAGES = [
   'the household needs an admin who can sign in', 'you cannot remove yourself', 'managerIds: a kid cannot manage a kid',
   'managerIds: someone is not in the household', 'currency: three capital letters (ISO 4217), or null',
   'sizes: up to 30 { label, value } of 1 to 40 characters', 'only the person (or a kid\'s manager) keeps their profile',
+  'only the person (or whoever keeps them) changes their settings',
+  'only the person (or whoever keeps them) sees their settings',
   // wishes
   'no such wish', 'image: a small JPEG picture', 'no picture', 'the picture could not be read', 'a parent decides whether you add photos of your own',
   'a kid\'s parent decides about their photos', 'this wish is not yours to change', 'this wish is not yours to remove', 'this wish is not yours to approve',
@@ -108,6 +110,7 @@ export const FIELDS = [
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url',
+  'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -119,6 +122,7 @@ export const TEMPLATES = [
   'a web address (http or https) without a user name or password', 'one of @', '1 to # characters, without control characters',
   'up to # characters without control characters, or null', 'up to # texts of 1 to # characters, without control characters',
   'up to # pairs of two ids', 'a date and time (ISO 8601 with a time zone), or null', 'a day (YYYY-MM-DD), or null',
+  'one of @, or null', 'an IANA time zone such as Europe/Zurich, or null', 'an ISO 4217 code such as CHF, or null',
 ] as const;
 export type Template = (typeof TEMPLATES)[number];
 

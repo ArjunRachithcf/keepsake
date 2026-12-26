@@ -17,6 +17,7 @@ import { drawRoutes } from './routes/draws';
 import { systemRoutes } from './routes/system';
 import { giftRoutes } from './routes/gifts';
 import { householdRoutes } from './routes/household';
+import { settingsRoutes } from './routes/settings';
 import { wishRoutes } from './routes/wishes';
 import { questionRoutes } from './routes/questions';
 import { linkRoutes } from './routes/links';
@@ -119,6 +120,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
     systemRoutes(router, data);
     authRoutes(router, cfg, data, webauthn, challenges);
     householdRoutes(router, cfg, data);
+    settingsRoutes(router, data);
     wishRoutes(router, data);
     giftRoutes(router, data);
     celebrationRoutes(router, data);

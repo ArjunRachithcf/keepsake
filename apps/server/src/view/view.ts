@@ -24,6 +24,7 @@ import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celeb
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
+import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
@@ -208,6 +209,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     letsPhotos: managesKid(db, viewer, p),
     canInvite: handsLinks(p) && !hasPasskey(db, p.id),
     canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
+    // Their language, zone and currency (slice 0.2): to themselves, whoever keeps them and the admins; absent for anyone else.
+    ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency } : {}),
   });
 
   /**
@@ -532,6 +535,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       edgeName: cfg.mode === 'homerslab' ? cfg.edgeName ?? DEFAULT_EDGE_NAME : null,
     }),
     person: (id: string): Viewed<api.Person> => answer(person(mustGetPerson(db, id))),
+    /** A person's settings (slice 0.2): the viewer's own, or those of someone they keep (`keeps`: a kid's parents, admins
+     *  only for a kid with no parent set); nobody else's. */
+    settings: (personId: string): Viewed<api.Settings> => {
+      const p = mustGetPerson(db, personId);
+      if (!keeps(db, viewer, p)) throw new Refused(403, 'only the person (or whoever keeps them) sees their settings');
+      return answer(settingsOf(p));
+    },
     profile: (personId: string): Viewed<api.Profile> => answer(profile(getProfile(db, mustGetPerson(db, personId).id))),
     /** The viewer's own passkeys: nobody lists someone else's. */
     passkeys: (): Viewed<api.Passkeys> => answer({ passkeys: passkeysOf(db, viewer.id).map((k) => ({ ...k })) }),

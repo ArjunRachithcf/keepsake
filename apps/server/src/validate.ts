@@ -1,8 +1,10 @@
 // Request bodies checked against what contracts/openapi.yaml declares (the contract tests send the spec's samples).
 // Each reader returns the value or throws Refused(400) with a message naming the field.
-import { CLAIM_STATES, DAY_ANSWERS, MAX_DAYS } from '@keepsake/contracts';
+import { CLAIM_STATES, DAY_ANSWERS, LANGUAGES, MAX_DAYS, type Language } from '@keepsake/contracts';
 import { LASTS, OPENS, USUAL, type Limits } from './guests/guests';
 import { Refused, type Field, type Template } from './errors';
+import { ianaZone } from './celebrations/dates';
+import { isCurrency } from './money/currencies';
 
 export type Body = Record<string, unknown>;
 
@@ -276,4 +278,18 @@ export function picture(body: unknown): { image: string; ticket: string | null }
 export function linkLimits(b: Body): Limits {
   if (b.opens !== undefined && b.opens !== null && !OPENS.includes(b.opens as (typeof OPENS)[number])) throw Refused.field('opens', 'one of @', OPENS.map(String));
   return { lasts: oneOf(b, 'lasts', LASTS) ?? USUAL.lasts, opens: b.opens === undefined ? USUAL.opens : (b.opens as number | null) };
+}
+
+/** A person's settings to change (SettingsPatch, slice 0.2): only the fields given. */
+export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean } {
+  const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices']);
+  const out: ReturnType<typeof settingsPatch> = {};
+  if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one of @, or null', LANGUAGES);
+  if (b.timeZone !== undefined) out.timeZone = b.timeZone === null ? null : ianaZone(b.timeZone) ?? bad('timeZone', 'an IANA time zone such as Europe/Zurich, or null');
+  if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'an ISO 4217 code such as CHF, or null');
+  for (const k of ['timeZoneAuto', 'nightPush', 'kidNotices'] as const) {
+    const v = bool(b, k);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
 }
