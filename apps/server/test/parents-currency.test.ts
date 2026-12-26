@@ -99,6 +99,19 @@ describe('how many amounts keep their numbers', () => {
     expect(await amounts('p_alex')).toBe(1);
   });
 
+  it('only this year\'s budget of a celebration counts: past years\' draws show no budget anywhere', async () => {
+    withDraws(db);
+    db.update(t.wish).set({ priceMinor: null, priceCurrency: null }).run();
+    db.delete(t.groupGift).run();
+    const year = db.select().from(t.draw).where(eq(t.draw.id, 'd_xmas')).get()!.year;
+    db.update(t.draw).set({ budgetMinor: 5000, budgetCurrency: 'CHF' }).where(eq(t.draw.id, 'd_xmas')).run();
+    for (const back of [1, 2, 3]) {
+      db.insert(t.draw).values({ id: `d_xmas_${back}`, celebrationId: 'c_xmas', year: year - back, rulesVersion: 1, budgetMinor: 4000, budgetCurrency: 'CHF', createdBy: 'p_alex', createdAt: '2026-01-01T07:00:00.000Z', updatedAt: '2026-01-01T07:00:00.000Z' }).run();
+    }
+    expect((await send('p_alex', 'GET', '/celebrations/c_xmas/draw')).json()).toMatchObject({ year, budgetMinor: 5000 });
+    expect(await amounts('p_alex')).toBe(1);
+  });
+
   it('a group gift its admin may not see (one for their own wish) is not counted', async () => {
     db.update(t.person).set({ role: 'admin' }).where(eq(t.person.id, 'p_sam')).run();
     // Sam sees all four prices (the suggestion for Mia too: he is her parent), not the group gift for his own pan

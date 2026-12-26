@@ -40,7 +40,7 @@ import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, sharesFor, takenBy, usualEnd, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { noticesOf, type Notice } from '../notices/notices';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
@@ -563,12 +563,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /**
    * Every amount in the household's currency the viewer sees (slice 1.4): wish prices, group-gift targets and draw
    * budgets, each relabelled, never converted, when the currency changes. Only what the viewer may see is counted: the
-   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget.
+   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget, and
+   * only the latest draw of each celebration (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
    */
   const amountsSeen = (): number => {
     const ws = wishesOf(db, [...people().keys()]).filter(sees);
     const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group !== null).length;
-    const budgets = db.select({ id: t.draw.id }).from(t.draw).where(isNotNull(t.draw.budgetMinor)).all().length;
+    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null).length;
     return ws.filter((w) => w.priceMinor !== null).length + groups + budgets;
   };
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).

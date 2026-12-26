@@ -422,14 +422,15 @@ const messages = {
   'toast.saved': 'Saved.',
 
   // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
-  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices there are
+  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices and budgets the
+  // admin sees; with none it still asks, with no number, since amounts they cannot see (a group gift for their own wish) change too
   'currency.title': 'Currency',
   'currency.label': 'The family’s currency',
   'currency.sub': 'Every price in Keepsake is in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
-  'currency.changeBodyDigits': '{n, plural, one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
+  'currency.changeBody': '{n, plural, =0 {Amounts keep their numbers.} one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
+  'currency.changeBodyDigits': '{n, plural, =0 {Amounts are not converted, and they read differently:} one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
 
