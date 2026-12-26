@@ -542,7 +542,7 @@ export interface paths {
         post?: never;
         /**
          * Removes a wish (same people as changing it)
-         * @description A kid's removal of their own wish keeps it, with its claims and shares, as removed (slice 1.13): gone for the kid and every giver at once, the same whether or not anyone claimed it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it.
+         * @description A kid's removal of their own listed wish keeps it, with its claims and shares, as removed (slice 1.13): gone for the kid and every giver at once, the same whether or not anyone claimed it; whoever keeps the kid sees it in the person page's `removed` and may put it back. A kid's wish still waiting for a parent is kept the same way only when a gift is on it, and deleted otherwise. Anyone else's removal deletes it.
          */
         delete: operations["removeWish"];
         options?: never;
@@ -2677,7 +2677,7 @@ export interface components {
             wishes: components["schemas"]["Wish"][];
             /** @description Whether the caller keeps this person's list and profile */
             keeps: boolean;
-            /** @description Wishes this kid removed, most recent first, to put back: only for whoever keeps the kid (never the kid), and only when there is one; absent otherwise */
+            /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
         };
         RemovedWish: {

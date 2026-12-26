@@ -348,8 +348,9 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   told at the morning batch that it is off the list.
 - First built (1.13, 2026-12-26): a kid's removal keeps the wish as removed, gone for the kid and every giver at once;
   the kid's parents see "Removed by {kid}" on the kid's page with "Put it back", which brings back the claims as they
-  were; a kid's edit keeps a wish listed; a parent may correct a kid's birthdate. The notices (parents, givers) come
-  with 4.6.
+  were; what the kid already received keeps its thank-you; a wish still waiting for a parent that nobody is getting
+  goes for good; a kid's edit keeps a wish listed; a parent may correct a kid's birthdate. The notices (parents,
+  givers) come with 4.6; whether givers keep seeing a removed wish meanwhile waits for the owner (ADR 0018).
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

@@ -182,19 +182,27 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
 }
 
 /**
- * Removes a wish. A kid's removal of their own (listed, or waiting for a parent) keeps it as state 'removed', with its
- * claims, group gift, shares and picture, and says when and by whom (slice 1.13, ADR 0018): what the kid and every
- * giver read afterwards is the same whether or not anyone had claimed it. Anyone else's removal deletes it.
+ * Removes a wish. A kid's removal of their own listed wish keeps it as state 'removed', with its claims, group gift,
+ * shares and picture, and says when and by whom (slice 1.13, ADR 0018): what the kid and every giver read afterwards is
+ * the same whether or not anyone had claimed it. So does a kid's removal of one waiting for a parent that carries a
+ * gift (a wish sent back before 1.13); one with none no giver ever saw, so it is deleted, and adding and removing in a
+ * loop leaves nothing behind. Anyone else's removal deletes it.
  */
 export function removeWish(db: Db, me: Person, id: string): void {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_remove_not_yours');
-  if (me.role === 'kid' && me.id === w.personId && (w.state === 'listed' || w.state === 'awaiting_parent')) {
+  if (me.role === 'kid' && me.id === w.personId && (w.state === 'listed' || (w.state === 'awaiting_parent' && hasGift(db, w.id)))) {
     const now = new Date().toISOString();
     db.update(t.wish).set({ state: 'removed', removedAt: now, removedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
     return;
   }
   db.delete(t.wish).where(eq(t.wish.id, id)).run();
+}
+
+/** Whether anyone is getting the wish: a claim (a guest's too) or a group gift on it. */
+function hasGift(db: Db, wishId: string): boolean {
+  return Boolean(db.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, wishId)).get()
+    ?? db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(eq(t.groupGift.wishId, wishId)).get());
 }
 
 /**
@@ -207,12 +215,15 @@ export function seesRemoved(db: Db, me: Person, w: Wish): boolean {
   return Boolean(owner && keeps(db, me, owner));
 }
 
-/** The removed wishes of a person the viewer keeps, most recently removed first; none for anyone else. */
+/** The removed wishes of a person the viewer keeps, the 100 most recently removed first; none for anyone else. */
 export function removedFor(db: Db, me: Person, personId: string): Wish[] {
   return db.select().from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all()
     .filter((w) => seesRemoved(db, me, w))
-    .sort((a, b) => (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || a.id.localeCompare(b.id));
+    .sort((a, b) => (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || a.id.localeCompare(b.id))
+    .slice(0, MAX_REMOVED_SHOWN);
 }
+/** How many removed wishes a keeper's page lists, as for the other lists cut at 100. */
+export const MAX_REMOVED_SHOWN = 100;
 
 /**
  * "Put it back" (slice 1.13): a keeper lists a removed wish again, its claims and shares as they were. It takes a new

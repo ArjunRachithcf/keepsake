@@ -44,7 +44,12 @@ export const fr: Catalogue<Messages> = {
     'removed.putBack': 'Remettre',
     'removed.putBackLabel': 'Remettre « {wish} » sur la liste {name, de}',
     'removed.backToast': '« {wish} » est de nouveau sur la liste {name, de}.',
-    'wish.removeKept': 'Il disparaît de ta liste. Les adultes qui s’occupent de ta liste peuvent le remettre.',
+    'wish.removeTitle': 'Retirer « {wish} » ?',
+    'wish.removeKept': 'Il disparaît de votre liste. Les adultes qui s’occupent de votre liste peuvent le remettre.',
+    'wish.removeKept@kid': 'Il disparaît de ta liste. Les adultes qui s’occupent de ta liste peuvent le remettre.',
+    'wish.removeGone': 'Il disparaît de toutes les listes où il figure. Impossible d’annuler.',
+    'wish.remove': 'Retirer',
+    'wish.keep': 'Le garder',
 
     'account.aboutYou': 'À propos de vous',
     'account.aboutYou@kid': 'À propos de toi',

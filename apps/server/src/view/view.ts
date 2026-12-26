@@ -413,12 +413,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
 
   // Thank-yous (ADR 0010): the viewer's received gifts (and a kid's, for their parents), with the thank-you written for
   // each, if any; and the thank-yous for gifts the viewer gave. The writer never learns who the givers are.
+  // A wish a kid removed (slice 1.13) whose gift its person already had keeps that gift's thank-you, for the kid, their
+  // parents and its givers alike: shown as the wish it was when listed (never with the state 'removed'), so removing
+  // the rest of a wish hides nothing already received. Only such a wish is in `over` (gifts.ts computeRevealed).
+  const hadIt = (w: Wish): Wish => (w.state === 'removed' && revealed(db, now).over.some((o) => o.wishId === w.id) ? { ...w, state: 'listed' } : w);
   const thanksList = (): api.Thanks[] => {
     const xs = thanksFor(db, viewer, now);
     const sent = thankYouFor(db, xs.map((x) => x.wishId));
     return xs.flatMap((x) => {
       const row = getWish(db, x.wishId);
-      const [s] = row ? seen([row]) : [];
+      const [s] = row ? seen([hadIt(row)]) : [];
       if (!s) return [];
       const ty = sent.get(x.wishId);
       // A kid's parent sees the kid's wish with its gifts; a thank-you carries the wish as its person sees it.
@@ -429,7 +433,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     });
   };
   const thankedList = (): api.ThankedYou[] => (viewer.role === 'kid' ? [] : thankedBy(db, viewer.id, now).flatMap((x) => {
-    const w = getWish(db, x.wishId);
+    const row = getWish(db, x.wishId);
+    const w = row && hadIt(row);
     if (!w || !canSee(db, viewer, w) || sealedFor(w.personId)) return [];
     return [{ id: x.id, wish: { id: w.id, name: w.name }, from: ref(x.personId), by: x.writtenBy && x.writtenBy !== x.personId ? ref(x.writtenBy) : null, text: x.text, on: x.day }];
   }));
@@ -579,7 +584,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         thanked: thankedList(),
         gave: viewer.role === 'kid' ? [] : gaveBy(db, viewer.id, now).flatMap((x) => {
           const row = getWish(db, x.wishId);
-          return (row && !sealedFor(row.personId) ? seen([row]) : []).filter((s) => s.gift)
+          return (row && !sealedFor(row.personId) ? seen([hadIt(row)]) : []).filter((s) => s.gift)
             .map((s) => ({ wish: wish(s), celebration: celebrationRef(x.celebrationId), on: x.on, named: x.named }));
         }),
         // Delivered and waiting for an answer, for the viewer and the kids they are a parent of; kids answer none.

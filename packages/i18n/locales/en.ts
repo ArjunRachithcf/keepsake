@@ -49,10 +49,16 @@ const messages = {
   'removed.subFor': 'Removed {when}, for {list}.',
   'removed.subAny': 'Removed {when}, for any time.',
   'removed.putBack': 'Put it back',
-  'removed.putBackLabel': 'Put {wish} back on {name}’s list',
+  // the button's name starts with the words it shows (WCAG 2.5.3 Label in Name)
+  'removed.putBackLabel': 'Put it back: {wish}, on {name}’s list',
   'removed.backToast': '{wish} is back on {name}’s list.',
-  // a kid removing their own wish (wish-form.tsx): only kids read it, so it is written for them
+  // removing a wish (wish-form.tsx); {wish} is its name. removeKept: a kid removing their own listed wish, which whoever
+  // looks after their list can put back (only kids read it); removeGone: anyone else's removal, which deletes it
+  'wish.removeTitle': 'Remove “{wish}”?',
   'wish.removeKept': 'It goes from your list. The grown-ups who look after your list can put it back.',
+  'wish.removeGone': 'It goes from every list it is on. This cannot be undone.',
+  'wish.remove': 'Remove',
+  'wish.keep': 'Keep it',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',

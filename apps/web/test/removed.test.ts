@@ -5,10 +5,14 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Household, RemovedWish } from '../src/api';
+import type { Household, RemovedWish, Wish } from '../src/api';
 import { AddingProvider } from '../src/adding';
 import { HouseholdContext } from '../src/household';
-import { setLocale } from '../src/i18n';
+import { setLocale, setReader } from '../src/i18n';
+import { ConfirmHost, Sheet } from '../src/ui';
+import { WishForm } from '../src/wish-form';
+import { en, translator } from '@keepsake/i18n';
+import { fr } from '@keepsake/i18n/locales/fr';
 import { Person } from '../src/pages/Person';
 import { currentToast, dismissToast } from '../src/toast';
 
@@ -60,7 +64,7 @@ describe('"Removed by {kid}"', () => {
     expect(rows).toEqual(['A red kite | Removed on 20 Dec, for Ada’s birthday.', 'A puzzle book | Removed on 2 Nov, for any time.']);
     const buttons = [...g.querySelectorAll('button')];
     expect(buttons.map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
-      ['Put it back', 'Put A red kite back on Ada’s list'], ['Put it back', 'Put A puzzle book back on Ada’s list'],
+      ['Put it back', 'Put it back: A red kite, on Ada’s list'], ['Put it back', 'Put it back: A puzzle book, on Ada’s list'],
     ]);
     expect(g.querySelector('.group-foot')!.textContent).toMatch(/^Ada took these off their list\. Nothing anyone is getting for them is lost/);
   });
@@ -90,5 +94,52 @@ describe('"Removed by {kid}"', () => {
     expect(g.querySelector('h2')!.textContent).toBe('Retirés par Ada');
     expect(g.querySelector('.row-sub')!.textContent).toBe('Retiré le 2 nov., pour toute occasion.');
     expect(g.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre « A puzzle book » sur la liste d’Ada');
+  });
+});
+
+describe('"Put it back" is named with the words it shows (WCAG 2.5.3 Label in Name)', () => {
+  it('in English and French', () => {
+    for (const cat of [en, fr]) {
+      const tr = translator(cat, en, { kid: false });
+      const label = tr.text('removed.putBackLabel', { wish: 'A red kite', name: 'Ada' }), words = tr.text('removed.putBack');
+      expect(label, cat.code).toContain('A red kite');
+      expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+    }
+  });
+});
+
+describe('a kid removing her own wish', () => {
+  const kidHome = { ...household, me: ada } as unknown as Household;
+  const wish = (state: string) => ({ id: 'w_kite', personId: 'p_ada', celebrationId: null, name: 'A red kite', link: null, priceMinor: null, quantity: 1,
+    note: null, mostWanted: false, picture: null, state, addedBy: null, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z', canEdit: true, canApprove: false }) as unknown as Wish;
+  const confirmFor = async (w: Wish) => {
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household: kidHome, reload: async () => undefined } },
+      h(ConfirmHost, null, h(Sheet, { full: true, title: 'Wish', open: true, onClose: () => undefined, children: h(WishForm, { personId: 'p_ada', wish: w, celebrations: [], onDone: () => undefined }) })))));
+    await wait(20);
+    const remove = document.querySelector<HTMLButtonElement>('.ks-remove')!;
+    await act(async () => { remove.click(); });
+    await wait(20);
+    const sheet = [...document.querySelectorAll('.sheet')].find((x) => x.querySelector('.sheet-foot'))!;
+    const title = sheet.querySelector('.sheet-title')!.textContent;
+    const body = sheet.textContent ?? '';
+    const names = [...sheet.querySelectorAll('.sheet-foot button')].map((b) => b.textContent);
+    return { title, body, names };
+  };
+  afterEach(() => { setReader({ kid: false }); });
+
+  it('is told in her language, in the words for kids, that the grown-ups can put a listed wish back', async () => {
+    await act(async () => { await setLocale('fr'); });
+    setReader({ kid: true });
+    const c = await confirmFor(wish('listed'));
+    expect(c.title).toBe('Retirer « A red kite » ?');
+    expect(c.body).toContain('Il disparaît de ta liste. Les adultes qui s’occupent de ta liste peuvent le remettre.');
+    expect(c.names).toEqual(['Le garder', 'Retirer']);
+    expect(c.body).not.toMatch(/Remove|Keep it/);
+  });
+
+  it('is told that one still waiting for a parent goes for good (nobody was getting it, so nothing is kept)', async () => {
+    const c = await confirmFor(wish('awaiting_parent'));
+    expect(c.title).toBe('Remove “A red kite”?');
+    expect(c.body).toContain('It goes from every list it is on. This cannot be undone.');
   });
 });

@@ -41,7 +41,7 @@ export function birthdayOf(db: Db, personId: string): Celebration | undefined {
  * The person; and for a kid, the kid's parents (the admins when none is set) too, signed in or not, so a parent can
  * correct a kid's birthdate (slice 1.13, ADR 0018). A grown-up's is theirs alone.
  */
-export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'externalId'>) =>
+export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role'>) =>
   me.id === p.id || managesKid(db, me, p);
 
 

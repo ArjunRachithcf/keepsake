@@ -1,14 +1,15 @@
 // A kid's removal keeps the gift (slice 1.13, ADR 0018). A kid's removal of their own wish keeps it as 'removed', with
 // every claim and share: gone for the kid and every giver at once, and the kid's answers are byte for byte the same
-// whether or not anyone had claimed it, before the occasion and after it. Whoever keeps the kid sees it under "Removed
-// by {kid}" and may put it back, with the giver's claim intact. A kid's edit keeps a listed wish listed. A removed wish
-// with no gift goes 30 days later; one with a gift stays.
+// whether or not anyone had claimed it or given more of it, before the occasion and after it; what its person already
+// had keeps its thank-you. Whoever keeps the kid sees it under "Removed by {kid}" and may put it back, with the giver's
+// claim intact. A kid's edit keeps a listed wish listed. A removed wish with no gift goes 30 days later; one with a gift
+// stays. A wish still waiting for a parent with no gift on it is deleted, as before.
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import * as t from '../src/db/schema';
 import type { Db } from '../src/db/open';
-import { getWish, MAX_WISHES, purgeRemoved, REMOVED_DAYS } from '../src/wishes/wishes';
+import { getWish, MAX_REMOVED_SHOWN, MAX_WISHES, purgeRemoved, REMOVED_DAYS } from '../src/wishes/wishes';
 import { ORIGIN, household, sessionCookie, standalone } from './helpers';
 
 const NOW = '2026-11-01T10:00:00.000Z';
@@ -86,6 +87,38 @@ describe('a kid\'s removal', () => {
     expect(await kidReads(claimed, 'p_leo')).toEqual(await kidReads(plain, 'p_leo'));
   });
 
+  it('reads the same to the kid when part of it was already received and more was given before she removed it', async () => {
+    const [plain, claimed] = [await home(), await home()];
+    const at = '2026-03-01T10:00:00.000Z';
+    for (const h of [plain, claimed]) {
+      h.db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_mia_bike')).run();
+      // One of two given for her 2026 birthday, and already hers (latched): she still sees the bike, one more to come.
+      h.db.insert(t.claim).values({ id: 'cl_a', wishId: 'w_mia_bike', giverId: 'p_robin', quantity: 1, state: 'given', givenOn: '2026-03-01', occasionOn: '2026-03-14', revealedOn: '2026-03-15', createdAt: at, updatedAt: at }).run();
+    }
+    // In one household the second is already marked given, for her 2027 birthday; in the other nobody has it.
+    await ok(as(claimed, 'p_alex').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(claimed, 'p_alex').send('PATCH', '/api/wishes/w_mia_bike/claim', { state: 'given' }));
+    const kept = await kidReads(plain);
+    for (const h of [plain, claimed]) {
+      expect((await as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike')).statusCode).toBe(204);
+    }
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    // What she already had keeps its thank-you, for her, her parent and its giver: removing the rest hides nothing.
+    const home0 = (h: Home, who: string) => as(h, who).get('/api/home').then((r) => r.json());
+    expect((await home0(plain, 'p_mia')).thanks.map((x: { wish: { id: string } }) => x.wish.id)).toEqual(['w_mia_bike']);
+    expect((await home0(plain, 'p_sam')).thanks.map((x: { wish: { id: string } }) => x.wish.id)).toEqual(['w_mia_bike']);
+    expect((await home0(plain, 'p_robin')).gave.map((x: { wish: { id: string } }) => x.wish.id)).toEqual(['w_mia_bike']);
+    expect(kept.find((l) => l.startsWith('/api/home '))).toContain('"thanks":[{');
+    for (const h of [plain, claimed]) await ok(as(h, 'p_mia').send('PUT', '/api/wishes/w_mia_bike/thanks', { text: 'Thank you!' }));
+    expect((await home0(plain, 'p_robin')).thanked.map((x: { wish: { id: string } }) => x.wish.id)).toEqual(['w_mia_bike']);
+    // After her 2027 birthday and a morning batch: Alex's gift reaches nobody, no new thank-you is asked.
+    vi.setSystemTime(new Date('2027-03-20T09:00:00.000Z'));
+    for (const h of [plain, claimed]) h.built.morning(new Date());
+    expect(await kidReads(claimed)).toEqual(await kidReads(plain));
+    expect(claimed.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.giverId, c.revealedOn]).sort())
+      .toEqual([['p_alex', null], ['p_robin', '2026-03-15']]);
+  });
+
   it('is gone at once for every giver too, and is no wish to any route of the kid\'s or a giver\'s', async () => {
     const h = await home();
     await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
@@ -107,11 +140,15 @@ describe('a kid\'s removal', () => {
     expect(claims(h, 'w_mia_bike')).toEqual([{ giverId: 'p_robin', quantity: 1, state: 'claimed', givenOn: null }]);
   });
 
-  it('one waiting for a parent is removed the same way', async () => {
+  it('one waiting for a parent goes for good when nobody is getting it, and is kept when a gift is on it (sent back before 1.13)', async () => {
     const h = await home();
     await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
-    expect(getWish(h.db, 'w_mia_slime')).toMatchObject({ state: 'removed' });
-    expect((await as(h, 'p_sam').get('/api/home')).json().toApprove.map((w: { id: string }) => w.id)).not.toContain('w_mia_slime');
+    expect(getWish(h.db, 'w_mia_slime')).toBeUndefined();
+    await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    expect(getWish(h.db, 'w_mia_bike')).toMatchObject({ state: 'removed' });
+    expect((await as(h, 'p_sam').get('/api/home')).json().toApprove.map((w: { id: string }) => w.id)).not.toContain('w_mia_bike');
   });
 
   it('anyone else\'s removal deletes, as before: a parent\'s of the kid\'s wish, a grown-up\'s of their own', async () => {
@@ -125,6 +162,8 @@ describe('a kid\'s removal', () => {
 describe('"Removed by {kid}" and "Put it back"', () => {
   it('only whoever keeps the kid sees what she removed: her parent, or the admins for a kid with none; never the kid', async () => {
     const h = await home();
+    await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/approve'));
+    await ok(as(h, 'p_alex').send('POST', '/api/wishes/w_leo_kite/approve'));
     await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
     vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'));
     await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
@@ -163,10 +202,23 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     expect((await as(h, 'p_sam').send('POST', '/api/wishes/w_mia_bike/restore')).statusCode).toBe(404);
   });
 
-  it('one waiting for a parent comes back listed (putting it back is the parent\'s yes)', async () => {
+  it('one waiting for a parent with a gift on it comes back listed (putting it back is the parent\'s yes)', async () => {
     const h = await home();
-    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
-    expect((await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/restore'))).json().state).toBe('listed');
+    await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
+    h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    expect((await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_bike/restore'))).json().state).toBe('listed');
+  });
+
+  it('lists the 100 most recently removed', async () => {
+    const h = await home();
+    h.db.insert(t.wish).values(Array.from({ length: MAX_REMOVED_SHOWN + 5 }, (_, i) => ({
+      id: `w_gone_${String(i).padStart(3, '0')}`, personId: 'p_mia', name: `Wish ${i}`, state: 'removed' as const, position: 0, addedBy: 'p_mia',
+      removedBy: 'p_mia', removedAt: new Date(Date.parse(NOW) + i * 60_000).toISOString(), createdAt: NOW, updatedAt: NOW,
+    }))).run();
+    const removed = (await ok(as(h, 'p_sam').get('/api/people/p_mia'))).json().removed as { id: string }[];
+    expect(removed).toHaveLength(MAX_REMOVED_SHOWN);
+    expect([removed[0]!.id, removed.at(-1)!.id]).toEqual([`w_gone_${MAX_REMOVED_SHOWN + 4}`, 'w_gone_005']);
   });
 
   it('a wish for a celebration she is no longer in comes back as any time; a full list takes none back', async () => {
@@ -200,6 +252,7 @@ describe('after 30 days', () => {
     const h = await home();
     await ok(as(h, 'p_robin').send('PUT', '/api/wishes/w_mia_bike/claim', { quantity: 1 }));
     await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/approve'));
+    await ok(as(h, 'p_alex').send('POST', '/api/wishes/w_leo_kite/approve'));
     await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_bike'));
     await ok(as(h, 'p_mia').send('DELETE', '/api/wishes/w_mia_slime'));
     await ok(as(h, 'p_leo').send('DELETE', '/api/wishes/w_leo_kite'));
