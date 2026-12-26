@@ -10,7 +10,11 @@ import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
 import { Icon } from './icons';
 import { play } from './motion';
 
-function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text: string; to: string | null } {
+/** A kind this release does not know yet renders nothing (slice 0.8): a newer server may send one to a shell the service
+ * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
+const unknownKind = (_kind: never): null => null;
+
+export function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text: string; to: string | null } | null {
   const c = n.celebration;
   switch (n.kind) {
     case 'question': return { text: n.person && you(n.person.id) !== 'You' ? `A question reached ${n.person.name}` : 'A question reached you', to: '/' };
@@ -38,6 +42,7 @@ function noticeText(n: NoticeT, you: (id: string | undefined) => string): { text
     case 'birthday_asked': return { text: `${n.person?.name ?? 'Someone'} would like to celebrate your birthdays together`, to: '/' };
     case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: c ? `/celebrations/${c.id}` : null };
     case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
+    default: return unknownKind(n.kind);
   }
 }
 
@@ -48,8 +53,11 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
   const [all, setAll] = useState(false);
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
-  if (!data || (!data.unread && !all)) return data?.notices.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
-  const shown = all ? data.notices : data.notices.filter((n) => !n.read);
+  // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
+  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? name(id) : '')); return t ? [{ n, t }] : []; });
+  const unread = known.filter(({ n }) => !n.read).length;
+  if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
+  const shown = all ? known : known.filter(({ n }) => !n.read);
   // read, they fold away one after another
   const seen = async (e: React.MouseEvent<HTMLElement>) => {
     const rows = [...(e.currentTarget.closest('.ks-section')?.querySelectorAll<HTMLElement>('li[data-row]') ?? [])];
@@ -60,10 +68,9 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
     folding.forEach((a) => a?.cancel());
   };
   return (
-    <Group title={all ? 'News' : `New · ${data.unread}`} lead="sm"
-      head={data.unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>Mark seen</button> : undefined}>
-      {shown.map((n) => {
-        const t = noticeText(n, (id) => (id ? name(id) : ''));
+    <Group title={all ? 'News' : `New · ${unread}`} lead="sm"
+      head={unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>Mark seen</button> : undefined}>
+      {shown.map(({ n, t }) => {
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
         const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />

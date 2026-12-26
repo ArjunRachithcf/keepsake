@@ -11,13 +11,24 @@ import type { Grip } from './reorder';
 import { useBusy } from './ui';
 
 const STATE_LABEL: Record<Wish['state'], string | null> = { listed: null, awaiting_parent: 'Waiting for a parent', suggested: 'Suggestion' };
+/** A state this release knows. A newer server's state (declined, removed, off the list) renders nothing here rather
+ * than as a wish one could claim (slice 0.8); the Record above keeps the known ones exhaustive for the type checker. */
+export const knownState = (state: string): state is Wish['state'] => Object.hasOwn(STATE_LABEL, state);
+/** Only the wishes of a known state, for whatever counts, names or lists them (a list's blocks, a person's count). */
+export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => wishes.filter((w) => knownState(w.state));
 
-export function WishRow({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: {
+type RowProps = {
   wish: Wish; celebrations: Celebration[]; onEdit?: (w: Wish) => void; onChanged: () => void; showFor?: boolean;
   move?: { up?: () => void; down?: () => void; grip: Grip };
   /** On the guest page: a guest's claims go to /guest/wishes/…, and there are no group gifts to start. */
   guest?: boolean;
-}) {
+};
+
+export function WishRow(props: RowProps) {
+  return knownState(props.wish.state) ? <Row {...props} /> : null;
+}
+
+function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
   const { household, name } = useHousehold();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);

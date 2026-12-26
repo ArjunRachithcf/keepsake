@@ -18,7 +18,7 @@ import { rise } from '../fold';
 import { useGo } from '../router';
 import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
-import { WishRow } from '../wish';
+import { knownWishes, WishRow } from '../wish';
 import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
@@ -87,9 +87,10 @@ export function Person({ id }: { id: string }) {
 
   // what I am getting comes first, then what nobody has yet
   const mineFirst = (w: Wish) => (w.gift?.claims.some((c) => c.mine && c.state !== 'given') ? 0 : 1);
-  const wishes = [...page.wishes].sort((a, b) => mineFirst(a) - mineFirst(b));
+  const listed = knownWishes(page.wishes);
+  const wishes = [...listed].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
-  const count = countText(page.wishes.length);
+  const count = countText(listed.length);
   const line = [next ? comingLine(next, p.id, self) : null, current ? `${count} for ${current.name}` : count].filter(Boolean).join('. ');
 
   return (
@@ -110,8 +111,8 @@ export function Person({ id }: { id: string }) {
           {page.celebrations.length > 1 && <Chips label={`Show ${p.name}’s wishes for`} value={chip} options={chips} onChange={setChip} />}
           <Group label={current ? `${p.name}’s list for ${current.name}` : `${p.name}’s wishes`}
             footer={[current ? 'Their wishes for it and their any-time wishes.' : null,
-              page.wishes.some((w) => w.gift) ? `${p.name} never sees who’s getting what. A wish given once is gone from every list.` : null].filter(Boolean).join(' ') || undefined}>
-            {page.wishes.length === 0 && <li className="row"><span className="row-sub">No wishes here yet.</span></li>}
+              listed.some((w) => w.gift) ? `${p.name} never sees who’s getting what. A wish given once is gone from every list.` : null].filter(Boolean).join(' ') || undefined}>
+            {listed.length === 0 && <li className="row"><span className="row-sub">No wishes here yet.</span></li>}
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>

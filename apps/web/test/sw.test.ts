@@ -32,7 +32,7 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     keys: async () => [...store.keys()].map((p) => ({ url: ORIGIN + p })),
     delete: async (r: unknown) => store.delete(key(r)),
   };
-  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3']);
+  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3', 'keepsake-shell-v4']);
   const caches = { open: async () => cache, keys: async () => [...names], delete: async (n: string) => names.delete(n), match: cache.match };
   const self = {
     location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
@@ -121,13 +121,13 @@ describe('the service worker keeps only Keepsake\'s own shell (PR #17 review, L4
   });
 
   it('activating drops every older cache (v1 kept / whatever answered it), and a kept / without the shell mark goes', async () => {
-    expect(SRC).toContain("const SHELL = 'keepsake-shell-v3';");
+    expect(SRC).toContain("const SHELL = 'keepsake-shell-v4';");
     const w = worker(edgeForAGuest);
     w.store.set('/', res(SIGN_IN));
     await w.install();
     expect(w.store.has('/')).toBe(false);
     await w.activate();
-    expect([...w.names]).toEqual(['keepsake-shell-v3']);
+    expect([...w.names]).toEqual(['keepsake-shell-v4']);
     // Keepsake's own kept page stays
     const k = worker(() => res(INDEX));
     k.store.set('/', res(INDEX));

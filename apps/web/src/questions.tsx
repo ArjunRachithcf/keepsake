@@ -67,13 +67,19 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true 
   );
 }
 
+const QUESTION_STATES: Record<AskedQuestion['state'], true> = { waiting: true, open: true, answered: true, declined: true };
+/** Only the questions of a state this release knows. A newer server's state renders no row, on a person's page or a
+ * guest's, as a wish of an unknown state renders none (slice 0.8); the Record keeps the known ones exhaustive. */
+export const knownQuestions = <Q extends Pick<AskedQuestion, 'state'>>(questions: Q[]): Q[] => questions.filter((q) => Object.hasOwn(QUESTION_STATES, q.state));
+
 const asked = (q: AskedQuestion) => q.state === 'waiting' ? `${q.mine ? 'Arrives' : 'Gets it'} ${day(q.on)} at 8:00, with the morning’s other questions`
   : q.state === 'open' ? 'No answer yet'
     : q.state === 'declined' ? 'They’d rather not say'
       : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
 
 /** A person's questions as a giver sees them: answers for everyone giving; yours marked, with when it arrives. */
-export function QuestionsGroup({ name, questions, onAsk, onChanged }: { name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void }) {
+export function QuestionsGroup({ name, questions: all, onAsk, onChanged }: { name: string; questions: AskedQuestion[]; onAsk?: () => void; onChanged: () => void }) {
+  const questions = knownQuestions(all);
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const takeBack = async (q: AskedQuestion) => {
