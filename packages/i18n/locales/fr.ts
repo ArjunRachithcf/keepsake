@@ -26,6 +26,7 @@ export const fr: Catalogue<Messages> = {
     'toast.addedAnyTime': 'Ajouté à vos souhaits pour toute occasion.',
     'toast.addedFor': 'Ajouté aux souhaits {name, de}.',
     'toast.suggested': 'Suggestion envoyée. {names} dit oui ou non.',
+    'toast.suggestedKidAnyone': 'Suggestion envoyée. Il faut le oui d’un adulte qui s’occupe de la liste {kid, de} avant qu’elle la rejoigne.',
     'toast.profileSaved': 'Tailles et goûts enregistrés.',
     'toast.birthdaySaved': 'Anniversaire enregistré.',
     'toast.currencySaved': 'Devise enregistrée.',
@@ -292,6 +293,7 @@ export const fr: Catalogue<Messages> = {
     'household.save': 'Enregistrer',
     'toast.placeNameSaved': 'Nom du lieu enregistré.',
 
+    'wish.waiting': '{who, select, admin {En attente d’un admin} admins {En attente d’un admin} anyone {En attente d’un adulte} other {En attente d’un parent}}',
     'decline.title': 'Refuser « {wish} » ?',
     'decline.suggestion': 'Suggestion de {name}. Elle est supprimée pour de bon, et personne n’est prévenu.',
     'decline.suggestionAnyone': 'Il est supprimé pour de bon, et personne n’est prévenu.',

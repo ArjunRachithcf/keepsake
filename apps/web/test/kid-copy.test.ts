@@ -6,7 +6,7 @@
 import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AskedQuestion, Household, Notice, QuestionToAnswer } from '../src/api';
+import type { AskedQuestion, Household, Notice, QuestionToAnswer, Wish } from '../src/api';
 import { AddingProvider } from '../src/adding';
 import { setDeviceZone, setTimeZone } from '../src/format';
 import { decidersOf, HouseholdContext, whoIn } from '../src/household';
@@ -18,6 +18,7 @@ import { Person } from '../src/pages/Person';
 import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
 import { ConfirmHost } from '../src/ui';
 import { suggestionAbout, WishForm } from '../src/wish-form';
+import { WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -344,5 +345,28 @@ describe('a kid\'s own photos, for the kid\'s parents', () => {
     act(() => root.render(h('div')));
     text = await render(anne, h(Person, { id: 'p_ada' }), { people: [anne, robin, leo, solo] });
     expect(text).toContain('You still say yes to each of Ada’s wishes, with its photo.');
+  });
+});
+
+describe('the tag on a kid\'s wish waiting for a yes', () => {
+  const drum = (personId: string) => ({ id: 'w_drum', personId, celebrationId: null, name: 'A drum', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null,
+    mostWanted: false, picture: null, state: 'awaiting_parent', addedBy: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', canEdit: false, canApprove: true }) as unknown as Wish;
+  const tag = async (me: typeof anne, kid: typeof ada, all: unknown[] = [anne, robin, leo, kid]) => {
+    await render(me, h('ul', null, h(WishRow, { wish: drum(kid.id), celebrations: [], onChanged: () => undefined })), { people: all });
+    return document.querySelector('.badge')!.textContent;
+  };
+  it('waits for a parent, for an admin while the kid has none, and for a grown-up when nobody can be named', async () => {
+    expect(await tag(anne, ada)).toBe('Waiting for a parent');
+    expect(await tag(anne, { ...ada, managers: [] })).toBe('Waiting for an admin');
+    const noAdmin = { ...ada, managers: [] };
+    expect(await tag(robin, noAdmin, [robin, leo, noAdmin])).toBe('Waiting for a grown-up');
+    // only kids chosen as parents: they decide nothing on the server, so nobody is named
+    const tom = { ...ada, id: 'p_tom', name: 'Tom', managers: [] };
+    expect(await tag(anne, { ...ada, managers: ['p_tom'] }, [anne, robin, tom, { ...ada, managers: ['p_tom'] }])).toBe('Waiting for a grown-up');
+  });
+  it('in French', async () => {
+    await setLocale('fr');
+    expect(await tag(anne, ada)).toBe('En attente d’un parent');
+    expect(await tag(anne, { ...ada, managers: [] })).toBe('En attente d’un admin');
   });
 });

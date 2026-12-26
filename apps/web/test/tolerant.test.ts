@@ -74,7 +74,8 @@ describe('a wish of a state this release does not know', () => {
       h(WishRow, { wish: wish('w3', 'awaiting_parent', 'A drum'), celebrations: [], onChanged: () => undefined })));
     expect(document.body.textContent).not.toContain('A tombstone');
     expect(document.body.textContent).toContain('A red kite');
-    expect(document.body.textContent).toContain('Waiting for a parent');
+    // this household has no admin and Robin no parents, so the tag names nobody (slice 1.3)
+    expect(document.body.textContent).toContain('Waiting for a grown-up');
     expect(document.querySelectorAll('li[data-row]')).toHaveLength(2);
     expect(errors).toEqual([]);
   });

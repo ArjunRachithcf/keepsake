@@ -30,6 +30,8 @@ const messages = {
   'toast.addedAnyTime': 'Added to your wishes for any time.',
   'toast.addedFor': 'Added to {name}’s wishes.',
   'toast.suggested': 'Suggested. {names} says yes or no.',
+  // a suggestion for a kid with nobody to name as saying yes (no admin, or only kids chosen as parents)
+  'toast.suggestedKidAnyone': 'Suggested. A grown-up who looks after {kid}’s list says yes before it joins it.',
   'toast.profileSaved': 'Sizes and likes saved.',
   'toast.birthdaySaved': 'Birthday saved.',
   'toast.currencySaved': 'Currency saved.',
@@ -358,6 +360,10 @@ const messages = {
   'household.placeNameHint': 'Shown beside a time for anyone whose device is in another time zone, guests included: “15:30 in {place}”.',
   'household.save': 'Save',
   'toast.placeNameSaved': 'Place name saved.',
+
+  // the tag on a kid's wish waiting for a yes (wish.tsx, slice 1.3): whom it waits for, one of the kid's parents, an
+  // admin while the kid has none, or a grown-up when nobody can be named (a household with no admin)
+  'wish.waiting': '{who, select, admin {Waiting for an admin} admins {Waiting for an admin} anyone {Waiting for a grown-up} other {Waiting for a parent}}',
 
   // asked before a decline (wish.tsx, slice 1.4; 5.1a replaces it with a word and an Undo): {wish} is the wish's name,
   // {name} who suggested it, {kid} the kid whose waiting wish it is

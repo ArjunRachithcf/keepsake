@@ -1,10 +1,10 @@
 // A wish as a row, with a giver's actions when the server sent its gifts (gift.tsx). Adding and changing one:
 // wish-form.tsx.
 import { useState } from 'react';
-import { api, message, type Celebration, type Wish } from './api';
+import { api, message, type Celebration, type Person, type Wish } from './api';
 import { host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
-import { useHousehold } from './household';
+import { decidersOf, useHousehold } from './household';
 import { Icon, Star } from './icons';
 import { WishPicture } from './picture';
 import type { Grip } from './reorder';
@@ -18,6 +18,17 @@ export const knownState = (state: string): state is Wish['state'] => Object.hasO
 /** Only the wishes of a known state, for whatever counts, names or lists them (a list's blocks, a person's count). */
 export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => wishes.filter((w) => knownState(w.state));
 
+/**
+ * The tag on a kid's wish waiting for a yes (slice 1.3): whom it waits for, as `decidersOf` has it. One of the kid's
+ * parents, an admin while the kid has none, or a grown-up when nobody can be named (a household with no admin). A kid
+ * nobody here knows reads as having parents, as the state's name says.
+ */
+export function waitingFor(kid: Pick<Person, 'managers'> | undefined, people: Pick<Person, 'id' | 'role'>[]): string {
+  if (!kid) return t('wish.waiting', { who: 'parent' });
+  const d = decidersOf(kid, people);
+  return t('wish.waiting', { who: d.ids.length ? d.who : 'anyone' });
+}
+
 type RowProps = {
   wish: Wish; celebrations: Celebration[]; onEdit?: (w: Wish) => void; onChanged: () => void; showFor?: boolean;
   move?: { up?: () => void; down?: () => void; grip: Grip };
@@ -30,7 +41,7 @@ export function WishRow(props: RowProps) {
 }
 
 function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
-  const { household, name } = useHousehold();
+  const { household, name, person } = useHousehold();
   const [busy, guard] = useBusy();
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +73,7 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     if (!guard.start()) return; setError(null);
     try { await api(`/wishes/${wish.id}/${what}`, { method: 'POST' }); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
-  const state = STATE_LABEL[wish.state];
+  const state = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people) : STATE_LABEL[wish.state];
   const edit = wish.canEdit && onEdit;
   // a wish with nothing for a giver to do on it opens as a whole, and shows that it does
   const opens = Boolean(edit && !wish.gift);

@@ -51,6 +51,9 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, people, 
     // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it
     const deciders = owner?.role === 'kid' ? decidersOf(owner, people).ids : [personId];
     const names = deciders.filter((x) => x !== me.id).map((x) => who(x).name);
+    // nobody to name (a household with no admin, or only kids chosen as parents): a sentence that names no one, as the
+    // line above the form says it
+    if (!names.length) return { text: t('toast.suggestedKidAnyone', { kid: who(personId).name }) };
     return { text: t('toast.suggested', { names: eitherOf(names) }) };
   }
   if (mine && me.role === 'kid') return null;
