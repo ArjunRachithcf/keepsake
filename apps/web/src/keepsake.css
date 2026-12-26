@@ -45,7 +45,7 @@
 html { background: var(--wall-base); }
 body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 #root { min-height: 100vh; min-height: 100dvh; }
-.skip { position: absolute; left: 12px; top: -100px; z-index: var(--z-toast); padding: 10px 16px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: var(--weight-semibold); }
+.skip { position: absolute; inset-inline-start: 12px; top: -100px; z-index: var(--z-toast); padding: 10px 16px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: var(--weight-semibold); }
 .skip:focus { top: calc(12px + env(safe-area-inset-top)); }
 
 /* the logo: the kit's files, the light cut or the white one as the theme says (never the name retyped) */
@@ -58,7 +58,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 /* ======================================================================== the shell */
 .ks-shell { display: flex; align-items: flex-start; min-height: 100vh; min-height: 100dvh; }
 .ks-shell > .sidebar.glass { flex: none; z-index: var(--z-sticky); }
-.ks-main { flex: 1; min-width: 0; padding: 24px 40px 64px 32px; }
+.ks-main { flex: 1; min-width: 0; padding-block: 24px 64px; padding-inline: 32px 40px; }
 .ks-page { width: 100%; max-width: 1000px; display: grid; gap: var(--space-6); align-content: start; }
 .ks-page:focus { outline: none; }
 @media (max-width: 640px) {
@@ -75,10 +75,10 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-side .nav-item { position: relative; z-index: 1; }
 .ks-side .nav .nav-item[aria-current="page"] { background: transparent; }
 .ks-side .nav-item.is-here { background: color-mix(in srgb, var(--surface) 40%, transparent); }
-.ks-nav-lens { position: absolute; left: 0; right: 0; top: 0; z-index: 0; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); transform: translateY(var(--y, 0px)); opacity: 0; pointer-events: none; transition: transform var(--dur-snappy) var(--spring-snappy), height var(--dur-snappy) var(--spring-snappy), opacity var(--dur-fast); }
+.ks-nav-lens { position: absolute; inset-inline-start: 0; inset-inline-end: 0; top: 0; z-index: 0; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 72%, transparent); transform: translateY(var(--y, 0px)); opacity: 0; pointer-events: none; transition: transform var(--dur-snappy) var(--spring-snappy), height var(--dur-snappy) var(--spring-snappy), opacity var(--dur-fast); }
 .ks-nav-lens.is-on { opacity: 1; }
 .ks-nav-lens.is-still { transition: none; }
-.ks-side .me-row { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast), transform var(--dur-spring) var(--spring); }
+.ks-side .me-row { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; transition: background-color var(--dur-fast), transform var(--dur-spring) var(--spring); }
 .ks-side .me-row:hover { background: var(--hover); }
 .ks-side .me-row:active { transform: scale(var(--press-scale)); transition-duration: var(--dur-fast), var(--dur-press); }
 .ks-brand { display: flex; align-items: center; height: var(--bar-height); padding: 0 8px; }
@@ -89,7 +89,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 
 /* the phone's top line: the small lockup or the way back, and glass capsules for the actions */
 .ks-top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.ks-top-end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.ks-top-end { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
 .ks-top .icon-btn { width: 40px; height: 40px; }
 .ks-top .icon-btn .icon { width: 20px; height: 20px; stroke-width: 1.8; }
 .ks-top .icon-btn .avatar { width: 30px; height: 30px; font-size: 0.8125rem; }
@@ -116,7 +116,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 /* ======================================================================== lists on the wallpaper */
 .ks-section { display: grid; min-width: 0; }
 .group.glass { background-color: var(--mat-thick); }
-.group-head .btn-plain { margin-left: auto; }
+.group-head .btn-plain { margin-inline-start: auto; }
 .ks-stack { display: grid; gap: var(--space-4); }
 .ks-buttons { display: grid; gap: 10px; }
 .ks-buttons .btn { height: 44px; }
@@ -132,7 +132,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .row-wrap .row-trail { flex-wrap: wrap; }
 @media (max-width: 640px) { .row.row-wrap .row-trail { width: 100%; } }
 .row.is-busy { opacity: 0.6; }
-.badge { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); font-size: 0.75rem; font-weight: var(--weight-semibold); vertical-align: 1px; }
+.badge { display: inline-flex; align-items: center; height: 20px; margin-inline-start: 6px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); font-size: 0.75rem; font-weight: var(--weight-semibold); vertical-align: 1px; }
 /* the line box the row title gave it in px before rem (24 px at 12 px): a ratio inherited from the title would set it a
    hair higher in its fixed pill */
 :is(.ks-page, .sheet.is-plain) .row-title .badge { line-height: 2; }
@@ -140,9 +140,9 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 /* a wish row: its name (a star when most wanted), price and celebration, the note; a giver's state below */
 .ks-wish { align-items: flex-start; }
 .ks-wish .row-title { white-space: normal; }
-.ks-wish .row-sub { white-space: normal; }
+.ks-wish .row-sub { white-space: normal; overflow: visible; text-overflow: clip; } /* the price wraps whole (it keeps its no-break space), never "119 C…" (slice 0.7c) */
 .ks-wish .row-title.is-done { text-decoration: line-through; color: var(--text-2); }
-.ks-star { color: var(--orange); width: 14px; height: 14px; margin-right: 4px; vertical-align: -1px; display: inline-block; }
+.ks-star { color: var(--orange); width: 14px; height: 14px; margin-inline-end: 4px; vertical-align: -1px; display: inline-block; }
 .ks-taken { font-size: var(--fs-sub); font-weight: var(--weight-semibold); color: var(--accent); margin-top: 4px; }
 .ks-taken.is-other { color: var(--text-2); font-weight: var(--weight-medium); }
 .ks-group-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
@@ -177,8 +177,8 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-made p { font-size: var(--fs-sub); color: var(--text); }
 .ks-made .cmd { background: var(--surface); }
 .ks-made .cmd code { color: var(--text); user-select: all; }
-.ks-made.is-indented { margin-left: calc(var(--row-pad-x) + 44px); }
-@media (max-width: 640px) { .ks-made.is-indented { margin-left: var(--row-pad-x); } }
+.ks-made.is-indented { margin-inline-start: calc(var(--row-pad-x) + 44px); }
+@media (max-width: 640px) { .ks-made.is-indented { margin-inline-start: var(--row-pad-x); } }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes ks-made-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
   .ks-made { animation: ks-made-in var(--dur-smooth) var(--spring-smooth) both; }
@@ -212,7 +212,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
   .ks-auth-card { padding: 32px 20px 24px; }
   .ks-auth-card.is-hero { padding-top: 40px; justify-items: center; text-align: center; }
   .ks-auth-card.is-hero .ks-card-head { flex-direction: column; }
-  .ks-auth-card.is-hero .group { text-align: left; width: 100%; }
+  .ks-auth-card.is-hero .group { text-align: start; width: 100%; }
 }
 
 /* ======================================================================== sheets: the app's own, never the browser's boxes */
@@ -279,7 +279,7 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
 
 /* ======================================================================== the import's dry run */
 .ks-import-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-.ks-import-table th { text-align: left; font-size: var(--fs-sub); color: var(--text-2); font-weight: var(--weight-semibold); padding: 8px var(--row-pad-x); }
+.ks-import-table th { text-align: start; font-size: var(--fs-sub); color: var(--text-2); font-weight: var(--weight-semibold); padding: 8px var(--row-pad-x); }
 .ks-import-table td { padding: 8px var(--row-pad-x); border-top: var(--hairline) solid var(--separator); vertical-align: middle; }
 .ks-import-table .select { min-width: 160px; }
 
@@ -292,7 +292,7 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
 /* rows wrapped in list items (a link row, a row with its made-here link): the separator between them all the same */
 .group > li:not(.row) { position: relative; list-style: none; }
 .group > li:not(.row) + li:not(.ks-made) > .row::before, .group > li:not(.row) + li.row::before, .group > li.row + li:not(.row):not(.ks-made) > .row::before {
-  content: ""; position: absolute; top: 0; left: var(--sep-inset); right: 0; border-top: var(--hairline) solid var(--separator);
+  content: ""; position: absolute; top: 0; inset-inline-start: var(--sep-inset); inset-inline-end: 0; border-top: var(--hairline) solid var(--separator);
 }
 .group > .ks-made:first-child { margin-top: 14px; }
 .group > .ks-made:only-child { margin: 14px; }
@@ -345,8 +345,8 @@ dialog.ks-dialog .sheet.ks-full { background: var(--k-bg); color: var(--k-ink); 
 .sheet-body > .ks-steps { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0; }
 .ks-step { flex: 1 0 auto; padding: 8px 20px 24px; }
 .ks-step :is(h3, .ks-day):focus { outline: none; }
-.ks-step-title { font-size: 2.75rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
-.ks-step-lead { font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; overflow-wrap: anywhere; }
+.ks-step-title { font-size: 2.75rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
+.ks-step-lead { font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
 .ks-step-sub { margin-top: 8px; font-size: 1rem; line-height: 1.375; color: var(--k-mute); }
 .ks-step-label { display: block; margin: 24px 0 8px; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; }
 .ks-step-hint { font-size: 1rem; line-height: 1.375; color: var(--k-mute); }
@@ -363,18 +363,18 @@ textarea.ks-box { field-sizing: content; }
 .ks-found-mark { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--k-link); }
 .ks-found-mark > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--k-teal); color: #FFFFFF; }
 .ks-found-mark .icon { width: 16px; height: 16px; stroke-width: 2.4; }
-.ks-found-name { margin: 10px 0 16px; font-size: 2.125rem; line-height: 1.1177; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.ks-found-name { margin: 10px 0 16px; font-size: 2.125rem; line-height: 1.1177; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
 .ks-found .ks-step-hint { padding-top: 12px; }
 .ks-found .ks-step-row + .ks-step-hint { border-top: 1px solid var(--k-rule); }
 
-.ks-step-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 9px 0; border: 0; border-top: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.ks-step-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 9px 0; border: 0; border-top: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; }
 button.ks-step-row { cursor: pointer; }
 button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color: var(--k-link); }
 .ks-step-row.is-open { display: block; padding-bottom: 16px; }
 .ks-step-row.is-open .ks-step-label { margin-top: 8px; }
 .ks-step-main { flex: 1; min-width: 0; display: grid; }
 .ks-step-main > b, .is-switch label { font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; }
-.ks-step-main > span, .is-switch .hint { font-size: 1rem; line-height: 1.3125; color: var(--k-mute); overflow-wrap: anywhere; }
+.ks-step-main > span, .is-switch .hint { font-size: 1rem; line-height: 1.3125; color: var(--k-mute); overflow-wrap: break-word; hyphens: auto; }
 .ks-step-price { font-size: 1.25rem; font-weight: 600; white-space: nowrap; }
 .ks-step-price.is-none { color: var(--k-mute); }
 .is-switch > .ks-switch-row { flex: 1; }
@@ -390,7 +390,7 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 
 .ks-pick { display: flex; padding: 3px; border-radius: 26px; background: var(--k-key); margin-bottom: 14px; }
 .ks-pick.is-many { flex-wrap: wrap; gap: 8px; padding: 0; background: none; }
-.ks-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 1rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.ks-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 1rem; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; hyphens: auto; cursor: pointer; }
 .ks-pick.is-many button { flex: 0 1 auto; padding: 6px 18px; background: var(--k-key); }
 .ks-pick button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
 .ks-count { display: flex; align-items: center; gap: 12px; }
@@ -399,21 +399,26 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-count .icon { width: 20px; height: 20px; stroke-width: 1.8; }
 .ks-count output { min-width: 1.2em; text-align: center; font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ks-full .switch { width: 64px; height: 34px; }
-.ks-full .switch::after { top: 3px; left: 3px; width: 34px; height: 28px; }
+.ks-full .switch::after { top: 3px; inset-inline-start: 3px; width: 34px; height: 28px; }
 .ks-full .switch:checked { background: var(--k-teal); }
 .ks-full .switch:checked::after { transform: translateX(24px); }
 
-/* the teal level: what to do next, always at the bottom */
+/* the teal level: what to do next, at the bottom; on a short screen (a phone on its side, a page at 200% zoom, larger
+   text) it would cover a third of the calendar or more, so it comes after the words instead (slice 0.7c). The height is
+   in em, the browser's own text size (560 px at its default), since the level is as tall as its words: a page zoomed
+   has fewer px, a larger browser text size more em; Keepsake's own text size (text-size.tsx) moves the line too. */
 .ks-level { position: sticky; bottom: 0; z-index: 1; flex: none; display: grid; gap: 6px; padding: 24px 16px calc(20px + env(safe-area-inset-bottom)); background: var(--k-teal); }
-.ks-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 24px; border: 0; border-radius: 30px; background: #B9DBD5; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.45), 0 10px 30px rgba(11, 63, 58, 0.2); color: #1D1D1F; font: inherit; font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; text-align: left; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
-.ks-cta > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-height: 35em) { .ks-level { position: static; } }
+@media (max-height: 45em) { :root[data-text-size] .ks-level { position: static; } }
+.ks-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 24px; border: 0; border-radius: 30px; background: #B9DBD5; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.45), 0 10px 30px rgba(11, 63, 58, 0.2); color: #1D1D1F; font: inherit; font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; text-align: start; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
+.ks-cta > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .ks-cta small { flex: none; font-size: 0.9375rem; line-height: 1.6; }
 .ks-cta:active { transform: scale(0.98); transition-duration: var(--dur-press); }
 .ks-cta[disabled] { background: rgba(255, 255, 255, 0.16); box-shadow: none; color: #FFFFFF; cursor: default; transform: none; }
 .ks-level-text { min-height: 48px; border: 0; border-radius: 24px; background: none; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
 
 /* when will you give it? the day is teal, every day after it is theirs */
-.ks-day { margin-left: -0.04em; font-size: min(4.5rem, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
+.ks-day { margin-inline-start: -0.04em; font-size: min(4.5rem, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
 .ks-day + .ks-step-sub { margin: 2px 0 12px; }
 .ks-cal-head { display: flex; align-items: center; justify-content: space-between; }
 .ks-cal-head b { font-weight: 600; }
@@ -422,12 +427,14 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-cal-head .icon { width: 20px; height: 20px; stroke-width: 1.8; }
 .ks-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 0; margin-top: 8px; }
 .ks-cal-week { font-size: 0.875rem; line-height: 1.7143; text-align: center; color: var(--k-mute); }
-.ks-cal-grid button { height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ks-cal-grid button { height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: min(1.125rem, 100cqi / 7 / 1.6); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+/* the month is a container, so a day's number never grows wider than its seventh of it: "10 11 12" stay apart at 200% text (slice 0.7c) */
+.ks-cal { container-type: inline-size; }
 .ks-cal-grid button[disabled] { color: var(--k-mute); font-weight: 400; opacity: 0.7; cursor: default; }
 .ks-cal-grid .is-today:not(.is-day) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .ks-cal-grid .is-after { background: var(--k-soft); color: var(--k-on-soft); }
-.ks-cal-grid button.is-first { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
-.ks-cal-grid button.is-last { border-top-right-radius: 16px; border-bottom-right-radius: 16px; }
+.ks-cal-grid button.is-first { border-start-start-radius: 16px; border-end-start-radius: 16px; }
+.ks-cal-grid button.is-last { border-start-end-radius: 16px; border-end-end-radius: 16px; }
 .ks-cal-grid button.is-day { border-radius: 16px; background: var(--k-teal); color: #FFFFFF; }
 .ks-cal-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-size: 1rem; line-height: 1.375; }
 .ks-cal-key span { display: inline-flex; align-items: center; gap: 7px; }
@@ -455,7 +462,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-tabbar, .ks-plus, .ks-me, .ks-back { background-color: var(--k-glass); -webkit-backdrop-filter: blur(9px) saturate(185%); backdrop-filter: blur(9px) saturate(185%); box-shadow: inset 0 0 0 1px var(--k-rim), inset 0 0 10px rgba(255, 255, 255, 0.25), var(--k-lift); color: var(--k-ink); }
 @media (prefers-reduced-transparency: reduce) { .ks-tabbar, .ks-plus, .ks-me, .ks-back { background-color: var(--k-bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 :is([data-transparency="reduce"], [data-glass="solid"]) :is(.ks-tabbar, .ks-plus, .ks-me, .ks-back) { background-color: var(--k-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.ks-bar { position: absolute; z-index: var(--z-sticky); left: 0; right: 0; top: 0; }
+.ks-bar { position: absolute; z-index: var(--z-sticky); inset-inline-start: 0; inset-inline-end: 0; top: 0; }
 .ks-bar :is(a, button), .ks-back { font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .ks-mark { display: flex; color: var(--k-link); }
 .ks-me { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; font-size: 1.0625rem; }
@@ -473,14 +480,21 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page > .ks-top, .ks-page > .ks-top + * { margin-top: 0; }
 .ks-top { min-height: 0; }
 @media (max-width: 640px) {
-  .ks-mark { position: absolute; left: 16px; top: calc(19px + env(safe-area-inset-top)); }
+  .ks-mark { position: absolute; inset-inline-start: 16px; top: calc(19px + env(safe-area-inset-top)); }
   .ks-bar.is-deep .ks-mark { display: none; }
-  .ks-me { position: absolute; right: 16px; top: calc(14px + env(safe-area-inset-top)); }
-  .ks-back { left: 16px; top: calc(14px + env(safe-area-inset-top)); width: 44px; height: 44px; justify-content: center; }
+  .ks-me { position: absolute; inset-inline-end: 16px; top: calc(14px + env(safe-area-inset-top)); }
+  .ks-back { inset-inline-start: 16px; top: calc(14px + env(safe-area-inset-top)); width: 44px; height: 44px; justify-content: center; }
   .ks-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ks-tabbar { position: fixed; z-index: var(--z-tabbar); left: 16px; right: 88px; bottom: calc(20px + env(safe-area-inset-bottom)); height: 60px; }
-  .ks-plus { position: fixed; z-index: var(--z-tabbar); right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 50%; }
-  .ks-top-end { position: absolute; z-index: var(--z-sticky); right: 68px; top: calc(16px + env(safe-area-inset-top)); }
+  .ks-tabbar { position: fixed; z-index: var(--z-tabbar); inset-inline-start: 16px; inset-inline-end: 88px; bottom: calc(20px + env(safe-area-inset-bottom)); height: 60px; }
+  .ks-plus { position: fixed; z-index: var(--z-tabbar); inset-inline-end: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 50%; }
+  .ks-top-end { position: absolute; z-index: var(--z-sticky); inset-inline-end: 68px; top: calc(16px + env(safe-area-inset-top)); }
+  /* the tab bar keeps its three words on one line however large the words (slice 0.7c): narrow for its em, they shrink
+     as they do at 280 px (only on a phone: wider, the bar is as wide as its words, which a container cannot be) */
+  .ks-tabbar { container: tabs / inline-size; }
+}
+@container tabs (width < 14em) {
+  .ks-tabbar a { font-size: 0.8125rem; }
+  .ks-tab-face { padding-inline: 2px; }
 }
 @media (min-width: 641px) {
   .ks-bar { display: grid; grid-template-columns: 1fr auto auto 52px; align-items: center; gap: 12px; padding: 22px var(--k-side) 0; }
@@ -490,10 +504,14 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-plus { display: flex; align-items: center; min-height: 52px; padding: 0 24px; border-radius: 26px; background: var(--k-teal); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: #FFFFFF; }
   .ks-plus .icon { display: none; }
   .ks-me { width: 52px; height: 52px; }
-  .ks-back { left: 100px; top: 26px; height: 44px; padding: 0 18px 0 12px; gap: 4px; }
+  .ks-back { inset-inline-start: 100px; top: 26px; height: 44px; padding-block: 0; padding-inline: 12px 18px; gap: 4px; }
   .ks-page.is-plain, .ks-plain, .ks-plain-head { padding-top: 120px; }
 }
 @media (min-width: 900px) { .ks-bar { grid-template-columns: 1fr auto 1fr 52px; } .ks-plus { justify-self: end; } }
+/* the plus's long words from 1000 px; narrower, its short ones, so the tabs stay clear of the back button (its name is
+   the long label at every width: App.tsx) */
+@media (max-width: 999px) { .ks-plus-long { display: none; } }
+@media (min-width: 1000px) { .ks-plus-short { display: none; } }
 
 /* ======================================================================== the new look: blocks of colour */
 .tone-deep { --bg: var(--k-deep); --on: #FFFFFF; --line: rgba(255, 255, 255, 0.3); --orb-a: var(--k-teal); --orb-b: var(--k-lilac); }
@@ -509,7 +527,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .has-orbs.tone-violet::after { width: 40px; height: 40px; right: 48px; top: 24px; }
 .has-orbs > * { position: relative; z-index: 1; }
 
-.ks-large { display: block; margin-left: -0.04em; font-size: min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.58)); line-height: 1.02; font-weight: 700; letter-spacing: -0.05em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ks-large { display: block; margin-inline-start: -0.04em; font-size: min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.58)); line-height: 1.02; font-weight: 700; letter-spacing: -0.05em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (min-width: 641px) { .ks-large { font-size: min(var(--wide), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.58)); } }
 .ks-block-title { display: block; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; text-wrap: balance; }
 .ks-block-sub { display: block; margin-top: 4px; font-size: 1rem; line-height: 1.3125; max-width: 262px; }
@@ -543,12 +561,16 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-blocks:not(.is-strips) > .ks-strip { order: 2; flex: 1 0 100%; padding: 12px var(--k-side); }
   .ks-blocks.is-people > .ks-block { min-height: 240px; }
   .ks-blocks.is-people > .is-size-0 { flex-basis: 100%; min-height: 300px; }
+  /* a name in a tile beside others wraps between its words and fits the tile, not the screen: "Luc Venkataraman" is
+     whole at 150% zoom (slice 0.7c) */
+  .ks-blocks.is-people > .ks-block { container-type: inline-size; }
+  .ks-blocks.is-people > .ks-block .ks-large { white-space: normal; text-wrap: balance; overflow-wrap: break-word; font-size: min(var(--wide), 100cqi / var(--w) / 0.58); }
   .has-orbs:not(.is-mine)::before { width: 300px; height: 300px; right: -60px; top: -110px; }
   .ks-open.has-orbs::after, .ks-hero.has-orbs::after { right: 190px; top: 150px; }
 }
 .ks-block-rows { display: grid; margin-top: 20px; }
 .ks-block-rows > span { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 1.125rem; line-height: 1.3334; font-weight: 600; }
-.ks-block-rows > span > span:first-child { overflow-wrap: anywhere; }
+.ks-block-rows > span > span:first-child { overflow-wrap: break-word; hyphens: auto; }
 .ks-block-rows > span > span + span { white-space: nowrap; }
 
 /* a block opened: it is the page */
@@ -556,11 +578,11 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-hero { padding: calc(74px + env(safe-area-inset-top)) var(--k-side) 28px; }
 .ks-hero .ks-large { font-variant-numeric: normal; }
 .ks-hero .ks-block-title { margin-top: 6px; max-width: 300px; }
-.ks-body { padding: 0 var(--k-side) calc(var(--k-nav) + 24px); display: grid; gap: 22px; align-content: start; }
+.ks-body { padding: 0 var(--k-side) calc(var(--k-nav) + 24px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-content: start; }
 @media (min-width: 641px) { .ks-open, .ks-hero { padding-top: 130px; padding-bottom: 40px; } .ks-inner { width: 100%; max-width: 720px; } .ks-body { max-width: 1180px; padding-top: 28px; } .ks-hero .ks-block-title { max-width: none; } }
 .ks-rows { margin: 10px 0 0; padding: 0; list-style: none; }
 .ks-rows > li { border-top: 1px solid var(--k-rule); }
-.ks-row-button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 60px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; text-align: left; cursor: pointer; }
+.ks-row-button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 60px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; text-align: start; cursor: pointer; }
 .ks-row-button .icon { width: 24px; height: 24px; stroke-width: 2.4; }
 .ks-foot { padding-top: 12px; border-top: 1px solid var(--k-rule); font-size: 1rem; line-height: 1.375; }
 .ks-text { min-height: 44px; padding: 0; border: 0; background: none; color: var(--k-link); font: inherit; font-weight: 600; cursor: pointer; }
@@ -569,18 +591,20 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* lists lie flat on the page: lines between, no card */
 .ks-page .group.glass, .ks-auth .group.glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-radius: 0; overflow: visible; }
 .ks-page .group.glass::after { display: none; }
-.ks-page :is(.group.glass > li, .ks-rows) .row, .ks-page .group.glass > .row, .ks-rows > .row { padding-left: 0; padding-right: 0; }
+.ks-page :is(.group.glass > li, .ks-rows) .row, .ks-page .group.glass > .row, .ks-rows > .row { padding-inline-start: 0; padding-inline-end: 0; }
 .ks-page .group.glass > li + li::before, .ks-page .group.glass > li::before, .ks-page .group.glass > li::after { display: none; }
 .ks-page .group.glass > li { border-top: 1px solid var(--k-rule); }
 .ks-page .group.glass > li:first-child { border-top-color: transparent; }
-.ks-page .group-head { padding-left: 0; padding-right: 0; }
+.ks-page .group-head { padding-inline-start: 0; padding-inline-end: 0; }
 .ks-page .group-head h2 { font-size: 1.375rem; line-height: 1.2728; font-weight: 700; letter-spacing: -0.025em; color: inherit; }
 .ks-page .group-foot { padding: 12px 0 0; border-top: 1px solid var(--k-rule); font-size: 1rem; line-height: 1.375; color: var(--k-mute); }
 .ks-page .row { min-height: 64px; }
-.ks-page :is(.row-title, .row-label) { font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: break-word; }
+.ks-page :is(.row-title, .row-label) { font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; letter-spacing: -0.02em; white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: visible; text-overflow: clip; }
+/* a label beside its value keeps its longest word whole; the value wraps instead ("Please no", not "Plea… no") */
+.ks-page .row:has(> .row-value) > .row-main { min-width: min-content; }
 .ks-page :is(.row-sub, .row-note, .row-foot, .hint) { font-size: 1rem; line-height: 1.3125; white-space: normal; }
 .ks-page :is(.row-sub, .row-foot) { color: var(--k-mute); }
-.ks-page .btn { height: auto; min-height: 44px; padding: 8px 18px; border-radius: 22px; font-size: 1rem; line-height: 1.25; font-weight: 600; white-space: normal; }
+.ks-page .btn { height: auto; min-height: 44px; padding: 8px 18px; border-radius: 22px; font-size: 1rem; line-height: 1.25; font-weight: 600; white-space: normal; max-width: 100%; }
 .ks-page .btn-primary { background: var(--k-teal); color: #FFFFFF; }
 .ks-page .btn-plain { padding: 8px 0; }
 [class*="tone-"] .btn:not(.btn-plain) { background: #FFFFFF; color: var(--k-deep); }
@@ -588,7 +612,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 [class*="tone-"] :is(.textarea, .input) { background: #FFFFFF; color: #1D1D1F; }
 [class*="tone-"] .badge { background: rgba(255, 255, 255, 0.18); color: inherit; }
 [class*="tone-"] :is(button, a, input, textarea):focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
-.ks-page .ks-chips .chip { height: 44px; padding: 0 16px; font-size: 1rem; }
+.ks-page .ks-chips .chip { height: auto; min-height: 44px; max-width: 100%; padding: 0 16px; font-size: 1rem; line-height: 1.25; white-space: normal; text-align: start; } /* a long celebration's name wraps inside its chip at a larger text size (slice 0.7c) */
 
 /* a wish: its name and price; one thing to do on the right, the rest in words below */
 .ks-page .row.ks-wish { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; align-content: center; min-height: 72px; padding: 10px 0; }
@@ -596,7 +620,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-wish > .row-main > * { grid-column: 1; min-width: 0; }
 .ks-wish > .row-main > .ks-wish-do { grid-column: 2; grid-row: 1 / span 2; }
 .ks-wish-price { grid-column: 2; grid-row: 1 / span 2; font-size: 1.25rem; font-weight: 600; white-space: nowrap; }
-.ks-wish-name { position: static; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ks-wish-name { position: static; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
 .ks-wish .ks-wish-actions { gap: 0 18px; margin-top: 0; }
 .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { min-height: 44px; padding: 0; background: none; color: var(--k-link); }
 [class*="tone-"] .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -615,7 +639,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-wish.is-mine > .row-main > .ks-wish-do { grid-row: 2 / span 2; }
 .ks-wish-name { min-height: 28px; }
 .ks-page .group.glass { min-width: 0; }
-.ks-page :is(.group-head, .group-foot) { margin-left: 0; margin-right: 0; }
+.ks-page :is(.group-head, .group-foot) { margin-inline-start: 0; margin-inline-end: 0; }
 .ks-page .group-head h2 { color: var(--k-ink); }
 [class*="tone-"] .group-head h2 { color: inherit; }
 :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 22px; top: 74px; }
@@ -647,15 +671,15 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-cal-shows .ks-switch-row { min-height: 66px; padding: 9px 0; border-bottom: 1px solid var(--k-rule); }
 .ks-cal-shows .hint, dialog .ks-cal-every .hint { font-size: 1rem; line-height: 1.3125; }
 .ks-cal-shows .ks-switch-row label, .ks-cal-every .ks-switch-row label { min-height: 0; font-weight: 600; }
-.ks-cal-add + .ks-hero-edit { margin-left: 18px; }
+.ks-cal-add + .ks-hero-edit { margin-inline-start: 18px; }
 .ks-cal-warn { scroll-margin-bottom: 130px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--k-soft); color: var(--k-on-soft); font-size: 1rem; line-height: 1.375; }
 .ks-cal-ways { margin-top: 10px; }
-.ks-cal-way { display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 68px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.ks-cal-way { display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 68px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--k-rule); background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
 .ks-cal-way > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ks-cal-way b { font-weight: 600; }
 .ks-cal-way small { font-size: 1rem; line-height: 1.3125; color: var(--k-mute); }
 .ks-cal-way .icon { flex: none; width: 20px; height: 20px; }
-.ks-cal-link { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 12px 12px 16px; border-radius: 20px; background: var(--k-key); }
+.ks-cal-link { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-block: 12px; padding-inline: 16px 12px; border-radius: 20px; background: var(--k-key); }
 .ks-cal-link code { flex: 1; min-width: 0; font-size: 0.875rem; line-height: 1.3572; overflow-wrap: anywhere; user-select: all; }
 .ks-cal-link .btn { flex: none; }
 .ks-cal-ends { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
@@ -671,7 +695,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-year h2.is-now { font-weight: 700; color: var(--k-link); }
 .ks-year li > div { display: grid; gap: 8px; min-width: 0; }
 .ks-date { display: grid; gap: 1px; min-height: 66px; padding: 11px 14px; border-radius: 20px; text-decoration: none; font-size: 1rem; line-height: 1.25; }
-.ks-date b { font-size: 1.1875rem; line-height: 1.2106; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; hyphens: auto; }
+.ks-date b { font-size: 1.1875rem; line-height: 1.2106; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: break-word; hyphens: auto; }
 .ks-date:focus-visible { outline: 3px solid var(--k-teal) !important; outline-offset: 2px; }
 @media (min-width: 641px) { .ks-year-cols, .ks-year li { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; } .ks-date { padding: 16px 20px; } }
 
@@ -697,7 +721,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 :root[data-motion="reduce"] .ks-draw.is-revealing, :root[data-motion="reduce"] .ks-draw.is-revealing::before, :root[data-motion="reduce"] .ks-draw.is-revealing::after, :root[data-motion="reduce"] .ks-draw.is-revealing * { animation: none !important; }
 
 .ks-page.is-guest { --k-nav: 0px; }
-.ks-page.is-guest > .ks-mark { position: absolute; left: 16px; top: calc(19px + env(safe-area-inset-top)); }
+.ks-page.is-guest > .ks-mark { position: absolute; inset-inline-start: 16px; top: calc(19px + env(safe-area-inset-top)); }
 .ks-page.is-guest > .ks-hero { padding-top: calc(34px + env(safe-area-inset-top)); }
 .ks-page.is-guest .ks-hero .ks-large { margin-top: 12px; }
 .ks-page .ks-two.is-guest > * { display: grid; }
@@ -760,7 +784,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .ks-auth-card::before, .ks-auth .ks-auth-card::after { display: none; }
 .ks-auth .ks-auth-title { font-size: min(3.375rem, 16.5vw); line-height: 1; letter-spacing: -0.05em; max-width: 340px; } /* a Larger text size (text-size.tsx) still keeps "celebrations" on a 375 px phone */
 .ks-auth .ks-auth-lede { max-width: 340px; color: inherit; font-size: 1.125rem; line-height: 1.3889; }
-.ks-auth .ks-center { justify-items: start; text-align: left; }
+.ks-auth .ks-center { justify-items: start; text-align: start; }
 /* a button on a page before an account wraps when its words do not fit, so "Sign in with a passkey" at a Larger text
    size (text-size.tsx) stays inside a 320 px phone instead of widening the card past the screen */
 .ks-auth .ks-auth-card .btn { max-width: 100%; height: auto; min-height: 44px; padding-block: 10px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; text-align: center; }
@@ -782,7 +806,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .notice:not(.notice-error) { background: rgba(255, 255, 255, 0.14); }
 .ks-auth .notice-error { background: #FFFFFF; color: #A3150F; }
 .ks-auth code { font-size: 0.9375rem; color: inherit; }
-@media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: left; } }
+@media (max-width: 640px) { .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding: 130px 0 0; justify-items: stretch; text-align: start; } }
 @media (min-width: 901px) { .ks-auth.has-orbs::before { width: 620px; height: 620px; right: -160px; top: -260px; } .ks-auth.has-orbs::after { width: 120px; height: 120px; right: 389px; top: 70px; } }
 
 /* a page before an account comes in: its orbs grow and settle once, the small balls springing in after the big one,
@@ -947,7 +971,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 
 /* text at twice the size on a phone (WCAG 1.4.4): the bar keeps every tab, the year is one column */
 @media (max-width: 280px) {
-  .ks-tabbar { right: 8px; left: 8px; width: auto; }
+  .ks-tabbar { inset-inline-end: 8px; inset-inline-start: 8px; width: auto; }
   .ks-tabbar a { flex: 1 1 0; min-width: 0; font-size: 0.8125rem; }
   .ks-tab-face { padding-inline: 2px; }
   .ks-plus { bottom: calc(88px + env(safe-area-inset-bottom)); }
@@ -957,15 +981,15 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-year li.is-empty { display: none; }
   .ks-hero.has-orbs::after { opacity: 0; }
   .ks-auth-bar { flex-wrap: wrap; }
-  .ks-auth-bar .pill { max-width: 100%; height: auto; min-height: 32px; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; }
+  .ks-auth-bar .pill { max-width: 100%; height: auto; min-height: 32px; padding-inline: 0; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
   .ks-auth-inner, .ks-auth-split, .ks-auth-card, .ks-auth-card > * { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
-  .ks-auth-card :is(h1, h2, p, .btn) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .ks-auth-card :is(h1, h2, p, .btn) { max-width: 100%; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
   .ks-page .row.ks-wish { grid-template-columns: minmax(0, 1fr); }
   .ks-wish > .row-main > .ks-wish-do, .ks-wish-price { grid-column: 1; grid-row: auto; justify-self: start; }
   .ks-wish.is-mine > .row-main > .ks-wish-do { grid-row: auto; }
   .btn, .ks-page .btn { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }
   .ks-page .row:has(> .row-trail) { flex-wrap: wrap; }
-  .ks-page .row-trail { max-width: 100%; margin-left: 0; }
+  .ks-page .row-trail { max-width: 100%; margin-inline-start: 0; }
   .ks-auth .ks-auth-title { font-size: 1.6875rem; line-height: 1.1; }
   :is(.ks-text-size-pick, .ks-glass-pick, .ks-motion-pick) .segmented button { font-size: 0.875rem; }
   .ks-auth .ks-auth-card, .ks-auth .ks-auth-card.is-hero { padding-top: 40px; }
@@ -976,11 +1000,11 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .input, .select, .textarea { min-width: 0; max-width: 100%; font-size: 1rem; }
 .field, .sheet-body form { grid-template-columns: minmax(0, 1fr); }
 .input:is([type="date"], [type="datetime-local"]) { -webkit-appearance: none; appearance: none; display: block; overflow: hidden; }
-.input::-webkit-date-and-time-value { text-align: left; }
+.input::-webkit-date-and-time-value { text-align: start; }
 
 /* only a sheet's body scrolls: a phone bringing a box into view never pushes the sheet's title out of it */
 dialog.ks-dialog .sheet { overflow: clip; }
-@media (max-width: 280px) { .sheet-body .chip { max-width: 100%; height: auto; min-height: 44px; white-space: normal; text-align: left; } }
+@media (max-width: 280px) { .sheet-body .chip { max-width: 100%; height: auto; min-height: 44px; white-space: normal; text-align: start; } }
 
 /* a birthday: its day, month and year side by side, one under the other when the text is very large */
 .ks-birthday { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) minmax(0, 4fr); gap: 8px; }
@@ -989,7 +1013,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-birthday-form { display: grid; gap: var(--space-4); }
 
 /* ======================================================================== adding a child */
-.ks-add-child { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 12px var(--k-side); border: 0; background: none; color: var(--k-ink); font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ks-add-child { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 12px var(--k-side); border: 0; background: none; color: var(--k-ink); font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
 .ks-add-child > .icon { flex: none; width: 48px; height: 48px; padding: 12px; box-sizing: border-box; border-radius: 24px; background: var(--k-teal); color: #FFFFFF; stroke-width: 2.4; }
 .ks-add-child > span { display: grid; font-size: 1rem; line-height: 1.3125; color: var(--k-mute); }
 .ks-add-child b { font-size: 1.1875rem; line-height: 1.2632; font-weight: 600; color: var(--k-ink); }
@@ -1002,14 +1026,14 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-child-yes .ks-check { position: relative; min-height: 46px; padding: 0 18px; border-radius: 23px; background: color-mix(in srgb, var(--k-deep) 8%, transparent); color: var(--k-ink); font-weight: 600; }
 .ks-child-yes .ks-check input { width: 20px; height: 20px; accent-color: #FFFFFF; }
 .ks-child-yes .ks-check:has(input:checked) { background: var(--k-deep); color: #FFFFFF; }
-.ks-child-yes .ks-check:has(input:disabled) { padding-left: 18px; cursor: default; }
+.ks-child-yes .ks-check:has(input:disabled) { padding-inline-start: 18px; cursor: default; }
 .ks-child-yes .ks-check input:disabled { display: none; }
 .ks-section .ks-buttons .btn.ks-child-let { background: color-mix(in srgb, var(--k-ink) 8%, transparent); }
 .ks-child-signs { margin-top: 24px; }
 .ks-child-link { list-style: none; margin: 16px 0 0; padding: 0; }
 .ks-child-guardian { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; padding: 16px; border-radius: 20px; background: var(--k-soft); color: var(--k-on-soft); cursor: pointer; }
 .ks-child-guardian input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--k-teal); }
-.ks-child-guardian > span { display: grid; gap: 4px; font-size: 1rem; line-height: 1.3125; overflow-wrap: anywhere; min-width: 0; }
+.ks-child-guardian > span { display: grid; gap: 4px; font-size: 1rem; line-height: 1.3125; overflow-wrap: break-word; hyphens: auto; min-width: 0; }
 .ks-child-guardian b { font-size: 1.125rem; line-height: 1.3334; font-weight: 600; }
 @media (min-width: 641px) { .ks-blocks > .ks-add-child { order: 2; flex: 1 0 100%; } }
 
@@ -1042,7 +1066,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
 .ks-days-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ks-days-times .ks-box { width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
-@media (max-width: 360px) { .ks-days-times .ks-box { padding-left: 12px; padding-right: 8px; } .ks-days-times .ks-box::-webkit-calendar-picker-indicator { display: none; } }
+@media (max-width: 360px) { .ks-days-times .ks-box { padding-inline: 12px 8px; } .ks-days-times .ks-box::-webkit-calendar-picker-indicator { display: none; } }
 .ks-days-answer { display: grid; padding: 14px 0 18px; border-top: 1px solid var(--k-rule); font-size: 1.0625rem; line-height: 1.3530; }
 .ks-days-answer > div { margin-top: 10px; }
 :is(.ks-days-answer, .ks-days-option, .ks-days-best) b { font-size: 1.3125rem; line-height: 1.2858; font-weight: 700; letter-spacing: -0.03em; }
@@ -1088,14 +1112,14 @@ dialog.ks-dialog .sheet { overflow: clip; }
 
 /* a person's block opens into their page, and the page's colour closes it */
 .ks-hero.is-closing { cursor: pointer; }
-.ks-hero-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ks-hero-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
 .ks-hero :is(.ks-large, .ks-block-title) { transform-origin: 0 0; }
 .ks-hero.is-closing:active .ks-hero-name { opacity: 0.8; }
 .ks-page.is-folding { position: relative; z-index: 1; background: var(--k-bg); }
 :is(.is-folding, .ks-ghost > .ks-page) > .ks-hero { position: relative; z-index: 2; }
 .ks-ghost { position: fixed; z-index: 0; inset: 0; overflow: clip; pointer-events: none; }
 .ks-ghost.is-over { z-index: 2; }
-.ks-ghost > .ks-page { position: absolute; left: 0; right: 0; background: var(--k-bg); }
+.ks-ghost > .ks-page { position: absolute; inset-inline-start: 0; inset-inline-end: 0; background: var(--k-bg); }
 @media (min-width: 641px) { :root:has(.ks-page > .ks-hero.tone-soft) .ks-mark { color: var(--k-on-soft); } }
 
 /* a number that changes rolls in */
@@ -1110,7 +1134,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-draw.is-open .ks-inner { width: 100%; justify-items: center; text-align: center; margin-inline: auto; }
 .ks-draw.is-open .ks-draw-sub { max-width: 340px; }
 .ks-draw.is-open .ks-draw-name { max-width: 100%; }
-.ks-draw.is-open .ks-draw-name .ks-large { margin-left: 0; font-size: min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.68)); transform-origin: 50% 60%; }
+.ks-draw.is-open .ks-draw-name .ks-large { margin-inline-start: 0; font-size: min(var(--max), calc((100vw - 2 * var(--k-side)) / var(--n) / 0.68)); transform-origin: 50% 60%; }
 .ks-draw.is-open .ks-draw-do { width: 100%; }
 .ks-draw-do button { background: #3F2DB0; }
 .ks-draw.is-open { align-items: center; min-height: 480px; padding-top: 40px; padding-bottom: 40px; }
@@ -1146,7 +1170,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 @media (min-width: 641px) { .ks-page .ks-wish > .row-main > .ks-fill { left: 0; right: 0; border-radius: 24px; } }
 
 /* moving a wish by its two lines */
-.ks-grip { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; margin-right: -10px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; touch-action: none; cursor: grab; -webkit-touch-callout: none; }
+.ks-grip { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; margin-inline-end: -10px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; touch-action: none; cursor: grab; -webkit-touch-callout: none; }
 .ks-grip::before { content: ""; width: 22px; height: 12px; box-sizing: border-box; border-block: 3px solid currentColor; }
 .ks-page .row.ks-wish:has(> .ks-grip) { grid-template-columns: minmax(0, 1fr) auto auto; }
 .ks-wish > .ks-grip { grid-column: 3; grid-row: 1 / span 2; }
@@ -1158,7 +1182,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 /* the countdown */
 .ks-reel { position: relative; }
 .ks-reel.is-rolling { clip-path: inset(0 -40px -0.7em); }
-.ks-reel-was { position: absolute; inset: 0 auto auto 0; }
+.ks-reel-was { position: absolute; inset-block: 0 auto; inset-inline: 0 auto; }
 .ks-next.tone-deep { position: relative; overflow: clip; padding-bottom: 24px; }
 .ks-next.tone-deep > :not(.ks-rising, .sr-only) { position: relative; z-index: 1; }
 .ks-next.tone-deep + .ks-first:not(:empty) { padding-top: 22px; }
@@ -1176,7 +1200,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-unwrap { position: relative; display: grid; align-content: center; justify-items: center; gap: 14px; min-height: 300px; margin-top: 18px; padding: 26px 20px; overflow: clip; border-radius: 28px; }
 .ks-unwrapped { display: grid; align-content: center; justify-items: start; gap: 10px; width: 100%; }
 .ks-unwrapped > * { min-width: 0; max-width: 100%; }
-.ks-unwrapped .ks-draw-title { font-size: min(2.75rem, 11vw); overflow-wrap: anywhere; }
+.ks-unwrapped .ks-draw-title { font-size: min(2.75rem, 11vw); overflow-wrap: break-word; hyphens: auto; }
 .ks-unwrapped .ks-draw-title:focus { outline: none; }
 .ks-unwrapped form { width: 100%; }
 .ks-gift { position: relative; width: 176px; height: 176px; padding: 0; border: 0; border-radius: 34px; background: var(--paper); cursor: pointer; }
@@ -1191,20 +1215,20 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-list .ks-days-answer { position: relative; background: var(--k-bg); }
 .ks-days-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ks-days-top b { min-width: 0; }
-.ks-days-letters { flex: none; display: flex; padding-left: 5px; }
-.ks-days-letters i { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--k-bg); font-size: 0.8125rem; font-style: normal; font-weight: 700; }
+.ks-days-letters { flex: none; display: flex; padding-inline-start: 5px; }
+.ks-days-letters i { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--k-bg); font-size: 0.8125rem; font-style: normal; font-weight: 700; }
 .ks-days-letters .is-yes { background: #1B6E66; color: #FFFFFF; }
 .ks-days-letters .is-maybe { background: #5B45D9; color: #FFFFFF; }
 .ks-days-letters :is(.is-no, .is-more) { background: color-mix(in srgb, var(--k-ink) 12%, var(--k-bg)); color: var(--k-mute); }
 .ks-days-letters .is-no { text-decoration: line-through; }
 .ks-days-answer.is-best { z-index: 1; margin: 8px -12px 10px; padding: 16px 12px 14px; border-top-color: transparent; border-radius: 24px; box-shadow: 0 0 0 2px var(--k-violet-2); }
-.ks-days-answer > em { position: absolute; right: 14px; top: -13px; padding: 2px 10px; border-radius: 12px; background: var(--k-violet); color: #FFFFFF; font-size: 0.8125rem; line-height: 1.5385; font-style: normal; font-weight: 600; }
+.ks-days-answer > em { position: absolute; inset-inline-end: 14px; top: -13px; padding: 2px 10px; border-radius: 12px; background: var(--k-violet); color: #FFFFFF; font-size: 0.8125rem; line-height: 1.5385; font-style: normal; font-weight: 600; }
 .ks-days-bar i { transition: flex-grow 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (max-width: 360px) { .ks-days-top { flex-wrap: wrap; } }
 
 /* small presses */
-.ks-star.ks-pop { flex: none; width: 0; height: 22px; margin: 0 -14px 0 0; opacity: 0; transform: scale(0.3) rotate(-40deg); }
-.ks-star.ks-pop.is-on { width: 22px; margin-right: 0; opacity: 1; transform: none; }
+.ks-star.ks-pop { flex: none; width: 0; height: 22px; margin-block: 0; margin-inline: 0 -14px; opacity: 0; transform: scale(0.3) rotate(-40deg); }
+.ks-star.ks-pop.is-on { width: 22px; margin-inline-end: 0; opacity: 1; transform: none; }
 .ks-copy.is-copied, .ks-page .ks-copy.is-copied { background: #1B6E66; color: #FFFFFF; }
 @media (prefers-reduced-motion: no-preference) {
   .ks-star.ks-pop { transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 300ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms, transform 500ms cubic-bezier(0.3, 1.8, 0.5, 1); }
@@ -1233,7 +1257,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-pic-big { position: relative; height: 232px; margin: 14px 0; overflow: hidden; border-radius: 26px; background: var(--k-key); }
 .ks-pic-big img { display: block; width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; animation: ks-pic-open 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes ks-pic-open { from { clip-path: circle(0 at 50% 60%); } to { clip-path: circle(100% at 50% 60%); } }
-.ks-pic-big button { position: absolute; right: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #FFFFFF; box-shadow: 0 2px 10px rgba(11, 63, 58, 0.25); color: #08322E; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.ks-pic-big button { position: absolute; inset-inline-end: 12px; bottom: 12px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #FFFFFF; box-shadow: 0 2px 10px rgba(11, 63, 58, 0.25); color: #08322E; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
 .ks-pic-big.is-waiting { display: grid; place-items: center; color: var(--k-mute); }
 .ks-pic-field { margin: 14px 0; }
 .ks-pic-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -1259,20 +1283,29 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-wish > .ks-pic { width: 44px; height: 44px; border-radius: 12px; align-self: start; }
   .ks-page .row.ks-wish > .row-main > .ks-wish-do, .ks-page .row.ks-wish > :is(.ks-wish-price, .ks-grip) { grid-column: 2; grid-row: auto; justify-self: start; }
 }
+/* a wish row too narrow for its words and what to do beside them (a larger text size, the browser's own text size, a
+   zoomed page): what to do and the price go under the words, so no word breaks in two and the price stays whole (slice
+   0.7c). The row is measured in its own em, so the size of the words decides, which the px breakpoints cannot see. */
+.ks-page .row.ks-wish { container: wish / inline-size; }
+@container wish (width < 18em) {
+  .ks-page .row.ks-wish:not(:has(> .ks-grip)) > .ks-pic + .row-main > *, .ks-page .row.ks-wish:not(:has(> .ks-grip)) > .ks-wish-price { grid-column: 2 / -1; }
+  .ks-page .row.ks-wish:has(> .ks-grip) > .ks-wish-price { grid-column: 1 / -2; }
+  .ks-page .row.ks-wish > .row-main > .ks-wish-do, .ks-page .row.ks-wish > .ks-wish-price { grid-row: auto; justify-self: start; }
+}
 @media (prefers-reduced-motion: reduce) { .ks-pic img, .ks-pic-big img { animation: none; } }
 
 /* ------------------------------------------------------------------ starting a celebration: the plus's question, the
    year's own slot, the front page when nothing is planned, groups ticked in one tap, and where a new one lands */
 .ks-ask { display: grid; gap: 10px; }
-.ks-ask button { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 1rem; line-height: 1.3125; text-align: left; cursor: pointer; }
+.ks-ask button { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 1rem; line-height: 1.3125; text-align: start; cursor: pointer; }
 .ks-ask .icon { box-sizing: border-box; width: 48px; height: 48px; padding: 12px; border-radius: 50%; background: #1B6E66; color: #FFFFFF; stroke-width: 2.4; }
 .ks-ask .is-day .icon { background: #5B45D9; }
 .ks-ask b { display: block; font-size: 1.1875rem; line-height: 1.2632; letter-spacing: -0.02em; }
 .ks-ask button:active, .ks-year-add button:active { transform: scale(0.98); }
 .ks-year-add { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; padding-bottom: 6px; align-items: center; }
-.ks-year-add button { grid-column: 2; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 11px 14px; border: 2px dashed var(--k-mute); border-radius: 20px; background: none; color: var(--k-link); font: inherit; font-size: 1.0625rem; line-height: 1.2353; font-weight: 700; text-align: left; cursor: pointer; }
+.ks-year-add button { grid-column: 2; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 11px 14px; border: 2px dashed var(--k-mute); border-radius: 20px; background: none; color: var(--k-link); font: inherit; font-size: 1.0625rem; line-height: 1.2353; font-weight: 700; text-align: start; cursor: pointer; }
 .ks-year-add .icon { flex: none; width: 20px; height: 20px; stroke-width: 2.6; }
-.ks-year-add p { margin: 0; padding-left: 6px; font-size: 0.9375rem; line-height: 1.3334; color: var(--k-mute); }
+.ks-year-add p { margin: 0; padding-inline-start: 6px; font-size: 0.9375rem; line-height: 1.3334; color: var(--k-mute); }
 .ks-picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .ks-picks .chip { min-height: 44px; padding: 0 16px; font-size: 1rem; }
 .ks-none-yet { display: grid; gap: 4px; justify-items: start; max-width: 720px; padding: 18px; border: 2px dashed var(--k-mute); border-radius: 24px; font-size: 1.0625rem; line-height: 1.3530; }
@@ -1284,6 +1317,15 @@ dialog.ks-dialog .sheet { overflow: clip; }
 @media (max-width: 360px) { .ks-year-add button { flex-direction: column; align-items: flex-start; gap: 2px; } }
 @media (min-width: 641px) { .ks-year-add { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; } }
 @media (max-width: 280px) { .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ks-year-add button { grid-column: 1; } .ks-ask button { grid-template-columns: minmax(0, 1fr); } }
+/* the year in one column where two would break its words: at 280 px or less above, and wherever the year is narrow for
+   the size of its words (a larger text size or the browser's own), measured in the year's em (slice 0.7c) */
+.ks-year { container: year / inline-size; }
+@container year (width < 18.5em) {
+  .ks-year-cols { display: none; }
+  .ks-year li, .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ks-year li.is-empty { display: none; }
+  .ks-year-add button { grid-column: 1; }
+}
 
 /* guest links: making one, keeping one, and opening one */
 .ks-choices { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -1300,10 +1342,133 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-made-only .ks-made { margin: 0; }
 .ks-made-only .ks-made > b { display: none; }
 .row.ks-link { display: grid; gap: 6px; }
-.ks-link-row { display: grid; gap: 2px; width: 100%; min-height: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ks-link-row { display: grid; gap: 2px; width: 100%; min-height: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .ks-link-row[disabled] { cursor: default; }
 .ks-link-row .is-asked { color: var(--k-link); font-weight: 600; }
 .ks-link-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 .ks-guest-first { max-width: 520px; font-size: 1.0625rem; line-height: 1.3530; }
 .ks-guest-small { color: var(--text-2); font-size: 0.9375rem; line-height: 1.3334; }
 .ks-guest-by { padding: 14px var(--k-side); font-size: 1rem; line-height: 1.375; }
+
+/* ======================================================================== words at any size and zoom (slice 0.7c)
+   A long word is hyphenated where the page's language allows it, not cut anywhere: overflow-wrap: break-word only
+   breaks a word longer than its whole line (anywhere also let a narrow column squeeze every word). Only words of eight
+   letters or more are hyphenated, four letters before the hyphen and three after at least. */
+:root { hyphenate-limit-chars: 8 4 3; }
+
+/* Hindi and Malayalam: their marks above and below the letters need taller lines than the Latin ratios here and in the
+   kit, so every line height under 1.5 is raised in those languages: titles to 1.3, the rest to 1.5 (the kit's tokens
+   too). The lists are every selector with such a line height, in keepsake.css and the kit (test/lang-lines.test.ts
+   keeps them complete); a language marked on one element (lang="hi") gets them as well. */
+:root:is(:lang(hi), :lang(ml)) { --lh-title: 1.3; --lh-tight: 1.4; --lh-body: 1.6; }
+:is(
+  .widget-value,
+  .kid-tile-name,
+  .store-hero h2,
+  .ks-auth-intro :is(h1, .ks-auth-display),
+  .ks-auth-title,
+  .ks-step-title,
+  .ks-found-name,
+  .ks-price,
+  .ks-day,
+  .ks-large,
+  .ks-strip b,
+  .ks-draw-title,
+  .ks-draw-name .ks-large,
+  .ks-year-head .ks-step-title,
+  .ks-auth .ks-auth-title
+):is(:lang(hi), :lang(ml)) { line-height: 1.3; }
+:is(
+  .title,
+  .headline,
+  .subhead,
+  .footnote,
+  .sec-head h2,
+  .card-title,
+  .panel-title,
+  .kid-tile-for,
+  .sheet-title,
+  .tm-name,
+  .as-lead,
+  .ks-auth-intro > p:not(.ks-auth-display),
+  .ks-auth-lede,
+  .ks-full .sheet-sub,
+  .ks-step-lead,
+  .ks-step-sub,
+  .ks-step-label,
+  .ks-step-hint,
+  .ks-box,
+  .ks-box.is-name,
+  .ks-step-main > b,
+  .is-switch label,
+  .ks-step-main > span,
+  .is-switch .hint,
+  .ks-pick button,
+  .ks-cta,
+  .ks-cal-key,
+  .ks-block-title,
+  .ks-block-sub,
+  .ks-strip,
+  .ks-next .ks-block-title,
+  .ks-block-rows > span,
+  .ks-row-button,
+  .ks-foot,
+  .ks-page .group-head h2,
+  .ks-page .group-foot,
+  .ks-page :is(.row-title, .row-label),
+  .ks-page :is(.row-sub, .row-note, .row-foot, .hint),
+  .ks-page .btn,
+  .ks-page .ks-chips .chip,
+  .ks-page .ks-taken,
+  .ks-cal-shows .hint,
+  dialog .ks-cal-every .hint,
+  .ks-cal-warn,
+  .ks-cal-way small,
+  .ks-cal-link code,
+  .ks-year h2,
+  .ks-year h2 small,
+  .ks-date,
+  .ks-date b,
+  .ks-draw-sub,
+  .ks-draw-lead,
+  .ks-tell b,
+  .ks-tell p,
+  .ks-name-first h2,
+  .ks-page.is-guest .group-head,
+  .ks-text-size h2,
+  .ks-text-size .segmented button,
+  .ks-auth .ks-auth-lede,
+  .ks-auth .row-title,
+  .ks-auth :is(.row-sub, .hint, .footnote),
+  .ks-auth .subhead,
+  .ks-auth .notice,
+  .sheet.is-plain .group-head h2,
+  .sheet.is-plain :is(.group-foot, .hint, .row-sub, .sheet-sub),
+  .sheet.is-plain :is(.row-title, label),
+  .ks-add-child > span,
+  .ks-add-child b,
+  .ks-child-born .field-label,
+  .ks-child-born .hint,
+  .ks-child-guardian > span,
+  .ks-child-guardian b,
+  .ks-days-card,
+  .ks-days-card h2,
+  .ks-days-tiles > div,
+  .ks-days-tiles b,
+  .ks-days-answer,
+  :is(.ks-days-answer, .ks-days-option, .ks-days-best) b,
+  .ks-days-best,
+  .ks-days-option,
+  .ks-ask button,
+  .ks-ask b,
+  .ks-year-add button,
+  .ks-year-add p,
+  .ks-none-yet,
+  .ks-none-yet h2,
+  .ks-choice > span,
+  .ks-choice b,
+  .ks-choice-note,
+  .ks-guest-first,
+  .ks-guest-small,
+  .ks-guest-by
+):is(:lang(hi), :lang(ml)) { line-height: 1.5; }

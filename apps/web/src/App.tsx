@@ -3,7 +3,7 @@
 // beyond Keepsake's own API.
 import { setTimeZone } from './format';
 import { useCallback, useContext, useEffect, useState } from 'react';
-import { AddingProvider, useAdding } from './adding';
+import { AddingProvider, PlusButton, useAdding } from './adding';
 import { api, message, type AuthSession, type Household } from './api';
 import { HouseholdContext } from './household';
 import { AskBirthday, needsBirthday } from './birthday';
@@ -17,7 +17,6 @@ import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
 import { ConfirmHost, Link, Notice, Balls } from './ui';
 import { hop, Loading, Logo, Mark } from './logo';
-import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
 import { useTilt } from './tilt';
@@ -127,7 +126,7 @@ function Bar({ route, onAccount }: { route: Route; onAccount: () => void }) {
       <nav ref={tabs} className="ks-tabbar vt-tabs" aria-label="Keepsake">
         {TABS.map((tab) => <Link key={tab.tab} to={tab.to} aria-current={tabOf(route) === tab.tab ? 'page' : undefined}><span className="ks-tab-face">{t(tab.label)}</span></Link>)}
       </nav>
-      <button type="button" className="ks-plus" onClick={plus.run} aria-label={plus.label}><Icon name="plus" /><span className="ks-wide">{plus.label}</span></button>
+      <PlusButton plus={plus} />
       <button type="button" className="ks-me" onClick={onAccount} aria-label={t('shell.account', { name: me.name })}>{me.name.slice(0, 1).toUpperCase()}</button>
     </header>
   );

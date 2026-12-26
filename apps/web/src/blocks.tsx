@@ -44,9 +44,12 @@ export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]):
 export const titled = (c: Celebration) => `${c.name}, ${longDay(c.nextDate)}`;
 
 /** Words as large as they fit one line of the screen, at most `max` px at the browser's default text size (set in rem,
- *  so the cap follows the reader's text size; the fit to the screen's width does not). */
+ *  so the cap follows the reader's text size; the fit to the screen's width does not). `--w` is the longest word: where
+ *  the words wrap (a Family tile beside others, slice 0.7c), they fit the tile one word to a line at most. */
 export function Large({ children, max, as: As = 'span', wide = max }: { children: string | number; max: number; wide?: number; as?: 'span' | 'p' }) {
-  return <As className="ks-large" style={{ '--n': Math.max(2, String(children).length), '--max': `${max / 16}rem`, '--wide': `${wide / 16}rem` } as React.CSSProperties}>{typeof children === 'number' ? <Rolling n={children} /> : children}</As>;
+  const words = String(children);
+  const longest = Math.max(2, ...words.split(/\s+/).map((w) => [...w].length));
+  return <As className="ks-large" style={{ '--n': Math.max(2, words.length), '--w': longest, '--max': `${max / 16}rem`, '--wide': `${wide / 16}rem` } as React.CSSProperties}>{typeof children === 'number' ? <Rolling n={children} /> : children}</As>;
 }
 
 /** A number that counts: when it changes, the new one rolls in from the side it comes from. */

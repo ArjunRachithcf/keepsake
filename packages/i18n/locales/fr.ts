@@ -15,6 +15,8 @@ export const fr: Catalogue<Messages> = {
     'tab.wishes': 'Souhaits',
     'tab.family': 'Famille',
     'tab.year': 'Année',
+    'plus.wish': 'Ajouter un souhait',
+    'plus.suggest': 'Suggérer un souhait',
 
     'toast.undo': 'Annuler',
     'toast.see': 'Voir',

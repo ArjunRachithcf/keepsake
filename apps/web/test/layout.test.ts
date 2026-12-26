@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+// Layout at any text size and zoom (slice 0.7c): a price wraps whole, a word breaks only where it may be hyphenated, a
+// wish row too narrow for its words puts what to do under them, the calendar's level is not sticky on a short screen,
+// a Family tile's name wraps between its words and fits the tile, the plus shows short words below about 1000 px with
+// the long label as its name, and the stylesheet uses logical properties, so a right-to-left language needs only its
+// catalogue and `dir`.
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { en } from '@keepsake/i18n';
+import { fr } from '@keepsake/i18n/locales/fr';
+import { PlusButton } from '../src/adding';
+import { Large } from '../src/blocks';
+import { all, selectors, type Rule } from './css-rules';
+
+const inAt = (r: Rule, re: RegExp) => r.at.some((a) => re.test(a));
+const decl = (body: string, prop: string) => new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim();
+
+describe('the plus below about 1000 px', () => {
+  const run = () => undefined;
+  it('shows short words with the long label as its name', () => {
+    const html = renderToStaticMarkup(h(PlusButton, { plus: { label: 'Suggest a wish for Luc Venkataraman', short: 'Suggest a wish', run } }));
+    expect(html).toContain('aria-label="Suggest a wish for Luc Venkataraman"');
+    expect(html).toContain('<span class="ks-plus-long">Suggest a wish for Luc Venkataraman</span>');
+    expect(html).toContain('<span class="ks-plus-short">Suggest a wish</span>');
+  });
+  it('has one set of words where there is no short label', () => {
+    const html = renderToStaticMarkup(h(PlusButton, { plus: { label: 'Add a wish', run } }));
+    expect(html).not.toContain('ks-plus-short');
+    expect(html).toContain('<span class="ks-wide">Add a wish</span>');
+  });
+  it('switches the words at 1000 px, in px like every breakpoint', () => {
+    expect(all.some((r) => r.sel === '.ks-plus-long' && inAt(r, /max-width:\s*999px/) && /display:\s*none/.test(r.body))).toBe(true);
+    expect(all.some((r) => r.sel === '.ks-plus-short' && inAt(r, /min-width:\s*1000px/) && /display:\s*none/.test(r.body))).toBe(true);
+  });
+  it('has its short words in English and French', () => {
+    for (const k of ['plus.wish', 'plus.suggest'] as const) {
+      expect(en.messages[k]).toBeTruthy();
+      expect(fr.messages[k]).toBeTruthy();
+    }
+  });
+});
+
+describe('a wish row', () => {
+  it('lets the price wrap whole, never cut to "119 C…"', () => {
+    const r = all.find((x) => x.sel === '.ks-wish .row-sub')!;
+    expect(decl(r.body, 'overflow')).toBe('visible');
+    expect(decl(r.body, 'text-overflow')).toBe('clip');
+    expect(decl(r.body, 'white-space')).toBe('normal');
+  });
+  it('is a container, and too narrow for its words in its own em, puts what to do and the price under them', () => {
+    expect(all.some((r) => r.sel === '.ks-page .row.ks-wish' && /container:\s*wish\s*\/\s*inline-size/.test(r.body))).toBe(true);
+    const narrow = all.filter((r) => inAt(r, /^@container wish \(width < [\d.]+em\)$/));
+    const moved = narrow.find((r) => selectors(r.sel).includes('.ks-page .row.ks-wish > .row-main > .ks-wish-do'))!;
+    expect(selectors(moved.sel)).toContain('.ks-page .row.ks-wish > .ks-wish-price');
+    expect(decl(moved.body, 'grid-row')).toBe('auto');
+    // under the words: in the words' column and the one beside it, so the empty column takes no room
+    expect(narrow.some((r) => /grid-column:\s*2\s*\/\s*-1/.test(r.body) && selectors(r.sel).some((s) => s.endsWith('.ks-pic + .row-main > *')))).toBe(true);
+  });
+});
+
+describe('the year', () => {
+  it('is one column where two would break its words, measured in its em', () => {
+    expect(all.some((r) => r.sel === '.ks-year' && /container:\s*year\s*\/\s*inline-size/.test(r.body))).toBe(true);
+    const one = all.filter((r) => inAt(r, /^@container year \(width < [\d.]+em\)$/));
+    expect(one.find((r) => selectors(r.sel).includes('.ks-year li'))?.body).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(one.find((r) => r.sel === '.ks-year-cols')?.body).toMatch(/display:\s*none/);
+  });
+});
+
+describe('the calendar on a short screen', () => {
+  it('has its level after the words, not stuck over half the screen', () => {
+    const base = all.find((r) => r.sel === '.ks-level' && !r.at.length)!;
+    expect(decl(base.body, 'position')).toBe('sticky');
+    const short = all.filter((r) => r.sel === '.ks-level' && inAt(r, /max-height:\s*[\d.]+em/));
+    expect(short.length).toBe(1);
+    expect(decl(short[0]!.body, 'position')).toBe('static');
+    expect(all.some((r) => r.sel === ':root[data-text-size] .ks-level' && inAt(r, /max-height/) && /position:\s*static/.test(r.body))).toBe(true);
+  });
+});
+
+describe('a Family tile beside others', () => {
+  it('wraps its name between words and fits the tile by its longest word', () => {
+    const r = all.find((x) => x.sel === '.ks-blocks.is-people > .ks-block .ks-large' && inAt(x, /min-width:\s*641px/))!;
+    expect(decl(r.body, 'white-space')).toBe('normal');
+    expect(decl(r.body, 'font-size')).toBe('min(var(--wide), 100cqi / var(--w) / 0.58)');
+    expect(all.some((x) => x.sel === '.ks-blocks.is-people > .ks-block' && /container-type:\s*inline-size/.test(x.body))).toBe(true);
+  });
+  it('is given its longest word as well as its whole length', () => {
+    const html = renderToStaticMarkup(h(Large, { max: 72 }, 'Luc Venkataraman'));
+    expect(html).toContain('--n:16');
+    expect(html).toContain('--w:12');
+    expect(renderToStaticMarkup(h(Large, { max: 72 }, 'Mia'))).toContain('--w:3');
+  });
+});
+
+describe('words', () => {
+  it('break anywhere only in a link or a code to copy; elsewhere at a hyphenation or, past a whole line, as a last resort', () => {
+    const anywhere = all.filter((r) => /overflow-wrap:\s*anywhere/.test(r.body)).map((r) => r.sel);
+    expect(anywhere.sort()).toEqual(['.ks-box.is-link', '.ks-cal-link code', '.ks-page .row.ks-wish a']);
+    const hyph = all.filter((r) => /hyphens:\s*auto/.test(r.body));
+    expect(hyph.length).toBeGreaterThan(8);
+    for (const r of hyph) expect(r.body, r.sel).toMatch(/overflow-wrap:\s*break-word/);
+    expect(all.some((r) => r.sel === ':root' && /hyphenate-limit-chars:\s*8 4 3/.test(r.body))).toBe(true);
+  });
+});
+
+describe('logical properties (slice 0.7)', () => {
+  // physical on purpose: the orbs and balls (placed from the top right in px, orbs.ts measures them so), the drawn gift
+  // ribbon, the draw's centred orb, the swipe that follows the finger to the right, the safe-area paddings (the
+  // device's edges), and a date select's arrow (its background sits on the right)
+  const exempt = /has-orbs|ks-ball|ks-gift|ks-draw-orb|ks-swipe|ks-fill|ks-birthday \.select/;
+  it('lays out the inline direction with logical properties', () => {
+    for (const r of all) {
+      if (r.sel.startsWith('@') || selectors(r.sel).every((s) => exempt.test(s))) continue;
+      expect(r.body, r.sel).not.toMatch(/(^|[;\s])((margin|padding)-(left|right)|left|right)\s*:/);
+      expect(r.body, r.sel).not.toMatch(/text-align:\s*(left|right)/);
+      expect(r.body, r.sel).not.toMatch(/border-(top|bottom)-(left|right)-radius/);
+    }
+  });
+});

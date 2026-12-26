@@ -18,7 +18,7 @@ export function rules(src: string): Rule[] {
       let depth = 1, j = open + 1;
       while (depth && j < text.length) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
       const inner = text.slice(open + 1, j - 1);
-      if (head.startsWith('@media') || head.startsWith('@supports')) walk(inner, [...at, head]);
+      if (head.startsWith('@media') || head.startsWith('@supports') || head.startsWith('@container')) walk(inner, [...at, head]);
       else out.push({ at, sel: head, body: inner });
       i = j;
     }
