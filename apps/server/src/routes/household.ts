@@ -1,12 +1,12 @@
-// The household (spec §2): everyone in it sees it and each person's page; admins change it. Under HomersLab people
-// are HomersLab's, so adding, changing and removing them answers 409 (kids' managers stay Keepsake's, and
-// so do the children a parent adds here).
+// The household (spec §2): everyone in it sees it and each person's page; admins change it (its currency, and the name
+// of its place that clock times give). Under HomersLab people are HomersLab's, so adding, changing and removing them
+// answers 409 (kids' managers stay Keepsake's, and so do the children a parent adds here).
 import { ROLES } from '@keepsake/contracts';
 import type { Config } from '../config';
 import { isBirthday, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Req, Router } from '../router';
-import { bool, ids, isCurrency, object, oneOf, plainText, sizes, strings } from '../validate';
+import { bool, ids, isCurrency, nullablePlainText, object, oneOf, plainText, sizes, strings } from '../validate';
 
 export function householdRoutes(api: Router, cfg: Config, data: Data) {
   const admin = (r: Req) => {
@@ -20,10 +20,13 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.patch('/household', (r) => {
     admin(r);
-    const b = object(r.body, ['currency']);
-    if (!('currency' in b)) throw Refused.field('currency', 'required');
-    if (b.currency !== null && !isCurrency(b.currency)) throw new Refused(400, 'currency_code');
-    data.people.setCurrency(r, b.currency as string | null);
+    const b = object(r.body, ['currency', 'placeName']);
+    if (!('currency' in b) && !('placeName' in b)) throw Refused.field('currency', 'required');
+    if ('currency' in b && b.currency !== null && !isCurrency(b.currency)) throw new Refused(400, 'currency_code');
+    // the household's place as clock times name it ("15:30 in Zurich", ADR 0017): blank or null clears it
+    const place = 'placeName' in b ? nullablePlainText(b, 'placeName', 60) ?? null : undefined;
+    if ('currency' in b) data.people.setCurrency(r, b.currency as string | null);
+    if (place !== undefined) data.people.setPlaceName(r, place?.trim() ?? null);
     return data.view(r).household();
   });
 

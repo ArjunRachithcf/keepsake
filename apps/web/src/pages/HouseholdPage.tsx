@@ -1,4 +1,5 @@
-// The household, for admins (spec §4, board 5b): the currency, the people (roles, kids' parents, one-time sign-in
+// The household, for admins (spec §4, board 5b): the currency, the time zone (set on the server) and the name of the
+// household's place that clock times give (ADR 0017), the people (roles, kids' parents, one-time sign-in
 // links shown right under whom they are for, signing out and resetting passkeys; under HomersLab inviting someone at
 // the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
 // their own page (Family › their name › Remove).
@@ -7,7 +8,7 @@ import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTim
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
-import { birthdayText, dateTime, day, weekdayDate } from '../format';
+import { birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
 import { roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
@@ -39,6 +40,7 @@ export function HouseholdPage() {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Person['role']>('adult');
   const [currency, setCurrency] = useState(household.currency ?? '');
+  const [place, setPlace] = useState(household.placeName ?? '');
   const [links, setLinks] = useState<number | null>(null);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   const standalone = household.mode === 'standalone';
@@ -117,6 +119,20 @@ export function HouseholdPage() {
               </form>
             </li>
           </ul>
+        </Sec>
+
+        <Sec title={t('household.clock')} sub={t('household.clockSub')}>
+          <ul className="group glass">
+            <li className="row"><span className="row-main"><span className="row-title">{t('household.timeZone', { zone: household.timeZone })}</span></span></li>
+            <li className="row">
+              <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api('/household', { method: 'PATCH', body: { placeName: place.trim() || null } }); toast({ text: t('toast.placeNameSaved') }); }); }}>
+                <label className="row-main" htmlFor={`${id}-place`}><span className="row-title">{t('household.placeName')}</span></label>
+                <input className="input" style={{ width: 140, flex: 'none' }} id={`${id}-place`} value={place} maxLength={60} placeholder={zoneName(household.timeZone)} autoComplete="off" onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-place-hint`} />
+                <button type="submit" className="btn btn-sm">{t('household.save')}</button>
+              </form>
+            </li>
+          </ul>
+          <p className="group-foot" id={`${id}-place-hint`}>{t('household.placeNameHint', { place: place.trim() || zoneName(household.timeZone) })}</p>
         </Sec>
 
         <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : `People and roles come from ${edge}. Children can be added here, and kids’ parents are set here.`}>

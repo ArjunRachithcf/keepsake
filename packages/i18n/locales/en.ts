@@ -136,7 +136,8 @@ const messages = {
   'account.notifications': 'Notifications',
   'account.notifyPhone': 'Notifications on this phone',
   'account.notifyDevice': 'Notifications on this device',
-  'account.notifyHint': 'One a day at most, at 8:00. It says only “Something new in Keepsake”: never a gift or a person.',
+  // {time} is the morning batch's: "08:00", or "14:30 for you (08:00 in Zurich)" where the device's zone differs
+  'account.notifyHint': 'One a day at most, at {time}. It says only “Something new in Keepsake”: never a gift or a person.',
   'account.notifyOff': 'This Keepsake does not send notifications. What is new shows on My wishes.',
   'account.notifyUnsupported': 'This browser cannot show notifications from Keepsake (on an iPhone: add Keepsake to the Home Screen first).',
   'account.notifyBlocked': 'Notifications are blocked for Keepsake in this browser’s settings.',
@@ -172,6 +173,30 @@ const messages = {
   'format.slot': '{from} to {to}',
   'format.since': 'from {month}',
   'format.ordinal': '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+
+  // whose clock a time is on (ADR 0017, format.ts): where the device's zone shows another time than the household's.
+  // {mine} and {theirs} are times ("19:00", or "Fri, 25 Dec 2026, 19:00"); {place} is the household's place, as an
+  // admin named it on Family settings, else its time zone's main city
+  'clock.both': '{mine} for you ({theirs} in {place})',
+  // the label beside a time typed on this device; {zone} is the device's time zone, written as its main city
+  'clock.yourTime': 'Your time, {zone}',
+  // a day here ends at the household's midnight; {time} is that midnight on this device
+  'clock.dayEnds': 'Days here end at midnight in {place}: {time} for you.',
+  // under the countdown, where this device's day is not the household's yet (or already)
+  'clock.countedIn': 'Counted on the day in {place}, where it is {date}.',
+  // under the times typed for a celebration, where this device's clock reads another: they are the household's
+  'clock.placeTime': 'Times in {place}.',
+
+  // Family settings (HouseholdPage.tsx): the household's clock
+  'household.clock': 'Time zone',
+  'household.clockSub': 'Every day here is the day in this zone, and the morning news comes at 08:00 in it.',
+  // {zone} is the IANA name, as the server has it ("Europe/Zurich")
+  'household.timeZone': 'Time zone: {zone} (set on the server)',
+  'household.placeName': 'Place name',
+  // {place} is what is shown now: the name typed, else the zone's main city
+  'household.placeNameHint': 'Shown beside a time for anyone whose device is in another time zone, guests included: “15:30 in {place}”.',
+  'household.save': 'Save',
+  'toast.placeNameSaved': 'Place name saved.',
 } as const;
 
 /** Every key of the catalogues: English's. */

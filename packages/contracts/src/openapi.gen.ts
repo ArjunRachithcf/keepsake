@@ -280,7 +280,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** The household's currency (admins) */
+        /** The household's currency and place name (admins) */
         patch: operations["editHousehold"];
         trace?: never;
     };
@@ -1764,6 +1764,8 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description The name an admin typed for the household's place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone's main city) */
+            placeName: string | null;
             /** @description homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household's brand (default Homeward). null standalone */
             edgeName: string | null;
             /** @description homerslab only (KEEPSAKE_SIGN_OUT_URL): where "Sign out" goes, the edge's sign-out; a path on this origin (/…) or an https:// address. null: unset, or standalone (which signs out with POST /auth/sign-out) */
@@ -1774,7 +1776,7 @@ export interface components {
             guestLinks: boolean;
             /** @description Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
             calendarLinks: boolean;
-            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
+            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device's zone too where that shows another time (ADR 0017) */
             timeZone: string;
             /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on) */
             addFromLink: boolean;
@@ -1784,8 +1786,11 @@ export interface components {
             /** @description ISO 4217; null until an admin sets it (prices wait for it) */
             currency: string | null;
         };
+        /** @description The currency, the place name, or both: at least one */
         HouseholdPatch: {
-            currency: string | null;
+            currency?: string | null;
+            /** @description The household's place as clock times name it ("15:30 in {place}"); plain text, up to 60 characters; null or blank clears it */
+            placeName?: string | null;
         };
         /** @description A person's own settings (slice 0.2). Each is used from the slice that needs it; until then it is kept and read back only */
         Settings: {
@@ -2295,13 +2300,15 @@ export interface components {
             name: string;
         };
         GuestPage: {
+            /** @description The household's place as clock times name it (Household.placeName) */
+            placeName: string | null;
             /** @description When a share link ends (null: no limit of its own) */
             endsAt: components["schemas"]["DateTime"] | null;
             /** @description How many more visits it opens after this one (null: any number) */
             opensLeft: number | null;
             /** @description A share link: the first name of whoever made it */
             sharedBy: string | null;
-            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device's */
+            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device's zone too where that shows another time (ADR 0017) */
             timeZone: string;
             /** @description The link's id: the guest page names it in X-Keepsake-Link */
             link: components["schemas"]["Id"];

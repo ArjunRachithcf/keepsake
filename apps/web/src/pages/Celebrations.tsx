@@ -156,7 +156,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const lists = listsWords(c, meId, name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
-  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
+  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? t('plus.wishFor', { name: c.name }) : null, () => setSheet('wish'), t('plus.wish'));

@@ -22,7 +22,7 @@ import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './c
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
-  addPerson, currency, editPerson, hasPasskey, household, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setupNeeded,
+  addPerson, currency, editPerson, hasPasskey, household, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
 import type { ClaimPatch } from './validate';
@@ -382,6 +382,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         });
       },
       setCurrency: (r: Req, code: string | null) => { admin(r); setCurrency(db, code); },
+      setPlaceName: (r: Req, name: string | null) => { admin(r); setPlaceName(db, name); },
       hasPasskey: (id: string) => hasPasskey(db, mustGetPerson(db, id).id),
       /** Whether the request's person manages this kid (as a set manager, or as an admin when none is set). */
       managesKid: (r: Req, kidId: string) => managesKid(db, me(r), mustGetPerson(db, kidId)),

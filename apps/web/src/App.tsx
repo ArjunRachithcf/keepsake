@@ -51,7 +51,7 @@ function Keepsake() {
     const h = await api<Household>('/household');
     // their language (a choice made on this device while signed out is saved to them first), before anything is drawn in it
     await applyPersonLanguage(h.me, (language) => api('/me/settings', { method: 'PATCH', body: { language } }));
-    setTimeZone(h.timeZone);
+    setTimeZone(h.timeZone, h.placeName);
     setHousehold(h);
   }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and

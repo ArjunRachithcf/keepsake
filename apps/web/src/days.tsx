@@ -2,8 +2,9 @@
 // birthday's own person is not to know is never sent to them (the server's celebrations/days.ts); nothing here hides it.
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type DayPlan, type DaySlot } from './api';
-import { addDays, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, ordinal, shortWeekday, slotTime, today, weekHeads } from './format';
+import { addDays, clockDiffers, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, ordinal, placeName, shortWeekday, slotTime, today, weekHeads } from './format';
 import { useHousehold } from './household';
+import { t } from './i18n';
 import { Icon } from './icons';
 import { glide, play, SPRING } from './motion';
 import { Level, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
@@ -122,7 +123,7 @@ function Chosen({ c, p, onChange }: { c: Celebration; p: DayPlan; onChange: () =
     <section className="ks-days-set" aria-label="The day you celebrate">
       <div className={`ks-days-tiles${moved ? '' : ' is-one'}`}>
         {moved && <div><span>{c.birthdays.length ? 'Born on' : 'Its own day'}</span><b>{dayMonthShort(c.ownDate)}</b><span>{longWeekday(c.ownDate)}{age ? `, turns ${age}` : ''}</span></div>}
-        <div className="is-set"><span>{counts ? 'Celebrating' : `${theirs.names} chose`}</span><b>{dayMonthShort(s.date)}</b><span>{shortWeekday(s.date)}, {s.from ? slotTime(s) : 'all day'}</span></div>
+        <div className="is-set"><span>{counts ? 'Celebrating' : `${theirs.names} chose`}</span><b>{dayMonthShort(s.date)}</b><span>{shortWeekday(s.date)}, {s.from ? slotTime(s, s.date) : 'all day'}</span></div>
       </div>
       {hint && <p className="ks-step-hint">{hint}</p>}
       {p.canManage && !p.open && <button type="button" className="ks-days-change" onClick={onChange}>Change the day or time</button>}
@@ -330,6 +331,7 @@ function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => voi
             <div key={k}><label className="ks-step-label" htmlFor={`${id}-${k}`}>{k === 'from' ? 'From' : 'To'}</label>
               <input className="ks-box" id={`${id}-${k}`} type="time" value={value[k] ?? ''} onChange={(e) => { setOwn(true); onChange({ ...value, [k]: e.target.value }); }} /></div>
           ))}
+          {clockDiffers() && <p className="ks-step-hint" style={{ gridColumn: '1 / -1' }}>{t('clock.placeTime', { place: placeName() })}</p>}
         </div>
       )}
     </div>
@@ -454,14 +456,14 @@ function Results({ c, p, onChanged, onDone, onEdit }: { c: Celebration; p: DayPl
         <h3 className="ks-step-title">{title}</h3>
         <p className="ks-step-sub">{n} of {p.asked.length} answered.{p.waiting.length && p.waiting.length < p.asked.length ? ` ${cap(who(p.waiting))} ${p.waiting.length > 1 || p.waiting[0] === me.id ? 'have' : 'has'} not yet.` : ''}</p>
         {best && <section className="ks-days-best">
-          <b>{dayOf(best.date)}</b><span>{best.from ? slotTime(best) : 'All day'}</span><strong>{countsText(best)}</strong>
+          <b>{dayOf(best.date)}</b><span>{best.from ? slotTime(best, best.date) : 'All day'}</span><strong>{countsText(best)}</strong>
           <Bar o={best} asked={p.asked.length} />
           <span>{says(best, true)}</span>
           {p.canManage && <button type="button" disabled={busy} onClick={() => pick(best)}>Celebrate on {short(best.date)}</button>}
         </section>}
         {rest.map((o) => (
           <div key={o.id} className="ks-days-option">
-            <div><b>{dayOf(o.date)}</b><span>{o.from ? slotTime(o) : 'All day'}</span><strong>{countsText(o)}</strong><Bar o={o} asked={p.asked.length} />{says(o, false) && <span>{says(o, false)}</span>}</div>
+            <div><b>{dayOf(o.date)}</b><span>{o.from ? slotTime(o, o.date) : 'All day'}</span><strong>{countsText(o)}</strong><Bar o={o} asked={p.asked.length} />{says(o, false) && <span>{says(o, false)}</span>}</div>
             {p.canManage && <button type="button" disabled={busy} onClick={() => pick(o)}>Pick<span className="sr-only"> {dayOf(o.date)}</span></button>}
           </div>
         ))}

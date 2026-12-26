@@ -202,6 +202,17 @@ export function stampCurrency(db: Db): string | null {
   return isCurrency(code) ? code : null;
 }
 
+/** The name an admin typed for the household's place ("15:30 in {place}", ADR 0017), or null for none. */
+export function placeName(db: Db): string | null {
+  return db.select().from(t.setting).where(eq(t.setting.key, 'place_name')).get()?.value ?? null;
+}
+
+/** Names the household's place; null clears the name (the pages then name the zone's main city). */
+export function setPlaceName(db: Db, name: string | null): void {
+  if (name === null) db.delete(t.setting).where(eq(t.setting.key, 'place_name')).run();
+  else db.insert(t.setting).values({ key: 'place_name', value: name }).onConflictDoUpdate({ target: t.setting.key, set: { value: name } }).run();
+}
+
 export function setCurrency(db: Db, code: string | null): void {
   if (code === null) db.delete(t.setting).where(eq(t.setting.key, 'currency')).run();
   else db.insert(t.setting).values({ key: 'currency', value: code }).onConflictDoUpdate({ target: t.setting.key, set: { value: code } }).run();

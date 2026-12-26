@@ -291,7 +291,7 @@ paths:
     patch:
       tags: [household]
       operationId: editHousehold
-      summary: The household's currency (admins)
+      summary: The household's currency and place name (admins)
       requestBody:
         required: true
         content:
@@ -2263,8 +2263,11 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, addFromLink, timeZone, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
+      required: [mode, me, people, currency, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
       properties:
+        placeName:
+          description: 'The name an admin typed for the household''s place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone''s main city)'
+          type: [string, 'null']
         edgeName:
           description: 'homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household''s brand (default Homeward). null standalone'
           type: [string, 'null']
@@ -2276,7 +2279,7 @@ components:
           type: [string, 'null']
         guestLinks: { type: boolean, description: 'Whether people outside the household can open a link here (ADR 0009): standalone, or an edge that lets guests in (KEEPSAKE_EDGE_GUESTS)' }
         calendarLinks: { type: boolean, description: 'Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS)' }
-        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device''s' }
+        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device''s zone too where that shows another time (ADR 0017)' }
         addFromLink: { type: boolean, description: 'Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on)' }
         mode: { $ref: '#/components/schemas/Mode' }
         me: { $ref: '#/components/schemas/Person' }
@@ -2286,13 +2289,18 @@ components:
           type: [string, 'null']
 
     HouseholdPatch:
+      description: 'The currency, the place name, or both: at least one'
       type: object
       additionalProperties: false
-      required: [currency]
+      minProperties: 1
       properties:
         currency:
           type: [string, 'null']
           pattern: '^[A-Z]{3}$'
+        placeName:
+          description: 'The household''s place as clock times name it ("15:30 in {place}"); plain text, up to 60 characters; null or blank clears it'
+          type: [string, 'null']
+          maxLength: 60
 
     Settings:
       description: 'A person''s own settings (slice 0.2). Each is used from the slice that needs it; until then it is kept and read back only'
@@ -2985,12 +2993,13 @@ components:
     GuestPage:
       type: object
       additionalProperties: false
-      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, secondDeviceOn, reissued, timeZone, endsAt, opensLeft, sharedBy]
+      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, secondDeviceOn, reissued, timeZone, placeName, endsAt, opensLeft, sharedBy]
       properties:
+        placeName: { type: [string, 'null'], description: 'The household''s place as clock times name it (Household.placeName)' }
         endsAt: { description: 'When a share link ends (null: no limit of its own)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         opensLeft: { type: [integer, 'null'], minimum: 0, description: 'How many more visits it opens after this one (null: any number)' }
         sharedBy: { type: [string, 'null'], description: 'A share link: the first name of whoever made it' }
-        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day and time is written in it, whatever the device''s' }
+        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device''s zone too where that shows another time (ADR 0017)' }
         link: { $ref: '#/components/schemas/Id', description: 'The link''s id: the guest page names it in X-Keepsake-Link' }
         kind: { enum: [share, draw] }
         name: { type: [string, 'null'], description: 'The guest''s own name (claims wait for it)' }

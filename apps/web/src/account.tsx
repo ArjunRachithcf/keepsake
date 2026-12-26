@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { api, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
 import { currentZone, LANGUAGES } from '@keepsake/contracts';
 import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
-import { day, weekdayDate } from './format';
+import { day, deviceZone, weekdayDate, zoneName } from './format';
 import { useFreshSignIn } from './fresh';
 import { roleLabel, useHousehold } from './household';
 import { choosePersonLanguage, language, locale, t, useLocale } from './i18n';
@@ -63,10 +63,7 @@ export function AboutYou({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** This device's time zone, as the browser reports it under its current name (Kyiv, not Kiev; undefined where it reports none). */
-export const deviceZone = (): string | undefined => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return z ? currentZone(z) : undefined; } catch { return undefined; } };
-/** A time zone as a person reads it: its main city ("Atlantic/Reykjavik" is Reykjavik; "America/Argentina/Buenos_Aires" is Buenos Aires, Argentina). */
-export const zoneName = (zone: string) => zone.split('/').slice(1).reverse().join(', ').replace(/_/g, ' ') || zone.replace(/_/g, ' ');
+export { deviceZone, zoneName } from './format';
 
 /**
  * The time zones the browser knows, grouped by region (`Europe`, `America`, …), each once under its current name (the

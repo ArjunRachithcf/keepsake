@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { dateTime, day, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
+import { dateTime, day, deviceZone, fromZoned, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
 import { useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
@@ -17,13 +17,9 @@ import { DrawGuests } from './links';
 import { DrawStage, HoldToOpen } from './hold';
 import { t } from './i18n';
 
-/** An instant as the datetime-local field shows it (the browser's own time zone). */
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
+/** An instant as the datetime-local field shows it: typed in the device's zone, which the field names (ADR 0017). */
+const toLocalInput = (iso: string | null) => (iso ? toZoned(iso) : '');
+const fromLocalInput = (v: string) => (v ? fromZoned(v) : null);
 const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 /** How long the reveal plays (the orb that fills the card, and the name that springs out of it). */
@@ -264,6 +260,9 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
   const name = (pid: string) => household.people.find((p) => p.id === pid)?.name ?? 'Someone';
   const cur = household.currency;
   const inDraw = shownPeople.filter((p) => value.people.includes(p.id));
+  // the draw-together time is typed on this device's clock; where the household's reads another, both are said
+  const here = deviceZone();
+  const together = (() => { try { return value.together ? fromZoned(value.together) : null; } catch { return null; } })();
   const kids = inCelebration.filter((p) => p.role === 'kid');
   return (
     <>
@@ -295,7 +294,9 @@ export function DrawFields({ value, onChange, people, yearly, locked }: {
         </Field>
       )}
       {!locked && (
-        <Field label="Draw together" id={`${id}-t`} hint="Optional: nobody opens theirs before this time, so everyone opens at once.">
+        <Field label="Draw together" id={`${id}-t`} hint={<>{here && <b>{t('clock.yourTime', { zone: zoneName(here) })}. </b>}
+          Optional: nobody opens theirs before this time, so everyone opens at once.
+          {together && yourClock(together) !== null && <> {dateTime(together)}.</>}</>}>
           <input className="input" id={`${id}-t`} type="datetime-local" value={value.together} onChange={(e) => set({ together: e.target.value })} aria-describedby={`${id}-t-hint`} />
         </Field>
       )}

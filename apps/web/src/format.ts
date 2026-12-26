@@ -3,20 +3,40 @@
 // the day first for everyone. Where a language's own date does not put the day first (Malayalam: "2027 ഒക്‌ടോബർ 29"),
 // the parts are put day, month, year. The few words around them ("on 26 Nov", "14:30 to 19:00") are catalogue
 // messages, never pieces joined here.
+import { currentZone } from '@keepsake/contracts';
 import type { Celebration } from './api';
 import { locale, t } from './i18n';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-// Every instant is written in the household's time zone (KEEPSAKE_TZ, from the household or a guest's page), never
-// the device's: "You drew the names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are. Every
-// function also takes a zone of its own (ADR 0017), which wins over the household's.
+// Every day is the household's (KEEPSAKE_TZ, from the household or a guest's page), never the device's: "You drew the
+// names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are. Every clock time names its zone
+// (ADR 0017, slice 1.2): where the device's zone shows another time, both are written, "19:00 for you (15:30 in
+// Zurich)", and a time is typed in the device's zone (`fromZoned`). Every function also takes a zone of its own, which
+// wins over the household's.
 let zone: string | undefined;
-/** The household's time zone, once it is known (an unknown name leaves the device's). */
-export function setTimeZone(tz: string | null | undefined) {
+/** The name the admin typed for the household's place (`place_name`), or null for its zone's main city. */
+let placeTyped: string | null = null;
+/** The household's time zone, once it is known (an unknown name leaves the device's), and the name of its place. */
+export function setTimeZone(tz: string | null | undefined, place: string | null = null) {
   try { if (tz) new Intl.DateTimeFormat('en-GB', { timeZone: tz }); zone = tz ?? undefined; } catch { zone = undefined; }
+  placeTyped = place?.trim() || null;
 }
 export const timeZone = () => zone;
+
+/** A time zone as a person reads it: its main city ("Atlantic/Reykjavik" is Reykjavik; "America/Argentina/Buenos_Aires" is Buenos Aires, Argentina). */
+export const zoneName = (tz: string) => tz.split('/').slice(1).reverse().join(', ').replace(/_/g, ' ') || tz.replace(/_/g, ' ');
+/** The household's place as a clock time names it: "15:30 in {place}". */
+export const placeName = () => placeTyped ?? (zone ? zoneName(zone) : '');
+
+let deviceSet: string | undefined;
+/** This device's time zone, as the browser reports it under its current name (Kyiv, not Kiev; undefined where it reports none). */
+export const deviceZone = (): string | undefined => {
+  if (deviceSet) return deviceSet;
+  try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return z ? currentZone(z) : undefined; } catch { return undefined; }
+};
+/** Another device's zone for the tests (undefined: the browser's own again). */
+export const setDeviceZone = (tz: string | undefined) => { deviceSet = tz; };
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 /** One formatter per locale, options and zone, made once. */
@@ -44,7 +64,8 @@ function parts(d: string | Date, tz: string | undefined): Parts {
   } catch { return parts(x, undefined); }
   return { y: Number(f.year), m: Number(f.month) - 1, day: Number(f.day), wd: WEEKDAY_EN.indexOf(f.weekday!), h: Number(f.hour), min: Number(f.minute) };
 }
-const at = (d: string | Date, tz?: string) => parts(d, tz ?? zone);
+// without the household's zone, the device's (one a test set, else the browser's own)
+const at = (d: string | Date, tz?: string) => parts(d, tz ?? zone ?? deviceSet);
 
 const ORDER = ['day', 'month', 'year'];
 /** A calendar day (already in the right zone) written by `Intl` in the page's language, day first. */
@@ -91,18 +112,89 @@ export function day(d: string, now = new Date(), tz?: string): string {
   const p = at(d, tz);
   return written(p, p.y === at(now, tz).y ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
-/** "Fri, 25 Dec 2026, 18:00": an instant, in the household's time. */
+/**
+ * "Fri, 25 Dec 2026, 18:00": an instant. Where the device's zone shows another time than the household's, both:
+ * "Fri, 25 Dec 2026, 19:00 for you (15:30 in Zurich)". With a zone of its own, that zone's only.
+ */
 export function dateTime(iso: string, tz?: string): string {
-  return t('format.dateTime', { date: weekdayDate(iso, tz), time: clock(at(iso, tz)) });
+  if (tz) return t('format.dateTime', { date: weekdayDate(iso, tz), time: clock(at(iso, tz)) });
+  return twoClocks(iso, (p) => written(p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
 }
 
-/** The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May, 18:30"). */
+const sameDay = (a: Parts, b: Parts) => a.y === b.y && a.m === b.m && a.day === b.day;
+const shortDay = (p: Parts) => written(p, { day: 'numeric', month: 'short' });
+/** The instant in the device's zone and in the household's, or null where both read the same (or the household's is not known). */
+function zonesDiffer(iso: string | Date): { mine: Parts; theirs: Parts } | null {
+  if (!zone) return null;
+  const mine = parts(iso, deviceZone());
+  const theirs = parts(iso, zone);
+  return sameDay(mine, theirs) && mine.h === theirs.h && mine.min === theirs.min ? null : { mine, theirs };
+}
+/**
+ * An instant as a clock time, with the day `dateOf` writes in front when it is given: once where the zones agree, else
+ * "{mine} for you ({theirs} in {place})". Where the two days differ, each time carries its day ("24 Dec, 23:30").
+ */
+function twoClocks(iso: string | Date, dateOf?: (p: Parts) => string): string {
+  const z = zonesDiffer(iso);
+  const write = (p: Parts, date?: (p: Parts) => string) => (date ? t('format.dateTime', { date: date(p), time: clock(p) }) : clock(p));
+  if (!z) return write(at(iso), dateOf);
+  const apart = !sameDay(z.mine, z.theirs);
+  return t('clock.both', { mine: write(z.mine, dateOf ?? (apart ? shortDay : undefined)), theirs: write(z.theirs, apart ? shortDay : undefined), place: placeName() });
+}
+/** Whether this device's clock reads another time than the household's at an instant (now without one). */
+export const clockDiffers = (instant: string | Date = new Date()) => zonesDiffer(instant) !== null;
+/** "18:00", or "19:00 for you (15:30 in Zurich)" where the device's zone shows another time. */
+export const clockAt = (iso: string | Date) => twoClocks(iso);
+/** The device's time of an instant ("04:30", or "24 Dec, 18:00" where its day is not the household's), or null where the zones agree. */
+export function yourClock(iso: string | Date): string | null {
+  const z = zonesDiffer(iso);
+  return z ? (sameDay(z.mine, z.theirs) ? clock(z.mine) : t('format.dateTime', { date: shortDay(z.mine), time: clock(z.mine) })) : null;
+}
+
+/** The hour of the morning batch on the household's clock (the server's BATCH_HOUR, questions.ts). */
+export const BATCH_HOUR = 8;
+/** When the morning batch comes on a day (the household's today without one): "08:00", or "14:30 for you (08:00 in Zurich)". */
+export function batchTime(on?: string): string {
+  if (!zone) return clock({ h: BATCH_HOUR, min: 0 });
+  return clockAt(fromZoned(`${on ?? today()}T${two(BATCH_HOUR)}:00`, zone));
+}
+
+/**
+ * "2026-12-24T19:00" (as a datetime-local field holds it) read in a zone (the device's without one), as an instant.
+ * A time that summer time skips (02:30 on the morning clocks go forward) is the moment an hour later, as a browser
+ * takes it; one that happens twice (clocks go back) is the first.
+ */
+export function fromZoned(local: string, tz?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  if (!m) throw new RangeError(`not a local time: ${local}`);
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const wanted = Date.UTC(y, mo - 1, d, h, mi);
+  const where = tz ?? deviceZone();
+  const offset = (ms: number) => { const p = parts(new Date(ms), where); return Date.UTC(p.y, p.m, p.day, p.h, p.min) - Math.floor(ms / 60_000) * 60_000; };
+  // the zone's offset three hours either side of the wall time: the earlier one first, so a doubled time is its first
+  const before = offset(wanted - 3_600_000 * 3);
+  const after = offset(wanted + 3_600_000 * 3);
+  const first = wanted - before;
+  if (offset(first) === before) return new Date(first).toISOString();
+  const second = wanted - after;
+  if (offset(second) === after) return new Date(second).toISOString();
+  // a skipped time: read with the offset before the change, which lands as far past the change as it was typed
+  return new Date(first).toISOString();
+}
+/** An instant as a datetime-local field holds it ("2026-12-24T19:00") in a zone (the device's without one). */
+export function toZoned(iso: string, tz?: string): string {
+  const p = parts(iso, tz ?? deviceZone());
+  return `${p.y}-${two(p.m + 1)}-${two(p.day)}T${two(p.h)}:${two(p.min)}`;
+}
+
+/** The last day something works that ends at an instant ("16 May"); with the time when that is within two days ("16 May, 18:30", both zones' where they differ). */
 export function until(iso: string, now = new Date(), tz?: string): string {
   const p = at(iso, tz);
   const on = (x: Date) => longDay(today(x, tz), today(now, tz));
   if (p.h === 0 && p.min === 0) return on(new Date(Date.parse(iso) - 1));
   if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return on(new Date(iso));
-  return t('format.dateTime', { date: on(new Date(iso)), time: clock(p) });
+  if (tz) return t('format.dateTime', { date: on(new Date(iso)), time: clock(p) });
+  return twoClocks(iso, (x) => longDay(`${x.y}-${two(x.m + 1)}-${two(x.day)}`, today(now)));
 }
 /** "today", "yesterday", or "on 26 Nov". */
 export function ago(d: string, now = new Date(), tz?: string): string {
@@ -151,8 +243,20 @@ export function monthDays(m: string): { date: string; column: number }[] {
   return Array.from({ length: n }, (_, i) => { const date = `${m}-${two(i + 1)}`; return { date, column: ((at(date).wd + 6) % 7) + 1 }; });
 }
 
-/** "14:30 to 19:00" */
-export const slotTime = (s: { from: string | null; to: string | null }) => t('format.slot', { from: s.from ?? '', to: s.to ?? '' });
+/**
+ * "14:30 to 19:00", on the household's clock. Given its day, where this device's clock reads another time, both:
+ * "18:00 to 22:30 for you (14:30 to 19:00 in Zurich)" (ADR 0017; a celebration's own zone comes with slice 3.8).
+ */
+export function slotTime(s: { from: string | null; to: string | null }, date?: string): string {
+  const theirs = t('format.slot', { from: s.from ?? '', to: s.to ?? '' });
+  if (!date || !zone || !s.from || !s.to) return theirs;
+  const from = fromZoned(`${date}T${s.from}`, zone);
+  const z = zonesDiffer(from);
+  if (!z) return theirs;
+  const to = parts(fromZoned(`${date}T${s.to}`, zone), deviceZone());
+  const mine = t('format.slot', { from: clock(z.mine), to: clock(to) });
+  return t('clock.both', { mine: sameDay(z.mine, z.theirs) ? mine : t('format.dateTime', { date: shortDay(z.mine), time: mine }), theirs, place: placeName() });
+}
 /** "16th" */
 export const ordinal = (n: number) => t('format.ordinal', { n });
 /** "Alex, Robin and Sam", as the page's language lists names. */

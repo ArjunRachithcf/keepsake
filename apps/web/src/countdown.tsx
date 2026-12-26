@@ -1,8 +1,10 @@
 // The days until the next celebration. Once a day the number rolls over from yesterday's; on the day itself the header is
-// deep teal and orbs go up behind it. What has rolled is kept on this device.
+// deep teal and orbs go up behind it. What has rolled is kept on this device. The days are the household's: where this
+// device's day is another, a line under the number says whose day it counts on (ADR 0017).
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Large } from './blocks';
-import { inDays, today } from './format';
+import { deviceZone, inDays, longDay, placeName, timeZone, today } from './format';
+import { t } from './i18n';
 import { play, still } from './motion';
 
 const KEY = 'keepsake.rolled';
@@ -16,8 +18,20 @@ export function firstToday(id: string, now = today()): boolean {
 
 const SIZE = { max: 88, wide: 180 };
 
+/**
+ * Where this device's day is not the household's (ADR 0017): "Counted on the day in Zurich, where it is 24 December.",
+ * since the days are counted on the household's; null where the two days are one.
+ */
+export function countedIn(now = new Date()): string | null {
+  const zone = timeZone();
+  const theirs = today(now);
+  const mine = today(now, deviceZone() ?? zone);
+  return zone && mine !== theirs ? t('clock.countedIn', { place: placeName(), date: longDay(theirs, theirs) }) : null;
+}
+
 export function Countdown({ id, days }: { id: string; days: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  const counted = countedIn();
   const [rolling, setRolling] = useState(false);
   useLayoutEffect(() => { if (!still() && firstToday(id)) setRolling(true); }, [id]);
   useLayoutEffect(() => {
@@ -32,10 +46,13 @@ export function Countdown({ id, days }: { id: string; days: number }) {
     return () => { live = false; a.cancel(); };
   }, [rolling]);
   return (
-    <div ref={ref} className={`ks-reel${rolling ? ' is-rolling' : ''}`}>
-      {rolling && <div className="ks-reel-was" aria-hidden="true"><Large {...SIZE}>{untilWords(days + 1)}</Large></div>}
-      <Large as="p" {...SIZE}>{untilWords(days)}</Large>
-    </div>
+    <>
+      <div ref={ref} className={`ks-reel${rolling ? ' is-rolling' : ''}`}>
+        {rolling && <div className="ks-reel-was" aria-hidden="true"><Large {...SIZE}>{untilWords(days + 1)}</Large></div>}
+        <Large as="p" {...SIZE}>{untilWords(days)}</Large>
+      </div>
+      {counted && <p className="ks-reel-zone">{counted}</p>}
+    </>
   );
 }
 

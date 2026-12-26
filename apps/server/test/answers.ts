@@ -122,7 +122,8 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
 /**
  * A snapshot with the changes later slices made on purpose to the same answers, each named here (the snapshot file is
  * never rewritten). Slice 1.13: a kid's parent (`letsPhotos` is that same test, `managesKid`) may set the kid's
- * birthdate, signed in or not, so `setsBirthday` reads true wherever `letsPhotos` does.
+ * birthdate, signed in or not, so `setsBirthday` reads true wherever `letsPhotos` does. Slice 1.2: the household's
+ * answer and a guest's page name the household's place right after its zone (`placeName`, null until an admin names it).
  */
 export function sinceSnapshot(snapshot: string): string {
   const walk = (v: unknown): void => {
@@ -130,6 +131,13 @@ export function sinceSnapshot(snapshot: string): string {
     if (!v || typeof v !== 'object') return;
     const o = v as Record<string, unknown>;
     if (o.role === 'kid' && o.letsPhotos === true && 'setsBirthday' in o) o.setsBirthday = true;
+    if (typeof o.timeZone === 'string' && !('placeName' in o) && ('addFromLink' in o || 'opensLeft' in o)) {
+      const after = Object.keys(o).slice(Object.keys(o).indexOf('timeZone') + 1);
+      const moved = after.map((k) => [k, o[k]] as const);
+      for (const k of after) delete o[k];
+      o.placeName = null;
+      for (const [k, x] of moved) o[k] = x;
+    }
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as unknown;
