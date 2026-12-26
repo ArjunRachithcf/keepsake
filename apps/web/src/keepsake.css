@@ -562,7 +562,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
   .ks-blocks:not(.is-strips) > .ks-strip { order: 2; flex: 1 0 100%; padding: 12px var(--k-side); }
   .ks-blocks.is-people > .ks-block { min-height: 240px; }
   .ks-blocks.is-people > .is-size-0 { flex-basis: 100%; min-height: 300px; }
-  /* a name in a tile beside others wraps between its words and fits the tile, not the screen: "Luc Venkataraman" is
+  /* a name in a tile beside others wraps between its words and fits the tile, not the screen: "Ida Vandermeulen" is
      whole at 150% zoom (slice 0.7c) */
   .ks-blocks.is-people > .ks-block { container-type: inline-size; }
   .ks-blocks.is-people > .ks-block .ks-large { white-space: normal; text-wrap: balance; overflow-wrap: break-word; font-size: min(var(--wide), 100cqi / var(--w) / 0.58); }
@@ -695,7 +695,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-year h2 small { display: block; font-size: 0.875rem; line-height: 1.4286; }
 .ks-year h2.is-now { font-weight: 700; color: var(--k-link); }
 .ks-year li > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
-/* a long word ("Venkataraman's") breaks inside the card, never widens the column past the screen: break-word does not
+/* a long word ("Vandermeulen's") breaks inside the card, never widens the column past the screen: break-word does not
    lower a word's min-content as anywhere did, so the card and its words may be narrower than it (slice 0.7c) */
 .ks-date { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 1px; min-height: 66px; padding: 11px 14px; border-radius: 20px; text-decoration: none; font-size: 1rem; line-height: 1.25; }
 .ks-date b { font-size: 1.1875rem; line-height: 1.2106; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: break-word; hyphens: auto; }

@@ -13,8 +13,8 @@ const at = (e: Element, r: DOMRect) => { e.getBoundingClientRect = () => r; };
 /** A page with its header, and a tile whose name is `tileLines` lines of 40 px type; the header's is one line of 80 px. */
 function scene(tileLines: number) {
   document.body.innerHTML = `
-    <a class="ks-block" href="/family/luc"><span class="ks-large" style="font-size: 40px; line-height: 1.02">Luc Venkataraman</span><span class="ks-block-sub">Your cousin</span></a>
-    <div class="ks-page" id="main"><div class="ks-hero"><div class="ks-inner"><h1 class="ks-large" style="font-size: 80px; line-height: 1.02">Luc Venkataraman</h1><p class="ks-block-title">Your cousin</p></div></div></div>`;
+    <a class="ks-block" href="/family/ida"><span class="ks-large" style="font-size: 40px; line-height: 1.02">Ida Vandermeulen</span><span class="ks-block-sub">Your cousin</span></a>
+    <div class="ks-page" id="main"><div class="ks-hero"><div class="ks-inner"><h1 class="ks-large" style="font-size: 80px; line-height: 1.02">Ida Vandermeulen</h1><p class="ks-block-title">Your cousin</p></div></div></div>`;
   const block = document.querySelector<HTMLElement>('.ks-block')!, page = document.querySelector<HTMLElement>('.ks-page')!;
   at(block, rect(700, 400, 360, 240));
   at(block.querySelector('.ks-large')!, rect(728, 520, 300, 41 * tileLines));
@@ -41,7 +41,7 @@ describe('a person\'s tile unfolding into their page', () => {
     const { block, page, hero, name } = scene(2);
     const parts = folded(page, block);
     const twin = hero.querySelector<HTMLElement>('.ks-fold-name')!;
-    expect(twin.textContent).toBe('Luc Venkataraman');
+    expect(twin.textContent).toBe('Ida Vandermeulen');
     expect(twin.getAttribute('aria-hidden')).toBe('true');
     // in the header, moved to the tile's top: where the tile's name is, as wide, in its type, free to wrap
     expect(twin.style.position).toBe('absolute');

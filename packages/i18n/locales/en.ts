@@ -14,7 +14,7 @@ const messages = {
   'tab.wishes': 'Wishes',
   'tab.family': 'Family',
   'tab.year': 'Year',
-  // the plus's words on a screen narrower than about 1000 px; the long label ("Add a wish for Mila’s birthday") stays
+  // the plus's words on a screen narrower than about 1000 px; the long label ("Add a wish for Robin’s birthday") stays
   // its accessible name (App.tsx, adding.tsx)
   'plus.wish': 'Add a wish',
   'plus.suggest': 'Suggest a wish',

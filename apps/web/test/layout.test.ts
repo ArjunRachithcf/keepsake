@@ -21,9 +21,9 @@ const decl = (body: string, prop: string) => new RegExp(`(?:^|;)\\s*${prop}\\s*:
 describe('the plus below about 1000 px', () => {
   const run = () => undefined;
   it('shows short words with the long label as its name', () => {
-    const html = renderToStaticMarkup(h(PlusButton, { plus: { label: 'Suggest a wish for Luc Venkataraman', short: 'Suggest a wish', run } }));
-    expect(html).toContain('aria-label="Suggest a wish for Luc Venkataraman"');
-    expect(html).toContain('<span class="ks-plus-long">Suggest a wish for Luc Venkataraman</span>');
+    const html = renderToStaticMarkup(h(PlusButton, { plus: { label: 'Suggest a wish for Ida Vandermeulen', short: 'Suggest a wish', run } }));
+    expect(html).toContain('aria-label="Suggest a wish for Ida Vandermeulen"');
+    expect(html).toContain('<span class="ks-plus-long">Suggest a wish for Ida Vandermeulen</span>');
     expect(html).toContain('<span class="ks-plus-short">Suggest a wish</span>');
   });
   it('has one set of words where there is no short label', () => {
@@ -95,7 +95,7 @@ describe('the year', () => {
 
 describe('a word longer than its column', () => {
   // overflow-wrap: break-word, unlike anywhere, leaves a word's min-content whole: a grid or flex item holding it must be
-  // free to be narrower than the word, or "Venkataraman's" widens the year past a 360 px phone (slice 0.7c review)
+  // free to be narrower than the word, or "Vandermeulen's" widens the year past a 360 px phone (slice 0.7c review)
   it('breaks inside a year card, which never widens its column', () => {
     const card = all.find((r) => r.sel === '.ks-date' && !r.at.length)!;
     expect(decl(card.body, 'min-width')).toBe('0');
@@ -127,7 +127,7 @@ describe('a Family tile beside others', () => {
     expect(all.some((x) => x.sel === '.ks-blocks.is-people > .ks-block' && /container-type:\s*inline-size/.test(x.body))).toBe(true);
   });
   it('is given its longest word as well as its whole length', () => {
-    const html = renderToStaticMarkup(h(Large, { max: 72 }, 'Luc Venkataraman'));
+    const html = renderToStaticMarkup(h(Large, { max: 72 }, 'Ida Vandermeulen'));
     expect(html).toContain('--n:16');
     expect(html).toContain('--w:12');
     expect(renderToStaticMarkup(h(Large, { max: 72 }, 'Mia'))).toContain('--w:3');

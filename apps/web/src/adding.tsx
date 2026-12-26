@@ -11,7 +11,7 @@ import { Sheet } from './ui';
 import { WishForm } from './wish-form';
 
 /** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px, where the
- *  long label ("Suggest a wish for Luc Venkataraman") would push the tabs over the back button (slice 0.7c). */
+ *  long label ("Suggest a wish for Ida Vandermeulen") would push the tabs over the back button (slice 0.7c). */
 export interface Plus { label: string; short?: string; run: () => void }
 interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number;
   /** Opens a new celebration's form; it lands on its page, where `made` is its id until the page has `landed`. */
