@@ -21,6 +21,7 @@ import { Icon } from './icons';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
 import { useTilt } from './tilt';
+import { Toasts } from './toast';
 import { applyPersonLanguage, LocaleProvider, signedOutLanguage, t, useLocale, type MessageKey } from './i18n';
 
 const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: MessageKey }[] = [
@@ -32,9 +33,10 @@ const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: Mess
 const tabOf = (r: Route) => (r.tab === 'household' ? 'family' : r.tab);
 
 // The language around everything, the early screens (an error, the sign-in, a guest's page) included: a change of it
-// draws the whole app again in the new one (i18n/index.tsx).
+// draws the whole app again in the new one (i18n/index.tsx). The toast too is around every screen, a guest's page
+// included (toast.tsx).
 export function App() {
-  return <LocaleProvider><ConfirmHost><Keepsake /></ConfirmHost></LocaleProvider>;
+  return <LocaleProvider><ConfirmHost><Keepsake /></ConfirmHost><Toasts /></LocaleProvider>;
 }
 
 function Keepsake() {

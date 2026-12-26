@@ -15,6 +15,20 @@ const messages = {
   'tab.family': 'Family',
   'tab.year': 'Year',
 
+  // toasts: what just happened, in a sentence (toast.tsx and where it is used)
+  'toast.undo': 'Undo',
+  'toast.see': 'See',
+  'toast.added': 'Added to {list}.',
+  'toast.addedAnyTime': 'Added to your wishes for any time.',
+  'toast.addedFor': 'Added to {name}’s wishes.',
+  'toast.suggested': 'Suggested. {names} says yes or no.',
+  'toast.profileSaved': 'Sizes and likes saved.',
+  'toast.birthdaySaved': 'Birthday saved.',
+  'toast.currencySaved': 'Currency saved.',
+  'toast.linkMade': 'Link made for {label}.',
+  'toast.addressMade': 'New address made for {label}.',
+  'toast.linkKept': 'The link for {label} works longer now.',
+
   // people as the reader reads them (household.tsx)
   'person.you': 'You',
   'person.someone': 'Someone',

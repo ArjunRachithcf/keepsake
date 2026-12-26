@@ -8,6 +8,7 @@ import { addDays, longDay, monthDays, setTimeZone, today } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { linkIn, nameInLink } from '../src/shop-link';
 import { Sheet } from '../src/ui';
+import { currentToast, dismissToast } from '../src/toast';
 import { startDay, WhenSheet } from '../src/when';
 import { WishForm } from '../src/wish-form';
 
@@ -137,6 +138,32 @@ describe('adding from a link', () => {
     // Back goes a step back, with what was said still there
     act(() => button(/^Back/).click());
     expect(field(/Paste a link/).value).toBe('A red kite');
+  });
+});
+
+describe('a new wish says where it went (slice 0.6)', () => {
+  afterEach(() => { act(() => dismissToast()); });
+  it('in a toast with See once it is saved, after its sheet is told to close', async () => {
+    answer = async (url) => (url === '/api/wishes' ? { status: 201, body: { id: 'w_kite' } } : { status: 201 });
+    const done = vi.fn(() => { expect(currentToast()).toBeNull(); });
+    show(done); await wait(20);
+    type(field(/Paste a link/), 'A red kite');
+    act(() => button(/^Next/).click());
+    act(() => button(/^Add to Christmas/).click());
+    await wait(10);
+    expect(done).toHaveBeenCalledOnce();
+    expect(currentToast()?.text).toBe('Added to Christmas.');
+    expect(currentToast()?.action?.label).toBe('See');
+  });
+
+  it('says nothing when the save fails', async () => {
+    answer = async (url) => (url === '/api/wishes' ? { status: 500, body: { error: 'no' } } : { status: 201 });
+    show(); await wait(20);
+    type(field(/Paste a link/), 'A green kite');
+    act(() => button(/^Next/).click());
+    act(() => button(/^Add to Christmas/).click());
+    await wait(10);
+    expect(currentToast()).toBeNull();
   });
 });
 

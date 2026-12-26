@@ -23,6 +23,8 @@ import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
+import { toast } from '../toast';
+import { t } from '../i18n';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person } = useHousehold();
@@ -211,7 +213,7 @@ function ProfileForm({ personId, profile, onDone }: { personId: string; profile:
       parsed.push({ label: m[1]!.trim(), value: m[2]!.trim() });
     }
     if (!guard.start()) return;
-    try { await api(`/people/${personId}/profile`, { method: 'PUT', body: { sizes: parsed, likes: lines(likes), pleaseNo: lines(pleaseNo) } }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
+    try { await api(`/people/${personId}/profile`, { method: 'PUT', body: { sizes: parsed, likes: lines(likes), pleaseNo: lines(pleaseNo) } }); onDone(); toast({ text: t('toast.profileSaved') }); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   return (
     <form onSubmit={save} noValidate>
