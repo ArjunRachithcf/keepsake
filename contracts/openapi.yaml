@@ -2873,7 +2873,7 @@ components:
     GuestLink:
       type: object
       additionalProperties: false
-      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, secondOpenedAt, revokedAt, reissuedAt, reissueCount, endsAt, maxOpens, opensUsed, ended, askedOn, until, holds]
+      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, secondOpenedAt, revokedAt, reissuedAt, reissueCount, endsAt, maxOpens, opensUsed, ended, askedOn, until, holds, madeBy, revokedBy]
       properties:
         endsAt: { description: 'A share link: when it ends (null: no limit of its own)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         maxOpens: { type: [integer, 'null'], minimum: 1, description: 'How many visits it opens (null: any number)' }
@@ -2895,14 +2895,28 @@ components:
         revokedAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         reissuedAt: { description: 'When it last got a new address (null: never)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         reissueCount: { type: integer, minimum: 0, description: 'How many new addresses it got' }
+        madeBy: { description: 'Who made it (null: no longer in the household)', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        revokedBy: { description: 'Who stopped it (null: not stopped, stopped with its draw, or no longer in the household)', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
 
     ShareUntil:
       type: object
       additionalProperties: false
-      required: [day, celebration]
+      required: [day, celebration, soon]
       properties:
         day: { $ref: '#/components/schemas/Day', description: 'The last day' }
         celebration: { type: [string, 'null'], description: 'The celebration it is a week after (null: none coming, so 30 days)' }
+        soon:
+          description: 'The person''s celebrations in the next 30 days (household time), soonest first: a link that ends before one is warned about'
+          type: array
+          items: { $ref: '#/components/schemas/SoonCelebration' }
+
+    SoonCelebration:
+      type: object
+      additionalProperties: false
+      required: [name, day]
+      properties:
+        name: { type: string }
+        day: { $ref: '#/components/schemas/Day', description: 'Its next day, as the person knows it' }
 
     LinkLimitsInput:
       type: object

@@ -2232,12 +2232,23 @@ export interface components {
             reissuedAt: components["schemas"]["DateTime"] | null;
             /** @description How many new addresses it got */
             reissueCount: number;
+            /** @description Who made it (null: no longer in the household) */
+            madeBy: components["schemas"]["PersonRef"] | null;
+            /** @description Who stopped it (null: not stopped, stopped with its draw, or no longer in the household) */
+            revokedBy: components["schemas"]["PersonRef"] | null;
         };
         ShareUntil: {
             /** @description The last day */
             day: components["schemas"]["Day"];
             /** @description The celebration it is a week after (null: none coming, so 30 days) */
             celebration: string | null;
+            /** @description The person's celebrations in the next 30 days (household time), soonest first: a link that ends before one is warned about */
+            soon: components["schemas"]["SoonCelebration"][];
+        };
+        SoonCelebration: {
+            name: string;
+            /** @description Its next day, as the person knows it */
+            day: components["schemas"]["Day"];
         };
         LinkLimitsInput: {
             lasts?: components["schemas"]["LinkLasts"];

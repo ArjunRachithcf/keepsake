@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+// A stopped link and the end a new one gets (slice 1.5): a stopped link reads as stopped, names who stopped it and has
+// no actions; each row says whose wishes it shares (where the list does not) and who made it; "Shared by link" is
+// hidden while guests cannot come in, unless a link there still stands; the make-link sheet says the day a link of
+// your own ends and warns when the end comes before one of the person's celebrations in the next 30 days.
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GuestLink, Household, ShareUntil } from '../src/api';
+import { addDays, today } from '../src/format';
+import { HouseholdContext } from '../src/household';
+import { setLocale } from '../src/i18n';
+import { LinksList, ShareLinks } from '../src/links';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const wait = (ms = 0) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+const page = () => (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+
+const anne = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true };
+const leo = { id: 'p_leo', name: 'Léo', role: 'adult', managers: [], signsIn: true };
+const ada = { id: 'p_ada', name: 'Ada', role: 'adult', managers: [], signsIn: true };
+const household = (over: Record<string, unknown> = {}) => ({
+  me: anne, people: [anne, leo, ada], currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'UTC', placeName: null, guestLinks: true, ...over,
+}) as unknown as Household;
+
+const NOW = new Date().toISOString();
+const usual = (over: Partial<ShareUntil> = {}): ShareUntil => ({ day: addDays(today(), 7), celebration: 'Ada’s birthday', soon: [], ...over });
+const link = (over: Partial<GuestLink> = {}): GuestLink => ({
+  id: 'l_1', kind: 'share', label: 'Godmother', guestName: null, person: { id: 'p_ada', name: 'Ada' }, celebration: null, lastDay: null,
+  createdAt: NOW, openedAt: null, secondOpenedAt: null, revokedAt: null, reissuedAt: null, reissueCount: 0, endsAt: null, maxOpens: 20,
+  opensUsed: 0, ended: null, askedOn: null, until: usual(), holds: 0, madeBy: { id: 'p_leo', name: 'Léo' }, revokedBy: null, ...over,
+});
+
+let root: Root;
+let links: GuestLink[];
+beforeEach(() => {
+  document.body.innerHTML = '';
+  const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  links = [];
+  vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links }) }));
+});
+afterEach(async () => { act(() => root.unmount()); vi.unstubAllGlobals(); await setLocale('en'); });
+const render = async (el: React.ReactElement, over: Record<string, unknown> = {}) => {
+  await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: household(over), reload: async () => undefined } }, el)); });
+  await wait();
+};
+const buttons = () => [...document.querySelectorAll('button')].map((b) => b.textContent ?? '');
+
+describe('a stopped link', () => {
+  it('reads as stopped, says by whom, sits below the links that stand and has no actions', async () => {
+    links = [link({ id: 'l_stop', label: 'Neighbours', revokedAt: NOW, revokedBy: { id: 'p_leo', name: 'Léo' } }), link({ id: 'l_live' })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Stopped today by Léo: it opens nothing now.');
+    const rows = [...document.querySelectorAll('li.ks-link')].map((r) => r.getAttribute('data-row'));
+    expect(rows).toEqual(['l_live', 'l_stop']);
+    const stopped = document.querySelector('li[data-row="l_stop"]')!;
+    await act(async () => { stopped.querySelector<HTMLButtonElement>('.ks-link-row')!.click(); });
+    expect(stopped.textContent).toContain('not opened yet');
+    expect(stopped.querySelector('.ks-link-actions')).toBeNull();
+    expect([...stopped.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Stop the link for Neighbours');
+  });
+
+  it('stopped by the reader, or with its draw (nobody named)', async () => {
+    links = [link({ id: 'l_a', revokedAt: NOW, revokedBy: { id: 'p_anne', name: 'Anne' } }), link({ id: 'l_b', kind: 'draw', person: null, celebration: { id: 'c_x', name: 'Christmas' }, revokedAt: NOW, revokedBy: null })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Stopped today by you: it opens nothing now.');
+    expect(page()).toContain('Stopped today: it opens nothing now.');
+  });
+
+  it('in French', async () => {
+    await setLocale('fr');
+    links = [link({ revokedAt: NOW, revokedBy: { id: 'p_leo', name: 'Léo' } })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Arrêté aujourd’hui par Léo : il n’ouvre plus rien.');
+    expect(page()).toContain('Souhaits d’Ada · par Léo');
+  });
+});
+
+describe('whose link it is', () => {
+  it('in the household\'s list: whose wishes, and by whom ("by you" for one\'s own)', async () => {
+    links = [link({ id: 'l_1' }), link({ id: 'l_2', label: 'Uncle', madeBy: { id: 'p_anne', name: 'Anne' } }), link({ id: 'l_3', kind: 'draw', person: null, celebration: { id: 'c_x', name: 'Christmas' }, label: 'Cousin' })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    expect(page()).toContain('Ada’s wishes · by Léo');
+    expect(page()).toContain('Ada’s wishes · by you');
+    expect(page()).toContain('The draw for Christmas · by Léo');
+  });
+
+  it('on the person\'s page the list names them already: only who made it', async () => {
+    links = [link()];
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }));
+    const row = document.querySelector('li.ks-link')!.textContent ?? '';
+    expect(row).toContain('by Léo');
+    expect(row).not.toContain('Ada’s wishes');
+  });
+});
+
+describe('"Shared by link" while guests cannot come in', () => {
+  it('is hidden when no link there stands', async () => {
+    links = [link({ revokedAt: NOW })];
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }), { guestLinks: false });
+    expect(page()).not.toContain('Shared by link');
+    expect(page()).not.toContain('lets guests in');
+  });
+
+  it('shows a link that still stands, to stop it, and says why no new one is made', async () => {
+    links = [link()];
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }), { guestLinks: false });
+    expect(page()).toContain('Shared by link');
+    expect(page()).toContain('lets guests in');
+    expect(buttons()).not.toContain('Make a link');
+  });
+
+  it('shows as before while guests can come in', async () => {
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }));
+    expect(page()).toContain('Shared by link');
+    expect(buttons().some((b) => b.includes('Make a link'))).toBe(true);
+  });
+});
+
+describe('the end a new link gets', () => {
+  const open = async (u: ShareUntil) => {
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: u }));
+    const make = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Make a link'))!;
+    await act(async () => { make.click(); });
+    await wait();
+  };
+  const choose = async (title: string) => {
+    const label = [...document.querySelectorAll('label.ks-choice')].find((l) => l.textContent?.startsWith(title))!;
+    await act(async () => { label.querySelector('input')!.click(); });
+  };
+
+  it('warns when the usual end comes before a celebration in the next 30 days, and 30 days puts it right', async () => {
+    const xmas = addDays(today(), 20);
+    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(today(), 0) }, { name: 'Christmas', day: xmas }] }));
+    expect(page()).toMatch(/This ends before Christmas on \d+ \w+\. Choose a later end\?/);
+    const later = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Make it 30 days')!;
+    await act(async () => { later.click(); });
+    expect(page()).not.toContain('This ends before');
+    expect(page()).toMatch(/It works until \d+ \w+\./);
+    const checked = document.querySelector<HTMLInputElement>('label.ks-choice input:checked')!;
+    expect(checked.closest('label')!.textContent).toContain('Your own');
+  });
+
+  it('says nothing when no celebration comes after the end, nor for a quick look', async () => {
+    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(today(), 0) }] }));
+    expect(page()).not.toContain('This ends before');
+    await act(async () => { root.unmount(); });
+    const host = document.createElement('div'); document.body.innerHTML = ''; document.body.append(host); root = createRoot(host);
+    await open(usual({ soon: [{ name: 'Christmas', day: addDays(today(), 3) }], day: addDays(today(), 1) }));
+    expect(page()).toContain('This ends before Christmas');
+    await choose('A quick look');
+    expect(page()).not.toContain('This ends before');
+  });
+
+  it('a link of your own for 7 days, with a celebration in 10: the day it ends and the warning', async () => {
+    await open(usual({ day: addDays(today(), 40), celebration: 'Ada’s birthday', soon: [{ name: 'Christmas', day: addDays(today(), 10) }] }));
+    expect(page()).not.toContain('This ends before');
+    await choose('Your own');
+    expect(page()).toContain('This ends before Christmas');
+    expect(page()).toMatch(/It works until \d+ \w+\./);
+  });
+});

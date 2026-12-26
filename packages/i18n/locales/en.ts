@@ -419,6 +419,21 @@ const messages = {
   'draw.tapToSee': 'Tap to see who you drew',
   'draw.hiddenTitle': 'Hidden again',
   'draw.hiddenSub': 'Only you know.',
+  // guest links on the household's side (links.tsx, slice 1.5): who a link's row is about and who made it, a link
+  // someone stopped (no actions any more), and the end a new link gets on the make-link sheet. {name} is a person's or
+  // a celebration's name, {when} "today", "yesterday" or "on 26 Nov" (never last in a sentence: a short month may end
+  // in a full stop), {day} a day written large ("24 December")
+  'links.wishesOf': '{name}’s wishes',
+  'links.drawOf': 'The draw for {name}',
+  'links.by': 'by {name}',
+  'links.byYou': 'by you',
+  'links.stopped': 'Stopped {when}: it opens nothing now.',
+  'links.stoppedBy': 'Stopped {when} by {name}: it opens nothing now.',
+  'links.stoppedByYou': 'Stopped {when} by you: it opens nothing now.',
+  'links.worksUntil': 'It works until {day}.',
+  // {name} is one of the person's celebrations in the next 30 days that the chosen end comes before, on {day}
+  'links.endsBefore': 'This ends before {name} on {day}. Choose a later end?',
+  'links.laterEnd': 'Make it 30 days',
 } as const;
 
 /** Every key of the catalogues: English's. */
