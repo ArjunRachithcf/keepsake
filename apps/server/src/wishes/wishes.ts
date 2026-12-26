@@ -5,7 +5,10 @@
 // - A kid's manager adds one for the kid: listed.
 // - Anyone else adds one for someone: a suggestion, which the person (or a kid's manager) approves or declines.
 //   A kid's approval of a suggestion still waits for a manager.
-// - A kid's change to a listed wish of theirs sends it back to their manager.
+// - A kid's change to a listed wish of theirs keeps it listed (slice 1.13, ADR 0018; parents are told from 4.6b).
+// - A kid's removal of their own wish keeps it, and its claims, as state 'removed' (slice 1.13, ADR 0018): gone for the
+//   kid and every giver at once, the same whether or not anyone claimed it; their keepers see it under "Removed by
+//   {kid}" and may put it back. Anyone else's removal deletes, as before.
 import { and, asc, count, eq, inArray, max } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
@@ -39,7 +42,9 @@ export interface WishInput {
 /**
  * Who may see a wish (before any claim exists; claims come with M2 and are cut in the view layer). Every state has its
  * branch: a tombstone (declined, removed, offlist: ADR 0019, 0021) is seen by nobody until the slice that writes it
- * says who sees it (5.1, 1.13, 5.5), so no answer can carry one before then.
+ * says who sees it (5.1, 1.13, 5.5), so no answer can carry one before then. A removed wish (1.13) stays unseen here,
+ * by its keepers too: they read it only as a `RemovedWish` (`removedFor`), never as a wish, so no answer carries the
+ * state 'removed' and no route that takes a wish reaches one.
  */
 export function canSee(db: Db, me: Person, w: Wish): boolean {
   switch (w.state) {
@@ -161,8 +166,9 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
   if (patch.celebrationId !== undefined) checkFor(db, w.personId, celebrationId);
   const price = patch.priceMinor === undefined ? {} : priced(db, patch.priceMinor, w);
-  // A kid's change to a listed wish goes back to a manager before others see it again.
-  const state: WishState = w.state === 'listed' && me.role === 'kid' && me.id === w.personId ? 'awaiting_parent' : w.state;
+  // A kid's change to a listed wish keeps it listed (slice 1.13, ADR 0018): sending it back to a parent hid it from
+  // its givers. The earlier text and the parents' notice come with 4.6b.
+  const state: WishState = w.state;
   db.update(t.wish).set({
     name: patch.name?.trim() ?? w.name,
     link: patch.link === undefined ? w.link : patch.link,
@@ -175,10 +181,77 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   return getWish(db, id)!;
 }
 
+/**
+ * Removes a wish. A kid's removal of their own (listed, or waiting for a parent) keeps it as state 'removed', with its
+ * claims, group gift, shares and picture, and says when and by whom (slice 1.13, ADR 0018): what the kid and every
+ * giver read afterwards is the same whether or not anyone had claimed it. Anyone else's removal deletes it.
+ */
 export function removeWish(db: Db, me: Person, id: string): void {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_remove_not_yours');
+  if (me.role === 'kid' && me.id === w.personId && (w.state === 'listed' || w.state === 'awaiting_parent')) {
+    const now = new Date().toISOString();
+    db.update(t.wish).set({ state: 'removed', removedAt: now, removedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
+    return;
+  }
   db.delete(t.wish).where(eq(t.wish.id, id)).run();
+}
+
+/**
+ * Who sees a removed wish, and may put it back: whoever keeps its person (a kid's parents; the admins when none is
+ * set), never the person themselves (slice 1.13). Everyone else reads it as no wish at all.
+ */
+export function seesRemoved(db: Db, me: Person, w: Wish): boolean {
+  if (w.state !== 'removed' || w.personId === me.id) return false;
+  const owner = getPerson(db, w.personId);
+  return Boolean(owner && keeps(db, me, owner));
+}
+
+/** The removed wishes of a person the viewer keeps, most recently removed first; none for anyone else. */
+export function removedFor(db: Db, me: Person, personId: string): Wish[] {
+  return db.select().from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'))).all()
+    .filter((w) => seesRemoved(db, me, w))
+    .sort((a, b) => (b.removedAt ?? '').localeCompare(a.removedAt ?? '') || a.id.localeCompare(b.id));
+}
+
+/**
+ * "Put it back" (slice 1.13): a keeper lists a removed wish again, its claims and shares as they were. It takes a new
+ * place at the end of the list (a tombstone's old position is not kept, ADR 0021) and needs room on it; a wish for a
+ * celebration its person is no longer in comes back as any time. A keeper's putting back is their yes, so a wish removed
+ * while it waited for a parent comes back listed. 404 for anyone who does not see it, as for a missing wish.
+ */
+export function restoreWish(db: Db, me: Person, id: string): Wish {
+  const w = getWish(db, id);
+  if (!w || !seesRemoved(db, me, w)) throw new Refused(404, 'no_such_wish');
+  checkRoom(db, w.personId);
+  const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
+  db.update(t.wish).set({
+    state: 'listed', removedAt: null, removedBy: null, position: nextPosition(db, w.personId), celebrationId,
+    updatedAt: new Date().toISOString(),
+  }).where(eq(t.wish.id, id)).run();
+  return getWish(db, id)!;
+}
+
+/** How long a removed wish with nothing given on it is kept (ADR 0018). */
+export const REMOVED_DAYS = 30;
+
+/**
+ * Deletes the removed wishes whose 30 days are over and that carry no claim and no group gift (ADR 0018): a claim,
+ * group gift, share or thank-you goes with its wish (ON DELETE CASCADE), so one with a gift on it stays as long as the
+ * gift does. Returns how many went.
+ */
+export function purgeRemoved(db: Db, now: Date): number {
+  const before = new Date(now.getTime() - REMOVED_DAYS * 86_400_000).toISOString();
+  const old = db.select({ id: t.wish.id, removedAt: t.wish.removedAt }).from(t.wish).where(eq(t.wish.state, 'removed')).all()
+    .filter((w) => w.removedAt !== null && w.removedAt <= before).map((w) => w.id);
+  if (!old.length) return 0;
+  const held = new Set([
+    ...db.select({ id: t.claim.wishId }).from(t.claim).where(inArray(t.claim.wishId, old)).all().map((r) => r.id),
+    ...db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(inArray(t.groupGift.wishId, old)).all().map((r) => r.id),
+  ]);
+  const go = old.filter((id) => !held.has(id));
+  if (go.length) db.delete(t.wish).where(inArray(t.wish.id, go)).run();
+  return go.length;
 }
 
 export function approveWish(db: Db, me: Person, id: string): Wish {

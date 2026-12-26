@@ -813,14 +813,34 @@ describe('a wish moved out of a draw guest\'s reach (review L-a)', () => {
   });
 });
 
-describe('a wish waiting for a parent stays within a guest\'s reach', () => {
-  it('a kid\'s change sends her wish back to a parent: the guest\'s claim stays, and is theirs again once approved', async () => {
+describe('a wish waiting for a parent, or removed by a kid, stays within a guest\'s reach', () => {
+  it('a kid\'s change keeps her wish listed (slice 1.13): the guest\'s claim stays theirs throughout', async () => {
     const h = await home();
     await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
     await ok(as(h, 'mia').send('PATCH', '/api/wishes/w_mia_bike', { note: 'A blue one' }));
-    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()!.state).toBe('awaiting_parent');
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()!.state).toBe('listed');
+    expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike')).toMatchObject({ note: 'A blue one', gift: { claims: [expect.objectContaining({ mine: true })] } });
+  });
+
+  it('one waiting for a parent (from before 1.13) keeps the guest\'s claim, theirs again once approved', async () => {
+    const h = await home();
+    await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
+    h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await ok(as(h, 'alex').send('PATCH', '/api/wishes/w_alex_tent', { note: 'Any change settles guests\' claims' }));
     expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.guestId, c.state])).toEqual([['l_gM', 'claimed']]);
     await ok(as(h, 'sam').send('POST', '/api/wishes/w_mia_bike/approve'));
+    expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true })]);
+  });
+
+  it('a kid\'s removal: gone from the guest\'s page, the claim kept through every change, theirs again once a parent puts it back', async () => {
+    const h = await home();
+    await ok(as(h, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await ok(as(h, 'mia').send('DELETE', '/api/wishes/w_mia_bike'));
+    expect((await as(h, 'gM').get('/api/guest')).body).not.toContain('w_mia_bike');
+    expect((await as(h, 'gM').send('DELETE', '/api/guest/wishes/w_mia_bike/claim')).statusCode).toBe(404);
+    await ok(as(h, 'alex').send('PATCH', '/api/wishes/w_alex_tent', { note: 'Any change settles guests\' claims' }));
+    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => [c.guestId, c.state])).toEqual([['l_gM', 'claimed']]);
+    await ok(as(h, 'sam').send('POST', '/api/wishes/w_mia_bike/restore'));
     expect((await as(h, 'gM').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === 'w_mia_bike').gift.claims).toEqual([expect.objectContaining({ mine: true })]);
   });
 });

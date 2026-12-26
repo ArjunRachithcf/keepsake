@@ -388,7 +388,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Your birthdate (only the person; a parent for a kid who has never signed in; both modes)
+         * A birthdate (the person; for a kid, the kid's parents too, signed in or not; both modes)
          * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it). It is not cleared again, and the celebration is not removed (ADR 0007).
          */
         put: operations["setBirthday"];
@@ -540,7 +540,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Removes a wish (same people as changing it) */
+        /**
+         * Removes a wish (same people as changing it)
+         * @description A kid's removal of their own wish keeps it, with its claims and shares, as removed (slice 1.13): gone for the kid and every giver at once, the same whether or not anyone claimed it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it.
+         */
         delete: operations["removeWish"];
         options?: never;
         head?: never;
@@ -564,6 +567,28 @@ export interface paths {
         post?: never;
         /** Takes a wish's picture off */
         delete: operations["removePicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wishes/{wishId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
+         * @description It is listed again, at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included, and for a wish that is not removed.
+         */
+        post: operations["restoreWish"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2652,6 +2677,17 @@ export interface components {
             wishes: components["schemas"]["Wish"][];
             /** @description Whether the caller keeps this person's list and profile */
             keeps: boolean;
+            /** @description Wishes this kid removed, most recent first, to put back: only for whoever keeps the kid (never the kid), and only when there is one; absent otherwise */
+            removed?: components["schemas"]["RemovedWish"][];
+        };
+        RemovedWish: {
+            id: components["schemas"]["Id"];
+            name: string;
+            /** @description What it was for; null for any time */
+            celebration: components["schemas"]["CelebrationRef"] | null;
+            /** @description Who removed it (the kid); null if they are no longer here */
+            removedBy: components["schemas"]["PersonRef"] | null;
+            removedOn: components["schemas"]["Day"];
         };
         Home: {
             /** @description Someone born on the same day would like one celebration, waiting for the caller's yes (their own, or their kid's) */
@@ -3842,6 +3878,32 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    restoreWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listed again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wish"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     approveWish: {

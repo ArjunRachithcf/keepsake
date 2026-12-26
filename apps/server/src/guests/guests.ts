@@ -486,7 +486,8 @@ export function guestGiving(db: Db, l: GuestLink, ring: Keyring, wishId: string)
  * else, or the wish moved out of what their link reaches (to another celebration than a draw guest's, review L-a). A
  * claim only made goes; a bought or given one stays, with nobody's name. Run by the changing request (never a
  * person's reading one), after the change or, for `going`, before it. A wish waiting for a parent stays within reach:
- * it comes back as it was (Gate surprise M1: a kid's edit never costs a guest their reservation).
+ * it comes back as it was (Gate surprise M1: a kid's edit never costs a guest their reservation). So does one a kid
+ * removed (slice 1.13): a keeper may put it back, with the guest's claim as it was.
  *
  * A draw guest's claim that a live draw or a veil covers (the guest and the wish's person in it, the claim made up to
  * its day) never goes, whatever happened (Gate surprise M1): it stays, unnamed as every claim between a draw's people
@@ -529,7 +530,7 @@ export function settleGuestClaims(db: Db, ring: Keyring, today: string, tz: stri
     const r = reached(c.guestId!);
     if (r === 'keep') continue;
     const w = getWish(db, c.wishId);
-    if (w && (w.state === 'awaiting_parent' || covered(w.personId, c.guestId!, c.createdAt))) continue;
+    if (w && (w.state === 'awaiting_parent' || w.state === 'removed' || covered(w.personId, c.guestId!, c.createdAt))) continue;
     if (w && r && w.personId === r.personId && (r.celebrationId === null || w.celebrationId === null || w.celebrationId === r.celebrationId)) continue;
     if (c.state === 'claimed') db.delete(t.claim).where(eq(t.claim.id, c.id)).run();
     else db.update(t.claim).set({ guestId: null, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();

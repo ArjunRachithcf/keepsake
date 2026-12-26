@@ -118,3 +118,21 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
     await built.app.close();
   }
 }
+
+/**
+ * A snapshot with the changes later slices made on purpose to the same answers, each named here (the snapshot file is
+ * never rewritten). Slice 1.13: a kid's parent (`letsPhotos` is that same test, `managesKid`) may set the kid's
+ * birthdate, signed in or not, so `setsBirthday` reads true wherever `letsPhotos` does.
+ */
+export function sinceSnapshot(snapshot: string): string {
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (o.role === 'kid' && o.letsPhotos === true && 'setsBirthday' in o) o.setsBirthday = true;
+    Object.values(o).forEach(walk);
+  };
+  const all = JSON.parse(snapshot) as unknown;
+  walk(all);
+  return JSON.stringify(all, null, 1);
+}

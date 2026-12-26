@@ -5,11 +5,11 @@
 // admin removes someone here, on their own page. On a desktop: the list on the left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
-import { api, message, type Celebration, type PersonPage, type Profile, type Size, type Wish } from '../api';
+import { api, message, type Celebration, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, type Tone } from '../blocks';
-import { since } from '../format';
+import { ago, since } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -119,6 +119,7 @@ export function Person({ id }: { id: string }) {
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={!current} />)}
             {!self && <AddRow label={addLabel} onClick={suggest} />}
           </Group>
+          {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} removed={page.removed} onChanged={load} />}
           {page.questions && <QuestionsGroup name={p.name} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
@@ -155,6 +156,40 @@ export function Person({ id }: { id: string }) {
         {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
+  );
+}
+
+/**
+ * What a kid removed from their list, for whoever keeps the kid (slice 1.13): each with "Put it back", which lists it
+ * again with anything someone was getting for it as it was. The server sends it to those keepers only.
+ */
+function RemovedGroup({ kid, removed, onChanged }: { kid: string; removed: RemovedWish[]; onChanged: () => Promise<unknown> }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, guard] = useBusy();
+  const putBack = async (w: RemovedWish) => {
+    if (!guard.start()) return;
+    setError(null);
+    try {
+      await api(`/wishes/${w.id}/restore`, { method: 'POST' });
+      await onChanged();
+      toast({ text: t('removed.backToast', { wish: w.name, name: kid }) });
+    } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <Group title={t('removed.title', { name: kid })} footer={t('removed.foot', { name: kid })}>
+      {removed.map((w) => (
+        <li className="row" key={w.id} data-row={w.id}>
+          <span className="row-main">
+            <span className="row-title">{w.name}</span>
+            <span className="row-sub">{w.celebration ? t('removed.subFor', { list: w.celebration.name, when: ago(w.removedOn) }) : t('removed.subAny', { when: ago(w.removedOn) })}</span>
+          </span>
+          <span className="row-trail">
+            <button type="button" className="btn btn-sm" disabled={busy} aria-label={t('removed.putBackLabel', { wish: w.name, name: kid })} onClick={() => void putBack(w)}>{t('removed.putBack')}</button>
+          </span>
+        </li>
+      ))}
+      {error && <li className="row"><span className="row-error" role="alert">{error}</span></li>}
+    </Group>
   );
 }
 

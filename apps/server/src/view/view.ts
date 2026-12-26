@@ -27,7 +27,7 @@ import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKi
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, canApprove, canEdit, canSee, getWish, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -593,6 +593,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     },
     personPage: (id: string, f: ListFor): Viewed<api.PersonPage> => {
       const p = mustGetPerson(db, id);
+      // What a kid removed (slice 1.13), for whoever keeps them: never as a wish, so no answer carries 'removed'.
+      const removed = removedFor(db, viewer, p.id).map((w): api.RemovedWish => ({
+        id: w.id, name: w.name, celebration: celebrationRef(w.celebrationId), removedBy: ref(w.removedBy),
+        removedOn: dayOfInstant(cfg.timezone, w.removedAt ?? w.updatedAt),
+      }));
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
@@ -605,6 +610,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         // Only for someone giving to them: absent (never read) for the person and for kids.
         ...(givesTo(viewer, p.id) ? { questions: questionsOf(p.id) } : {}),
         ...(seesIdeas(viewer, p.id) ? { ideas: ideasOf(p.id) } : {}),
+        ...(removed.length ? { removed } : {}),
       });
     },
     celebrations: (): Viewed<api.Celebrations> => {

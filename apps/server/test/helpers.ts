@@ -93,7 +93,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   setWishOrder: { personId: 'p_alex' },
   getPicture: { wishId: 'w_alex_tent' }, setPicture: { wishId: 'w_alex_tent' }, removePicture: { wishId: 'w_alex_tent' }, guestPicture: { wishId: 'w_sam_book' }, letOwnPhotos: { personId: 'p_leo' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
-  approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' },
+  approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' }, restoreWish: { wishId: 'w_leo_removed' },
   removePasskey: { passkeyId: 'pk2' }, endSessions: { personId: 'p_mia' }, resetPasskeys: { personId: 'p_leo' }, cancelPasskeyReset: { personId: 'p_leo' },
   claimWish: { wishId: 'w_sam_book' }, editClaim: { wishId: 'w_sam_book' }, unclaimWish: { wishId: 'w_sam_book' },
   nameOnGift: { wishId: 'w_robin_scarf' },

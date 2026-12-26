@@ -6,6 +6,7 @@
 // - a draw whose reveal date has come, to its people and its host;
 // - gifts that reached their person (the day after the celebration, as their thank-yous show them), to that person
 //   and, for a kid, the kid's parents.
+// It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018).
 // Each notice is made once (notices/notices.ts noticeId), so running it again, or after a restart, adds nothing. A
 // batch missed (the server was off at 08:00) runs at the next start the same day; the questions and thank-yous of the
 // last week are caught up too, the reminders only on their day.
@@ -21,6 +22,7 @@ import { household, managesKid, type Person } from '../household/people';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
 import { latestDraws, isRevealed, participantsOf } from '../draws/draws';
 import { KEEP_DAYS, pruneNotices, tell } from '../notices/notices';
+import { purgeRemoved } from '../wishes/wishes';
 
 /** A celebration's own people are reminded this many days before it. */
 export const REMIND_DAYS = 7;
@@ -97,6 +99,7 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     }
 
     pruneNotices(db, addDays(day, -KEEP_DAYS));
+    purgeRemoved(db, now);
     db.insert(t.jobRun).values({ name: JOB, day, at: now.toISOString() }).onConflictDoNothing().run();
   });
   return [...told];

@@ -1,7 +1,8 @@
 // Every wish state, one by one (slice 0.3c, ADR 0019, 0021): who may see it (`canSee`), whether it counts toward the
 // 300-wish cap and a new wish's position, and what the owner's, a kid's, a keeper's, another grown-up's and a guest's
-// answers carry. The tombstones (declined, removed, offlist) are allowed by the database from `enum_rebuild` on and
-// written by nothing yet: until their slices, nobody sees one, no route reaches one, and they take no room and no place.
+// answers carry. The tombstones (declined, removed, offlist) are allowed by the database from `enum_rebuild` on: none
+// is seen as a wish, no route that takes a wish reaches one, and they take no room and no place. 'removed' (a kid's
+// removal, slice 1.13) reaches one answer only: the kid's page, for whoever keeps the kid, as a `RemovedWish`.
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -145,7 +146,17 @@ describe('the answers, state by state', () => {
     }
     const bodies = await everything();
     const seenBy = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k.split(' ')[0]!);
-    if (isTombstone(state)) {
+    if (state === 'removed') {
+      // Only on a kid's page, to whoever keeps the kid (Sam keeps Mia; Leo has no parent set, so the admin Alex keeps
+      // him), never to the kid, in no other answer; on a grown-up's list, to nobody.
+      const keepers: Record<string, string[]> = { p_alex: [], p_sam: [], p_mia: ['p_sam'], p_leo: ['p_alex'] };
+      for (const id of ids) {
+        const owner = id.split('_').slice(2, 4).join('_');
+        const where = Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k);
+        expect(where, id).toEqual(keepers[owner]!.flatMap((k) => [`${k} /api/people/${owner}`, `${k} /api/people/${owner}?for=any`]));
+        for (const k of where) expect(bodies[k]).not.toContain('"state":"removed"');
+      }
+    } else if (isTombstone(state)) {
       // In no answer, the owner's, a kid's, a keeper's and the guest's included.
       for (const id of ids) expect(seenBy(id), id).toEqual([]);
     } else {

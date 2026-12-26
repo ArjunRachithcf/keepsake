@@ -150,7 +150,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   };
   const remove = async () => {
     if (!wish) return;
-    if (!(await ask({ title: `Remove “${wish.name}”?`, body: 'It goes from every list it is on. This cannot be undone.', confirm: 'Remove', dismiss: 'Keep it', destructive: true }))) return;
+    // A kid's own wish is kept for whoever looks after their list to put back (slice 1.13); anyone else's goes for good.
+    const kept = me.role === 'kid' && wish.personId === me.id;
+    if (!(await ask({ title: `Remove “${wish.name}”?`, body: kept ? t('wish.removeKept') : 'It goes from every list it is on. This cannot be undone.', confirm: 'Remove', dismiss: 'Keep it', destructive: true }))) return;
     if (!guard.start()) return; setError(null);
     try { await api(`/wishes/${wish.id}`, { method: 'DELETE' }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };

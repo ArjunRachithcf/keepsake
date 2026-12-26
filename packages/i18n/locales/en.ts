@@ -41,6 +41,19 @@ const messages = {
   'toast.pricesInSaved': 'Saved: prices in {currency}.',
   'toast.pricesInFamily': 'Saved: prices in the family’s currency.',
 
+  // what a kid removed from their list, on the kid's page for whoever keeps the kid (pages/Person.tsx, slice 1.13);
+  // {name} is the kid's name, {wish} the wish's, {list} a celebration's name, {when} "today", "yesterday" or "on 26 Nov"
+  // (never last in a sentence: a short month may end in a full stop)
+  'removed.title': 'Removed by {name}',
+  'removed.foot': '{name} took these off their list. Nothing anyone is getting for them is lost: put one back and it is on the list again, as it was.',
+  'removed.subFor': 'Removed {when}, for {list}.',
+  'removed.subAny': 'Removed {when}, for any time.',
+  'removed.putBack': 'Put it back',
+  'removed.putBackLabel': 'Put {wish} back on {name}’s list',
+  'removed.backToast': '{wish} is back on {name}’s list.',
+  // a kid removing their own wish (wish-form.tsx): only kids read it, so it is written for them
+  'wish.removeKept': 'It goes from your list. The grown-ups who look after your list can put it back.',
+
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
   'account.aboutYouSub': 'Sizes, likes and birthday',

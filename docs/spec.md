@@ -38,7 +38,7 @@ admin. Lessons kept in §10.
 | Object | Meaning |
 |---|---|
 | **Wish** | Belongs to the person it is for. Name, optional link, price (household currency, no default; in the currency it was typed in since 2026-12-25, §12), quantity, note, *most wanted*. **For one celebration or for any time** (ADR 0007). Added by the person, a manager, or as a suggestion by anyone |
-| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a parent does for a kid who has never signed in). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
+| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a kid's parent can set or correct a kid's, 2026-12-26, §16). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
 | **A celebration's list** (for a person) | Their wishes for that celebration plus their any-time wishes. A wish given once is gone everywhere |
 | **Suggestion** | A wish someone else adds for you: you approve or decline it |
 | **Idea** | A gift idea an adult keeps **for** a person, shared with the other givers, never shown to that person |
@@ -346,6 +346,10 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   an edit keeps the earlier text, a declined suggestion can be brought back.
 - A kid's removal never destroys a gift someone already claimed or bought: the giver's claim stays, and givers are
   told at the morning batch that it is off the list.
+- First built (1.13, 2026-12-26): a kid's removal keeps the wish as removed, gone for the kid and every giver at once;
+  the kid's parents see "Removed by {kid}" on the kid's page with "Put it back", which brings back the claims as they
+  were; a kid's edit keeps a wish listed; a parent may correct a kid's birthdate. The notices (parents, givers) come
+  with 4.6.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

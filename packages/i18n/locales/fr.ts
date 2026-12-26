@@ -37,6 +37,15 @@ export const fr: Catalogue<Messages> = {
     'toast.pricesInSaved': 'Enregistré. Les prix s’affichent en {currency}.',
     'toast.pricesInFamily': 'Enregistré. Les prix s’affichent dans la devise de la famille.',
 
+    'removed.title': 'Retirés par {name}',
+    'removed.foot': '{name} les a retirés de sa liste. Rien de ce qu’on prépare pour cette personne n’est perdu : remettez-en un et il revient sur la liste, tel qu’il était.',
+    'removed.subFor': 'Retiré {when}, pour {list}.',
+    'removed.subAny': 'Retiré {when}, pour toute occasion.',
+    'removed.putBack': 'Remettre',
+    'removed.putBackLabel': 'Remettre « {wish} » sur la liste {name, de}',
+    'removed.backToast': '« {wish} » est de nouveau sur la liste {name, de}.',
+    'wish.removeKept': 'Il disparaît de ta liste. Les adultes qui s’occupent de ta liste peuvent le remettre.',
+
     'account.aboutYou': 'À propos de vous',
     'account.aboutYou@kid': 'À propos de toi',
     'account.aboutYouSub': 'Tailles, goûts et anniversaire',

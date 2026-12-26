@@ -126,6 +126,8 @@ function settleDue(db: Db, today: string): void {
   db.transaction((tx) => {
     for (const c of due) {
       const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
+      // A removed wish's claim waits (slice 1.13): it is still due once a keeper puts the wish back.
+      if (w.state === 'removed') continue;
       // updated_at too: a gift given since the names were drawn holds a re-draw back (draws.ts giftBought).
       tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: occasionOf(w, c.giveOn!, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
@@ -145,6 +147,9 @@ function computeRevealed(db: Db, today: string): Revealed {
   const latch: { claims: string[]; groups: string[] } = { claims: [], groups: [] };
   for (const w of wishes) {
     const g = gifts.get(w.id)!;
+    // A wish a kid removed (slice 1.13) reaches nobody while it is removed, unless its person already had it: what the
+    // kid reads is the same whether or not anyone had claimed it. Put back, it reveals as any wish does.
+    if (w.state === 'removed' && !g.group?.revealedOn && !g.claims.some((c) => c.revealedOn)) continue;
     const done: Given[] = g.group ? (isOver(w, g.group, cal, today) ? [g.group] : []) : g.claims.filter((c) => isOver(w, c, cal, today));
     if (!done.length) continue;
     if (g.group && !g.group.revealedOn) latch.groups.push(g.group.wishId);

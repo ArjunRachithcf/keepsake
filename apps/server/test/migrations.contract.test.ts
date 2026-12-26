@@ -233,7 +233,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       // And enum_rebuild (0017), which comes after it in drizzle/, adds question.kind.
       const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency', question: 'kind' };
-      const after = Object.fromEntries(Object.entries(everyRow(now)).map(([table, rows]) => [table, NEW[table]
+      const after = Object.fromEntries(Object.entries(everyRow(now, LATER)).map(([table, rows]) => [table, NEW[table]
         ? rows.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o[NEW[table]!]; return JSON.stringify(o); }).sort() : rows]));
       expect(after).toEqual(before);
       expect(now.prepare('select id, price_currency from wish order by id').all()).toEqual([{ id: 'w1', price_currency: 'CHF' }, { id: 'w2', price_currency: null }]);
@@ -270,7 +270,7 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0017 comes next
       const now = openDb(file).$client;
-      const after = everyRow(now);
+      const after = everyRow(now, LATER);
       // Every question so far is anonymous; nothing else changed, in any table.
       expect(now.prepare('select id, kind from question order by id').all()).toEqual([{ id: 'q1', kind: 'anonymous' }, { id: 'q2', kind: 'anonymous' }]);
       after.question = after.question!.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o.kind; return JSON.stringify(o); }).sort();
@@ -290,6 +290,31 @@ describe('migrations', () => {
       // notice.kind and audit.action are checked in TypeScript from now on (ADR 0021): the database takes a later kind.
       expect(() => now.prepare("update notice set kind = 'later_kind'").run()).not.toThrow();
       expect(() => now.prepare("update audit set action = 'later_action'").run()).not.toThrow();
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0018 (kid_removal) adds who removed a wish and when, empty on every row, keeping every row; removing that person keeps the wish', () => {
+    const { file, cleanup } = head(17);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("update wish set state = 'removed' where id = 'w2'").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0018 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now, LATER)).toEqual(before);
+      expect(now.prepare('select id, removed_at, removed_by from wish order by id').all()).toEqual([{ id: 'w1', removed_at: null, removed_by: null }, { id: 'w2', removed_at: null, removed_by: null }]);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      // Who removed it is a person; when they go, the wish stays, with nobody named.
+      now.prepare("update wish set removed_at = '2026-12-01T10:00:00.000Z', removed_by = 'k1' where id = 'w2'").run();
+      expect(() => now.prepare("update wish set removed_by = 'nobody' where id = 'w2'").run()).toThrow(/FOREIGN KEY/);
+      now.prepare("delete from person where id = 'k1'").run();
+      expect(now.prepare("select state, removed_at, removed_by from wish where id = 'w2'").get()).toEqual({ state: 'removed', removed_at: '2026-12-01T10:00:00.000Z', removed_by: null });
       now.close();
     } finally {
       cleanup();
@@ -449,11 +474,14 @@ function rebuildSql(db: Database.Database, table: string): string[] {
 }
 
 /** Every row of every table, in a fixed order (the database's content, whatever its row ids). */
-function everyRow(db: Database.Database): Record<string, string[]> {
+function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}): Record<string, string[]> {
   const tables = db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%' order by name").all() as { name: string }[];
   const out: Record<string, string[]> = {};
   for (const { name } of tables) {
-    const rows = (db.prepare(`select * from "${name}"`).all() as Record<string, unknown>[]).map((r) => JSON.stringify(r, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v))).sort();
+    const rows = (db.prepare(`select * from "${name}"`).all() as Record<string, unknown>[]).map((r) => {
+      for (const c of leaveOut[name] ?? []) delete r[c];
+      return JSON.stringify(r, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v));
+    }).sort();
     if (rows.length) out[name] = rows;
   }
   return out;
@@ -466,6 +494,9 @@ function everyRow(db: Database.Database): Record<string, string[]> {
  * every ON DELETE SET NULL column that points at them (a wish's celebration and `was_for`, an answer's wish, a merged
  * birthday, a guest's question).
  */
+/** Columns that migrations after 0017 add, empty on every row they find: left out when 0016 and 0017 are compared. */
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by'] };
+
 function seedChildren(c: Database.Database) {
   const at = '2026-11-01T10:00:00.000Z';
   c.prepare("insert into person (id, name, role, created_at, admin_since) values ('p1','A','admin',?,?),('p2','B','adult',?,null),('k1','C','kid',?,null)").run(at, at, at, at);
@@ -476,6 +507,10 @@ function seedChildren(c: Database.Database) {
   wish.run('w1', 'p1', 'c1', 'Kite', 0, at, at, null, 'pic1');
   wish.run('w2', 'p1', null, 'Bike', 1, at, at, 'c0', null);
   c.prepare("insert into wish_picture (wish_id, jpeg) values ('w1', x'ffd8ffd9')").run();
+  // Who removed a wish (kid_removal, 0018), where the database has the column: a link to person, kept by a rebuild.
+  if ((c.prepare("select count(*) n from pragma_table_info('wish') where name = 'removed_by'").get() as { n: number }).n) {
+    c.prepare("update wish set removed_at = ?, removed_by = 'p2' where id = 'w2'").run(at);
+  }
   c.prepare("insert into guest_link (id, kind, person_id, label, token_hash, created_by, approved_at, created_at) values ('g1','share','p1','Gran','h1','p2',?,?)").run(at, at);
   c.prepare("insert into guest_session (id, link_id, device_hash, created_at, last_seen_at, expires_at) values ('gs1','g1','d1',?,?,?)").run(at, at, at);
   const claim = c.prepare("insert into claim (id, wish_id, giver_id, guest_id, quantity, state, created_at, updated_at) values (?,?,?,?,1,'claimed',?,?)");
@@ -539,6 +574,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0015_people_settings': { sha256: '52fae2984e309549576316693e96d7e488c9cf320df1b60fec17140c18092228', when: 1798222056797 },
   '0016_money_columns': { sha256: '71b19a1aa3938820f195ed0434f4e24012eac33db9c1c85c0659a565167f442e', when: 1798225941803 },
   '0017_enum_rebuild': { sha256: 'ce71b8440bef26b637649c9f551b279d181f32d54bfc53993f6d9ee893ee85da', when: 1798227047497 },
+  '0018_kid_removal': { sha256: '3cc3afc0e098b8c85e865e3a5734c5b9f9b92c56127e54271150f1c0efa7e4f2', when: 1798273188659 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

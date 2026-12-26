@@ -40,6 +40,12 @@ export function wishRoutes(api: Router, data: Data) {
 
   api.delete('/wishes/:wishId', (r) => data.wishes.remove(r, r.params.wishId));
 
+  // "Put it back": a keeper lists a wish a kid removed again (slice 1.13).
+  api.post('/wishes/:wishId/restore', (r) => {
+    data.wishes.restore(r, r.params.wishId);
+    return data.view(r).wish(r.params.wishId);
+  });
+
   api.post('/wishes/:wishId/approve', (r) => {
     data.wishes.approve(r, r.params.wishId);
     return data.view(r).wish(r.params.wishId);

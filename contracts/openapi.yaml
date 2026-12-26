@@ -448,7 +448,7 @@ paths:
     put:
       tags: [household]
       operationId: setBirthday
-      summary: Your birthdate (only the person; a parent for a kid who has never signed in; both modes)
+      summary: A birthdate (the person; for a kid, the kid's parents too, signed in or not; both modes)
       description: >-
         A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one
         made by hand before becomes it). It is not cleared again, and the celebration is not removed (ADR 0007).
@@ -660,6 +660,10 @@ paths:
       tags: [wishes]
       operationId: removeWish
       summary: Removes a wish (same people as changing it)
+      description: >-
+        A kid's removal of their own wish keeps it, with its claims and shares, as removed (slice 1.13): gone for the kid
+        and every giver at once, the same whether or not anyone claimed it; whoever keeps the kid sees it in the person
+        page's `removed` and may put it back. Anyone else's removal deletes it.
       responses:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -704,6 +708,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /wishes/{wishId}/restore:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    post:
+      tags: [wishes]
+      operationId: restoreWish
+      summary: Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
+      description: >-
+        It is listed again, at the end of the list; for a celebration the kid is no longer in, any time. Not found for
+        anyone who does not keep the kid, the kid included, and for a wish that is not removed.
+      responses:
+        '200':
+          description: Listed again
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wish' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /wishes/{wishId}/approve:
     parameters:
@@ -3417,6 +3442,21 @@ components:
         celebrations: { type: array, description: 'Coming up, with this person in them (the chips)', items: { $ref: '#/components/schemas/Celebration' } }
         wishes: { type: array, description: 'Theirs that the caller may see, filtered by `for`', items: { $ref: '#/components/schemas/Wish' } }
         keeps: { type: boolean, description: 'Whether the caller keeps this person''s list and profile' }
+        removed:
+          description: 'Wishes this kid removed, most recent first, to put back: only for whoever keeps the kid (never the kid), and only when there is one; absent otherwise'
+          type: array
+          items: { $ref: '#/components/schemas/RemovedWish' }
+
+    RemovedWish:
+      type: object
+      additionalProperties: false
+      required: [id, name, celebration, removedBy, removedOn]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        celebration: { description: 'What it was for; null for any time', anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
+        removedBy: { description: 'Who removed it (the kid); null if they are no longer here', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        removedOn: { $ref: '#/components/schemas/Day' }
 
     Home:
       type: object

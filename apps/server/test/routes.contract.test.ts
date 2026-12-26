@@ -20,6 +20,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
   let guest: Record<string, string>;
   beforeAll(async () => {
     db = withM4(withDraws(household()));
+    // A wish Leo removed (slice 1.13), for the admin to put back: nobody is set for Leo, so the admins keep him.
+    db.insert(t.wish).values({ id: 'w_leo_removed', personId: 'p_leo', name: 'A yo-yo', state: 'removed', position: 3, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', removedAt: '2026-11-02T10:00:00.000Z', removedBy: 'p_leo' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');
     guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, today('UTC')).device}`, 'x-keepsake-link': 'l_sam' };
     // Egress on, with stand-ins: a shop that answers a page, and push services that accept every push (nothing leaves).

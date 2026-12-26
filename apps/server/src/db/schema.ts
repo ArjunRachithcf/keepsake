@@ -256,6 +256,13 @@ export const wish = sqliteTable('wish', {
    * household's currency. CHECK `wish_price_currency` (from `enum_rebuild`): a price and its currency come together.
    */
   priceCurrency: text('price_currency'),
+  /**
+   * When a kid removed it, and who (slice 1.13, ADR 0018): set with state 'removed', cleared when a keeper puts it back.
+   * A removed wish with no claim and no group gift is purged 30 days after `removed_at` (jobs/morning.ts); one with a
+   * claim or a group gift stays as long as they do. Never sent but in a keeper's "Removed by {kid}" group.
+   */
+  removedAt: text('removed_at'),
+  removedBy: text('removed_by').references(() => person.id, { onDelete: 'set null' }),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
