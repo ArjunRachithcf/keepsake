@@ -385,6 +385,27 @@ const messages = {
   'currency.changeBodyDigits': '{n, plural, one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
+
+  // one's own birthday, said to its person (blocks.tsx, MyWishes.tsx, Celebrations.tsx, slice 1.9): only for a birthday
+  // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name
+  'birthday.yours': 'Your birthday',
+  'birthday.youTurn': 'You turn {age}',
+  'birthday.happy': 'Happy birthday, {name}!',
+  'birthday.today': 'It is your birthday',
+  'birthday.todayTurns': 'You turn {age} today',
+  // the home page's link to one's own birthday
+  'birthday.see': 'See your birthday',
+  // another birthday on the same day, on the year's row (Celebrations.tsx) and the card on a birthday's page
+  // (same-day.tsx); {name} is the other birthday's name ("Léo’s birthday"), never the one the row or page is about
+  'sameDay.row': 'Same day as {name}',
+  'sameDay.rowYours': 'Same day as your birthday',
+  'sameDay.heading': '{name} is the same day',
+  'sameDay.headingYours': 'Your birthday is the same day',
+  'sameDay.headingOther': 'Another birthday is the same day',
+  // one's own draw before and after it is seen (draw.tsx, Guest.tsx): the button opens it on a tap
+  'draw.tapToSee': 'Tap to see who you drew',
+  'draw.hiddenTitle': 'Hidden again',
+  'draw.hiddenSub': 'Only you know.',
 } as const;
 
 /** Every key of the catalogues: English's. */

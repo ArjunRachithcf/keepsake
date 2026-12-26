@@ -43,7 +43,10 @@ export function useManagesDraw(c: Celebration): boolean {
   return me.role !== 'kid' && (host && host.role !== 'kid' ? host.id === me.id : me.role === 'admin');
 }
 
-/** The draw of a celebration, loaded once for the card and the rest. */
+/**
+ * The draw of a celebration, loaded once for the card and the rest. A celebration whose summary has no draw is not
+ * asked (no 404 for every celebration without one, slice 1.9); `load` still asks, for a draw just made.
+ */
 export function useDraw(celebration: Celebration) {
   const [draw, setDraw] = useState<Draw | 'none' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function useDraw(celebration: Celebration) {
       if (e instanceof ApiError && e.status === 404) setDraw('none'); else setError(message(e));
     }
   }, [url]);
-  useEffect(() => { void load(); }, [load, celebration]);
+  useEffect(() => { if (celebration.draw === null) { setDraw('none'); setError(null); } else void load(); }, [load, celebration]);
   return { draw, setDraw, error, setError, load, url };
 }
 type DrawState = ReturnType<typeof useDraw>;
@@ -88,8 +91,8 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
         {d.redrawnAt && !mine.opened && <p className="ks-draw-sub"><b>The names were drawn again.</b> Your person may have changed.</p>}
         {!d.drawn && say('Not drawn yet', celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.')}
         {d.drawn && !mine.opened && !mine.canOpen && say('Opens together', d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.')}
-        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>Hold to open your draw</HoldToOpen>)}
-        {mine.opened && receiver && !shown && say('Sealed again', 'Only you know who it is.', <HoldToOpen onOpen={show}>Hold to show your draw</HoldToOpen>)}
+        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>)}
+        {mine.opened && receiver && !shown && say(t('draw.hiddenTitle'), t('draw.hiddenSub'), <HoldToOpen onOpen={show}>{t('draw.tapToSee')}</HoldToOpen>)}
         {isOpen && receiver && <>
           <p className="ks-draw-lead">For {celebration.name} you give to</p>
           <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{receiver.name}</Large></div>

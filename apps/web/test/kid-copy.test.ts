@@ -204,7 +204,7 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     const celebration = { id: 'c1', name: 'Christmas', host: null };
     const draw = { drawn: true, redrawnAt: null, drawTogetherAt: null, budgetMinor: null, mine: { opened: true, canOpen: true, sealed: false, unreadable: false, receiverGuest: false, receiver: { id: 'p_ada', name: 'Ada' } } };
     await render(leo, h(DrawCard, { draw: draw, setDraw: () => undefined, setError: () => undefined, celebration, onChanged: () => undefined, url: '/celebrations/c1/draw' } as unknown as Parameters<typeof DrawCard>[0]));
-    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hold to show your draw')!.click(); });
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tap to see who you drew')!.click(); });
     await wait(0);
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Ask Ada something')!.click(); });
     await wait(30);

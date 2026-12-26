@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { Block, isOwnDay, Large, listsWords, Strip, titled, tones, type Tone } from '../blocks';
+import { Block, isOwnBirthday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, turning, type Tone } from '../blocks';
 import { Countdown, Orbs } from '../countdown';
 import { day, listOf, shortMoney } from '../format';
 import { useHousehold } from '../household';
@@ -181,6 +181,9 @@ export function MyWishes({ list: open }: { list?: string }) {
   const last = home.thanks.map((x) => x.on.slice(0, 10)).sort().at(-1);
   const fresh = last !== undefined && isFresh(last);
   const isToday = next?.daysUntil === 0;
+  // one's own birthday is said to them, and on the day itself it is a happy birthday (slice 1.9)
+  const happy = Boolean(next && isToday && isOwnBirthday(next, me.id));
+  const age = next && happy && next.nextDate === next.ownDate ? turning(next, me.id) : null;
   const waiting = home.thanks.filter((x) => !x.sent).length;
   const big = lists.filter((l) => l.id !== 'any' && l.wishes.length > 0).slice(0, 2);
   const any = lists.at(-1)!;
@@ -200,8 +203,11 @@ export function MyWishes({ list: open }: { list?: string }) {
         {isToday && !still() && <Orbs />}
         <h1 className="sr-only" ref={h1} tabIndex={-1}>My wishes</h1>
         <div>
-          {next ? <>
-            <p className="ks-block-title">{next.name} is{next.daysUntil > 1 ? ' in' : ''}</p>
+          {next && happy ? <>
+            <p className="ks-block-title">{age ? t('birthday.todayTurns', { age }) : t('birthday.today')}</p>
+            <Large as="p" max={88} wide={180}>{t('birthday.happy', { name: me.name })}</Large>
+          </> : next ? <>
+            <p className="ks-block-title">{nameFor(next, me.id)} is{next.daysUntil > 1 ? ' in' : ''}</p>
             <Countdown key={next.id} id={next.id} days={next.daysUntil} />
           </> : <p className="ks-step-title">What would you like?</p>}
         </div>
