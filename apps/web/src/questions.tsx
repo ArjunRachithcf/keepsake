@@ -83,7 +83,7 @@ const QUESTION_STATES: Record<AskedQuestion['state'], true> = { waiting: true, o
 export const knownQuestions = <Q extends Pick<AskedQuestion, 'state'>>(questions: Q[]): Q[] => questions.filter((q) => Object.hasOwn(QUESTION_STATES, q.state));
 
 const asked = (q: AskedQuestion, name: string, kid: KidAnswers | undefined) => q.state === 'waiting'
-  ? (q.mine ? `Arrives ${batchAt(q.on, q.arrivesAt)}, with the morning’s other questions`
+  ? (q.mine ? t('question.arrives', { when: batchAt(q.on, q.arrivesAt) })
     : kid ? t('question.reachesKid', { kid: name, who: kid, when: batchAt(q.on, q.arrivesAt) }) : t('question.reaches', { when: batchAt(q.on, q.arrivesAt) }))
   : q.state === 'open' ? 'No answer yet'
     : q.state === 'declined' ? (kid ? t('question.declinedKid', { kid: name, who: kid }) : t('question.declined'))

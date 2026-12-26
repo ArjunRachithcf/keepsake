@@ -5,13 +5,15 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AskedQuestion, Celebration, DayPlan, Household, Wish } from '../src/api';
+import type { AskedQuestion, Celebration, DayPlan, GuestLink, Household, Wish } from '../src/api';
 import { Countdown } from '../src/countdown';
 import { DaySection } from '../src/days';
 import { setDeviceZone, setTimeZone } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { GuestQuestions } from '../src/pages/Guest';
 import { HouseholdPage } from '../src/pages/HouseholdPage';
+import { setLocale } from '../src/i18n';
+import { LinksList } from '../src/links';
 import { AskSheet, QuestionsGroup } from '../src/questions';
 import { WhenSheet } from '../src/when';
 
@@ -40,7 +42,7 @@ beforeEach(() => {
     return { status: 200, ok: true, type: 'basic', json: async () => body };
   });
 });
-afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); setTimeZone(null); setDeviceZone(undefined); });
+afterEach(async () => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); setTimeZone(null); setDeviceZone(undefined); await setLocale('en'); });
 
 const inHousehold = (el: ReturnType<typeof h>, hh = household(), reload = async () => undefined) =>
   act(() => root.render(h(HouseholdContext.Provider, { value: { household: hh, reload } }, el)));
@@ -109,6 +111,17 @@ describe('the morning batch, in its sentences', () => {
     expect(text).toContain('Questions arrive with the next morning’s batch at 23:00 for you, the day before (08:00 in Zurich).');
   });
 
+  // slice 1.2 review: these sentences were English around a French time ("Léo gets it 24 déc. à 23:00 pour vous …")
+  it('in French, each is a whole French sentence, on a person\'s page and a guest\'s', async () => {
+    await setLocale('fr');
+    inHousehold(h(QuestionsGroup, { name: 'Léo', questions: [q({ mine: true, arrivesAt: '2026-12-25T07:00:00.000Z' })], onChanged: () => undefined }));
+    expect(document.querySelector('.row-sub')!.textContent).toBe('Arrive 24 déc. à 23:00 pour vous (25 déc. à 08:00 à Zurich), avec les autres questions du matin');
+    act(() => root.render(h(GuestQuestions, { questions: [q({})], name: 'Léo', onAsk: () => undefined })));
+    const text = host.textContent ?? '';
+    expect(text).toContain('Léo la reçoit 24 déc. à 23:00 pour vous (25 déc. à 08:00 à Zurich)');
+    expect(text).toContain('Anonyme : Léo ne sait jamais qui a demandé. Les questions arrivent avec l’envoi du lendemain matin, à 23:00 pour vous, la veille (08:00 à Zurich).');
+  });
+
   it('the ask sheet promises this evening here, not "tomorrow", and once sent says when it arrives', async () => {
     let sent = false;
     vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => q({ mine: true, arrivesAt: '2026-12-25T07:00:00.000Z' }) }));
@@ -121,6 +134,26 @@ describe('the morning batch, in its sentences', () => {
     await wait(0);
     expect(sent).toBe(true);
     expect(document.body.textContent).toContain('Léo gets it 24 Dec at 23:00 for you (25 Dec at 08:00 in Zurich), with the morning’s other questions.');
+  });
+});
+
+// slice 1.2 review: a link's end is the household's midnight, which a row said as a bare day
+describe('the links a maker sees', () => {
+  const link = (over: Partial<GuestLink>) => ({ id: 'l1', kind: 'share', label: 'The neighbours', guestName: null, person: { id: 'p_leo', name: 'Léo' }, celebration: null, lastDay: null, endsAt: null, maxOpens: null, opensUsed: 0, ended: null, askedOn: null, until: null, holds: 0, createdAt: '2026-12-20T10:00:00.000Z', openedAt: null, secondOpenedAt: null, revokedAt: null, reissuedAt: null, reissueCount: 0, ...over }) as GuestLink;
+  it('a share link\'s end and a draw link\'s last day say whose midnight it is and when that is here', async () => {
+    const links = [link({ endsAt: '2026-12-26T23:00:00.000Z', maxOpens: 5 }), link({ id: 'l2', kind: 'draw', label: 'Ada', person: null, celebration: { id: 'c1', name: 'Christmas' }, lastDay: '2026-12-25' } as Partial<GuestLink>)];
+    vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links }) }));
+    inHousehold(h(LinksList, { title: 'Links' }));
+    await wait(0);
+    expect([...document.querySelectorAll('.ks-link .row-sub')].map((x) => x.textContent)).toEqual([
+      'Until 26 December in Zurich (15:00 for you) · 5 of 5 opens left',
+      'Until 25 Dec 2026 in Zurich (15:00 for you)',
+    ]);
+    setDeviceZone('Europe/Zurich');
+    act(() => root.unmount()); root = createRoot(host);
+    inHousehold(h(LinksList, { title: 'Links' }));
+    await wait(0);
+    expect([...document.querySelectorAll('.ks-link .row-sub')].map((x) => x.textContent)).toEqual(['Until 26 December · 5 of 5 opens left', 'Until 25 Dec 2026']);
   });
 });
 

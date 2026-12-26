@@ -334,7 +334,7 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
       )}
       {!locked && (
         <Field label="Draw together" id={`${id}-t`} hint={<>{here && <><b>{t('clock.yourTime', { zone: zoneName(here) })}</b>{' '}</>}
-          Optional: nobody opens theirs before this time, so everyone opens at once.
+          {t('draw.togetherHint')}
           {together && yourClock(together) !== null && <>{' '}{t('clock.opensAt', { when: dateTime(together) })}</>}</>}>
           <input className="input" id={`${id}-t`} type="datetime-local" value={value.together} onChange={(e) => set({ together: e.target.value })} aria-describedby={`${id}-t-hint`} />
         </Field>

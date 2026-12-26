@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Household } from '../src/api';
 import { countedIn } from '../src/countdown';
 import { defaultDrawOptions, DrawFields, drawInput } from '../src/draw';
-import { addDays, batchAt, batchDaily, batchPromise, clockAt, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, toZoned, yourClock } from '../src/format';
+import { addDays, batchAt, batchDaily, batchPromise, clockAt, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, throughDay, toZoned, until, yourClock } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
 
@@ -100,6 +100,13 @@ describe('a time typed on a clock, as an instant (fromZoned, toZoned)', () => {
     expect(fromZoned('2026-12-24T19:00')).toBe('2026-12-24T08:30:00.000Z');
     for (const local of ['2026-12-24T19:00', '2027-03-28T05:15', '2027-10-31T23:59']) expect(toZoned(fromZoned(local))).toBe(local);
     expect(() => fromZoned('tomorrow')).toThrow(RangeError);
+  });
+  // slice 1.2 review: Date.UTC reads a year below 100 as 19xx, so a datetime-local field's "0026" (a year half typed)
+  // was saved as 1926. A year below 1000 is refused, as one of five digits is
+  it('refuses a year of fewer than four digits rather than moving it to the 1900s', () => {
+    expect(() => fromZoned('0050-01-01T10:00', 'Europe/Zurich')).toThrow(RangeError);
+    expect(() => fromZoned('0999-12-24T19:00', 'Europe/Zurich')).toThrow(RangeError);
+    expect(fromZoned('1000-01-01T10:00', 'UTC')).toBe('1000-01-01T10:00:00.000Z');
   });
 });
 
@@ -223,6 +230,32 @@ describe('a celebration\'s times and the countdown', () => {
     setTimeZone(null);
     expect(dayEnd('2026-12-24')).toBeNull();
   });
+  // slice 1.2 review: a share link ends at the household's midnight (guests.ts `endsAtFor`), and its end said only the
+  // household's day, so a guest in Los Angeles lost the last nine hours of it without knowing
+  it('a link that ends at the household\'s midnight says whose day it is and when that is on this device', async () => {
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    const end = '2026-12-26T23:00:00.000Z'; // midnight at the end of 26 December in Zurich
+    setTimeZone('Europe/Zurich');
+    setDeviceZone('Europe/Zurich');
+    expect(until(end, now)).toBe('26 December');
+    expect(throughDay('2026-12-26')).toBe('26 December');
+    setDeviceZone('America/Los_Angeles');
+    expect(until(end, now)).toBe('26 December in Zurich (15:00 for you)');
+    expect(throughDay('2026-12-26')).toBe('26 December in Zurich (15:00 for you)');
+    setDeviceZone('Pacific/Kiritimati');
+    expect(until(end, now)).toBe('26 December in Zurich (27 Dec, 13:00 for you)');
+    // the place an admin typed, and a zone of its own (the household's only)
+    setTimeZone('Europe/Zurich', 'Lakeside');
+    setDeviceZone('America/Los_Angeles');
+    expect(until(end, now)).toBe('26 December in Lakeside (15:00 for you)');
+    expect(until(end, now, 'Europe/Zurich')).toBe('26 December');
+    await setLocale('fr');
+    expect(until(end, now)).toBe('26 décembre à Lakeside (15:00 pour vous)');
+    setReader({ kid: true });
+    expect(until(end, now)).toBe('26 décembre à Lakeside (15:00 pour toi)');
+    setTimeZone(null);
+    expect(throughDay('2026-12-26')).toBe('26 décembre');
+  });
   it('the countdown says which day it is in the household\'s place where the device\'s day is another', async () => {
     setTimeZone('Europe/Zurich');
     setDeviceZone('Australia/Adelaide');
@@ -279,5 +312,19 @@ describe('"Draw together" is typed on the device\'s clock, and says so', () => {
     await setLocale('fr');
     expect(drawInput(input, 'CHF')).toBe('L’heure du tirage commun demande une année à quatre chiffres.');
     expect((drawInput({ ...input, together: '' }, 'CHF') as { drawTogetherAt: null }).drawTogetherAt).toBeNull();
+  });
+  // slice 1.2 review: the hint was "Votre heure, Adelaide. Optional: nobody opens …" in French
+  it('in French, the whole hint is French', async () => {
+    setTimeZone('Europe/Zurich');
+    setDeviceZone('Australia/Adelaide');
+    await setLocale('fr');
+    const { hint } = draw('2026-12-24T19:00');
+    expect(hint).toBe('Votre heure, Adelaide. Facultatif : personne n’ouvre le sien avant cette heure, pour que tout le monde ouvre en même temps. Ouverture : jeu. 24 déc. 2026 à 19:00 pour vous (09:30 à Zurich).');
+  });
+  it('a year of fewer than four digits, as the field holds one half typed, is the same error, never 1926', () => {
+    setTimeZone('Europe/Zurich');
+    setDeviceZone('Australia/Adelaide');
+    const { input } = draw('0026-12-24T19:00');
+    expect(drawInput(input, 'CHF')).toBe('The draw-together time needs a year of four digits.');
   });
 });

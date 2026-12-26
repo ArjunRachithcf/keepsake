@@ -30,7 +30,10 @@ zone, never geolocation.
 - **Every clock time names its zone** (1.2, final from the start): times are typed in the device's zone, the field
   says "your time, {zone}", and wherever a time shows and the zones differ, both are written: "19:00 for you (21:00 in
   {place})". `{place}` is a name the admin types (`setting.place_name`); "Time zone: {zone} (set on the server)"
-  shows on Family settings. Stored instants do not change.
+  shows on Family settings. Stored instants do not change. A celebration's slot times are the exception to typing on
+  the device's clock: they are stored as wall-clock times of the household's day, so they are typed on the household's
+  clock (from 3.8 the celebration's), and the field names it ("Times in {place}."). A guest link's end, at the
+  household's midnight, says whose day it is and when it ends here: "26 December in {place} (15:00 for you)".
 - **A celebration has its own place** (3.8): `celebration.time_zone`, from its host's zone when that differs from the
   household's, editable. Its slot times and calendar entries use it ("18:00 in Tokyo (09:00 for you)" for a reader in
   Reykjavík); all-day events stay all-day; the Google hand-off gets the celebration's zone.

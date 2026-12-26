@@ -84,6 +84,12 @@ const messages = {
   // a question as a giver sees it on a person's page: waiting, or turned down
   'question.reaches': 'Gets it {when}, with the morning’s other questions',
   'question.reachesKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
+  // the asker's own question, waiting for the morning batch; {when} is "25 Dec at 08:00", or both clocks
+  'question.arrives': 'Arrives {when}, with the morning’s other questions',
+  // a guest's list (Guest.tsx): a question waiting for the morning batch, and the list's foot; {time} is the batch's
+  // daily time, "08:00", or both clocks ("23:00 for you, the day before (08:00 in Zurich)")
+  'question.reachesName': '{name} gets it {when}',
+  'question.guestFoot': 'Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {time}.',
   'question.declined': 'They’d rather not say',
   'question.declinedKid': '{who, select, parent {{kid}’s parent would} admin {The admin would} admins {The admins would} other {{kid}’s parents would}} rather not say',
   'question.foot': 'Asked anonymously: nobody learns who asked, {name} included. Everyone giving to {name} sees the answers.',
@@ -335,6 +341,9 @@ const messages = {
   // under the countdown, where this device's day is not the household's: {day} is the household's day of the month
   'clock.alreadyThere': 'It is already the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in {place}.',
   'clock.stillThere': 'It is still the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in {place}.',
+  // the last day something works, where it ends at the household's midnight and this device's clock reads another time
+  // then: {date} is the household's day ("26 December"), {time} that midnight on this device ("15:00", or "27 Dec, 13:00")
+  'clock.untilEnd': '{date} in {place} ({time} for you)',
   // under the times typed for a celebration, where this device's clock reads another: they are the household's
   'clock.placeTime': 'Times in {place}.',
 
@@ -360,6 +369,8 @@ const messages = {
   'decline.no': 'Keep it',
 
   // asked before the names are drawn (draw.tsx, slice 1.4): {n} is how many draw, guests by link included
+  // the hint of the "Draw together" field, after the clock it is typed on ("Your time, Adelaide.")
+  'draw.togetherHint': 'Optional: nobody opens theirs before this time, so everyone opens at once.',
   'draw.runTitle': '{n, plural, one {Draw the name for # person?} other {Draw the names for # people?}}',
   'draw.runBody': 'Everyone is told.',
   'draw.runBodyGuests': 'Everyone is told. Guests by link see it when they next open their link.',
