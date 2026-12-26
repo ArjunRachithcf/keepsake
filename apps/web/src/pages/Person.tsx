@@ -8,7 +8,7 @@ import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
-import { comingLine, Large, type Tone } from '../blocks';
+import { comingLine, isOwnBirthday, Large, nameFor, type Tone } from '../blocks';
 import { ago, eitherOf, listOf, since } from '../format';
 import { decidersOf, parentNames, useHousehold } from '../household';
 import { Icon } from '../icons';
@@ -36,7 +36,7 @@ export function Person({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | 'birthday' | null>(null);
   const [asking, setAsking] = useState(false);
-  const { added } = useAdding();
+  const { added, add } = useAdding();
   const h1 = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const loaded = page !== null;
@@ -68,7 +68,7 @@ export function Person({ id }: { id: string }) {
   const known = person(id);
   if (!page && early?.upcoming && known) {
     const next = nextOf(id, early.upcoming), n = early.wishes[id];
-    const line = [next ? comingLine(next, id, id === me.id) : null, n === undefined ? null : countText(n)].filter(Boolean).join('. ');
+    const line = [next ? comingLine(next, id, id === me.id) : null, n ? countText(n) : null].filter(Boolean).join('. ');
     return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? `You. ${line}` : line} /><div className="ks-body"><Loading /></div></>;
   }
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
@@ -81,18 +81,21 @@ export function Person({ id }: { id: string }) {
   const anyTime = listed.filter((w) => w.celebrationId === null).length;
   const chosen = chosenChip(page, chip);
   const current = lists.find((c) => c.id === chosen);
-  const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: c.name })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
+  // on one's own page, one's own birthday is "Your birthday", as on Wishes and Year
+  const yours = self && current !== undefined && current.autoName && isOwnBirthday(current, me.id);
+  const chips = [{ id: 'all', label: t('person.chipAll') }, ...lists.map((c) => ({ id: c.id, label: nameFor(c, me.id) })), ...(anyTime ? [{ id: 'any', label: t('person.anyTime') }] : [])];
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
-  const canAsk = Boolean(page.questions) && !page.keeps;
+  // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
+  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
+  const kidAnswers = deciders?.who;
+  // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then
+  const canAsk = Boolean(page.questions) && !page.keeps && kidAnswers !== 'anyone';
   // a keeper cannot ask, so an empty Questions group would offer them nothing (slice 1.8): it shows once there is one
   const showQuestions = page.questions && (canAsk || knownQuestions(page.questions).length > 0);
   const suggest = () => setSheet({ for: current?.id ?? null });
   const addLabel = listed.length === 0 ? t(page.keeps ? 'person.addOne' : 'person.suggestOne', { name: p.name }) : t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: p.name });
   const canRemove = p.canRemove;
-  // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
-  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
-  const kidAnswers = deciders?.who;
   const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
@@ -109,9 +112,11 @@ export function Person({ id }: { id: string }) {
   const shown = chosen === 'all' ? listed : listed.filter((w) => w.celebrationId === null || (chosen !== 'any' && w.celebrationId === chosen));
   const wishes = [...shown].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
-  // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart
-  const count = current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
-    : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : countText(listed.length);
+  // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart. A count of none is left
+  // out, as the list right below says "No wishes yet." (slice 1.8: nothing twice)
+  const count = yours ? (anyTime ? t('person.countForYoursAnyTime', { n: shown.length - anyTime, any: anyTime }) : t('person.countForYours', { n: shown.length }))
+    : current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
+    : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : listed.length ? countText(listed.length) : null;
   const line = [next ? comingLine(next, p.id, self) : null, count].filter(Boolean).join('. ');
 
   return (
@@ -130,11 +135,13 @@ export function Person({ id }: { id: string }) {
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
           <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name: p.name })}</p>
-          {chips.length > 2 && <Chips label={t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
-          <Group label={current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
+          {chips.length > 2 && <Chips label={self ? t('person.chipsLabelSelf') : t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
+          <Group label={self ? (yours ? t('person.listForYours') : current ? t('person.listForSelf', { list: current.name }) : chosen === 'any' ? t('person.listAnyTimeSelf') : t('person.listSelf'))
+            : current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
-            {!self && <AddRow label={addLabel} onClick={suggest} />}
+            {/* on one's own page the row opens the new wish's form here, on the chosen chip's list, as the giver's row does */}
+            {self ? <AddRow label={t('person.addOwn')} onClick={() => add(current?.id ?? null)} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
@@ -247,7 +254,8 @@ function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
   const { me, household, who } = useHousehold();
   const go = useGo();
   const d = decidersOf(kid, household.people);
-  const chosen = d.who === 'parent' || d.who === 'parents';
+  // parents chosen, whether or not any of them is still a grown-up (`who` is `anyone` when none is)
+  const chosen = kid.managers.length > 0;
   const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
   const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
   // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"

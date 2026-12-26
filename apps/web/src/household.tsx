@@ -28,19 +28,25 @@ export const nameIn = (h: Pick<Household, 'me' | 'people'>, id: string): string 
 
 export const roleLabel = (p: Pick<Person, 'role'>) => t(`role.${p.role}`);
 
-/** Who says yes for a kid: how many, and whether they are the kid's parents or, while the kid has none, the admins. */
-export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' };
+/**
+ * Who says yes for a kid: how many, and whether they are the kid's parents or, while the kid has none, the admins;
+ * `anyone` when nobody can be named (a household with no admin, or only kids chosen as parents).
+ */
+export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' | 'anyone' };
 /**
  * Who settles what is for a kid (slice 1.3): a suggestion for them, a question to them and its answer. Their parents,
  * or the admins while they have none, as the server's `managesKid` has it; never the kid alone (a kid's own yes to a
  * suggestion still waits for one of them). `who` is what the messages choose by. A manager who is a kid manages no one
- * on the server, so is left out; `ids` may then be empty (as in a household with no admin), and a sentence names no one.
+ * on the server, so is left out; `ids` may then be empty (as in a household with no admin), and `who` is then `anyone`:
+ * every sentence about a kid names no one in that one place, never "the admins" or "Ada's parents" for nobody. Whether
+ * parents are chosen at all is the kid's `managers`, not `who`.
  */
 export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[]): Deciders {
   const admins = kid.managers.length === 0;
   const roleOf = (id: string) => people.find((p) => p.id === id)?.role;
   const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
     : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');
+  if (!ids.length) return { ids, who: 'anyone' };
   return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? 'parent' : 'parents' };
 }
 
