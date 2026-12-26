@@ -27,7 +27,7 @@ import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKi
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, canApprove, canEdit, canSee, getWish, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -168,6 +168,11 @@ function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (i
   };
 }
 /** Newest morning first; within a morning by id (random, so the order says nothing about who asked or when). */
+/** A type-level check that every notice kind has its branch; at run time, a kind from a newer server renders nothing. */
+function unknownKind(_k: never): [] {
+  return [];
+}
+
 const byMorning = (a: Question, b: Question) => b.deliverAt.localeCompare(a.deliverAt) || a.id.localeCompare(b.id);
 
 /** A one-time link, from what createInvite returned (data.ts hands it over; routes never get one to pass). */
@@ -291,7 +296,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
 
   const wishOf = (w: Wish): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
     addedBy: w.addedBy && w.addedBy !== w.personId ? ref(w.addedBy) : null,
     createdAt: w.createdAt, updatedAt: w.updatedAt,
     canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
@@ -504,6 +509,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const mine = ty ? thankedList().find((x) => x.id === ty.id) : undefined;
         return mine ? [{ ...base, person: mine.from }] : [];
       }
+      // A kind written by a newer server (no CHECK since enum_rebuild, ADR 0021): shown to nobody, counted in no unread.
+      default: return unknownKind(n.kind);
     }
   };
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).
@@ -771,7 +778,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   };
   const wishOf = (w: Wish, g: Gifts): api.Wish => ({
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: w.state, addedBy: null,
+    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w), addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
   const wishes = (reach: ReturnType<typeof reachNow>) => {

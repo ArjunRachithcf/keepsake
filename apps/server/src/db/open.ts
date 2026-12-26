@@ -33,6 +33,7 @@ export function openDb(file: string): Db {
   client.pragma('secure_delete = ON');
   const db = drizzle(client, { schema });
   amountsHaveACurrency(client);
+  pricesComeWithACurrency(client);
   migrate(client, migrationsDir());
   // The household's data is for Keepsake's user only, whatever the umask was (main.ts sets 077 too).
   if (file !== ':memory:') for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600);
@@ -102,6 +103,29 @@ export function amountsHaveACurrency(client: Database.Database): void {
   throw new StartRefused(`Keepsake did not start: the database holds ${prices} wish price(s), ${gifts} group gift(s) and ${budgets} draw budget(s), `
     + `and ${none}. From this release every amount keeps the currency it was typed in, and these `
     + 'were typed in the household\'s. Start the previous release, have an admin set the household\'s currency, then start '
+    + 'this release again. Nothing was changed.');
+}
+
+/**
+ * Before `enum_rebuild` (slice 0.3c, ADR 0021) adds CHECK `wish_price_currency`: stops the start, with a message for
+ * whoever runs Keepsake, when a wish has a price without its currency or a currency without a price (possible only by
+ * editing the database by hand since `money_columns`). The migration would stop on it anyway, with a bare SQLite
+ * error. Does nothing before `money_columns` (`amountsHaveACurrency` speaks then), on a new database, or once the
+ * CHECK is in.
+ */
+export function pricesComeWithACurrency(client: Database.Database): void {
+  const wish = client.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wish'").get() as { sql: string } | undefined;
+  if (!wish || wish.sql.includes('wish_price_currency')) return;
+  const cols = client.prepare("SELECT name FROM pragma_table_info('wish')").all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'price_currency')) return;
+  const n = (sql: string) => (client.prepare(sql).get() as { n: number }).n;
+  const bare = n('SELECT count(*) n FROM wish WHERE price_minor IS NOT NULL AND price_currency IS NULL');
+  const loose = n('SELECT count(*) n FROM wish WHERE price_minor IS NULL AND price_currency IS NOT NULL');
+  if (bare + loose === 0) return;
+  throw new StartRefused(`Keepsake did not start: the database holds ${bare} wish price(s) without a currency and ${loose} `
+    + 'wish currency(ies) without a price. From this release a price and its currency always come together, and Keepsake '
+    + 'never stores one without the other, so these were changed by hand. Give each such wish its currency, or clear its '
+    + 'price and currency (SELECT id FROM wish WHERE (price_minor IS NULL) <> (price_currency IS NULL) lists them), then start '
     + 'this release again. Nothing was changed.');
 }
 

@@ -120,6 +120,13 @@
       "when": 1798225941803,
       "tag": "0016_money_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798227047497,
+      "tag": "0017_enum_rebuild",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,9 @@
 import { sql } from 'drizzle-orm';
 import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
+/** A CHECK's list of values: 'a', 'b'. The constants are ours, never input. */
+const quoted = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ');
+
 /** The household's people (spec §2). Under HomersLab, external_id is the edge's stable person id. */
 export const person = sqliteTable('person', {
   id: text('id').primaryKey(),
@@ -128,6 +131,15 @@ export const invite = sqliteTable('invite', {
   check('invite_kind', sql`${t.kind} IN ('setup', 'admin', 'self', 'recovery')`),
 ]);
 
+/**
+ * How a celebration comes back (ADR 0007, 0019): never, on the same day each year, or each year on a date of its own
+ * (a festival: slice 6.2, which is the first to write and read `movable`; until then the type below leaves it out, so
+ * no code can store it, and the CHECK already allows it, from `enum_rebuild`).
+ */
+export const RECURRENCES = ['none', 'yearly', 'movable'] as const;
+/** The ones written and read today (slice 6.2 drops this and widens the column's type to RECURRENCES). */
+export type Recurrence = Exclude<(typeof RECURRENCES)[number], 'movable'>;
+
 /** A date gifts are given for (spec §3, ADR 0007). A yearly one comes back on the same day each year. */
 export const celebration = sqliteTable('celebration', {
   id: text('id').primaryKey(),
@@ -136,7 +148,7 @@ export const celebration = sqliteTable('celebration', {
   date: text('date').notNull(),
   place: text('place'),
   poster: text('poster', { enum: ['pine', 'berry', 'night', 'gold'] }).notNull(),
-  recurrence: text('recurrence', { enum: ['none', 'yearly'] }).notNull(),
+  recurrence: text('recurrence', { enum: RECURRENCES }).notNull().$type<Recurrence>(),
   hostId: text('host_id').references(() => person.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull(),
   /** Whose birthday it is: at most one each, and the only place a birthday is kept (celebrations/birthdays.ts). */
@@ -151,7 +163,7 @@ export const celebration = sqliteTable('celebration', {
 }, (t) => [
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),
-  check('celebration_recurrence', sql`${t.recurrence} IN ('none', 'yearly')`),
+  check('celebration_recurrence', sql.raw(`recurrence IN (${quoted(RECURRENCES)})`)),
 ]);
 
 /** The people a celebration is for (whose lists it has). */
@@ -197,10 +209,23 @@ export const dayAnswer = sqliteTable('day_answer', {
 }, (t) => [primaryKey({ columns: [t.optionId, t.personId] }), check('day_answer_answer', sql`${t.answer} IN ('yes', 'maybe', 'no')`)]);
 
 /**
- * A wish (ADR 0007): belongs to its person; for one celebration, or any time (celebration_id null).
- * state: 'listed' (the household sees it), 'awaiting_parent' (a kid's, until a manager approves it), 'suggested'
- * (someone else's idea for the person, until the person or a kid's manager approves it).
+ * A wish's states (ADR 0007, 0019): 'listed' (the household sees it), 'awaiting_parent' (a kid's, until a manager
+ * approves it), 'suggested' (someone else's idea for the person, until the person or a kid's manager approves it), and
+ * three tombstones the CHECK allows from `enum_rebuild` (slice 0.3c) and nothing writes yet: 'declined' (a suggestion
+ * said no to, slice 5.1), 'removed' (a kid's removal, kept 30 days, slice 1.13), 'offlist' (a gift brought from off the
+ * list, slice 5.5). Until its slice, a tombstone is seen by nobody (wishes.ts `canSee`) and is outside the 300-wish cap
+ * and positions. Answers never carry one before slice 0.8's tolerant web has been live a release (ADR 0021).
  */
+export const WISH_STATES = ['listed', 'awaiting_parent', 'suggested', 'declined', 'removed', 'offlist'] as const;
+export type WishState = (typeof WISH_STATES)[number];
+/** The tombstones: on no list, in no count, in no position. */
+export const WISH_TOMBSTONES = ['declined', 'removed', 'offlist'] as const satisfies readonly WishState[];
+/** On the person's list: what the 300-wish cap counts and the person orders. */
+export const WISH_ON_LIST = ['listed', 'awaiting_parent'] as const satisfies readonly WishState[];
+/** Not a tombstone: what a new wish's position is counted after. */
+export const WISH_LIVE = WISH_STATES.filter((s): s is Exclude<WishState, (typeof WISH_TOMBSTONES)[number]> => !(WISH_TOMBSTONES as readonly string[]).includes(s));
+
+/** A wish (ADR 0007): belongs to its person; for one celebration, or any time (celebration_id null). */
 export const wish = sqliteTable('wish', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
@@ -214,7 +239,7 @@ export const wish = sqliteTable('wish', {
   note: text('note'),
   mostWanted: integer('most_wanted').notNull().default(0),
   position: integer('position').notNull(),
-  state: text('state', { enum: ['listed', 'awaiting_parent', 'suggested'] }).notNull(),
+  state: text('state', { enum: WISH_STATES }).notNull(),
   addedBy: text('added_by').references(() => person.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -228,15 +253,16 @@ export const wish = sqliteTable('wish', {
   /**
    * The currency the price was typed in (ISO 4217, ADR 0016): the household's when it was written (slice 0.3b; a
    * person picks another from slice 3.1). Null exactly when there is no price; never changed by a change of the
-   * household's currency. Not CHECKed: `wish` is rebuilt in 0.3c, not here.
+   * household's currency. CHECK `wish_price_currency` (from `enum_rebuild`): a price and its currency come together.
    */
   priceCurrency: text('price_currency'),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
-  check('wish_state', sql`${t.state} IN ('listed', 'awaiting_parent', 'suggested')`),
+  check('wish_state', sql.raw(`state IN (${quoted(WISH_STATES)})`)),
   check('wish_quantity', sql`${t.quantity} BETWEEN 1 AND 99`),
   check('wish_price', sql`${t.priceMinor} IS NULL OR ${t.priceMinor} >= 0`),
+  check('wish_price_currency', sql`(${t.priceMinor} IS NULL) = (${t.priceCurrency} IS NULL)`),
 ]);
 
 /**
@@ -293,7 +319,7 @@ export const audit = sqliteTable('audit', {
   subjectId: text('subject_id').notNull(),
 }, (t) => [
   index('audit_subject').on(t.subjectId),
-  check('audit_action', sql.raw(`action IN (${AUDIT_ACTIONS.map((a) => `'${a}'`).join(', ')})`)),
+  // No CHECK on action (ADR 0021, from `enum_rebuild`): AUDIT_ACTIONS and the typed writers are the guard.
 ]);
 
 // Gifts (spec §3, ADR 0003): claims and group gifts. The surprise: nothing here ever reaches the person a wish is for
@@ -580,8 +606,10 @@ export const guestSession = sqliteTable('guest_session', {
  * guest) is kept so they find theirs and so limits hold; only questions/questions.ts compares it with the caller, and
  * nothing ever returns it. deliver_at: 08:00 household time on the day after it was asked; before then only its asker
  * sees it. Ids are random (no time in them). state: open → answered (in words, or with a wish: answer_wish_id) or
- * declined.
+ * declined. kind (from `enum_rebuild`, ADR 0019, 0021): 'anonymous', every question so far; 'named' (the asker shows
+ * their name) is written from slice 5.6 on. Not `open`, which is a state.
  */
+export const QUESTION_KINDS = ['anonymous', 'named'] as const;
 export const question = sqliteTable('question', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
@@ -594,11 +622,13 @@ export const question = sqliteTable('question', {
   answer: text('answer'),
   answerWishId: text('answer_wish_id').references(() => wish.id, { onDelete: 'set null' }),
   answeredAt: text('answered_at'),
+  kind: text('kind', { enum: QUESTION_KINDS }).notNull().default('anonymous'),
 }, (t) => [
   index('question_person').on(t.personId, t.deliverAt),
   index('question_asker').on(t.askerId),
   check('question_state', sql`${t.state} IN ('open', 'answered', 'declined')`),
   check('question_one_asker', sql`${t.askerId} IS NULL OR ${t.askerGuestId} IS NULL`),
+  check('question_kind', sql.raw(`kind IN (${quoted(QUESTION_KINDS)})`)),
 ]);
 
 /** A gift idea a grown-up keeps for a person (spec §3): shared with the other givers, never shown to that person or a kid. */
@@ -637,7 +667,8 @@ export const notice = sqliteTable('notice', {
   readAt: text('read_at'),
 }, (t) => [
   index('notice_person').on(t.personId, t.day),
-  check('notice_kind', sql.raw(`kind IN (${NOTICE_KINDS.map((k) => `'${k}'`).join(', ')})`)),
+  // No CHECK on kind (ADR 0021, from `enum_rebuild`): NOTICE_KINDS and the typed writers are the guard; a kind is
+  // added by its slice, in NOTICE_KINDS, openapi.yaml and notify.tsx together.
 ]);
 
 /**

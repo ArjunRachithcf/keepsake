@@ -28,9 +28,9 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   NOT NULL; a raised target and every share are in it). A draw's budget is stamped as a wish's price is: the same figure
   again keeps its currency, so an edit that keeps the budget needs no household currency; a changed figure is typed in
   the household currency the form shows and takes it; removing the budget clears it (CHECK `draw_budget_currency`: a
-  budget and its currency come together). `wish.price_currency` has no CHECK yet: `wish` is rebuilt in 0.3c, which can
-  add one. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b checked codes (any three
-  capitals were taken) counts as none.
+  budget and its currency come together). `wish.price_currency` gets its CHECK (`wish_price_currency`, the same rule)
+  when 0.3c rebuilds `wish`. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b
+  checked codes (any three capitals were taken) counts as none.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an

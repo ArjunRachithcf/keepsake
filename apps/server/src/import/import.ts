@@ -17,7 +17,7 @@
 // Spreadsheet formulas never come through: a cell that starts with =, +, -, @, a tab or a carriage return loses those
 // characters (CSV injection, should anything be exported to a sheet again), links must be http(s) and prices numbers.
 import { createHash, createHmac } from 'node:crypto';
-import { and, count, eq, inArray, max } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
@@ -25,7 +25,7 @@ import { allCelebrations, peopleByCelebration } from '../celebrations/celebratio
 import { Refused } from '../errors';
 import { household, stampCurrency, type Person } from '../household/people';
 import { MONEY_MAX, minorDigits } from '../money/currencies';
-import { MAX_WISHES } from '../wishes/wishes';
+import { MAX_WISHES, nextPosition } from '../wishes/wishes';
 import { givenFields } from '../gifts/gifts';
 import { today } from '../celebrations/dates';
 
@@ -145,7 +145,7 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
   const room = new Map<string, number>();
   const roomOf = (personId: string) => {
     if (!room.has(personId)) {
-      const n = db.select({ n: count() }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, ['listed', 'awaiting_parent']))).get()?.n ?? 0;
+      const n = db.select({ n: count() }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, t.WISH_ON_LIST))).get()?.n ?? 0;
       room.set(personId, MAX_WISHES - n);
     }
     return room.get(personId)!;
@@ -249,7 +249,7 @@ export function applyImport(db: Db, me: Person, i: ImportInput, tz = 'UTC', keys
     const now = new Date().toISOString();
     const next = new Map<string, number>();
     for (const w of make) {
-      if (!next.has(w.personId)) next.set(w.personId, (tx.select({ p: max(t.wish.position) }).from(t.wish).where(eq(t.wish.personId, w.personId)).get()?.p ?? -1) + 1);
+      if (!next.has(w.personId)) next.set(w.personId, nextPosition(tx, w.personId));
       const id = ulid();
       tx.insert(t.wish).values({
         id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceMinor === null ? null : priceCurrency, quantity: 1, note: w.note,

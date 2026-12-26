@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api';
-import { StartRefused, migrate, openDb } from '../src/db/open';
+import { StartRefused, migrate, migrationsDir, openDb } from '../src/db/open';
 import * as schema from '../src/db/schema';
 
 function checks(sql: string): string[] {
@@ -231,7 +231,8 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0016 comes next
       const now = openDb(file).$client;
-      const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency' };
+      // And enum_rebuild (0017), which comes after it in drizzle/, adds question.kind.
+      const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency', question: 'kind' };
       const after = Object.fromEntries(Object.entries(everyRow(now)).map(([table, rows]) => [table, NEW[table]
         ? rows.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o[NEW[table]!]; return JSON.stringify(o); }).sort() : rows]));
       expect(after).toEqual(before);
@@ -247,6 +248,77 @@ describe('migrations', () => {
       expect(() => now.prepare("update group_gift set target_minor = 100000000001").run()).toThrow(/group_gift_target/);
       expect(() => now.prepare("update draw set budget_currency = null where id = 'd1'").run()).toThrow(/draw_budget_currency/);
       now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0017 (enum_rebuild) rebuilds audit, celebration, notice, wish and question keeping every row and every row pointing at them', () => {
+    const { file, cleanup } = head(16);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'CHF')").run();
+      c.prepare("update wish set price_minor = 2500, price_currency = 'CHF' where id = 'w1'").run();
+      c.prepare("insert into audit (id, at, actor_id, action, subject_id) values ('a1', '2026-11-01T10:00:00.000Z', 'p1', 'drawn', 'd1')").run();
+      // The CHECKs as they were: the new values are refused before.
+      expect(() => c.prepare("update wish set state = 'removed' where id = 'w1'").run()).toThrow(/wish_state/);
+      expect(() => c.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run()).toThrow(/celebration_recurrence/);
+      expect(() => c.prepare("update notice set kind = 'later_kind'").run()).toThrow(/notice_kind/);
+      expect(() => c.prepare("update audit set action = 'later_action'").run()).toThrow(/audit_action/);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0017 comes next
+      const now = openDb(file).$client;
+      const after = everyRow(now);
+      // Every question so far is anonymous; nothing else changed, in any table.
+      expect(now.prepare('select id, kind from question order by id').all()).toEqual([{ id: 'q1', kind: 'anonymous' }, { id: 'q2', kind: 'anonymous' }]);
+      after.question = after.question!.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o.kind; return JSON.stringify(o); }).sort();
+      expect(after).toEqual(before);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      // The new CHECKs: the tombstones, movable dates and the two question kinds are stored; anything else is not.
+      for (const state of schema.WISH_STATES) expect(() => now.prepare('update wish set state = ? where id = ?').run(state, 'w2')).not.toThrow();
+      expect(() => now.prepare("update wish set state = 'gone' where id = 'w2'").run()).toThrow(/wish_state/);
+      expect(() => now.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run()).not.toThrow();
+      expect(() => now.prepare("update celebration set recurrence = 'monthly' where id = 'c1'").run()).toThrow(/celebration_recurrence/);
+      expect(() => now.prepare("update question set kind = 'named' where id = 'q1'").run()).not.toThrow();
+      expect(() => now.prepare("update question set kind = 'open' where id = 'q1'").run()).toThrow(/question_kind/);
+      // A price and its currency come together (ADR 0016).
+      expect(() => now.prepare("update wish set price_currency = null where id = 'w1'").run()).toThrow(/wish_price_currency/);
+      expect(() => now.prepare("update wish set price_currency = 'CHF' where id = 'w2'").run()).toThrow(/wish_price_currency/);
+      // notice.kind and audit.action are checked in TypeScript from now on (ADR 0021): the database takes a later kind.
+      expect(() => now.prepare("update notice set kind = 'later_kind'").run()).not.toThrow();
+      expect(() => now.prepare("update audit set action = 'later_action'").run()).not.toThrow();
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([
+    ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
+    ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
+  ])('0017 does not start, with a written message, and changes nothing, on %s; the migration alone stops on its CHECK', (_what, set, message) => {
+    const { file, cleanup } = head(16);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare(`update wish set ${set} where id = 'w1'`).run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR;
+      let refused: unknown;
+      try { openDb(file); } catch (e) { refused = e; }
+      expect(refused).toBeInstanceOf(StartRefused);
+      expect((refused as Error).message).toMatch(message);
+      const raw = new Database(file);
+      expect(everyRow(raw)).toEqual(before);
+      // Without the check in front (migrate on its own), the CHECK stops it, rolled back: the guard is the database's.
+      expect(() => migrate(raw, migrationsDir())).toThrow(/wish_price_currency/);
+      expect(everyRow(raw)).toEqual(before);
+      expect(raw.prepare("select count(*) n from pragma_table_info('question') where name = 'kind'").get()).toEqual({ n: 0 });
+      raw.close();
     } finally {
       cleanup();
     }
@@ -466,6 +538,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0014_link_ends': { sha256: '63909f43a2d537b49f1240090d1ff361bf54e656d1febc837be4db768c833d07', when: 1798191594292 },
   '0015_people_settings': { sha256: '52fae2984e309549576316693e96d7e488c9cf320df1b60fec17140c18092228', when: 1798222056797 },
   '0016_money_columns': { sha256: '71b19a1aa3938820f195ed0434f4e24012eac33db9c1c85c0659a565167f442e', when: 1798225941803 },
+  '0017_enum_rebuild': { sha256: 'ce71b8440bef26b637649c9f551b279d181f32d54bfc53993f6d9ee893ee85da', when: 1798227047497 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
