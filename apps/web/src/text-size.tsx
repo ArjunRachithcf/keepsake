@@ -21,6 +21,12 @@ export function savedTextSize(): TextSize {
   try { const v = localStorage.getItem(KEY); return isSize(v) ? v : 'default'; } catch { return 'default'; }
 }
 
+/** The text size the page is at now: what <html> carries, which holds even where the browser keeps nothing. */
+export function currentTextSize(): TextSize {
+  const v = document.documentElement.dataset.textSize;
+  return isSize(v) ? v : savedTextSize();
+}
+
 /** How much larger than the browser's own size the words are. */
 export const textScale = (v: TextSize) => TEXT_SIZES.find((s) => s.id === v)!.scale;
 
@@ -38,7 +44,7 @@ export function setTextSize(v: TextSize, keep = true): void {
 export function TextSizePick({ sheet = false }: { sheet?: boolean }) {
   useLocale();
   const id = useId();
-  const [size, setSize] = useState<TextSize>(savedTextSize);
+  const [size, setSize] = useState<TextSize>(currentTextSize);
   const pick = (v: TextSize) => { setSize(v); setTextSize(v); };
   const pos = TEXT_SIZES.findIndex((s) => s.id === size);
   const control = (

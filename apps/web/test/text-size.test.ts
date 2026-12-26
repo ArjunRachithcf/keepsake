@@ -11,7 +11,7 @@ import { REFUSALS } from '../../server/src/errors';
 import { setLocale } from '../src/i18n';
 import { Guest, GUESTS_OFF } from '../src/pages/Guest';
 import { Welcome } from '../src/pages/SignIn';
-import { savedTextSize, setTextSize, TEXT_SIZES, textScale, TextSizePick } from '../src/text-size';
+import { currentTextSize, savedTextSize, setTextSize, TEXT_SIZES, textScale, TextSizePick } from '../src/text-size';
 import { all, selectors } from './css-rules';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,6 +75,21 @@ describe('the text size on this device', () => {
     expect(html().dataset.textSize).toBeUndefined();
     const group = host.querySelector('[role="radiogroup"]')!;
     expect(document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent).toBe('Text size');
+  });
+
+  // review of 0.7b: where the browser keeps nothing, a picker drawn again (the sheet reopened, the guest page's next
+  // state) showed Default while the page stayed at Larger
+  it('starts on the size the page is at where the browser keeps nothing', () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } });
+    act(() => root.render(h(TextSizePick)));
+    act(() => radios()[2]!.click());
+    expect(html().dataset.textSize).toBe('larger');
+    expect(savedTextSize()).toBe('default');
+    expect(currentTextSize()).toBe('larger');
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(h(TextSizePick, { sheet: true })));
+    expect(radios()[2]!.getAttribute('aria-checked')).toBe('true');
   });
 
   it('starts on what this device kept', () => {
@@ -167,6 +182,32 @@ describe('the stylesheet', () => {
       const size = /font-size:\s*([^;]+);/.exec(r.body)![1].trim();
       if (r.at.join() === '@media (max-width: 280px)') continue; // 1.6875rem: 35 px at Larger, well inside 280 px
       expect(size, `${r.at.join()} ${size}`).toMatch(/^min\([\d.]+rem, [\d.]+vw\)$/);
+    }
+  });
+
+  // review of 0.7b: "Sign in with a passkey" did not wrap, so at Larger it was 315 px wide in a 288 px column and the
+  // sign-in page ran past a 320 px phone's right edge
+  it('lets a button on a page before an account wrap inside its card, whatever the text size', () => {
+    const wraps = all.filter((r) => !r.at.length && selectors(r.sel).includes('.ks-auth .ks-auth-card .btn'));
+    expect(wraps.length).toBe(1);
+    const body = wraps[0]!.body;
+    expect(body).toMatch(/max-width:\s*100%/);
+    expect(body).toMatch(/height:\s*auto/);
+    expect(body).toMatch(/white-space:\s*normal/);
+    expect(body).toMatch(/min-height:\s*44px/);
+    // the primary button's own height comes after it, so it stays the 60 px pill when its words fit
+    const order = (sel: string) => all.findIndex((r) => !r.at.length && selectors(r.sel).includes(sel) && /min-height:\s*60px/.test(r.body));
+    expect(order('.ks-auth .ks-auth-card .btn-primary')).toBeGreaterThan(all.indexOf(wraps[0]!));
+  });
+
+  // review of 0.7b: "Plus grande" ran over its neighbour at Larger, at the foot of a page and in the account sheet
+  it('lets a text size segment wrap in its third instead of running over its neighbour', () => {
+    for (const sel of ['.ks-text-size .segmented button', '.ks-text-size-pick .segmented button']) {
+      const r = all.find((x) => !x.at.length && selectors(x.sel).includes(sel) && /white-space:/.test(x.body));
+      expect(r, sel).toBeDefined();
+      expect(r!.body).toMatch(/white-space:\s*normal/);
+      expect(r!.body).toMatch(/height:\s*auto/);
+      expect(r!.body).toMatch(/min-height:\s*44px/);
     }
   });
 

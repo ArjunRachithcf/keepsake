@@ -713,7 +713,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
    small label over three segments, each 44 px tall */
 .ks-text-size { display: grid; gap: 8px; justify-items: start; margin-block: 24px 8px; }
 .ks-text-size h2 { font-size: 0.9375rem; line-height: 1.3334; font-weight: 600; color: var(--text-2); }
-.ks-text-size .segmented button { height: auto; min-height: 44px; padding-inline: 14px; font-size: 1rem; }
+.ks-text-size .segmented button { height: auto; min-height: 44px; padding-inline: 14px; font-size: 1rem; line-height: 1.25; white-space: normal; overflow-wrap: break-word; hyphens: auto; text-align: center; } /* "Plus grande" wraps in its third, never over its neighbour (review of 0.7b) */
 .ks-auth .ks-text-size { justify-self: center; justify-items: center; }
 @media (max-width: 640px) { .ks-auth .ks-text-size { justify-self: start; justify-items: start; } } /* a phone's words and card are start-aligned */
 .ks-auth .ks-text-size h2 { color: var(--k-soft-on-deep); }
@@ -761,6 +761,9 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .ks-auth-title { font-size: min(3.375rem, 16.5vw); line-height: 1; letter-spacing: -0.05em; max-width: 340px; } /* a Larger text size (text-size.tsx) still keeps "celebrations" on a 375 px phone */
 .ks-auth .ks-auth-lede { max-width: 340px; color: inherit; font-size: 1.125rem; line-height: 1.3889; }
 .ks-auth .ks-center { justify-items: start; text-align: left; }
+/* a button on a page before an account wraps when its words do not fit, so "Sign in with a passkey" at a Larger text
+   size (text-size.tsx) stays inside a 320 px phone instead of widening the card past the screen */
+.ks-auth .ks-auth-card .btn { max-width: 100%; height: auto; min-height: 44px; padding-block: 10px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; text-align: center; }
 .ks-auth .ks-auth-card .btn-primary { min-height: 60px; margin-top: 10px; border-radius: 30px; font-size: 1.1875rem; }
 .ks-auth .pill { height: auto; min-height: 32px; font-size: 0.875rem; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; }
 .ks-auth .ks-auth-intro :is(.ks-soft, p:not(.ks-auth-display)) { color: var(--k-soft-on-deep); }
@@ -917,6 +920,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .sheet.is-plain .btn-block:not(.btn-destructive, .btn-primary) { background: var(--k-plain); }
 .sheet.is-plain { --k-plain: color-mix(in srgb, var(--k-ink) 6%, var(--k-bg)); }
 :is(.ks-text-size-pick, .ks-glass-pick, .ks-motion-pick) .segmented button { height: 44px; padding: 0 6px; font-size: 1rem; }
+.ks-text-size-pick .segmented button { height: auto; min-height: 44px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; hyphens: auto; text-align: center; } /* "Plus grande" wraps in its third */
 /* a phone's sheet is too narrow for four glass levels in a row above the Default text size, and at Default on a 320 px
    phone ("Balanced" would be cut): two rows of two, as at 280 px */
 @media (max-width: 480px) {
