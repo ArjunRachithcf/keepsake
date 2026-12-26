@@ -71,13 +71,16 @@ export function chooseLanguage(code: Language, signedIn: boolean): Promise<void>
 
 /**
  * A language chosen signed in (the account sheet): saved to the person first, so a failed save changes nothing; then
- * the page is in it at once (whatever reads `useLocale()` draws again), the next start of this device begins in it, and
- * this device keeps it as its choice too.
+ * the page is in it at once (whatever reads `useLocale()` draws again) and the next start of this device begins in it
+ * while they are signed in. It is theirs, not this device's (ADR 0015): the device's own choice stays as it was, so the
+ * next person here, or the signed-out pages after a sign-out, do not inherit it; a choice made signed out and not yet
+ * saved is settled by this one.
  */
 export async function choosePersonLanguage(code: Language, save: (l: Language) => Promise<unknown>): Promise<void> {
   await save(code);
   store.set(PERSON, code);
-  await chooseLanguage(code, true);
+  store.set(UNSAVED, null);
+  await setLocale(code);
 }
 
 // ---------- which language, and switching ----------

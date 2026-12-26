@@ -4,9 +4,9 @@
 // the transparency, the motion) and notifications, and standalone your passkeys, another device and signing out; under
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
-import { LANGUAGES } from '@keepsake/contracts';
+import { currentZone, LANGUAGES } from '@keepsake/contracts';
 import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
 import { day, weekdayDate } from './format';
 import { useFreshSignIn } from './fresh';
@@ -28,7 +28,7 @@ export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onCl
   useLocale();
   const { me, household } = useHousehold();
   return (
-    <Sheet plain title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
+    <Sheet plain focusField={false} title={me.name} sub={roleLabel(me)} open={open} onClose={onClose} icon={<Avatar id={me.id} name={me.name} size="xl" />}>
       <AboutYou onClose={onClose} />
       <YourSettings />
       <Appearance />
@@ -47,7 +47,7 @@ export function AboutYou({ onClose }: { onClose: () => void }) {
   const go = useGo();
   const to = `/family/${me.id}`;
   return (
-    <Group label={t('account.aboutYou')}>
+    <Group>
       <li>
         <a className="row row-link" href={to} onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -63,14 +63,17 @@ export function AboutYou({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** This device's time zone, as the browser reports it (undefined where it reports none). */
-export const deviceZone = (): string | undefined => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } };
+/** This device's time zone, as the browser reports it under its current name (Kolkata, not Calcutta; undefined where it reports none). */
+export const deviceZone = (): string | undefined => { try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return z ? currentZone(z) : undefined; } catch { return undefined; } };
 /** A time zone as a person reads it: its main city ("Europe/Zurich" is Zurich; "America/Argentina/Buenos_Aires" is Buenos Aires, Argentina). */
 export const zoneName = (zone: string) => zone.split('/').slice(1).reverse().join(', ').replace(/_/g, ' ') || zone.replace(/_/g, ' ');
 
-/** The time zones the browser knows, grouped by region (`Europe`, `America`, …), with `keep` among them even if the browser spells it otherwise. */
+/**
+ * The time zones the browser knows, grouped by region (`Europe`, `America`, …), each once under its current name (the
+ * one the server saves: Kolkata, not Calcutta), with UTC (which browsers leave out of the list) and `keep` among them.
+ */
 export function zoneGroups(keep: string | null, all: readonly string[] = Intl.supportedValuesOf('timeZone')): { region: string | null; zones: string[] }[] {
-  const zones = keep && !all.includes(keep) ? [...all, keep] : [...all];
+  const zones = [...new Set([...all, 'UTC', ...(keep ? [keep] : [])].map(currentZone))];
   const groups = new Map<string | null, string[]>();
   for (const z of zones) {
     const region = z.includes('/') ? z.slice(0, z.indexOf('/')) : null;
@@ -101,13 +104,12 @@ export function YourSettings() {
   const { household, reload } = useHousehold();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => { api<Settings>('/me/settings').then(setSettings, (e) => setError(message(e))); }, []);
   const patch = (body: SettingsPatch) => api<Settings>('/me/settings', { method: 'PATCH', body });
+  // never throws: a failed save says why, and the box goes back to what is saved
   const run = async (f: () => Promise<string>) => {
-    if (busy) return;
-    setBusy(true); setError(null);
-    try { toast({ text: await f() }); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+    setError(null);
+    try { toast({ text: await f() }); } catch (e) { setError(message(e)); }
   };
   const chooseLanguage = (code: Language) => run(async () => {
     await choosePersonLanguage(code, async (l) => setSettings(await patch({ language: l })));
@@ -130,38 +132,99 @@ export function YourSettings() {
   const here = deviceZone();
   const zones = useMemo(() => zoneGroups(settings?.timeZone ?? null), [settings?.timeZone]);
   const currencies = useMemo(() => currencyOptions(settings?.currency ?? null, locale()), [settings?.currency, lang]);
-  const off = !settings || busy;
+  const off = !settings;
   return (
     <>
       <Setting className="ks-language-pick" title={t('account.language')} foot={t('account.languageFoot')}>
         {(id) => (
-          <select className="select" id={id} value={shown} disabled={busy} onChange={(e) => void chooseLanguage(e.target.value as Language)}>
+          <SavingSelect id={id} value={shown} save={(v) => chooseLanguage(v as Language)}>
             {LANGUAGES.map((code) => (
               <option key={code} value={code} lang={code}>{READY.includes(code) ? LANGUAGE_NAMES[code] : t('account.languageBeta', { name: LANGUAGE_NAMES[code] })}</option>
             ))}
-          </select>
+          </SavingSelect>
         )}
       </Setting>
       <Setting className="ks-zone-pick" title={t('account.timeZone')} foot={t('account.timeZoneFoot')}>
         {(id) => (
-          <select className="select" id={id} value={auto ? '' : settings!.timeZone!} disabled={off} onChange={(e) => void chooseZone(e.target.value)}>
+          <SavingSelect id={id} value={auto ? '' : currentZone(settings!.timeZone!)} disabled={off} save={chooseZone}>
             <option value="">{t('account.timeZoneAuto', { zone: here ? zoneName(here) : '–' })}</option>
             {zones.map((g) => (g.region === null
               ? g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)
               : <optgroup key={g.region} label={g.region.replace(/_/g, ' ')}>{g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)}</optgroup>))}
-          </select>
+          </SavingSelect>
         )}
       </Setting>
       <Setting className="ks-prices-pick" title={t('account.pricesIn')} foot={t('account.pricesInFoot')}>
         {(id) => (
-          <select className="select" id={id} value={settings?.currency ?? ''} disabled={off} onChange={(e) => void chooseCurrency(e.target.value)}>
+          <SavingSelect id={id} value={settings?.currency ?? ''} disabled={off} save={chooseCurrency}>
             <option value="">{household.currency ? t('account.pricesInFamily', { currency: household.currency }) : t('account.pricesInFamilyUnset')}</option>
             {currencies.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-          </select>
+          </SavingSelect>
         )}
       </Setting>
       {error && <Notice kind="error">{error}</Notice>}
     </>
+  );
+}
+
+/** How long a keyboard step through a closed box waits for the next one before the choice is saved. */
+export const STEP_MS = 900;
+
+/**
+ * A box saved as soon as it is chosen, which stays usable while it saves (disabling it would throw the focus out of the
+ * sheet). A choice from the list (a click, a tap, Enter) is saved at once; arrow keys and typing on a closed box (Chrome
+ * changes the value at each step) are saved once they stop for STEP_MS, or when Enter is pressed or the focus leaves,
+ * so stepping past five languages saves one. A choice made while a save runs is saved after it. Until it is saved the
+ * box shows the choice; a failed save shows what is saved again.
+ */
+export function SavingSelect({ id, value, disabled, save, children }: { id: string; value: string; disabled?: boolean; save: (v: string) => Promise<unknown>; children: ReactNode }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stepping = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<string | null>(null);
+  const running = useRef(false);
+  const flush = async () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (running.current) return; // the running save takes it next
+    running.current = true;
+    setBusy(true);
+    try {
+      while (pending.current !== null && !timer.current) {
+        const v = pending.current;
+        pending.current = null;
+        await save(v);
+      }
+    } finally {
+      running.current = false;
+      setBusy(false);
+      if (pending.current === null) setDraft(null);
+    }
+  };
+  const latest = useRef(flush);
+  latest.current = flush;
+  // a step still waiting when the sheet closes is saved all the same
+  useEffect(() => () => { if (timer.current) void latest.current(); }, []);
+  return (
+    <select className="select" id={id} value={draft ?? value} disabled={disabled} aria-busy={busy || undefined}
+      onPointerDown={() => { stepping.current = false; }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { stepping.current = false; if (timer.current) void flush(); return; }
+        stepping.current = e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape' && !e.altKey;
+      }}
+      onBlur={() => { stepping.current = false; if (timer.current) void flush(); }}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        pending.current = v;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        if (stepping.current) timer.current = setTimeout(() => void latest.current(), STEP_MS);
+        else void flush();
+        stepping.current = false;
+      }}>
+      {children}
+    </select>
   );
 }
 

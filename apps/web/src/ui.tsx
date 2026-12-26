@@ -162,13 +162,18 @@ export function useSheetBack(back: (() => void) | null) {
   useLayoutEffect(() => { if (!ref) return; ref.current = back; return () => { ref.current = null; }; });
 }
 
-export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false }: {
+export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false, focusField = true }: {
   title: string; sub?: ReactNode; open: boolean; onClose: () => void; children?: ReactNode; footer?: ReactNode;
   icon?: ReactNode; closable?: boolean; wide?: boolean;
   /** One thing at a time (add a wish, choose a day): the whole screen on a phone, with a way back and its own headings. */
   full?: boolean;
   /** Read at arm's length (the account): a solid sheet, larger words and controls. */
   plain?: boolean;
+  /**
+   * On opening, focus the first field (a form). False where a field saves as soon as it changes (the account's
+   * Language): one arrow key there would change it, so the first focusable thing gets the focus instead.
+   */
+  focusField?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -216,13 +221,13 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
     return d ? () => layer(d, 'gone') : undefined;
   }, [mounted]);
 
-  // Once it is shown (the kit's sheet is hidden until then, and hidden things take no focus): the first field, or the
-  // sheet itself (never a destructive button by default).
+  // Once it is shown (the kit's sheet is hidden until then, and hidden things take no focus): the first field (unless
+  // `focusField` is false), else the first focusable thing, or the sheet itself (never a destructive button by default).
   useEffect(() => {
     if (!shown || !panel.current) return;
     if (panel.current.contains(document.activeElement) && document.activeElement !== panel.current) return;
     const body = panel.current.querySelector('.sheet-body');
-    const first = body?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled])')
+    const first = (focusField ? body?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled])') : null)
       ?? body?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel.current).focus({ preventScroll: true });
   }, [shown]);

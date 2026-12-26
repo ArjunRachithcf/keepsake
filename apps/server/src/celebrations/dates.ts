@@ -1,22 +1,11 @@
 // Celebration dates (ADR 0007): a yearly one (birthdays, Christmas) comes back on the same day every year; 29 February
 // falls on 28 February in other years. Pure functions over YYYY-MM-DD strings, in the household's time zone.
 
+import { currentZone } from '@keepsake/contracts';
+
 const DAY = 86_400_000;
 
 const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/;
-
-// The names ICU still writes the old way, and the current IANA name for each (newer runtimes already write the new one,
-// so this is a no-op there). Every other zone is stored as Intl resolves it.
-export const RENAMED: Readonly<Record<string, string>> = {
-  'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Europe/Kiev': 'Europe/Kyiv', 'Atlantic/Faeroe': 'Atlantic/Faroe',
-  'America/Godthab': 'America/Nuuk', 'Pacific/Enderbury': 'Pacific/Kanton', 'Pacific/Truk': 'Pacific/Chuuk',
-  'Pacific/Ponape': 'Pacific/Pohnpei', 'Africa/Asmera': 'Africa/Asmara', 'America/Coral_Harbour': 'America/Atikokan',
-  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires', 'America/Cordoba': 'America/Argentina/Cordoba',
-  'America/Catamarca': 'America/Argentina/Catamarca', 'America/Jujuy': 'America/Argentina/Jujuy',
-  'America/Mendoza': 'America/Argentina/Mendoza', 'America/Indianapolis': 'America/Indiana/Indianapolis',
-  'America/Louisville': 'America/Kentucky/Louisville',
-};
 
 /**
  * A person's time zone (ADR 0017): an IANA name, checked by constructing Intl.DateTimeFormat with it, and stored under
@@ -30,7 +19,7 @@ export function ianaZone(name: unknown): string | null {
   if (typeof name !== 'string' || !ZONE_NAME.test(name)) return null;
   try {
     const resolved = new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
-    return RENAMED[resolved] ?? resolved;
+    return currentZone(resolved);
   } catch {
     return null;
   }

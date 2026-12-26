@@ -51,13 +51,13 @@ const messages = {
   'account.timeZone': 'Time zone',
   // {zone} is this device's time zone, written as its main city
   'account.timeZoneAuto': 'Automatic ({zone})',
-  'account.timeZoneFoot': 'Automatic follows the device you are using.',
+  'account.timeZoneFoot': 'Saved with your account. Automatic takes the time zone of the device you choose it on.',
   'account.pricesIn': 'Show prices in',
   'account.pricesInFamily': 'The family’s currency ({currency})',
   'account.pricesInFamilyUnset': 'The family’s currency',
   // a currency in the list: its name in the page's language and its code
   'account.currencyOption': '{name} ({code})',
-  'account.pricesInFoot': 'A price stays in the currency it was written in. This is the currency you read amounts in.',
+  'account.pricesInFoot': 'Saved with your account. A price stays in the currency it was written in.',
   'account.appearance': 'Appearance',
   'account.transparency': 'Transparency',
   'account.transparencyFoot': 'How much the bars and sheets let through on this device. Words stay readable at every level; Solid lets nothing through.',

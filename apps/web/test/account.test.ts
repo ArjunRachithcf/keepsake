@@ -6,7 +6,7 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AboutYou, AccountSheet, currencyOptions, deviceZone, YourSettings, zoneGroups, zoneName } from '../src/account';
+import { AboutYou, AccountSheet, currencyOptions, deviceZone, STEP_MS, YourSettings, zoneGroups, zoneName } from '../src/account';
 import type { Household, Settings } from '../src/api';
 import { HouseholdContext } from '../src/household';
 import { language, LocaleProvider, setLocale } from '../src/i18n';
@@ -24,13 +24,14 @@ const SAVED: Settings = { language: null, timeZone: null, timeZoneAuto: true, cu
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** A server holding `settings`: GET answers them, PATCH merges the body (or fails with `fail`), every PATCH body logged. */
-function server(settings: Settings = SAVED, fail = false) {
+function server(settings: Settings = SAVED, fail = false, hold?: Promise<unknown>) {
   const patches: unknown[] = [];
   let now = { ...settings };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/me/settings' && init.method === 'PATCH') {
       const body = JSON.parse(String(init.body)) as Partial<Settings>;
       patches.push(body);
+      if (hold) await hold;
       if (fail) return json({ error: 'Keepsake is down for a moment.', code: 'unavailable' }, 503);
       now = { ...now, ...body, ...(body.timeZone !== undefined && body.timeZoneAuto === undefined ? { timeZoneAuto: body.timeZone === null } : {}) };
       return json(now);
@@ -59,6 +60,19 @@ const choose = async (s: HTMLSelectElement, value: string) => {
   await act(async () => { s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); });
   await settle();
 };
+/** An arrow key on a closed box, as Chrome on a computer does it: the value moves one option and `change` fires. */
+const step = async (s: HTMLSelectElement, key = 'ArrowDown') => {
+  await act(async () => {
+    s.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    s.selectedIndex = Math.min(s.selectedIndex + 1, s.options.length - 1);
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
+};
+const key = async (s: HTMLSelectElement, k: string) => {
+  await act(async () => { s.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+  await settle();
+};
 
 describe('the account sheet, regrouped', () => {
   it('reads About you, Language, Time zone, Show prices in, Appearance (Text size, Transparency, Motion), and no birthday', async () => {
@@ -70,6 +84,22 @@ describe('the account sheet, regrouped', () => {
     expect(text).not.toMatch(/your birthday/i);
     expect(text).not.toContain('3 February');
     expect(text).not.toContain('Glass level');
+  });
+
+  it('opens with the focus on "About you", not on the Language box (one arrow key there would change the language)', async () => {
+    const patches = server();
+    await render(h(AccountSheet, { open: true, onClose: () => undefined, onSignOut: () => undefined }));
+    await settle();
+    const at = document.activeElement as HTMLElement;
+    expect(at.tagName).toBe('A');
+    expect(at.textContent).toContain('About you');
+    expect(patches).toEqual([]);
+  });
+
+  it('"About you" is named once (by its row), not by its group too', async () => {
+    server();
+    await render(h(AboutYou, { onClose: () => undefined }));
+    expect(host.querySelector('[aria-label]')).toBeNull();
   });
 
   it('"About you" goes to your own page (sizes, likes and the birthday) and closes the sheet', async () => {
@@ -109,6 +139,8 @@ describe('language', () => {
     expect(select('Langue').value).toBe('fr');
     expect(select('Fuseau horaire')).not.toBeNull();
     expect(localStorage.getItem('keepsake-language-person')).toBe('fr');
+    // it is the person's, not this device's: the next person here, and the signed-out pages, do not inherit it
+    expect(localStorage.getItem('keepsake-language')).toBeNull();
     // the server's own words follow from its next answer
     expect(reload).toHaveBeenCalled();
   });
@@ -121,6 +153,17 @@ describe('language', () => {
     expect(select('Language').value).toBe('en');
     expect(localStorage.getItem('keepsake-language-person')).toBeNull();
     expect(host.querySelector('.notice')!.textContent).toContain('Keepsake is down for a moment.');
+  });
+
+  it('a choice made signed out, not saved yet, is settled by this one; the device\'s own choice stays', async () => {
+    server();
+    localStorage.setItem('keepsake-language', 'de');
+    localStorage.setItem('keepsake-language-unsaved', '1');
+    await render(h(YourSettings));
+    await choose(select('Language'), 'fr');
+    expect(localStorage.getItem('keepsake-language')).toBe('de');
+    expect(localStorage.getItem('keepsake-language-unsaved')).toBeNull();
+    expect(localStorage.getItem('keepsake-language-person')).toBe('fr');
   });
 
   it('shows the saved language', async () => {
@@ -146,12 +189,35 @@ describe('time zone', () => {
   });
 
   it('a zone saved by hand shows, even one the browser spells otherwise', async () => {
-    server({ ...SAVED, timeZone: 'Asia/Kolkata', timeZoneAuto: false });
+    server({ ...SAVED, timeZone: 'Pacific/Galapagos', timeZoneAuto: false });
     await render(h(YourSettings));
-    expect(select('Time zone').value).toBe('Asia/Kolkata');
-    const groups = zoneGroups('Asia/Kolkata', ['UTC', 'Asia/Calcutta', 'Europe/Zurich', 'America/Argentina/Buenos_Aires']);
+    expect(select('Time zone').value).toBe('Pacific/Galapagos');
+    expect(zoneGroups('Pacific/Galapagos', ['Europe/Zurich']).find((g) => g.region === 'Pacific')!.zones).toEqual(['Pacific/Galapagos']);
+  });
+
+  it('lists each zone once under its current name, as the server saves it (Kolkata, never Calcutta), and UTC', async () => {
+    // Chrome's list still says Calcutta, Kiev, Saigon; and has no UTC
+    const browser = ['Asia/Calcutta', 'Asia/Saigon', 'Europe/Kiev', 'Europe/Zurich', 'America/Argentina/Buenos_Aires'];
+    const groups = zoneGroups('Asia/Kolkata', browser);
     expect(groups.map((g) => g.region)).toEqual([null, 'America', 'Asia', 'Europe']);
-    expect(groups.find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Calcutta', 'Asia/Kolkata']);
+    expect(groups[0]!.zones).toEqual(['UTC']);
+    expect(groups.find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Kolkata']);
+    expect(groups.find((g) => g.region === 'Europe')!.zones).toEqual(['Europe/Kyiv', 'Europe/Zurich']);
+    // an old spelling saved before is shown under the current one too
+    expect(zoneGroups('Asia/Calcutta', browser).find((g) => g.region === 'Asia')!.zones).toEqual(['Asia/Ho_Chi_Minh', 'Asia/Kolkata']);
+  });
+
+  it('a device that says Calcutta is Automatic (Kolkata), and that is what is sent', async () => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), timeZone: 'Asia/Calcutta' }; });
+    try {
+      expect(deviceZone()).toBe('Asia/Kolkata');
+      const patches = server({ ...SAVED, timeZone: 'Asia/Tokyo', timeZoneAuto: false });
+      await render(h(YourSettings));
+      expect(select('Time zone').options[0]!.textContent).toBe('Automatic (Kolkata)');
+      await choose(select('Time zone'), '');
+      expect(patches).toEqual([{ timeZoneAuto: true, timeZone: 'Asia/Kolkata' }]);
+    } finally { vi.restoreAllMocks(); }
   });
 
   it('writes a zone as its city', () => {
@@ -177,5 +243,80 @@ describe('show prices in', () => {
   it('names currencies in the page\'s language', () => {
     expect(currencyOptions(null, 'fr', ['EUR', 'CHF']).map((c) => c.code)).toEqual(['EUR', 'CHF']);
     expect(currencyOptions('XYZ', 'en', ['EUR']).map((c) => c.code)).toContain('XYZ');
+  });
+});
+
+describe('saving as you choose, by keyboard too', () => {
+  it('a box stays usable and keeps the focus while it saves', async () => {
+    let release!: () => void;
+    const patches = server(SAVED, false, new Promise<void>((r) => { release = r; }));
+    await render(h(YourSettings));
+    const s = select('Time zone');
+    act(() => s.focus());
+    await choose(s, 'Asia/Tokyo');
+    expect(patches).toEqual([{ timeZone: 'Asia/Tokyo' }]);
+    expect(s.disabled).toBe(false);
+    expect(s.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(s);
+    expect(s.value).toBe('Asia/Tokyo');
+    await act(async () => { release(); });
+    await settle();
+    expect(s.hasAttribute('aria-busy')).toBe(false);
+    expect(document.activeElement).toBe(s);
+    expect(s.value).toBe('Asia/Tokyo');
+  });
+
+  it('arrow keys through a closed box save once, the option they stop on, when Enter is pressed', async () => {
+    const patches = server();
+    await render(h(YourSettings));
+    const s = select('Show prices in');
+    act(() => s.focus());
+    await step(s); await step(s); await step(s);
+    expect(patches).toEqual([]);
+    const third = s.options[3]!.value;
+    expect(s.value).toBe(third);
+    await key(s, 'Enter');
+    expect(patches).toEqual([{ currency: third }]);
+    expect(document.activeElement).toBe(s);
+    expect(s.value).toBe(third);
+  });
+
+  it('… or once they stop for a moment, or the focus leaves', async () => {
+    const patches = server();
+    await render(h(YourSettings));
+    const s = select('Language');
+    act(() => s.focus());
+    await step(s);
+    await step(s);
+    expect(patches).toEqual([]);
+    expect(language()).toBe('en');
+    await act(async () => { await new Promise((r) => setTimeout(r, STEP_MS + 50)); });
+    await settle();
+    expect(patches).toEqual([{ language: 'de' }]);
+    expect(language()).toBe('de');
+    expect(document.activeElement).toBe(host.querySelector('.ks-language-pick select'));
+
+    const z = host.querySelector<HTMLSelectElement>('.ks-zone-pick select')!;
+    act(() => z.focus());
+    await step(z);
+    expect(patches).toHaveLength(1);
+    act(() => z.blur());
+    await settle();
+    expect(patches).toEqual([{ language: 'de' }, { timeZone: z.value }]);
+  });
+
+  it('a choice made while a save runs is saved after it', async () => {
+    let release!: () => void;
+    const patches = server(SAVED, false, new Promise<void>((r) => { release = r; }));
+    await render(h(YourSettings));
+    const s = select('Show prices in');
+    await choose(s, 'EUR');
+    await choose(s, 'INR');
+    expect(patches).toEqual([{ currency: 'EUR' }]);
+    expect(s.value).toBe('INR');
+    await act(async () => { release(); });
+    await settle();
+    expect(patches).toEqual([{ currency: 'EUR' }, { currency: 'INR' }]);
+    expect(s.value).toBe('INR');
   });
 });
