@@ -36,7 +36,7 @@ export function Person({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | 'birthday' | null>(null);
   const [asking, setAsking] = useState(false);
-  const { added } = useAdding();
+  const { added, add } = useAdding();
   const h1 = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const loaded = page !== null;
@@ -68,7 +68,7 @@ export function Person({ id }: { id: string }) {
   const known = person(id);
   if (!page && early?.upcoming && known) {
     const next = nextOf(id, early.upcoming), n = early.wishes[id];
-    const line = [next ? comingLine(next, id, id === me.id) : null, n === undefined ? null : countText(n)].filter(Boolean).join('. ');
+    const line = [next ? comingLine(next, id, id === me.id) : null, n ? countText(n) : null].filter(Boolean).join('. ');
     return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? `You. ${line}` : line} /><div className="ks-body"><Loading /></div></>;
   }
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
@@ -112,10 +112,11 @@ export function Person({ id }: { id: string }) {
   const shown = chosen === 'all' ? listed : listed.filter((w) => w.celebrationId === null || (chosen !== 'any' && w.celebrationId === chosen));
   const wishes = [...shown].sort((a, b) => mineFirst(a) - mineFirst(b));
   const next = nextOf(p.id, all);
-  // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart
+  // "2 for Christmas · 1 any time": under a chip, the any-time wishes it shows are counted apart. A count of none is left
+  // out, as the list right below says "No wishes yet." (slice 1.8: nothing twice)
   const count = yours ? (anyTime ? t('person.countForYoursAnyTime', { n: shown.length - anyTime, any: anyTime }) : t('person.countForYours', { n: shown.length }))
     : current ? (anyTime ? t('person.countForAnyTime', { n: shown.length - anyTime, list: current.name, any: anyTime }) : t('person.countFor', { n: shown.length, list: current.name }))
-    : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : countText(listed.length);
+    : chosen === 'any' ? t('person.countAnyTime', { n: anyTime }) : listed.length ? countText(listed.length) : null;
   const line = [next ? comingLine(next, p.id, self) : null, count].filter(Boolean).join('. ');
 
   return (
@@ -134,13 +135,13 @@ export function Person({ id }: { id: string }) {
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
           <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name: p.name })}</p>
-          {chips.length > 2 && <Chips label={t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
+          {chips.length > 2 && <Chips label={self ? t('person.chipsLabelSelf') : t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
           <Group label={self ? (yours ? t('person.listForYours') : current ? t('person.listForSelf', { list: current.name }) : chosen === 'any' ? t('person.listAnyTimeSelf') : t('person.listSelf'))
             : current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
-            {/* one's own list is kept on the Wishes tab: the page says where, rather than leave "No wishes yet." with nothing to do */}
-            {self ? <AddRow label={t('person.addOnWishes')} onClick={() => go('/')} /> : <AddRow label={addLabel} onClick={suggest} />}
+            {/* on one's own page the row opens the new wish's form here, on the chosen chip's list, as the giver's row does */}
+            {self ? <AddRow label={t('person.addOwn')} onClick={() => add(current?.id ?? null)} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}

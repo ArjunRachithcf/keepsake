@@ -47,9 +47,10 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
   // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one
   const on = celebrations.find((c) => (wish.celebrationId ? c.id === wish.celebrationId : c.people.includes(wish.personId)));
   const occasion = on ? { name: on.name, date: on.nextDate } : null;
-  // one's own birthday reads "Your birthday" to its person, as on Wishes and Year
+  // one's own birthday reads "Your birthday" to its person, as on Wishes and Year; an any-time wish's tag reads as the
+  // chip above it does (slice 1.8)
   const forList = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId) : undefined;
-  const forName = wish.celebrationId ? (forList ? nameFor(forList, me.id) : 'A celebration') : 'Any time';
+  const forName = wish.celebrationId ? (forList ? nameFor(forList, me.id) : t('wish.forUnknown')) : t('person.anyTime');
   const grp = wish.gift?.group;
   const price = wish.priceMinor !== null && household.currency ? shortMoney(wish.priceMinor, household.currency) : null;
   const mine = Boolean(wish.gift?.claims.some((c) => c.mine && c.state !== 'given'));

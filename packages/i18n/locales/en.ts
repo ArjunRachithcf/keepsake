@@ -140,6 +140,7 @@ const messages = {
   'person.chipAll': 'All',
   'person.anyTime': 'Any time',
   'person.chipsLabel': 'Show {name}’s wishes for',
+  'person.chipsLabelSelf': 'Show your wishes for',
   'person.list': '{name}’s wishes',
   'person.listFor': '{name}’s list for {list}',
   'person.listAnyTime': '{name}’s wishes for any time',
@@ -148,7 +149,7 @@ const messages = {
   'person.listForSelf': 'Your list for {list}',
   'person.listForYours': 'Your list for your birthday',
   'person.listAnyTimeSelf': 'Your wishes for any time',
-  // the header's count, and the Family block's: none reads as the list below it does
+  // the header's count, and the Family block's; the header leaves out a count of none, which the list right below it says
   'person.count': '{n, plural, =0 {No\u00a0wishes\u00a0yet} one {#\u00a0wish} other {#\u00a0wishes}}',
   // under a celebration's chip: "2 for Christmas", and with any-time wishes shown beside them "2 for Christmas · 1 any time"
   'person.countFor': '{n} for {list}',
@@ -161,8 +162,8 @@ const messages = {
   // the add row under "No wishes yet." on someone else's page: together they read "No wishes yet. Suggest one for Anne."
   'person.suggestOne': 'Suggest one for {name}',
   'person.addOne': 'Add one for {name}',
-  // on one's own page, which shows the list but keeps it on the Wishes tab
-  'person.addOnWishes': 'Add wishes on the Wishes tab',
+  // the add row on one's own page: it opens the new wish's form there, on the chosen chip's list
+  'person.addOwn': 'Add a wish',
   'person.changeBirthday': 'Change birthday',
   'person.addYourBirthday': 'Add your birthday',
   'person.addBirthday': 'Add {name}’s birthday',
@@ -375,6 +376,8 @@ const messages = {
   // the tag on a kid's wish waiting for a yes (wish.tsx, slice 1.3): whom it waits for, one of the kid's parents, an
   // admin while the kid has none, or a grown-up when nobody can be named (a household with no admin)
   'wish.waiting': '{who, select, admin {Waiting for an admin} admins {Waiting for an admin} anyone {Waiting for a grown-up} other {Waiting for a parent}}',
+  // the list a wish is for, when it is for a celebration this page was not sent (an any-time wish reads person.anyTime)
+  'wish.forUnknown': 'A celebration',
 
   // asked before a decline (wish.tsx, slice 1.4; 5.1a replaces it with a word and an Undo): {wish} is the wish's name,
   // {name} who suggested it, {kid} the kid whose waiting wish it is

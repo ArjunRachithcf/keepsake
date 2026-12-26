@@ -88,7 +88,8 @@ describe('a person’s page', () => {
     expect(text).toContain('No wishes yet.Suggest one for Robin');
     expect(text).not.toContain('A tombstone');
     expect(text).not.toContain('1\u00a0wish');
-    expect(text).toContain('No\u00a0wishes\u00a0yet'); // the header's count of none (slice 1.8)
+    // the header leaves out a count of none, which the list right below says (slice 1.8: nothing twice)
+    expect(document.querySelector('.ks-hero .ks-block-title')?.textContent ?? '').not.toMatch(/wish/);
     expect(errors).toEqual([]);
   });
 
