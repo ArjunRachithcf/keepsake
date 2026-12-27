@@ -8,7 +8,7 @@ import { groupWords } from '../src/gift';
 import { count, rowsLeftOut } from '../src/import';
 import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
-import { deviceWord, linkWords, NO_PASSKEY, passkeyName, signInWords } from '../src/pages/SignIn';
+import { deviceWord, linkWords, passkeyName, signInWords } from '../src/pages/SignIn';
 import { ApiError, message } from '../src/api';
 import { FIELD_PROBLEMS, REFUSALS } from '../../server/src/errors';
 import { en } from '@keepsake/i18n';
@@ -126,13 +126,15 @@ describe('a group gift says only enough or not, and your own share (ADR 0003)', 
 
 describe('sign-in and one-time links say what went wrong (the owner\'s click-through)', () => {
   it('no passkey here matched anyone, or the browser used none: no passkey for Keepsake on this device yet', () => {
-    expect(NO_PASSKEY).toBe('No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.');
+    const NO_PASSKEY = 'No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.';
     expect(signInWords(new ApiError(401, 'that passkey did not sign you in', 'passkey_no_match'))).toBe(NO_PASSKEY);
     // Decided by the code, never the English: its words may change, and an answer without the code is not this one.
     expect(signInWords(new ApiError(401, 'other words', 'passkey_no_match'))).toBe(NO_PASSKEY);
     expect(signInWords(new ApiError(401, 'that passkey did not sign you in'))).toBe('That passkey did not sign you in');
     expect(signInWords(new PasskeyNotUsed('The passkey was not used.'))).toBe(`${NO_PASSKEY} If there is one, try again.`);
-    expect(signInWords(new ApiError(401, 'this sign-in step expired; start again', 'sign_in_step_expired'))).toBe('This sign-in step expired; start again');
+    expect(signInWords(new ApiError(401, 'this sign-in step expired; start again', 'sign_in_step_expired'))).toBe('This sign-in step took too long. Start again.');
+    // the network's own words ("Failed to fetch") are the catalogue's sentence (slice 2.2)
+    expect(signInWords(new TypeError('Failed to fetch'))).toBe('Keepsake can’t be reached right now. Check you’re online, then try again.');
     expect(signInWords(new ApiError(429, 'too many tries; wait a minute', 'too_many_tries'))).toBe('Too many tries; wait a minute.');
   });
   it('a replaced or used setup link points to the newest one in keys/setup-link.txt', () => {

@@ -3,11 +3,13 @@
 // far fails on such a literal: text between tags; a string or template in a place that is shown (a tag's child, an
 // attribute such as aria-label, title, label or placeholder, a sheet's or a toast's title, body, confirm or dismiss);
 // and anywhere else a string that reads as words (a capitalised word, two words, or typographic punctuation). Class
-// names, styles, ids, keys, imports, comparisons with a code and types are never text. The few exceptions are listed
+// names, styles, ids, keys, imports, comparisons with a code, types and the catalogue's own keys (a page's list of
+// { label: 'tab.wishes' }) are never text. The few exceptions are listed
 // below, each with its reason. Each part of the sweep adds its files to SWEPT.
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { en } from '@keepsake/i18n';
 
 const SRC = new URL('../src/', import.meta.url);
 
@@ -15,12 +17,18 @@ const SRC = new URL('../src/', import.meta.url);
 const SWEPT: Record<string, string[]> = {
   // the guest journey, with what it shows of the shared pieces (the sheet's buttons are ui.tsx's, the rest of ui.tsx is 2.3's)
   '2.1': ['pages/Guest.tsx', 'when.tsx', 'gift.tsx', 'questions.tsx', 'calendar.tsx', 'picture.tsx', 'hold.tsx', 'logo.tsx', 'icons.tsx'],
+  // the pages before an account (the welcome, signing in, the one-time links, the text size at their foot), the birthday
+  // asked before anything else with its boxes, the browser's passkey failures, and the error screen (App.tsx)
+  '2.2': ['pages/SignIn.tsx', 'text-size.tsx', 'passkeys.ts', 'birthday.tsx', 'App.tsx'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */
 const ALLOWED: { file: string; text: string; why: string }[] = [
   { file: 'pages/Guest.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md); the page title of a screen with nothing else to call it' },
   { file: 'logo.tsx', text: 'Keepsake', why: 'the name, never translated: the logo\'s accessible name' },
+  { file: 'pages/SignIn.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md): the page title of the welcome and the sign-in' },
+  { file: 'App.tsx', text: 'Keepsake', why: 'the name, never translated: the tab bar\'s accessible name' },
+  { file: 'pages/SignIn.tsx', text: 'keepsake recover', why: 'a command whoever runs Keepsake types as it is, shown in <code> inside the sentence' },
 ];
 
 /** Attributes whose value is never shown: classes, styles, ids, links, the kind of an input. */
@@ -83,7 +91,7 @@ function literals(source: string, name = 'x.tsx'): Found[] {
       return;
     }
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
-      if (!codeLike(n) && (wordy(n.text) || (shown(n) && /\p{L}/u.test(n.text)))) add(n, n.text);
+      if (!codeLike(n) && !Object.hasOwn(en.messages, n.text) && (wordy(n.text) || (shown(n) && /\p{L}/u.test(n.text)))) add(n, n.text);
       return;
     }
     if (ts.isTemplateExpression(n)) {
@@ -112,9 +120,10 @@ describe('no sentence is written in a swept screen (slices 2.1–2.4)', () => {
       const h = <span className={\`row ks-wish\${mine ? ' is-mine' : ''}\`}>: {name}</span>;
       const i = new Error('This photo could not be opened.');
       const j = 'someone';
+      const k = [{ to: '/', label: 'tab.wishes' }, { label: 'tab.wishez' }];
     `);
     // a lowercase word kept in a variable is not caught ('someone' above): the walk sees where text goes, not every word
-    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.']);
+    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.', 'tab.wishez']);
   });
 
   for (const [slice, files] of Object.entries(SWEPT)) {

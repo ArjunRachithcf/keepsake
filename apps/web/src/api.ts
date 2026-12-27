@@ -104,6 +104,12 @@ export const message = (e: unknown) => {
 };
 
 /**
+ * A failure in words where the network itself may fail (the error screen, the pages before an account): the browser's
+ * own words for it ("Failed to fetch", "Load failed") are English, so a failed fetch is the catalogue's sentence.
+ */
+export const failureWords = (e: unknown) => (e instanceof TypeError ? t('error.unreachable') : message(e));
+
+/**
  * The few refusals whose English names a request field, in words for a person until the catalogue writes every code
  * (slice 0.4): the draw's reveal day read "RevealOn: …" (persona review 3.5 M).
  */

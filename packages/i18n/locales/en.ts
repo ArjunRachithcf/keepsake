@@ -19,6 +19,8 @@ const messages = {
   'error.noAnswer': 'Keepsake did not answer. Try again in a moment.',
   'error.tooMany': 'Too many tries; wait a minute.',
   'error.wrong': 'Something went wrong.',
+  // the network failed before Keepsake could answer (offline, say): the error screen and the pages before an account
+  'error.unreachable': 'Keepsake can’t be reached right now. Check you’re online, then try again.',
   'tab.wishes': 'Wishes',
   'tab.family': 'Family',
   'tab.year': 'Year',
@@ -345,6 +347,11 @@ const messages = {
   'refusal.not_in_draw': 'You are not in this draw.',
   'refusal.not_drawn_yet': 'The names are not drawn yet.',
   'refusal.opens_together': 'Not yet: everyone opens together at the set time.',
+  // and those signing in and a one-time link can meet (slice 2.2); a passkey that matched nobody and a link that is gone
+  // have their own words there (signIn.noPasskey, enrol.setupGone, enrol.inviteGone)
+  'refusal.passkey_not_verified': 'The passkey could not be checked. Try again.',
+  'refusal.sign_in_step_expired': 'This sign-in step took too long. Start again.',
+  'refusal.passkey_enrolled_already': 'This passkey is set up already. Sign in with it instead.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
@@ -433,6 +440,89 @@ const messages = {
   'welcome.invitedText': 'Your account comes from an invitation by someone in the family. Sign in to see the family’s wishes.',
   // offline (the service worker serves the kept page) or Keepsake not answering: no button then
   'welcome.offline': 'Keepsake can’t be reached right now. Check you’re online, then try again.',
+
+  // signing in (pages/SignIn.tsx, slice 2.2): standalone signs in with a passkey; under HomersLab {edge} signs people in
+  // (KEEPSAKE_EDGE_NAME, "Homeward" by default). What Keepsake is, beside the card, is the welcome's (welcome.intro*).
+  // The page does not know yet whether a kid is reading, so these have no kid variant
+  'signIn.fromEdge': 'Open Keepsake from {edge}',
+  'signIn.edgeSignsIn': '{edge} signs you in; Keepsake has no sign-in of its own here.',
+  'signIn.title': 'Sign in',
+  'signIn.sub': 'With the passkey on this computer or your phone.',
+  'signIn.lede': 'What others get you stays a surprise. Your passkey signs you in; there is no password.',
+  // standalone before its first admin: {file} is the setup link's file, "keys/setup-link.txt", in <code>
+  'signIn.setupTitle': 'Keepsake needs its first admin.',
+  'signIn.setupBody': 'Open the setup link in the file <code>{file}</code>, beside Keepsake’s data folder. It works once, for 24 hours; a restart keeps it until then, and a new one is written there once it expires.',
+  'signIn.button': 'Sign in with a passkey',
+  // while the browser asks for the passkey, on "Sign in with a passkey" and "Create a passkey"
+  'signIn.waiting': 'Waiting for your passkey…',
+  // the two rows under the button, named as a group for a screen reader; {command} is "keepsake recover", in <code>
+  'signIn.noPasskeyHere': 'No passkey here?',
+  'signIn.newTitle': 'New here?',
+  'signIn.newText': 'An admin of the household makes you a sign-in link.',
+  'signIn.lostTitle': 'Lost every device?',
+  'signIn.lostText': 'An admin can reset your passkeys; you are told first and can call it off. An admin who lost every passkey asks whoever runs Keepsake for a recovery link (<code>{command}</code>).',
+  // why signing in did not work: no passkey here matched anyone, or the browser used none (it cannot tell whether there
+  // was none for Keepsake on this device or the window was closed)
+  'signIn.noPasskey': 'No passkey for Keepsake on this device yet. Ask an admin for a sign-in link.',
+  'signIn.noPasskeyRetry': 'No passkey for Keepsake on this device yet. Ask an admin for a sign-in link. If there is one, try again.',
+
+  // a one-time link (pages/SignIn.tsx Enrol): the first admin's setup link, or an invite. {name} is the invited
+  // person's name; {title} one of the three titles, said again beside the card; {file} "keys/setup-link.txt"
+  'enrol.setupBadge': 'One-time setup link',
+  'enrol.inviteBadge': 'One-time sign-in link',
+  'enrol.setupTitle': 'Set up Keepsake',
+  'enrol.welcome': 'Welcome, {name}',
+  'enrol.makeTitle': 'Make your passkey',
+  'enrol.display': '{title}. <soft>No password, ever.</soft>',
+  'enrol.setupLede': 'You become the household’s admin. A passkey on this device signs you in; there is no password.',
+  'enrol.lede': 'A passkey on this device signs you in; there is no password.',
+  'enrol.setupFoot': 'The link works once and only on this machine’s address. Nobody becomes admin by arriving first.',
+  'enrol.foot': 'The link works once. Whoever made it can make you another.',
+  'enrol.name': 'Your name',
+  'enrol.nameHint': 'As the family calls you.',
+  'enrol.label': 'A name for this passkey',
+  'enrol.labelHint': 'So you know it again in your list of passkeys.',
+  'enrol.create': 'Create a passkey',
+  'enrol.incomplete': 'This link is incomplete. Open the whole link again.',
+  'enrol.setupGone': 'This setup link has been replaced, used or has expired. Use the newest one in {file}: one that expires is replaced there within a minute.',
+  'enrol.inviteGone': 'This sign-in link was used, cancelled or replaced, or it has expired. Ask whoever made it for a new one.',
+
+  // a new passkey's name, filled in for the person to change (pages/SignIn.tsx passkeyName): the person's and the
+  // device's ("Inês’s iPhone"), or the device's alone ("This iPhone"). {device} is iPhone, iPad, mac, androidPhone,
+  // androidTablet, chromebook, windows, linux, or anything else for a device it cannot tell; iPhone, iPad, Mac and
+  // Chromebook are names, never translated
+  'passkey.device': '{device, select, iPhone {iPhone} iPad {iPad} mac {Mac} androidPhone {Android phone} androidTablet {Android tablet} chromebook {Chromebook} windows {Windows PC} linux {Linux PC} other {device}}',
+  'passkey.nameOf': '{name}’s {device, select, iPhone {iPhone} iPad {iPad} mac {Mac} androidPhone {Android phone} androidTablet {Android tablet} chromebook {Chromebook} windows {Windows PC} linux {Linux PC} other {device}}',
+  'passkey.nameThis': '{device, select, iPhone {This iPhone} iPad {This iPad} mac {This Mac} androidPhone {This Android phone} androidTablet {This Android tablet} chromebook {This Chromebook} windows {This Windows PC} linux {This Linux PC} other {This device}}',
+  // the name a passkey gets when the person empties the box
+  'passkey.default': 'Passkey',
+  // the browser made or used no passkey (closed, refused), or cannot use one at all (passkeys.ts)
+  'passkey.notUsed': 'The passkey was not used. Try again when you are ready.',
+  'passkey.unsupported': 'This browser cannot use passkeys. Open Keepsake in an up-to-date browser.',
+
+  // the birthday asked before anything else, once (birthday.tsx AskBirthday): the last step of signing up, and for
+  // someone who was here before it was asked; {name} is the reader's own name
+  'askBirthday.tab': 'Your birthday',
+  'askBirthday.display': 'Nobody’s day is missed.',
+  'askBirthday.title': 'When were you born, {name}?',
+  'askBirthday.lede': 'Everyone in the family has one here, so nobody’s day is missed. Only you can set or change yours.',
+  'askBirthday.continue': 'Continue',
+  'askBirthday.notYou': 'Not {name}? Sign out',
+  // the three boxes of a birthday and their form (birthday.tsx), wherever a birthday is set; the hint says whose age
+  // the family sees: the reader's own, or the person's whose birthday it is
+  'birthdayForm.day': 'Day',
+  'birthdayForm.month': 'Month',
+  'birthdayForm.year': 'Year',
+  'birthdayForm.save': 'Save',
+  'birthdayForm.hintSelf': 'It becomes a celebration every year. The family sees the day and the age you turn; guests never do.',
+  'birthdayForm.hintOther': 'It becomes a celebration every year. The family sees the day and the age they turn; guests never do.',
+  // what is wrong with the boxes: {month} is the month's name ("February"), {year} the year as written ("1985"),
+  // {days} how many days that month has (28 to 30)
+  'birthdayForm.dayMonth': 'Choose the day and the month.',
+  'birthdayForm.yearToo': 'Write the year too.',
+  'birthdayForm.fourDigits': 'Write the year with four digits, like 1985.',
+  'birthdayForm.shortMonth': '{month} {year} has only {days} days.',
+  'birthdayForm.notYet': 'That day has not come yet: check the year.',
 
   // people as the reader reads them (household.tsx)
   'person.you': 'You',
