@@ -224,14 +224,17 @@ const messages = {
   'settings.noAccount': 'no account',
   'settings.passkey': 'signs in with a passkey',
   'settings.birthday': 'birthday {date}',
-  // when they last opened Keepsake, as the server says it (never a day): recently is the last 30 days
+  // when they last opened Keepsake, as the server says it (never a day): recently is a visit in the 4 whole weeks
+  // before this week, judged as of Monday (a visit this week counts from next Monday); never shows nothing
   'settings.opened': '{when, select, recently {Opened Keepsake in the last month} longAgo {Had not opened Keepsake in the month before this week} other {}}',
   // why a row has no birthday button, in words that stay true when kids act alone (4.6): a grown-up's birthday is
-  // theirs; a kid's is set on the kid's page by the kid's parents ({names}, {count} of them), who are not the reader
+  // theirs; a kid's is changed on the kid's page, naming no one who changes it (the kid may, and the parents listed
+  // just before it); where every parent chosen has since become a kid, no grown-up may until parents are chosen again
   'settings.birthdayTheirs': '{name} sets their own birthday.',
   'settings.birthdayLater': '{name} adds their birthday when they next open Keepsake.',
   'settings.birthdayFirst': '{name} adds their birthday once they sign in.',
-  'settings.birthdayParents': '{count, plural, one {{names} sets {kid}’s birthday on {kid}’s page.} other {{names} set {kid}’s birthday on {kid}’s page.}}',
+  'settings.birthdayParents': '{kid}’s birthday is changed on {kid}’s page.',
+  'settings.birthdayNoParents': 'No grown-up can change {kid}’s birthday until parents are chosen again.',
   // why an admin's row has no "Reset passkeys" (standalone)
   'settings.adminRecovers': 'An admin who loses every device gets back in on the server, with keepsake recover.',
   // under the "Parents" ticks of a kid's row

@@ -118,7 +118,9 @@ describe('a person\'s row', () => {
     await show(household(anne, [anne, { ...leo, signsIn: false }], { mode: 'standalone' }));
     expect(row('Léo').lines).toContain('Léo adds their birthday once they sign in.');
     await show(household(anne, [anne, robin, leo, ada, tom]));
-    expect(row('Tom').lines).toContain('Robin and Léo set Tom’s birthday on Tom’s page.');
+    // names no one who changes it: the kid may too (maySetBirthday), and the parents are on the line before it
+    expect(row('Tom').lines).toContain('Tom’s birthday is changed on Tom’s page.');
+    expect(row('Tom').lines.filter((l) => /\b(sets?|by) /.test(l) && l.includes('Tom’s birthday'))).toEqual([]);
     expect(document.body.textContent).not.toMatch(/only (she|he|they) can/i);
     // where the reader sets it, the button, and no reason
     expect(buttons('p_ada')).toEqual(['Change birthday (Ada)']);
@@ -127,11 +129,32 @@ describe('a person\'s row', () => {
     expect(buttons('p_robin')).toEqual([]);
     expect(tools('p_robin')).toBeNull();
     await show(household(anne, [anne, { ...tom, managers: ['p_robin'] }, robin]));
-    expect(row('Tom').lines).toContain('Robin sets Tom’s birthday on Tom’s page.');
+    expect(row('Tom').lines).toContain('Tom’s birthday is changed on Tom’s page.');
     await setLocale('fr');
     await show(household(anne, [anne, robin, leo, ada, tom]));
-    expect(row('Tom').lines).toContain('L’anniversaire de Tom se règle sur sa page, par Robin et Léo.');
+    expect(row('Tom').lines).toContain('L’anniversaire de Tom se change sur sa page.');
     expect(row('Robin').lines).toContain('Robin règle son anniversaire.');
+    // someone without an account adds it at their first sign-in, not "when they open Keepsake" (birthdayLater)
+    await show(household(anne, [anne, { ...leo, signsIn: false }, { ...robin, birthday: null }], { mode: 'standalone' }));
+    expect(row('Léo').lines).toContain('Léo ajoutera son anniversaire après sa première connexion.');
+    expect(row('Robin').lines).toContain('Robin ajoutera son anniversaire en ouvrant Keepsake.');
+  });
+
+  it('a kid whose parents chosen have all since become kids has no parents, and no grown-up can change the birthday', async () => {
+    // Léo was ticked as Tom's parent and is a kid now: managesKid refuses him, and the admin too while his row stays
+    const leoKid = { ...leo, role: 'kid' as const };
+    await show(household(anne, [anne, robin, leoKid, { ...tom, managers: ['p_leo'] }]));
+    expect(row('Tom').lines[0]).toBe('Kid · No parents at the moment · birthday 1 June 2016');
+    expect(row('Tom').lines).toContain('No grown-up can change Tom’s birthday until parents are chosen again.');
+    expect(row('Tom').lines.filter((l) => l.includes('Léo'))).toEqual([]);
+    // one of them still a grown-up: only that one is named, and the birthday is changed on Tom's page as usual
+    await show(household(anne, [anne, robin, leoKid, { ...tom, managers: ['p_leo', 'p_robin'] }]));
+    expect(row('Tom').lines[0]).toBe('Kid · Parents: Robin · birthday 1 June 2016');
+    expect(row('Tom').lines).toContain('Tom’s birthday is changed on Tom’s page.');
+    await setLocale('fr');
+    await show(household(anne, [anne, robin, leoKid, { ...tom, managers: ['p_leo'] }]));
+    expect(row('Tom').lines[0]).toBe('Enfant · Pas de parents pour le moment · anniversaire le 1 juin 2016');
+    expect(row('Tom').lines).toContain('Aucun adulte ne peut changer l’anniversaire de Tom tant que des parents ne sont pas choisis à nouveau.');
   });
 
   it('standalone, says why an admin has no Reset passkeys', async () => {

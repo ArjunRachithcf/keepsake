@@ -10,7 +10,7 @@ import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
 import { batchClock, birthdayText, dateTime, day, fractionDigits, money, weekdayDate, zoneName } from '../format';
-import { parentNames, roleLabel, useHousehold } from '../household';
+import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
@@ -47,19 +47,25 @@ export function currencyChange(n: number, before: string, after: string): string
 export function personSummary(p: Person, h: Pick<Household, 'me' | 'people' | 'mode'>): string {
   const account = h.mode === 'standalone' ? t(p.signsIn ? 'settings.passkey' : 'settings.noAccount')
     : p.role === 'kid' && p.canRemove ? t('settings.noAccount') : null;
-  const parents = p.role !== 'kid' ? null : p.managers.length ? t('parents.line', { names: parentNames(p.managers, h.me.id, h, t('parents.you')) }) : t('parents.none');
+  // the parents as `decidersOf` has them: one chosen who has since become a kid is no parent (as on the kid's page)
+  const ids = p.role === 'kid' ? decidersOf(p, h.people).ids : [];
+  const parents = p.role !== 'kid' ? null : !p.managers.length ? t('parents.none')
+    : ids.length ? t('parents.line', { names: parentNames(ids, h.me.id, h, t('parents.you')) }) : t('parents.noneLeft');
   return [roleLabel(p), account, parents, p.birthday ? t('settings.birthday', { date: birthdayText(p.birthday) }) : null].filter(Boolean).join(' · ');
 }
 
 /**
  * Why someone's row has no birthday button, in words that stay true when kids act alone (slice 1.12, before 4.6): a
- * grown-up sets their own; a kid's parents set the kid's on the kid's page. Null where the reader sets it.
+ * grown-up sets their own; a kid's is changed on the kid's page, by no one named (the kid may too). Where every parent
+ * chosen has since become a kid (`decidersOf` names none), no grown-up may, the admins included (`managesKid`), until
+ * parents are chosen again. Null where the reader sets it.
  */
 export function birthdayWhy(p: Person, h: Pick<Household, 'me' | 'people'>): string | null {
   if (p.setsBirthday) return null;
   // someone without an account has never opened Keepsake: they add it once they sign in, not "next"
   if (p.role !== 'kid') return t(p.birthday ? 'settings.birthdayTheirs' : p.signsIn === false ? 'settings.birthdayFirst' : 'settings.birthdayLater', { name: p.name });
-  return t('settings.birthdayParents', { kid: p.name, names: parentNames(p.managers, h.me.id, h, t('parents.you')), count: p.managers.length });
+  const left = p.managers.length > 0 && !decidersOf(p, h.people).ids.length;
+  return t(left ? 'settings.birthdayNoParents' : 'settings.birthdayParents', { kid: p.name });
 }
 
 export function HouseholdPage() {
