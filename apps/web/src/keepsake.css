@@ -1274,11 +1274,14 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-unwrapped .ks-draw-title { font-size: min(2.75rem, 11vw); overflow-wrap: break-word; hyphens: auto; }
 .ks-unwrapped .ks-draw-title:focus { outline: none; }
 .ks-unwrapped form { width: 100%; }
-.ks-gift { position: relative; width: 176px; height: 176px; padding: 0; border: 0; border-radius: 34px; background: var(--paper); cursor: pointer; }
+/* the gift and its caption are one button (slice 1.6): a tap on "Tap to unwrap" unwraps too */
+.ks-gift-tap { display: grid; justify-items: center; gap: 14px; padding: 0; border: 0; border-radius: 34px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ks-gift-tap .ks-block-title { max-width: none; } /* the orbs' margin is the card's, not the button's */
+.ks-gift { position: relative; display: block; width: 176px; height: 176px; border-radius: 34px; background: var(--paper); }
 .ks-gift.is-0 { --paper: #0B3F3A; --ribbon: #6F5BEA; } .ks-gift.is-1 { --paper: #1B6E66; --ribbon: #A99BFF; } .ks-gift.is-2 { --paper: #5B45D9; --ribbon: #A99BFF; }
 .ks-gift i { position: absolute; background: var(--ribbon); }
 .ks-gift .is-down { left: 74px; top: 0; width: 28px; height: 100%; } .ks-gift .is-across { left: 0; top: 74px; width: 100%; height: 28px; }
-[class*="tone-"] .ks-gift:focus-visible { outline: 3px solid var(--on); outline-offset: 4px; }
+[class*="tone-"] .ks-gift-tap:focus-visible { outline: 3px solid var(--on); outline-offset: 4px; }
 
 /* the calendar takes a sideways stroke; the answers with their bars, the best day ringed */
 .ks-cal.is-days .ks-cal-grid, .ks-cal.is-days .ks-cal-grid button { touch-action: pan-y; -webkit-user-select: none; user-select: none; }

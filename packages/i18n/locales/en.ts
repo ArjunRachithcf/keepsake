@@ -497,6 +497,91 @@ const messages = {
   // {name} is one of the person's celebrations in the next 30 days that the chosen end comes before, on {day}
   'links.endsBefore': 'This ends before {name} on {day}. Choose a later end?',
   'links.laterEnd': 'Make it 30 days',
+
+  // notices that lead somewhere and say when (notify.tsx, slice 1.6). {celebration} is a celebration's name, {name} a
+  // person's; {when} is how far off it is, "in 3 days", "tomorrow", "today", "yesterday" or "3 days ago", and {past} says
+  // whether that is behind (yes) or not (no)
+  'notice.remind': '{celebration} {past, select, yes {was} other {is}} {when}',
+  'notice.remindFor': '{celebration} {past, select, yes {was} other {is}} {when}: {name}’s wishes',
+  'notice.remindAny': 'A celebration is coming',
+  // names drawn: open yours now, or, while everyone opens theirs at a time still to come, that time ({when}: "Thu, 24 Dec 2026, 18:00")
+  'notice.drawn': 'Names are drawn for {celebration}: open yours',
+  'notice.drawnAny': 'Names are drawn: open yours',
+  'notice.drawnOpens': 'Names are drawn for {celebration}. Everyone opens theirs at once: {when}.',
+  'notice.thanked': '{name} thanked you',
+  // a draw's reveal date has come: everyone's pairs show
+  'notice.reveal': '{celebration}: everyone’s draw is shown now',
+  'notice.revealAny': 'A draw is shown now',
+  // a reset of a sign-in (passkeys), asked or done. {by} is the admin who did it, {known} whether the server names one
+  // (yes) or not (no, "an admin"); {name} whose sign-in. "Mine": the reader's own, who can call it off or confirm it
+  'notice.resetAskedMine': '{known, select, yes {{by}} other {An admin}} asked to reset your sign-in: if you did not lose your devices, call it off',
+  'notice.resetAsked': '{known, select, yes {{by}} other {An admin}} asked to reset {name}’s sign-in',
+  'notice.signinResetMine': 'Your sign-in was reset by {known, select, yes {{by}} other {an admin}}: confirm it was you to open your draws',
+  'notice.signinReset': '{name}’s sign-in was reset by {known, select, yes {{by}} other {an admin}}',
+  // the buttons on the reader's own reset notice: stop the reset while it waits, or confirm it on the new device
+  'notice.callOff': 'Call it off',
+  'notice.wasMe': 'That was me',
+  'notice.newAdmin': '{name} is an admin now',
+  // signed out on every device by someone else ({by}, {known} as above)
+  'notice.sessionsEndedMine': '{known, select, yes {{by}} other {An admin}} signed you out everywhere',
+  'notice.sessionsEnded': '{known, select, yes {{by}} other {Someone}} signed {name} out everywhere',
+  // a celebration's day is asked, or chosen
+  'notice.dayAsked': 'Which day suits you for {celebration}?',
+  'notice.dayAskedAny': 'Which day suits you?',
+  'notice.daySet': 'The day for {celebration} is chosen',
+  'notice.daySetAny': 'A day is chosen',
+  // {guest} is a guest's name (or "Someone") asking for a new link: to a person's list, a celebration's draw, or a list
+  'notice.linkAsked': '{guest} asked for a new link to {name}’s wishes',
+  'notice.linkAskedDraw': '{guest} asked for a new link to {celebration}’s draw',
+  'notice.linkAskedAny': '{guest} asked for a new link to a list',
+  // two birthdays asked to be one celebration, and it is a yes
+  'notice.birthdayJoined': 'It’s a yes: {celebration} is one celebration',
+  'notice.birthdayJoinedAny': 'It’s a yes: one celebration for both birthdays',
+  'notice.targetRaised': 'The target of a group gift for {name} went up',
+  // the notices' group on My wishes: {n} how many are new; its button; the earlier ones, read or older than a week
+  'notice.new': 'New · {n}',
+  'notice.markSeen': 'Mark seen',
+  'notice.earlier': 'Earlier news',
+  'notice.news': 'News',
+  // "Remind me" on someone's page (notify.tsx RemindMe): {name} is whose celebrations, {time} the morning batch's time
+  // ("08:00", or "14:30 for you (08:00 in Reykjavík)"); with notifications sent by this Keepsake, or without
+  'remind.title': 'Remind me',
+  'remind.label': 'Before {name}’s celebrations',
+  'remind.off': 'Off',
+  'remind.days': '{n, plural, one {A day before} other {# days before}}',
+  'remind.footPush': 'At {time}, a notification on your devices that have them turned on, and a note on My wishes, before each of {name}’s celebrations. Nobody else sees it.',
+  'remind.foot': 'At {time}, a note on My wishes before each of {name}’s celebrations. Nobody else sees it. This Keepsake does not send notifications.',
+  'remind.saved': 'Reminder saved.',
+  'remind.stopped': 'Reminder off.',
+  // after saving: {when} is the batch that brings it ("28 Dec at 08:00"), {celebration} which one, {date} its day ("4 January")
+  'remind.next': 'The next reminder comes on {when}, for {celebration} on {date}.',
+  // today's batch is due and has not run yet (it is tried again within minutes)
+  'remind.nextSoon': 'The next reminder comes shortly, for {celebration} on {date}.',
+  'remind.none': '{name} has no celebration coming, so no reminder is due yet.',
+  'remind.toCalendar': 'To my calendar',
+  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button; the button's name for a screen reader
+  // or voice control begins with that caption ({tap}, word for word) and says how many are still wrapped ({n}, this one
+  // included); the area's name; after one, the next; all at once
+  'unwrap.tap': 'Tap to unwrap',
+  'unwrap.label': '{n, plural, one {{tap}} other {{tap}, # still wrapped}}',
+  'unwrap.region': 'Gifts to unwrap',
+  'unwrap.next': 'Next gift',
+  'unwrap.all': 'Unwrap them all',
+  // one celebration added to the reader's calendar once (calendar.tsx AddToCalendar): the button, the sheet's title
+  // ({name} the celebration), its choices; added once it does not move, unlike the year the reader's calendar follows
+  // ({tab} is the Year tab's name, {button} that page's button, 'calendar.toYours')
+  'calendar.add': 'Add to calendar',
+  'calendar.addTitle': 'Add {name}',
+  'calendar.everyYear': 'Every year',
+  'calendar.file': 'Calendar file',
+  'calendar.fileSub': 'iPhone, Mac, Outlook, Android',
+  'calendar.google': 'Google Calendar',
+  'calendar.googleSub': 'Opens filled in, you save it there',
+  'calendar.once': 'Added once, it stays as it is now, even if the day moves.',
+  'calendar.followYear': 'To have it move by itself, follow the year instead ({tab}, {button}).',
+  // the Year page's button: the family's year in the reader's calendar, followed or not yet
+  'calendar.toYours': 'To your calendar',
+  'calendar.inYours': 'In your calendar',
 } as const;
 
 /** Every key of the catalogues: English's. */

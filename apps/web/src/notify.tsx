@@ -2,8 +2,11 @@
 // writing a thank-you. A push itself says only "Something new in Keepsake" (public/sw.js); what it was about is read
 // here, through the API, as the person.
 import { useCallback, useEffect, useId, useState } from 'react';
-import { api, message, type Notice as NoticeT, type Notices, type PushInfo, type Thanks } from './api';
-import { batchDaily, day } from './format';
+import { api, message, type Celebration, type Notice as NoticeT, type Notices, type PushInfo, type Reminder, type Thanks } from './api';
+import { batchAt, batchDaily, batchOverdue, dateTime, day, inDays, longDay, today } from './format';
+import { AddToCalendar } from './calendar';
+import { toast } from './toast';
+import { useAccount } from './account';
 import { b64uToBytes, browserOwner, freshSubscription, syncSubscription, type PushServer } from './push';
 import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
@@ -15,60 +18,94 @@ import { t, useLocale } from './i18n';
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
 const unknownKind = (_kind: never): null => null;
 
+/** Where a notice about one's own sign-in leads: the account sheet (passkeys, signing out), not a page. */
+export const ACCOUNT = '#account';
+const toCelebration = (c: NoticeT['celebration']) => (c ? `/celebrations/${c.id}` : '/celebrations');
+const toPerson = (p: NoticeT['person']) => (p ? `/family/${p.id}` : '/family');
+const someone = (p: NoticeT['person']) => p?.name ?? t('person.someone');
+/** Whole days from the household's today to a day (negative: past). */
+const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) / 86_400_000);
+
 /**
- * A notice's sentence and where it leads. `isKid`: whether someone is a kid, whose questions their parents answer
- * (slice 1.3): a question for a kid reaches the parent, not the kid, and an answer to one is the parent's.
+ * A notice's sentence and where it leads: every kind leads somewhere (slice 1.6), a page or the account sheet (`ACCOUNT`).
+ * `isKid`: whether someone is a kid, whose questions their parents answer (slice 1.3): a question for a kid reaches the
+ * parent, not the kid, and an answer to one is the parent's.
  */
-export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false): { text: string; to: string | null } | null {
+export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false): { text: string; to: string } | null {
   const c = n.celebration;
+  // who did it: an admin, unnamed, when the server names nobody
+  const by = { by: n.by?.name ?? '', known: n.by ? 'yes' : 'no' };
   switch (n.kind) {
     case 'question': return { text: n.person && !isMe(n.person.id) ? t('notice.questionFor', { name: n.person.name }) : t('notice.question'), to: '/' };
-    case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: n.person ? `/family/${n.person.id}` : null };
-    case 'draw': return { text: c ? `Names are drawn for ${c.name}: open yours` : 'Names are drawn: open yours', to: c ? `/celebrations/${c.id}` : null };
-    case 'remind': return { text: n.person ? `${n.person.name}’s ${c?.name ?? 'celebration'} is coming` : `${c?.name ?? 'A celebration'} is coming`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
-    case 'reveal': return { text: c ? `${c.name}: everyone’s draw is shown now` : 'A draw is shown now', to: c ? `/celebrations/${c.id}` : null };
+    case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
+    // when everyone opens theirs, while that is still to come: not "open yours" months ahead
+    case 'draw': return {
+      text: !c ? t('notice.drawnAny') : n.opensAt ? t('notice.drawnOpens', { celebration: c.name, when: dateTime(n.opensAt) }) : t('notice.drawn', { celebration: c.name }),
+      to: toCelebration(c),
+    };
+    // the celebration and how far off it is ("Christmas is in 3 days"); `on` is the day it comes
+    case 'remind': {
+      const left = daysTo(n.on);
+      const when = { past: left < 0 ? 'yes' : 'no', when: inDays(left) };
+      return {
+        text: !c ? t('notice.remindAny') : n.person ? t('notice.remindFor', { ...when, celebration: c.name, name: n.person.name }) : t('notice.remind', { ...when, celebration: c.name }),
+        to: n.person ? toPerson(n.person) : toCelebration(c),
+      };
+    }
+    case 'reveal': return { text: c ? t('notice.reveal', { celebration: c.name }) : t('notice.revealAny'), to: toCelebration(c) };
     // to the person, and to a kid's parents: the gifts may be the kid's
-    case 'say_thanks': return { text: c ? t('notice.sayThanks', { celebration: c.name }) : t('notice.sayThanksAny'), to: null };
-    case 'thanked': return { text: `${n.person?.name ?? 'Someone'} thanked you`, to: null };
+    case 'say_thanks': return { text: c ? t('notice.sayThanks', { celebration: c.name }) : t('notice.sayThanksAny'), to: '/wishes/received' };
+    case 'thanked': return { text: t('notice.thanked', { name: n.person?.name ?? t('person.someone') }), to: '/wishes/given' };
     // Gate routes M1: a reset of someone's sign-in, asked or done, and by whom.
     case 'reset_asked': return n.person && isMe(n.person.id)
-      ? { text: `${n.by?.name ?? 'An admin'} asked to reset your sign-in: if you did not lose your devices, call it off`, to: null }
-      : { text: `${n.by?.name ?? 'An admin'} asked to reset ${n.person?.name ?? 'someone'}’s sign-in`, to: '/family' };
+      ? { text: t('notice.resetAskedMine', by), to: ACCOUNT }
+      : { text: t('notice.resetAsked', { ...by, name: someone(n.person) }), to: '/family' };
     case 'signin_reset': return n.person && isMe(n.person.id)
-      ? { text: `Your sign-in was reset by ${n.by?.name ?? 'an admin'}: confirm it was you to open your draws`, to: null }
-      : { text: `${n.person?.name ?? 'Someone'}’s sign-in was reset by ${n.by?.name ?? 'an admin'}`, to: null };
+      ? { text: t('notice.signinResetMine', by), to: ACCOUNT }
+      : { text: t('notice.signinReset', { ...by, name: someone(n.person) }), to: toPerson(n.person) };
     // Gate re-attack 2: a new admin (C1), being signed out by someone else (C2), a group gift's target raised (Q3).
-    case 'new_admin': return { text: `${n.person?.name ?? 'Someone'} is an admin now`, to: '/family' };
+    case 'new_admin': return { text: t('notice.newAdmin', { name: someone(n.person) }), to: '/family' };
     case 'sessions_ended': return n.person && isMe(n.person.id)
-      ? { text: `${n.by?.name ?? 'An admin'} signed you out everywhere`, to: null }
-      : { text: `${n.by?.name ?? 'Someone'} signed ${n.person?.name ?? 'someone'} out everywhere`, to: null };
-    case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: c ? `/celebrations/${c.id}` : null };
-    case 'day_set': return { text: c ? `The day for ${c.name} is chosen` : 'A day is chosen', to: c ? `/celebrations/${c.id}` : null };
-    case 'link_asked': return { text: `${n.guest ?? 'Someone'} asked for a new link to ${n.person ? `${n.person.name}’s wishes` : c ? `${c.name}’s draw` : 'a list'}`, to: n.person ? `/family/${n.person.id}` : c ? `/celebrations/${c.id}` : null };
+      ? { text: t('notice.sessionsEndedMine', by), to: ACCOUNT }
+      : { text: t('notice.sessionsEnded', { ...by, name: someone(n.person) }), to: toPerson(n.person) };
+    case 'day_asked': return { text: c ? t('notice.dayAsked', { celebration: c.name }) : t('notice.dayAskedAny'), to: toCelebration(c) };
+    case 'day_set': return { text: c ? t('notice.daySet', { celebration: c.name }) : t('notice.daySetAny'), to: toCelebration(c) };
+    case 'link_asked': {
+      const guest = n.guest ?? t('person.someone');
+      return {
+        text: n.person ? t('notice.linkAsked', { guest, name: n.person.name }) : c ? t('notice.linkAskedDraw', { guest, celebration: c.name }) : t('notice.linkAskedAny', { guest }),
+        to: n.person ? toPerson(n.person) : toCelebration(c),
+      };
+    }
     // a kid's parent may have asked, and the birthday asked about may be the reader's kid's
     case 'birthday_asked': {
       const name = n.person?.name ?? t('person.someone');
       return { text: c ? t('notice.birthdayAsked', { name, celebration: c.name }) : t('notice.birthdayAskedAny', { name }), to: '/' };
     }
-    case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: c ? `/celebrations/${c.id}` : null };
+    case 'birthday_joined': return { text: c ? t('notice.birthdayJoined', { celebration: c.name }) : t('notice.birthdayJoinedAny'), to: toCelebration(c) };
     // slice 1.4: an admin ticked the reader as a kid's parent (or added the child with them as one)
-    case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: n.person ? `/family/${n.person.id}` : null };
-    case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: n.person ? `/family/${n.person.id}` : null };
+    case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
+    case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
   }
 }
 
-/** The notices at the top of My wishes, while any is unread; "Mark seen" marks them read. */
+/**
+ * The notices at the top of My wishes, while any is new; "Mark seen" marks them read, and so does following one (that
+ * one). The server counts one older than a week as read already.
+ */
 export function NoticesGroup({ refresh }: { refresh: number }) {
+  useLocale();
   const { who, me, person } = useHousehold();
+  const openAccount = useAccount();
   const [data, setData] = useState<Notices | null>(null);
   const [all, setAll] = useState(false);
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
-  const known = (data?.notices ?? []).flatMap((n) => { const t = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid'); return t ? [{ n, t }] : []; });
+  const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid'); return said ? [{ n, said }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
-  if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>Earlier news</button></p> : null;
+  if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>{t('notice.earlier')}</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);
   // read, they fold away one after another
   const seen = async (e: React.MouseEvent<HTMLElement>) => {
@@ -80,32 +117,40 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
     folding.forEach((a) => a?.cancel());
   };
   return (
-    <Group title={all ? 'News' : `New · ${unread}`} lead="sm"
-      head={unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>Mark seen</button> : undefined}>
-      {shown.map(({ n, t }) => {
+    <Group title={all ? t('notice.news') : t('notice.new', { n: unread })} lead="sm"
+      head={unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>{t('notice.markSeen')}</button> : undefined}>
+      {shown.map(({ n, said }) => {
+        // Followed (or acted on): this one is read; the page it leads to comes at once, the mark goes on its own. It is
+        // read here at once too: a notice that leads to My wishes keeps this group on screen (PR #58 review).
+        const follow = () => {
+          if (n.read) return;
+          setData((d) => d && { ...d, notices: d.notices.map((x) => (x.id === n.id ? { ...x, read: true } : x)) });
+          void api('/notices/read', { method: 'POST', body: { id: n.id } }).catch(() => undefined);
+        };
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
         const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />
           : n.person ? <Avatar id={n.person.id} name={n.person.name} /> : <Icon name="bell" className="icon icon-md" />}</span>;
-        const text = <span className="row-main"><span className="row-title wrap">{t.text}</span><span className="row-sub">{day(n.on)}</span></span>;
+        const text = <span className="row-main"><span className="row-title wrap">{said.text}</span><span className="row-sub">{day(n.on)}</span></span>;
         if (mine) {
           return (
             <li key={n.id} className="row" data-row={n.id}>
               {lead}{text}
               <span className="row-trail">
-                <button type="button" className="btn btn-sm" onClick={() => void (n.kind === 'reset_asked'
+                <button type="button" className="btn btn-sm" onClick={() => void (follow(), n.kind === 'reset_asked'
                   ? api(`/people/${me.id}/passkeys/reset`, { method: 'DELETE' })
                   : api('/me/reset/confirm', { method: 'POST' })).catch(() => undefined).then(load)}>
-                  {n.kind === 'reset_asked' ? 'Call it off' : 'That was me'}
+                  {t(n.kind === 'reset_asked' ? 'notice.callOff' : 'notice.wasMe')}
                 </button>
               </span>
             </li>
           );
         }
+        const chev = <Icon name="chevronRight" className="icon row-chev" />;
         return (
           <li key={n.id} data-row={n.id}>
-            {t.to ? <Link to={t.to} className="row row-link">{lead}{text}<Icon name="chevronRight" className="icon row-chev" /></Link>
-              : <div className="row">{lead}{text}</div>}
+            {said.to === ACCOUNT ? <button type="button" className="row row-link" onClick={() => { follow(); openAccount(); }}>{lead}{text}{chev}</button>
+              : <Link to={said.to} className="row row-link" onFollow={follow}>{lead}{text}{chev}</Link>}
           </li>
         );
       })}
@@ -196,22 +241,49 @@ export function PushSwitch() {
 }
 
 const REMIND = [null, 1, 3, 7, 14, 30] as const;
-/** "Remind me" before someone's celebrations: only you see it. */
-export function RemindMe({ personId, name, days, onChanged }: { personId: string; name: string; days: number | null; onChanged: () => void }) {
+/**
+ * "Remind me" before someone's celebrations: only you see it. Saved, a toast says so, and a line says when the next
+ * reminder comes and for which celebration (slice 1.6), with that celebration to put in your own calendar, the second
+ * reminder. The footer says how it comes: a notification where this Keepsake sends them, and a note on My wishes.
+ */
+export function RemindMe({ personId, name, days, celebrations, onChanged }: { personId: string; name: string; days: number | null; celebrations: Celebration[]; onChanged: () => void }) {
+  useLocale();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Reminder | null>(null);
+  const [push, setPush] = useState(false);
+  useEffect(() => { api<PushInfo>('/push').then((i) => setPush(i.available)).catch(() => setPush(false)); }, []);
   const set = async (v: string) => {
     setError(null);
-    try { await api(`/people/${personId}/reminder`, { method: 'PUT', body: { days: v ? Number(v) : null } }); onChanged(); } catch (e) { setError(message(e)); }
+    try {
+      const r = await api<Reminder>(`/people/${personId}/reminder`, { method: 'PUT', body: { days: v ? Number(v) : null } });
+      setSaved(r.days === null ? null : r);
+      toast({ text: t(r.days === null ? 'remind.stopped' : 'remind.saved') });
+      onChanged();
+    } catch (e) { setError(message(e)); }
   };
+  const next = saved?.next ?? null;
+  // the celebration the next reminder is for, as its page offers it: the next time it comes, the same day in the link to
+  // Google and in the calendar file (a year on from its reminder when this year's is already told, review)
+  const c = next ? celebrations.find((x) => x.id === next.celebration.id) : undefined;
   return (
-    <Group title="Remind me" footer={`A note on My wishes (and a notification, if this device has them) before each of ${name}’s celebrations, in the morning. Only you see it.`}>
+    <Group title={t('remind.title')} footer={t(push ? 'remind.footPush' : 'remind.foot', { name, time: batchDaily() })}>
       <li className="row">
-        <label className="row-main row-label wrap" htmlFor={id}>Before {name}’s celebrations</label>
+        <label className="row-main row-label wrap" htmlFor={id}>{t('remind.label', { name })}</label>
         <select className="select input-short" id={id} value={days ?? ''} onChange={(e) => void set(e.target.value)}>
-          {REMIND.map((d) => <option key={String(d)} value={d ?? ''}>{d === null ? 'Off' : d === 1 ? 'A day before' : `${d} days before`}</option>)}
+          {REMIND.map((d) => <option key={String(d)} value={d ?? ''}>{d === null ? t('remind.off') : t('remind.days', { n: d })}</option>)}
         </select>
       </li>
+      {saved && (
+        <li className="row">
+          <span className="row-main">
+            <span className="row-sub wrap">{!next ? t('remind.none', { name })
+              : batchOverdue(next.on, next.at) ? t('remind.nextSoon', { celebration: next.celebration.name, date: longDay(next.date) })
+                : t('remind.next', { when: batchAt(next.on, next.at), celebration: next.celebration.name, date: longDay(next.date) })}</span>
+            {c && <span className="row-actions"><AddToCalendar label={t('remind.toCalendar')} className="btn btn-sm" event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`} /></span>}
+          </span>
+        </li>
+      )}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
     </Group>
   );

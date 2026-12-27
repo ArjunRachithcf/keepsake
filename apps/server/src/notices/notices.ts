@@ -9,7 +9,8 @@
 // - `question`: a question reached its person at the morning batch (a kid's: their parents);
 // - `answered`: the person answered the caller's question (or would rather not say);
 // - `draw`: names were drawn, drawn again, or the draw went back to not drawn, for its people;
-// - `remind`: a celebration is coming (theirs, a week before; or someone's they asked "Remind me" about);
+// - `remind`: a celebration is coming (theirs, a week before; or someone's they asked "Remind me" about), told at the
+//   first batch inside that lead time, so one set late, or a batch missed, still comes once (slice 1.6);
 // - `reveal`: a draw's reveal date has come, for its people and its host;
 // - `say_thanks`: gifts reached their person (after the celebration, as `GET /home` `thanks` shows them);
 // - `thanked`: someone thanked the caller for a gift the caller gave.
@@ -28,15 +29,19 @@ export const noticeId = (personId: string, kind: NoticeKind, subjectId: string, 
 /** At most this many notices are listed, and none older than this many days are kept. */
 export const MAX_LISTED = 100;
 export const KEEP_DAYS = 120;
+/** A notice is new for this many days at most, read or not (slice 1.6): older ones are earlier news. */
+export const NEW_DAYS = 7;
 
 /**
  * Tells these people about one thing. Returns those it was new for (only they get a push). `day`: the day of the
- * thing itself (when the question arrived, the celebration's reminder day), so a batch run again later finds it made.
+ * thing itself (when the question arrived, the day a celebration comes), so a batch run again later finds it made.
+ * `toldOn`: the day kept with it when that is not `day` (a reminder is kept on the day it is told, so it is listed with
+ * that day's news and is no longer new a week later, while its id holds the celebration's day: one per time it comes).
  */
-export function tell(db: Db, personIds: Iterable<string>, kind: NoticeKind, subjectId: string, day: string, o: { aboutId?: string | null; again?: boolean } = {}): string[] {
+export function tell(db: Db, personIds: Iterable<string>, kind: NoticeKind, subjectId: string, day: string, o: { aboutId?: string | null; again?: boolean; toldOn?: string } = {}): string[] {
   const told: string[] = [];
   for (const personId of new Set(personIds)) {
-    const q = db.insert(t.notice).values({ id: noticeId(personId, kind, subjectId, day), personId, kind, subjectId, aboutId: o.aboutId ?? null, day });
+    const q = db.insert(t.notice).values({ id: noticeId(personId, kind, subjectId, day), personId, kind, subjectId, aboutId: o.aboutId ?? null, day: o.toldOn ?? day });
     // `again`: a draw drawn again the same day is news again (unread, and a push).
     const r = o.again ? q.onConflictDoUpdate({ target: t.notice.id, set: { readAt: null } }).run() : q.onConflictDoNothing().run();
     if (r.changes) told.push(personId);
@@ -48,9 +53,10 @@ export function noticesOf(db: Db, personId: string): Notice[] {
   return db.select().from(t.notice).where(eq(t.notice.personId, personId)).orderBy(desc(t.notice.day), t.notice.id).limit(MAX_LISTED).all();
 }
 
-/** The caller has seen their notices. */
-export function markRead(db: Db, personId: string, now = new Date()): void {
-  db.update(t.notice).set({ readAt: now.toISOString() }).where(and(eq(t.notice.personId, personId), isNull(t.notice.readAt))).run();
+/** The caller has seen their notices ("Mark seen"), or followed one of them (`id`: that one only; another's id changes nothing). */
+export function markRead(db: Db, personId: string, now = new Date(), id?: string): void {
+  db.update(t.notice).set({ readAt: now.toISOString() })
+    .where(and(eq(t.notice.personId, personId), isNull(t.notice.readAt), id === undefined ? undefined : eq(t.notice.id, id))).run();
 }
 
 export function pruneNotices(db: Db, oldest: string): void {

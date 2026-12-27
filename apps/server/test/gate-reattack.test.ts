@@ -7,6 +7,7 @@ import * as t from '../src/db/schema';
 import { ORIGIN, fakeWebAuthn, household, sessionCookie, standalone, withDraws } from './helpers';
 import { as, makeHome, ok, pin, setNow, type Home } from './m4';
 import { refusal } from '../src/errors';
+import { noticeId } from '../src/notices/notices';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 beforeAll(() => pin(T0));
@@ -71,7 +72,7 @@ async function sealedSam() {
     const pk = db.select().from(t.passkey).where(eq(t.passkey.personId, 'p_sam')).get()!.id;
     const sam = () => `__Host-keepsake_session=${createSession(db, 'p_sam', pk).token}`;
     expect((await ok(send('GET', '/api/celebrations/c_xmas/draw', sam()))).json().mine).toMatchObject({ sealed: true, receiver: null });
-    return { db, send, sam, receiver, mates };
+    return { db, built, send, sam, receiver, mates };
 }
 
 describe('R2: while the draw is sealed after a reset, nothing of the person\'s own points at whom they drew', () => {
@@ -195,5 +196,33 @@ describe('re-attack 2, Q2: while sealed, the writes on his draw-mates\' wishes s
     // Confirmed: his own again.
     await ok(send('POST', '/api/me/reset/confirm', sam()));
     expect((await send('DELETE', `/api/ideas/${idea}`, sam())).statusCode).toBe(204);
+  });
+
+  it('a sealed "Remind me" moves no other reminder\'s `next`, and its notice neither hides one nor is told while sealed (PR #58 review)', async () => {
+    const { db, built, send, sam, receiver } = await sealedSam();
+    // Leo is in Christmas and in no draw; Sam is in Christmas, so he hears of it a week before in any case.
+    const leo = async () => (await ok(send('PUT', '/api/people/p_leo/reminder', sam(), { days: 1 }))).body;
+    const alone = await leo();
+    expect(JSON.parse(alone)).toMatchObject({ days: 1, next: { celebration: { id: 'c_xmas' }, date: '2026-12-24', on: '2026-12-17' } });
+    // The real Sam's 30 days about his receiver (set before the reset) change nothing in the answer.
+    db.insert(t.reminder).values({ personId: 'p_sam', aboutId: receiver, days: 30 }).run();
+    expect(await leo()).toBe(alone);
+    // While sealed, the batch tells nothing of it: no notice about his receiver, hidden or not.
+    built.morning(new Date('2026-12-02T08:00:00.000Z'));
+    expect(db.select().from(t.notice).where(eq(t.notice.personId, 'p_sam')).all().filter((n) => n.subjectId === 'c_xmas')).toEqual([]);
+    // A notice told before the reset about his receiver (hidden from him now) does not make this Christmas told.
+    const id = noticeId('p_sam', 'remind', 'c_xmas', '2026-12-24');
+    db.insert(t.notice).values({ id, personId: 'p_sam', kind: 'remind', subjectId: 'c_xmas', aboutId: receiver, day: '2026-11-24', readAt: '2026-11-24T09:00:00.000Z' }).run();
+    expect(await leo()).toBe(alone);
+    const reminds = async () => (await ok(send('GET', '/api/notices', sam()))).json().notices.filter((n: { kind: string; celebration: { id: string } | null }) => n.kind === 'remind' && n.celebration?.id === 'c_xmas');
+    expect(await reminds()).toEqual([]);
+    // And it comes when that said: on the 17th his own week tells it, as his, new.
+    setNow(new Date('2026-12-16T09:00:00.000Z'));
+    built.morning(new Date('2026-12-16T08:00:00.000Z'));
+    expect(await reminds()).toEqual([]);
+    setNow(new Date('2026-12-17T09:00:00.000Z'));
+    built.morning(new Date('2026-12-17T08:00:00.000Z'));
+    expect(await reminds()).toMatchObject([{ person: null, on: '2026-12-24', read: false }]);
+    expect(db.select().from(t.notice).where(eq(t.notice.id, id)).get()).toMatchObject({ aboutId: null, day: '2026-12-17', readAt: null });
   });
 });

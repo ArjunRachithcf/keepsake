@@ -3,12 +3,13 @@
 import type { Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { endpoint, nullableInt, object, pushSubscription, shopLink, text } from '../validate';
+import { endpoint, id, nullableInt, object, pushSubscription, shopLink, text } from '../validate';
 
 export function noticeRoutes(api: Router, data: Data) {
   api.get('/notices', (r) => data.view(r).notices());
 
-  api.post('/notices/read', (r) => data.notices.read(r));
+  // "Mark seen" sends nothing (or `{}`): all of them; following one sends its id.
+  api.post('/notices/read', (r) => data.notices.read(r, r.body === undefined || r.body === null ? undefined : id(object(r.body, ['id']), 'id')));
 
   api.get('/push', (r) => data.view(r).push());
 
@@ -20,6 +21,7 @@ export function noticeRoutes(api: Router, data: Data) {
     const b = object(r.body, ['days']);
     if (b.days === undefined) throw Refused.field('days', 'required');
     data.notices.remind(r, r.params.personId, nullableInt(b, 'days', 1, 60) ?? null);
+    return data.view(r).reminder(r.params.personId);
   });
 
   api.put('/wishes/:wishId/thanks', (r) => {

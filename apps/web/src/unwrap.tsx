@@ -7,6 +7,7 @@ import { today } from './format';
 import { useHousehold } from './household';
 import { play, SPRING, still } from './motion';
 import { ThankYou } from './notify';
+import { t, useLocale } from './i18n';
 
 type Thanks = Home['thanks'][number];
 /** How long what you received is new. */
@@ -34,7 +35,9 @@ export function useFrom() {
 export function Unwrap({ gifts, current, onOpen, onNext, onAll, onChanged }: { gifts: Thanks[]; current: Thanks | null; onOpen: (id: string) => void; onNext: () => void; onAll: () => void; onChanged: () => void }) {
   const from = useFrom();
   const x = current ?? gifts[0];
-  const box = useRef<HTMLButtonElement>(null), name = useRef<HTMLParagraphElement>(null), inner = useRef<HTMLDivElement>(null);
+  useLocale();
+  // the button holds the gift and its caption, so a tap on the words unwraps too (slice 1.6); `box` is the gift itself
+  const tap = useRef<HTMLButtonElement>(null), box = useRef<HTMLSpanElement>(null), name = useRef<HTMLParagraphElement>(null), inner = useRef<HTMLDivElement>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -62,18 +65,22 @@ export function Unwrap({ gifts, current, onOpen, onNext, onAll, onChanged }: { g
     timer.current = setTimeout(() => { setOpening(null); onOpen(id); }, 760);
   };
   return (
-    <section className="ks-unwrap tone-soft" aria-label="Gifts to unwrap">
+    <section className="ks-unwrap tone-soft" aria-label={t('unwrap.region')}>
       {current ? (
         <div ref={inner} className="ks-unwrapped">
           <p className="ks-block-title">{from(x)}</p>
           <p className="ks-draw-title" ref={name} tabIndex={-1}>{x.wish.name}</p>
           <ThankYou thanks={x} onChanged={onChanged} />
-          {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => box.current?.focus({ preventScroll: true })); }}>Next gift</button>}
+          {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => tap.current?.focus({ preventScroll: true })); }}>{t('unwrap.next')}</button>}
         </div>
       ) : <>
-        <button key={x.wish.id} ref={box} type="button" className={`ks-gift is-${gifts.length % 3}`} onClick={open} aria-label={gifts.length > 1 ? `Unwrap a gift, ${gifts.length} still wrapped` : 'Unwrap the gift'}><i className="is-down" /><i className="is-across" /></button>
-        <p className="ks-block-title" aria-hidden="true">{opening ? '\u00a0' : 'Tap to unwrap'}</p>
-        {gifts.length > 1 && <button type="button" className="ks-text" onClick={onAll}>Unwrap them all</button>}
+        {/* its name begins with the caption a sighted reader sees, so a voice command of those words finds it (WCAG
+            2.5.3), and goes on with how many are still wrapped (PR #58 review) */}
+        <button key={x.wish.id} ref={tap} type="button" className="ks-gift-tap" onClick={open} aria-label={t('unwrap.label', { n: gifts.length, tap: t('unwrap.tap') })}>
+          <span ref={box} className={`ks-gift is-${gifts.length % 3}`} aria-hidden="true"><i className="is-down" /><i className="is-across" /></span>
+          <span className="ks-block-title" aria-hidden="true">{opening ? '\u00a0' : t('unwrap.tap')}</span>
+        </button>
+        {gifts.length > 1 && <button type="button" className="ks-text" onClick={onAll}>{t('unwrap.all')}</button>}
       </>}
     </section>
   );

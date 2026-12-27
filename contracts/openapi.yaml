@@ -1825,7 +1825,12 @@ paths:
     post:
       tags: [notices]
       operationId: readNotices
-      summary: The caller has seen their notices
+      summary: 'The caller has seen their notices ("Mark seen"), or followed one (`id`: that one only; an id not theirs changes nothing)'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoticesReadInput' }
       responses:
         '204': { description: Marked read }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1882,14 +1887,18 @@ paths:
     put:
       tags: [notices]
       operationId: setReminder
-      summary: '"Remind me": a notice at the morning batch `days` before each of their celebrations (null: no more). Only the caller sees it'
+      summary: '"Remind me": a notice at the morning batch inside the `days` before each of their celebrations, once each time one comes (null: no more). Only the caller sees it; the answer says when the next one comes'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ReminderInput' }
       responses:
-        '204': { description: Set }
+        '200':
+          description: Set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reminder' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2575,13 +2584,14 @@ components:
       description: 'A pointer to something new (ADR 0010): question, its person''s question reached them (a kid''s: their parents); answered, the caller''s question was answered; draw, names drawn (or drawn again, or cleared); remind, a celebration coming (person: whose, for "Remind me"); reveal, a draw''s pairs show; say_thanks, gifts reached the caller; thanked, someone thanked the caller (person: whose gift)'
       type: object
       additionalProperties: false
-      required: [id, kind, on, read, celebration, person, question, by, guest]
+      required: [id, kind, on, read, celebration, person, question, by, guest, opensAt]
       properties:
         guest: { type: [string, 'null'], description: 'link_asked: whom the link is for, as its maker wrote it' }
+        opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         id: { type: string }
         kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made], description: 'link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person` (while they still are)' }
-        on: { $ref: '#/components/schemas/Day' }
-        read: { type: boolean }
+        on: { $ref: '#/components/schemas/Day', description: 'The day it came; remind: the day the celebration comes' }
+        read: { type: boolean, description: 'Marked seen, followed, or told 7 days ago or more' }
         celebration: { anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
         person: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         question: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
@@ -2644,6 +2654,30 @@ components:
       required: [days]
       properties:
         days: { anyOf: [{ type: integer, minimum: 1, maximum: 60 }, { type: 'null' }] }
+
+    Reminder:
+      type: object
+      additionalProperties: false
+      required: [days, next]
+      properties:
+        days: { description: 'The caller''s "Remind me" about them, or null (off)', anyOf: [{ type: integer, minimum: 1, maximum: 60 }, { type: 'null' }] }
+        next: { description: 'When it next tells the caller; null while it is off, or when none of their celebrations is still to come', anyOf: [{ $ref: '#/components/schemas/ReminderNext' }, { type: 'null' }] }
+
+    ReminderNext:
+      type: object
+      additionalProperties: false
+      required: [celebration, date, on, at]
+      properties:
+        celebration: { $ref: '#/components/schemas/CelebrationRef' }
+        date: { $ref: '#/components/schemas/Day', description: 'The day the celebration comes, as the caller knows it' }
+        on: { $ref: '#/components/schemas/Day', description: 'The household day of the morning batch that brings the reminder: the longest lead before it among the caller''s week (when in it) and their "Remind me"s about its people (one notice tells them all), or the next batch when that is nearer' }
+        at: { $ref: '#/components/schemas/DateTime', description: 'That batch, as an instant; now when today''s is due but has not run yet' }
+
+    NoticesReadInput:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id', description: 'The notice followed; without it, all of the caller''s' }
 
     LinkPreviewInput:
       type: object

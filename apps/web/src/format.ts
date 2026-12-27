@@ -185,6 +185,13 @@ export function batchAt(on: string, instant?: string | null, now = new Date()): 
 }
 
 /**
+ * Whether the server's `instant` for the batch of household day `on` is later than that day's 08:00: the batch is due
+ * and has not run (a failed one waiting to be tried again), so it comes shortly rather than at the hour (slice 1.6
+ * review). Never while the household's zone is not known, as `batchAt` then writes the hour alone.
+ */
+export const batchOverdue = (on: string, instant: string) => zone !== undefined && Date.parse(instant) > Date.parse(batchOf(on));
+
+/**
  * The promise of the ask sheet: a question asked now comes with tomorrow's batch (the household's tomorrow, the
  * server's `deliveryOf`). "Tomorrow at 08:00." where that is this device's tomorrow too, else the day said.
  */

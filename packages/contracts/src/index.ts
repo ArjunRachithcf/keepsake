@@ -113,5 +113,7 @@ export type AnswerWishInput = S['AnswerWishInput'];
 export type ThankedYou = S['ThankedYou'];
 export type Notice = S['Notice'];
 export type Notices = S['Notices'];
+export type Reminder = S['Reminder'];
+export type ReminderNext = S['ReminderNext'];
 export type PushInfo = S['PushInfo'];
 export type LinkPreview = S['LinkPreview'];

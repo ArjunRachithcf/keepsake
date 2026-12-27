@@ -8,6 +8,7 @@ import { appleLink, googleEvent, googleFollow, type OneEvent } from './calendar-
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Level, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
+import { t, useLocale } from './i18n';
 
 const FIRST: CalendarShows = { celebrations: true, birthdays: true, giftDays: false };
 
@@ -33,6 +34,7 @@ function Way({ href, title, sub, out, icon = 'chevronRight' }: { href: string; t
 
 /** The year's button, and the sheet it opens. */
 export function YearInCalendar() {
+  useLocale();
   const { me, household } = useHousehold();
   const can = me.role !== 'kid' && household.calendarLinks;
   const [link, setLink] = useState<CalendarLink['link'] | undefined>(undefined);
@@ -42,7 +44,7 @@ export function YearInCalendar() {
   if (!can || link === undefined) return null;
   return (
     <>
-      <button type="button" className="btn" onClick={() => { setOpen(true); void load(); }}>{link ? 'In your calendar' : 'To your calendar'}</button>
+      <button type="button" className="btn" onClick={() => { setOpen(true); void load(); }}>{t(link ? 'calendar.inYours' : 'calendar.toYours')}</button>
       <Sheet full title="Your calendar" open={open} onClose={() => setOpen(false)}><Follow link={link} setLink={setLink} /></Sheet>
     </>
   );
@@ -123,30 +125,34 @@ function Follow({ link, setLink }: { link: CalendarLink['link']; setLink: (l: Ca
 }
 
 /** One celebration, once: on its page and, for a guest, on their draw's. */
-export function AddToCalendar({ event, file, yearly, guest }: {
+export function AddToCalendar({ event, file, yearly, guest, label, className = 'ks-cal-add' }: {
   event: OneEvent;
+  /** The button's words ("Add to calendar") and class (the hero's white one), where another place needs others. */
+  label?: string;
+  className?: string;
   /** Its file: where the browser opens it (a guest's is fetched, since their requests name their link). */
   file?: string;
   /** It comes every year, on this day of its own: offered as such. */
   yearly?: { date: string; hint: string };
   guest?: boolean;
 }) {
+  useLocale();
   const [open, setOpen] = useState(false);
   const [every, setEvery] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const what: OneEvent = every && yearly ? { ...event, date: yearly.date, time: null, yearly: true } : event;
   return (
     <>
-      <button type="button" className="ks-cal-add" onClick={() => { setError(null); setOpen(true); }}>Add to calendar</button>
-      <Sheet title={`Add ${event.name}`} open={open} onClose={() => setOpen(false)}>
-        {yearly && <div className="ks-cal-every"><Switch label="Every year" hint={yearly.hint} checked={every} onChange={setEvery} /></div>}
+      <button type="button" className={className} onClick={() => { setError(null); setOpen(true); }}>{label ?? t('calendar.add')}</button>
+      <Sheet title={t('calendar.addTitle', { name: event.name })} open={open} onClose={() => setOpen(false)}>
+        {yearly && <div className="ks-cal-every"><Switch label={t('calendar.everyYear')} hint={yearly.hint} checked={every} onChange={setEvery} /></div>}
         <div className="ks-cal-ways">
-          {file ? <Way href={`${file}${every ? '?every=year' : ''}`} title="Calendar file" sub="iPhone, Mac, Outlook, Android" icon="file" />
-            : <button type="button" className="ks-cal-way" onClick={() => void saveGuestFile('/guest/event.ics', 'celebration.ics').catch((e: unknown) => setError(message(e)))}><span><b>Calendar file</b><small>iPhone, Mac, Outlook, Android</small></span><Icon name="file" /></button>}
-          <Way href={googleEvent(what, timeZone())} title="Google Calendar" sub="Opens filled in, you save it there" out />
+          {file ? <Way href={`${file}${every ? '?every=year' : ''}`} title={t('calendar.file')} sub={t('calendar.fileSub')} icon="file" />
+            : <button type="button" className="ks-cal-way" onClick={() => void saveGuestFile('/guest/event.ics', 'celebration.ics').catch((e: unknown) => setError(message(e)))}><span><b>{t('calendar.file')}</b><small>{t('calendar.fileSub')}</small></span><Icon name="file" /></button>}
+          <Way href={googleEvent(what, timeZone())} title={t('calendar.google')} sub={t('calendar.googleSub')} out />
         </div>
         {error && <Notice kind="error">{error}</Notice>}
-        <p className="ks-step-sub">Added once, it stays as it is now, even if the day moves.{guest ? '' : ' To have it move by itself, follow the year instead (The year, To your calendar).'}</p>
+        <p className="ks-step-sub">{t('calendar.once')}{guest ? '' : ` ${t('calendar.followYear', { tab: t('tab.year'), button: t('calendar.toYours') })}`}</p>
       </Sheet>
     </>
   );

@@ -67,8 +67,9 @@ something is new.
 - **The morning batch** (ADR 0008's 08:00, household time): questions that reached their person, celebrations a week
   away, "Remind me", reveal dates and gifts received, and the answers to questions and the thank-yous written since
   the last one (`BATCH_KINDS`), for everyone at once. It runs once a day (`job_run`); a server that was off at 08:00
-  runs it at its next start that day, catching up a week of questions, reveals and thank-you prompts (reminders only
-  on their day); a batch that fails is tried again 15 minutes later while it is still due (L8).
+  runs it at its next start that day, catching up a week of questions, reveals and thank-you prompts (and any
+  reminder whose celebration has not come yet, below); a batch that fails is tried again 15 minutes later while it is
+  still due (L8).
 - **Who is pushed says nothing either** (Gate surprise H1, 2026-11-26). The earlier reasoning, "only the person told
   could learn anything from their timing, and they know it already", was wrong: the one who **caused** the notice
   knows the moment they acted. Robin thanks for a gift whose giver stays hidden from her for good, and half a minute
@@ -105,3 +106,21 @@ from the household keeps getting "Something new" on their devices for up to 30 d
 devices of a zone together; immediate pushes wait from 21:00 to 08:00 unless the person turns night pushes on;
 security kinds push at once (ADR 0017). The two strings the service worker shows are in the person's language,
 stored by the page; the push stays `{"v":1}` (ADR 0015). Answers are told at once (ADR 0019).
+
+**Amended** (2026-12-27, slice 1.6): a reminder is told at the first batch from its lead time to the day before the
+celebration, not only on the exact day, so one set when the day is already nearer, or a batch missed, still comes the
+next morning; never on the day itself. It is made once each time a celebration comes: its id holds the celebration's
+day, while the notice is kept on the day it is told (it lists with that day's news; `Notice.on` still gives the
+celebration's day). Its id names nobody: one notice for each person and time a celebration comes covers their own
+week and all their "Remind me"s about its people, told by the longest lead and named after that one; a celebration
+moved after it was told lists once, as the newest. The first batch of that release sent once every reminder whose
+lead time had already begun. Setting a "Remind me" answers when its next reminder comes (`Reminder.next`: which
+celebration, its day, the batch that tells it, the longest of those leads counted). While the owner's draws are
+sealed after a sign-in reset, their "Remind me"s about the people of those draws are sealed too (Gate re-attack 2,
+Q2): they tell nothing, count for no lead and make no time told, and a notice told about such a person before the
+reset is told again, as theirs, by whatever else reminds them of that time; once they confirm, a sealed one still
+inside its lead time comes at the next batch (PR #58 review). A notice whose celebration was moved since to a day
+before it was told, or further on than the longest lead (60 days), is dropped rather than read as a later time.
+A notice is "new" for 7 days at most, and following one marks it read (`POST /api/notices/read` with its `id`); a
+`draw` notice carries `opensAt`, when everyone opens theirs, while that is still to come. Every kind leads somewhere
+in the app (`notify.tsx`).

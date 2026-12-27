@@ -703,6 +703,15 @@ export function unrevealedDraws(db: Db, today: string): { people: Set<string>; o
     ...veils.map(({ v, on }) => ({ people: new Set(JSON.parse(v.peopleJson) as string[]), on })),
   ];
 }
+/**
+ * Reset and not confirmed yet (Gate routes M1, re-attack R2): whether `personId` is one of `p`'s people in an unrevealed
+ * draw, so that what `p` did for them reads as anyone's. Always false once `p` confirmed, and for `p` themselves.
+ */
+export function sealedMates(db: Db, p: { id: string; drawsSealedAt: string | null }, today: string): (personId: string) => boolean {
+  if (p.drawsSealedAt === null) return () => false;
+  let live: { people: Set<string> }[] | undefined;
+  return (personId) => personId !== p.id && (live ??= unrevealedDraws(db, today)).some((d) => d.people.has(p.id) && d.people.has(personId));
+}
 /** The household's day a moment fell on (for comparing a gift's time with a draw's day, second review L7). */
 export const dayOfInstant = (timeZone: string, iso: string) => dayIn(timeZone, new Date(iso));
 

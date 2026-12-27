@@ -241,7 +241,7 @@ export const FIELDS = [
   'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
-  'endpoint', 'days', 'url',
+  'endpoint', 'days', 'url', 'id',
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
   'hidden', 'kids',
 ] as const;
