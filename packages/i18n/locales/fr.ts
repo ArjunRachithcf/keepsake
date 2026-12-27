@@ -159,7 +159,7 @@ export const fr: Catalogue<Messages> = {
     'family.sub': 'Choisissez quelqu’un pour voir ce qui lui ferait plaisir. Le prochain anniversaire d’abord.',
     'family.sub@kid': 'Choisis quelqu’un pour voir ce qui lui ferait plaisir. Le prochain anniversaire d’abord.',
     'family.empty': 'Personne d’autre n’est encore là.',
-    'family.emptyAdmin': 'Ajoutez des personnes dans les <link>réglages de la famille</link>.',
+    'family.emptyAdmin': '{how, select, edge {Les adultes apparaissent ici dès qu’ils se connectent avec {edge}. Ajoutez des enfants dans les <link>réglages de la famille</link>.} other {Ajoutez des personnes dans les <link>réglages de la famille</link>.}}',
     'family.onlyAdmins': '{who, select, none {Seuls les admins modifient les réglages de la famille.} other {Seuls les admins modifient les réglages de la famille. Demandez à {names}.}}',
     'family.onlyAdmins@kid': '{who, select, none {Seuls les admins modifient les réglages de la famille.} other {Seuls les admins modifient les réglages de la famille. Demande à {names}.}}',
     'family.you': 'Vous',

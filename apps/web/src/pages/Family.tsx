@@ -3,7 +3,7 @@
 // "Manage": adding a child, and for admins Family settings.
 import { useEffect, useRef, useState } from 'react';
 import { useAdding } from '../adding';
-import { api, type Celebration, type Home, type Person, type PersonPage } from '../api';
+import { api, DEFAULT_EDGE_NAME, type Celebration, type Home, type Person, type PersonPage } from '../api';
 import { AddChild } from '../child';
 import { Icon } from '../icons';
 import { useGo } from '../router';
@@ -50,7 +50,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const [adding, setAdding] = useState(false);
   const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
-  usePageTitle('Family', h1);
+  usePageTitle(t('tab.family'), h1);
   const others = household.people.filter((p) => p.id !== me.id);
   const ids = others.map((p) => p.id).join(' ');
   useEffect(() => {
@@ -93,7 +93,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
       <header className="ks-plain-head">
         <h1 className="ks-step-title" ref={h1} tabIndex={-1}>{t('tab.family')}</h1>
         <p className="ks-step-sub">{t(others.length ? 'family.sub' : 'family.empty')}</p>
-        {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', {}, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
+        {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', { how: household.mode !== 'standalone' && !household.inviteUrl ? 'edge' : 'other', edge: household.edgeName ?? DEFAULT_EDGE_NAME }, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
         {askAdmin && <Notice>{t('family.onlyAdmins', { who: admins.length ? 'some' : 'none', names: eitherOf(admins) })}</Notice>}
       </header>
       {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label="The family">

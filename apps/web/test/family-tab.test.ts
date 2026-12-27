@@ -14,6 +14,7 @@ import { AddChild } from '../src/child';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { Family, TONES, toneOf } from '../src/pages/Family';
+import { HouseholdPage } from '../src/pages/HouseholdPage';
 import { ConfirmHost } from '../src/ui';
 import { all, selectors } from './css-rules';
 
@@ -41,7 +42,7 @@ beforeEach(() => {
   upcoming = [];
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.replace(/^\/api/, '').split('?')[0]!;
-    const body = path === '/celebrations' ? { upcoming, past: [] } : path === '/home' ? { toApprove: [] } : path.startsWith('/people/') ? { wishes: [] } : {};
+    const body = path === '/celebrations' ? { upcoming, past: [] } : path === '/home' ? { toApprove: [] } : path === '/links' ? { links: [] } : path.startsWith('/people/') ? { wishes: [] } : {};
     return { status: 200, ok: true, type: 'basic', json: async () => body };
   });
 });
@@ -72,7 +73,7 @@ describe('the line under the title', () => {
   });
 
   it('with nobody else here, says so; an admin is told where people are added, with a link there', async () => {
-    await show(anne, [anne]);
+    await show(anne, [anne], h(Family), { mode: 'standalone' });
     expect(sub()).toEqual(['Nobody else is here yet.', 'Add people in Family settings.']);
     const link = document.querySelector<HTMLAnchorElement>('.ks-plain-head a')!;
     expect(link.textContent).toBe('Family settings');
@@ -81,8 +82,31 @@ describe('the line under the title', () => {
     await show(robin, [robin]);
     expect(sub()).toEqual(['Nobody else is here yet.']);
     await setLocale('fr');
-    await show(anne, [anne]);
+    await show(anne, [anne], h(Family), { mode: 'standalone' });
     expect(sub()).toEqual(['Personne d’autre n’est encore là.', 'Ajoutez des personnes dans les réglages de la famille.']);
+  });
+
+  it('under HomersLab, says grown-ups come from the edge unless Family settings has an invitation to send', async () => {
+    // no invitation address: Family settings can only add children, so the admin is not sent there for grown-ups
+    await show(anne, [anne], h(Family), { edgeName: 'Hearth', inviteUrl: null });
+    expect(sub()).toEqual(['Nobody else is here yet.', 'Grown-ups appear here once they sign in with Hearth. Add children in Family settings.']);
+    expect(document.querySelector('.ks-plain-head a')!.getAttribute('href')).toBe('/household');
+    await show(anne, [anne], h(Family), { edgeName: null, inviteUrl: null });
+    expect(sub()[1]).toBe('Grown-ups appear here once they sign in with Homeward. Add children in Family settings.');
+    // with one, Family settings has the Invite row
+    await show(anne, [anne], h(Family), { edgeName: 'Hearth', inviteUrl: 'https://hearth.example/invite' });
+    expect(sub()[1]).toBe('Add people in Family settings.');
+    await setLocale('fr');
+    await show(anne, [anne], h(Family), { edgeName: 'Hearth', inviteUrl: null });
+    expect(sub()[1]).toBe('Les adultes apparaissent ici dès qu’ils se connectent avec Hearth. Ajoutez des enfants dans les réglages de la famille.');
+  });
+
+  it('names the tab in the browser in the reader’s language', async () => {
+    await show(robin, [anne, robin]);
+    expect(document.title).toMatch(/^Family\b/);
+    await setLocale('fr');
+    await show(robin, [anne, robin]);
+    expect(document.title).toMatch(/^Famille\b/);
   });
 });
 
@@ -249,6 +273,31 @@ describe('the add-child form', () => {
     expect(text).toContain('Only for their parents and legal guardians.');
     expect(text).toContain('I am their parent or legal guardian');
     expect(text).toContain('Nobody else should add a child. The whole family sees them, their birthday and their wishes.');
+    // a day the month does not have is refused before anything is sent
+    const posts: string[] = [];
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { if (init?.method === 'POST') posts.push(url); return before(url); });
+    const dialog = document.querySelector('dialog')!;
+    const name = dialog.querySelector<HTMLInputElement>('.ks-box')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Ada'); name.dispatchEvent(new Event('input', { bubbles: true })); });
+    const [day, month] = [...dialog.querySelectorAll<HTMLSelectElement>('.ks-birthday select')];
+    act(() => { day!.value = '31'; day!.dispatchEvent(new Event('change', { bubbles: true })); });
+    act(() => { month!.value = '2'; month!.dispatchEvent(new Event('change', { bubbles: true })); });
+    const year = dialog.querySelector<HTMLInputElement>('.ks-birthday input')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(year, '2019'); year.dispatchEvent(new Event('input', { bubbles: true })); });
+    act(() => { dialog.querySelector<HTMLInputElement>('.ks-child-guardian input')!.click(); });
+    await act(async () => { dialog.querySelector('form')!.requestSubmit(); });
+    await wait(10);
+    expect(dialog.querySelector('.notice-error')!.textContent).toContain('February 2019 has only 28 days.');
+    expect(posts).toEqual([]);
+  });
+
+  it('is offered on Family settings under the same words, in French too', async () => {
+    await setLocale('fr');
+    await show(anne, [anne, robin], h(HouseholdPage));
+    const rowsNamed = [...document.querySelectorAll('.row-label')].map((x) => x.textContent);
+    expect(rowsNamed).toContain('Ajouter un enfant');
+    expect(rowsNamed).not.toContain('Add a child');
   });
 
   it('in French', async () => {

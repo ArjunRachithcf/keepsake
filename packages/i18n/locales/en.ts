@@ -199,7 +199,9 @@ const messages = {
   // an admin, where people are added (<link> goes to Family settings)
   'family.sub': 'Pick someone to see what they’d like. Next birthday first.',
   'family.empty': 'Nobody else is here yet.',
-  'family.emptyAdmin': 'Add people in <link>Family settings</link>.',
+  // for an admin alone here: {how} is edge (under HomersLab with no invitation address, where grown-ups come from the
+  // edge {edge} and Family settings can only add children) or other; <link> goes to Family settings
+  'family.emptyAdmin': '{how, select, edge {Grown-ups appear here once they sign in with {edge}. Add children in <link>Family settings</link>.} other {Add people in <link>Family settings</link>.}}',
   // where someone who is not an admin lands after opening Family settings; {who} is some or none (no admin to ask),
   // {names} the admins ("Anne or Robin")
   'family.onlyAdmins': '{who, select, none {Only admins change family settings.} other {Only admins change family settings. Ask {names}.}}',

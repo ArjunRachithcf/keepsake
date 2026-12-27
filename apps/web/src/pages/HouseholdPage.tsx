@@ -204,7 +204,7 @@ export function HouseholdPage() {
               </li>
             </ul>
           )}
-          <ul className="group glass"><AddRow label="Add a child" onClick={() => setChild(true)} /></ul>
+          <ul className="group glass"><AddRow label={t('child.title')} onClick={() => setChild(true)} /></ul>
           {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} edgeName={edge} />}
           <ul className="group glass lead-md">
             {household.people.map((p) => [
