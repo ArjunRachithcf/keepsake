@@ -285,6 +285,43 @@ describe('the chips at 360 px and 200%', () => {
   });
 });
 
+// Review of 1.10, third round: at night --k-deep (the pressed chip) was 1.2:1 against an unpressed chip, the day said
+// shown only as a dim hue; and "I don't know the day yet" kept its ring while a save was under way, looking ready.
+describe('a pressed chip at night, and the second button while saving', () => {
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+  const token = (r: { body: string }, name: string) => r.body.match(new RegExp(`${name}:\\s*([^;]+)`))?.[1]?.trim();
+  const dark = all.filter((r) => (r.sel === '[data-theme="dark"]') || (r.at.some((a) => a.includes('prefers-color-scheme: dark')) && r.sel.startsWith(':root')));
+  const pressed = ['.ks-pick button[aria-pressed="true"]', '.ks-days-pills button[aria-pressed="true"]', '.ks-give-days button[aria-pressed="true"]', '.ks-give-days button.is-said'];
+
+  it('every pressed chip has a ring that is none by day and at least 3:1 at night, against an unpressed chip and the pressed fill', () => {
+    const light = all.find((r) => r.at.length === 0 && r.sel === ':root' && token(r, '--k-pressed-ring'));
+    expect(token(light!, '--k-pressed-ring')).toBe('transparent');
+    const rings = dark.map((r) => token(r, '--k-pressed-ring')).filter(Boolean) as string[];
+    expect(rings).toHaveLength(2); // the scheme's own dark, and the theme chosen in settings
+    const deep = token(all.find((r) => r.at.length === 0 && r.sel === ':root' && token(r, '--k-deep'))!, '--k-deep')!;
+    const unpressed = '#212121'; // --k-key at night, rgba(255,255,255,.13), on the black sheet
+    for (const ring of rings) {
+      expect(contrast(ring, unpressed)).toBeGreaterThanOrEqual(3);
+      expect(contrast(ring, deep)).toBeGreaterThanOrEqual(3);
+    }
+    for (const sel of pressed) {
+      const r = all.find((x) => x.at.length === 0 && x.sel.split(',').map((s) => s.trim()).includes(sel));
+      expect(r?.body, sel).toMatch(/box-shadow:\s*inset 0 0 0 2px var\(--k-pressed-ring\)/);
+    }
+  });
+
+  it('"I don\'t know the day yet" looks unavailable while disabled, its ring no longer winning over [disabled]', () => {
+    const r = all.find((x) => x.at.length === 0 && x.sel === '.ks-cta.is-second[disabled]');
+    expect(Number(token(r!, 'opacity'))).toBeLessThan(1);
+    // and [disabled] still gives it no pointer and no press, as the first button
+    expect(all.find((x) => x.at.length === 0 && x.sel === '.ks-cta[disabled]')?.body).toMatch(/cursor:\s*default[\s\S]*transform:\s*none/);
+  });
+});
+
 describe('in French', () => {
   it('"Déjà pris", and the sentence after the tap names the gift and whose it is', () => {
     expect(fr.messages['guest.taken']).toBe('Déjà pris');
