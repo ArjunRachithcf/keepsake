@@ -185,7 +185,8 @@ show only their day; under a home server's edge, no guest link until
 that edge promises to let guests in (`contracts/edge-paths-v1.md`).
 Slice 2.1 (the follow-up of 1.3): a guest holding a link to a kid's list learns who answers their question for the kid,
 by kind and number only (the kid's parent or parents, else the admin or admins; `GuestPage.answeredBy`), never by
-name, so the page says that they get it, answer it or would rather not say, and not the kid.
+name, so the page says that they get it, answer it or would rather not say, and not the kid. When nobody answers for
+the kid (`anyone`: no admin, or only kids chosen as parents) the guest page offers no Ask, as the person page does.
 After its second review: a link opens on one device (the first exchange spends it, the session lasts as long as the
 link, another device is told it was opened elsewhere, its maker sees "opened"); a guest session left in a browser
 never opens with a household session it is not for.

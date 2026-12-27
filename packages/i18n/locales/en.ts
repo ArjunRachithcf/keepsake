@@ -319,8 +319,11 @@ const messages = {
   'refusal.bought_shares_stay': 'It has been bought, so the shares stay as they are.',
   'refusal.no_currency_yet': 'The family has no currency yet. An admin sets it first.',
   'refusal.listed_only': 'Only a wish on the list can be given.',
-  // and those a guest can meet (slice 2.1): on the guest page, every refusal is in the page's language
+  // and those a guest can meet (slice 2.1), so a refusal on the guest page is in the page's language; a field's problem
+  // keeps the server's English for now (on the guest page only a pasted control character in a name or question meets one)
   'refusal.something_wrong': 'Something went wrong.',
+  // a guest's link stopped working while the page was open (stopped, given a new address, or ended)
+  'refusal.link_gone': 'This link does not open any more. Ask whoever sent it for a new one.',
   'refusal.too_many_tries': 'Too many tries; wait a minute.',
   'refusal.no_such_wish': 'This wish is not on the list any more.',
   'refusal.no_such_question': 'This question is not here any more.',
@@ -614,7 +617,10 @@ const messages = {
   // the guest page (pages/Guest.tsx, ADR 0009, slice 2.1): before Open, a link that does not open, the hero, what the
   // page says about the link, the list and its foot. {name} is whose list it is, {by} the first name of whoever made the
   // link, {date} a day ("24 December", or with both clocks "26 Dec 2026 in Zurich (15:00 for you)"), {when} the same
-  // with a time where it has one; {button} is 'guest.open', the button's own word
+  // with a time where it has one; {button} is 'guest.open', the button's own word. "Two devices" (guest.openDevices,
+  // guest.elsewhere*, guest.secondTitle, guest.forgetBody, refusal.link_two_devices) is today's fixed cap: once it
+  // follows the link's visit limit (decided 2026-12-26; ADR 0020 records it with the guest-link slices), slice 7.6
+  // rewrites these with the number, as it rewrites the banner
   'guest.openTitle': 'A wish list for you',
   'guest.openLabel': 'Open the link',
   'guest.openHint': 'Tap {button} to see it on this phone or computer.',

@@ -194,10 +194,14 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
   // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's)
   const NO_BREAK_FROM = ['welcome.', 'guest.', 'claim.', 'when.', 'gift.', 'ask.', 'question.', 'idea.', 'calendar.', 'picture.', 'profile.',
     'sheet.', 'refusal.', 'error.', 'chip.', 'group.', 'amount.', 'clock.', 'format.', 'textSize.'];
-  it('French puts a no-break space, never a plain one, before ? ! ; : in the keys that follow the rule', () => {
+  it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);
-    for (const [k, m] of checked) expect(m, k).not.toMatch(/[ \t][?!;:]/);
+    for (const [k, m] of checked) {
+      expect(m, k).not.toMatch(/[ \t][?!;:»]/);
+      expect(m, k).not.toMatch(/«[ \t]/);
+    }
     expect(fr.messages['welcome.linkTitle']).toBe('Vous avez reçu un lien\u00a0?');
+    expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
   });
 });

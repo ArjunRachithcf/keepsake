@@ -325,7 +325,7 @@ describe('a pressed chip at night, and the second button while saving', () => {
 describe('in French', () => {
   it('"Déjà pris", and the sentence after the tap names the gift and whose it is', () => {
     expect(fr.messages['guest.taken']).toBe('Déjà pris');
-    expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez « {wish} » à {name}.');
+    expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
     for (const k of Object.keys(en.messages).filter((x) => x.startsWith('claim.'))) expect(fr.messages, k).toHaveProperty([k]);
   });
 });

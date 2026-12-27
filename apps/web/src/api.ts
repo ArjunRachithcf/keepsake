@@ -75,7 +75,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 /** A guest's file: fetched, since a guest's request names their link, then handed to the device. */
 export async function saveGuestFile(path: string, name: string): Promise<void> {
   const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} });
-  if (!res.ok) throw new ApiError(res.status, 'That did not work. Try again.');
+  if (!res.ok) {
+    // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
+    const { error: msg, code, params } = await res.json().catch(() => ({})) as { error?: string; code?: string; params?: RefusalParams };
+    throw new ApiError(res.status, msg ?? (res.status === 429 ? t('error.tooMany') : t('error.wrong')), typeof code === 'string' ? code : null, params ?? null);
+  }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;

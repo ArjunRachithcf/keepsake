@@ -193,8 +193,8 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     expect(t('ask.sentSubKid', { kid: 'Ada', who: 'parent', when: 'demain' })).toMatch(/^Le parent d’Ada la reçoit demain/);
     expect(t('ask.sentSubKid', { kid: 'Ada', who: 'admin', when: 'demain' })).toMatch(/^L’admin la reçoit demain/);
     expect(t('question.declinedKid', { kid: 'Ada', who: 'admin' })).toBe('L’admin préfère ne pas répondre');
-    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'parent' })).toBe('« Laine ? » n’arrivera jamais au parent d’Ada.');
-    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'admin' })).toBe('« Laine ? » n’arrivera jamais à l’admin.');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'parent' })).toBe('«\u00a0Laine ?\u00a0» n’arrivera jamais au parent d’Ada.');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'admin' })).toBe('«\u00a0Laine ?\u00a0» n’arrivera jamais à l’admin.');
     expect(t('question.footKid', { kid: 'Ada', who: 'parent' })).toContain('Le parent d’Ada répond pour Ada');
   });
 
@@ -419,7 +419,7 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
     const fr = say('fr');
     expect(fr[1]).toBe('Personne ne saura que c’était vous, pas même un adulte qui s’occupe de la liste d’Ada.');
     expect(fr[3]).toBe('Arrive chez un adulte qui s’occupe de la liste d’Ada tomorrow, avec les autres questions du matin');
-    expect(fr[6]).toBe('« Wool? » n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
+    expect(fr[6]).toBe('«\u00a0Wool?\u00a0» n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
     expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et le foyer n’a pas encore d’admin : personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
     expect(t('parents.footNoneOwn', { who: 'anyone' })).toContain('personne ne s’occupe de ta liste');
   });

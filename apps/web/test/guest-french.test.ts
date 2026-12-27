@@ -94,7 +94,7 @@ beforeEach(() => {
     return { status: a.status, ok: a.status < 300, json: async () => a.body ?? {} };
   });
   // the device is elsewhere than the household, so the clock times say both places
-  setDeviceZone('Asia/Kolkata');
+  setDeviceZone('Asia/Tokyo');
 });
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); dismissToast(); setDeviceZone(undefined); history.replaceState(null, '', '/'); });
 
@@ -162,6 +162,54 @@ describe('the guest journey in French (slice 2.1)', () => {
     await act(async () => { (document.querySelector('dialog[open] form') as HTMLFormElement).requestSubmit(); }); await wait(30);
     expect(document.querySelector('dialog[open]')?.textContent).toContain('Envoyée, anonymement');
     expect(english()).toEqual([]);
+  });
+
+  it('the Ask sheet on a kid\'s list names whoever answers for the kid, never the kid (the 1.3 follow-up)', async () => {
+    await opened(share({ answeredBy: 'parents' }));
+    await click(/^Poser une question à Ada/);
+    const sheet = document.querySelector('dialog[open]')?.textContent ?? '';
+    expect(sheet).toContain('pas même les parents d’Ada');
+    expect(sheet).toContain('les parents d’Ada répondent pour Ada');
+    expect(sheet).not.toContain('Ada ne saura');
+    expect(english()).toEqual([]);
+  });
+
+  it('a kid nobody answers for (no admin, or only kids as parents) offers no Ask, as the person page does', async () => {
+    await opened(share({ answeredBy: 'anyone' }));
+    expect(button(/^Poser une question à Ada/)).toBeUndefined();
+    expect(document.querySelector('dialog textarea')).toBeNull();
+    // the questions asked before stay, without the foot about asking
+    expect(document.body.textContent).toContain('Quelle couleur ?');
+    expect(document.body.textContent).not.toContain('Anonyme');
+    expect(english()).toEqual([]);
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    // with none, there is no Questions group at all
+    await opened(share({ answeredBy: 'anyone', questions: [] }));
+    expect(document.getElementById('g-q')).toBeNull();
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    // a newer server's word reads as "a grown-up who looks after the list", and keeps its Ask
+    await opened(share({ answeredBy: 'cousins' as GuestPage['answeredBy'] }));
+    expect(button(/^Poser une question à Ada/)).toBeDefined();
+  });
+
+  it('a link that stops working while the page is open says so in French', async () => {
+    await opened(share());
+    answer = (method) => (method === 'PUT' ? { status: 401, body: { error: 'this link is unknown, used or expired', code: 'link_gone' } } : { status: 200, body: share() });
+    await click(/^Je l’offre/);
+    expect(currentToast()?.text).toBe(fr.messages['refusal.link_gone']);
+    expect(english()).toEqual([]);
+  });
+
+  it('"Add to calendar → file" that fails says so in French, with or without a code', async () => {
+    for (const [body, said] of [[{}, fr.messages['error.wrong']], [{ error: 'this link is unknown, used or expired', code: 'link_gone' }, fr.messages['refusal.link_gone']]] as const) {
+      await opened(draw({}));
+      await click(/^Ajouter à l’agenda$/);
+      answer = () => ({ status: 401, body });
+      await click(/^Fichier d’agenda/);
+      expect(document.querySelector('dialog[open]')?.textContent).toContain(said);
+      expect(english()).toEqual([]);
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    }
   });
 
   it('"Forget this link on this device" asks first', async () => {

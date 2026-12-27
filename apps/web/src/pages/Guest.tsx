@@ -145,6 +145,11 @@ export function Guest() {
   };
   const named = Boolean(page.name);
   const kid = kidAnswers(page.answeredBy);
+  // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then, as
+  // on the person page (Person.tsx `canAsk`). The server's own word, not `kid`: a newer server's word reads as "anyone"
+  // there, and keeps its Ask.
+  const canAsk = page.answeredBy !== 'anyone';
+  const showQuestions = Boolean(page.person) && (canAsk || knownQuestions(page.questions).length > 0);
   // a newer server's wish state renders nothing here (slice 0.8)
   const known = knownWishes(page.wishes);
   const taken = known.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
@@ -191,13 +196,13 @@ export function Guest() {
           </div>
           <div>
             {page.person && <GuestProfile page={page} name={who!} />}
-            {page.person && <GuestQuestions questions={page.questions} name={who!} kid={kid} onAsk={() => setAsking(true)} />}
+            {showQuestions && <GuestQuestions questions={page.questions} name={who!} kid={kid} onAsk={canAsk ? () => setAsking(true) : undefined} />}
             <p><button type="button" className="ks-text" onClick={() => void forget()}>{t('guest.forget')}</button></p>
             <TextSizePick />
           </div>
         </div>
       </div>
-      {who && <AskSheet name={who} kid={kid} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
+      {who && canAsk && <AskSheet name={who} kid={kid} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
     </main>
   );
 }
@@ -339,9 +344,10 @@ export function kidAnswers(by: GuestPage['answeredBy']): KidAnswers | undefined 
 
 /**
  * The questions on the list a guest reaches, the guest's own marked. `kid`: the list is a kid's, so the sentences name
- * whoever answers for the kid, never the kid (slice 2.1, the follow-up of 1.3).
+ * whoever answers for the kid, never the kid (slice 2.1, the follow-up of 1.3). Without `onAsk` (nobody answers for the
+ * kid) there is no Ask, and no foot about asking.
  */
-export function GuestQuestions({ questions, name, onAsk, kid }: { questions: AskedQuestion[]; name: string; onAsk: () => void; kid?: KidAnswers }) {
+export function GuestQuestions({ questions, name, onAsk, kid }: { questions: AskedQuestion[]; name: string; onAsk?: () => void; kid?: KidAnswers }) {
   const waiting = (q: AskedQuestion) => (kid ? t('question.reachesKid', { kid: name, who: kid, when: batchAt(q.on, q.arrivesAt) }) : t('question.reachesName', { name, when: batchAt(q.on, q.arrivesAt) }));
   const declined = () => (kid ? t('question.declinedKid', { kid: name, who: kid }) : t('question.declined'));
   return (
@@ -357,15 +363,17 @@ export function GuestQuestions({ questions, name, onAsk, kid }: { questions: Ask
             </span>
           </li>
         ))}
-        <li>
-          <button type="button" className="row row-link row-action" onClick={onAsk}>
-            <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="ask" className="icon icon-md" /></span>
-            <span className="row-main"><span className="row-label">{t('question.askSomething', { name })}</span></span>
-            <Icon name="chevronRight" className="icon row-chev" />
-          </button>
-        </li>
+        {onAsk && (
+          <li>
+            <button type="button" className="row row-link row-action" onClick={onAsk}>
+              <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="ask" className="icon icon-md" /></span>
+              <span className="row-main"><span className="row-label">{t('question.askSomething', { name })}</span></span>
+              <Icon name="chevronRight" className="icon row-chev" />
+            </button>
+          </li>
+        )}
       </ul>
-      <p className="group-foot">{kid ? t('question.guestFootKid', { kid: name, who: kid, time: batchDaily() }) : t('question.guestFoot', { name, time: batchDaily() })}</p>
+      {onAsk && <p className="group-foot">{kid ? t('question.guestFootKid', { kid: name, who: kid, time: batchDaily() }) : t('question.guestFoot', { name, time: batchDaily() })}</p>}
     </section>
   );
 }

@@ -210,7 +210,7 @@ describe('"Remind me" says when, and how it comes', () => {
     await choose('7');
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Dans mon agenda')!.click());
     await wait(10);
-    for (const s of ['Ajouter « Christmas »', 'Fichier d’agenda', 'Google Agenda', 'Ajouté une fois, il reste tel quel']) expect(document.body.textContent).toContain(s);
+    for (const s of ['Ajouter «\u00a0Christmas\u00a0»', 'Fichier d’agenda', 'Google Agenda', 'Ajouté une fois, il reste tel quel']) expect(document.body.textContent).toContain(s);
     expect(document.body.textContent).not.toMatch(/Calendar file|Added once|Opens filled in/);
   });
 
