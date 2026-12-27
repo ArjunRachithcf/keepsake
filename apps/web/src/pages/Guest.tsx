@@ -6,7 +6,7 @@
 // guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
 // (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestOccasion, type GuestPage, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, keepFailure, message, refused, setGuestLink, type AskedQuestion, type Failure, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
@@ -17,13 +17,20 @@ import { AskSheet, knownQuestions, type KidAnswers } from '../questions';
 import { giveChips, type Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
-import { rich, t } from '../i18n';
+import { chooseGuestLanguage, deviceLanguage, language, rich, setLocale, t, useLocale } from '../i18n';
 import { Loading, Mark } from '../logo';
 import { knownWishes } from '../wish';
 import { TextSizePick } from '../text-size';
+import { LanguagePick, PricesPick } from '../language-pick';
+import { guestFragment, languageFragment } from '../guest-address';
+import { toast } from '../toast';
 
-/** The link's token, still in the fragment until Open; null without one. */
-const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
+/** The link's token, still in the fragment until Open (`#<token>.<lang>`: the language split off first); null without one. */
+const tokenInAddress = () => guestFragment(location.hash).token;
+/** Once opened, the address keeps the link's language in its fragment (`?link=<id>#.fr`), so a reload starts in it. */
+const keepLanguageInAddress = (l: string | null) => {
+  if (!tokenInAddress()) history.replaceState(null, '', location.pathname + location.search + languageFragment(l));
+};
 /** The link this address names once opened. */
 const linkInAddress = () => new URLSearchParams(location.search).get('link');
 /** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
@@ -36,12 +43,41 @@ export const GUESTS_OFF = 'guests_off';
 const guestsOff = (e: unknown) => refused(e, 409, GUESTS_OFF);
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
-/** The guest's frame before there is a list to show, with the text size on this device at its foot (slice 0.7b). */
+/** The guest's frame before there is a list to show, with the language and the text size on this device at its foot (slices 2.5, 0.7b). */
 function Frame({ children }: { children: ReactNode }) {
-  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}<TextSizePick /></main>;
+  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}<GuestFoot page={null} /></main>;
+}
+
+/**
+ * The foot of the guest page, in every state (slice 2.5): the language (this device's; with a page open, kept on the
+ * link too, so its other device opens in it; the names the server writes follow the page's language, which every guest
+ * request says, so one chosen before Open is the one they come in), the currency prices are read in (with a page open),
+ * and the text size on this device (0.7b).
+ */
+function GuestFoot({ page, onPage }: { page: GuestPage | null; onPage?: (p: GuestPage) => void }) {
+  const choose = async (code: Language) => {
+    await chooseGuestLanguage(code);
+    if (!page || !onPage) return;
+    const p = await api<GuestPage>('/guest', { method: 'PATCH', body: { language: code } });
+    onPage(p);
+    keepLanguageInAddress(p.language);
+  };
+  const prices = async (currency: string | null) => {
+    onPage!(await api<GuestPage>('/guest', { method: 'PATCH', body: { currency } }));
+    toast({ text: currency ? t('toast.pricesInSaved', { currency }) : t('toast.pricesInFamily') });
+  };
+  return (
+    <div className="ks-page-foot">
+      <LanguagePick choose={choose} />
+      {page && onPage && <PricesPick value={page.pricesIn ?? null} family={page.currency} choose={prices} />}
+      <TextSizePick />
+    </div>
+  );
 }
 
 export function Guest() {
+  // drawn again when the language changes, in every state (the switch at its foot, slice 2.5)
+  useLocale();
   const ask = useConfirm();
   const [token] = useState(tokenInAddress);
   const [page, setPage] = useState<GuestPage | null>(null);
@@ -50,16 +86,17 @@ export function Guest() {
   const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
-  const [error, setError] = useState<string | null>(null);
+  // the failure, written when shown (keepFailure): the switch at the foot rewrites it in the language chosen
+  const [error, setError] = useState<Failure | null>(null);
   const [asking, setAsking] = useState(false);
   const failed = (e: unknown) => {
     // The edge's redirect on a guest path is a failure of the edge, not of the link (ADR 0014).
-    if (e instanceof EdgeRedirect) setError(message(e));
+    if (e instanceof EdgeRedirect) setError(keepFailure(e));
     else if (e instanceof ApiError && e.status === 401) setEnded('gone');
     else if (e instanceof ApiError && e.status === 410) setEnded('ended');
     else if (guestsOff(e)) setEnded('off');
     else if (e instanceof ApiError && e.status === 409) setEnded('elsewhere');
-    else setError(message(e));
+    else setError(keepFailure(e));
   };
   const load = useCallback(async () => {
     try { setPage(await api<GuestPage>('/guest')); setError(null); } catch (e) {
@@ -69,6 +106,15 @@ export function Guest() {
       if (link && e instanceof ApiError && e.status === 401) setPage(null); else failed(e);
     }
   }, []);
+  // The link's language (slice 2.5), where this device chose none: the page is in it, and the address keeps it. Every
+  // guest request says the page's language (api.ts), so the server's words came in the one the page was in; when the
+  // page turns to the link's (an address without the language, say), they are asked for again in it.
+  const linkLanguage = page?.language ?? null;
+  useEffect(() => {
+    if (!page) return;
+    keepLanguageInAddress(linkLanguage);
+    if (linkLanguage && !deviceLanguage() && language() !== 'pseudo' && language() !== linkLanguage) void setLocale(linkLanguage).then(load);
+  }, [page !== null, linkLanguage]);
   // An address that names its link (opened here before): its page. One with a token waits for Open.
   useEffect(() => {
     const link = linkInAddress();
@@ -82,13 +128,16 @@ export function Guest() {
     try {
       const p = await exchange(key!);
       setGuestLink(p.link);
-      history.replaceState(null, '', `${location.pathname}?link=${encodeURIComponent(p.link)}`);
+      history.replaceState(null, '', `${location.pathname}?link=${encodeURIComponent(p.link)}${languageFragment(p.language)}`);
       setKey({ link: p.link });
       setPage(p);
     } catch (e) {
       // Only the link's own refusals take it out of the address: the edge's redirect (a 401 too) and guests being off are
-      // not the link's fault, and it is tried again later.
-      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !(e instanceof EdgeRedirect) && !guestsOff(e)) history.replaceState(null, '', location.pathname);
+      // not the link's fault, and it is tried again later. The link's language stays, so a reload of what it says next
+      // is in it.
+      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !(e instanceof EdgeRedirect) && !guestsOff(e)) {
+        history.replaceState(null, '', location.pathname + languageFragment(guestFragment(location.hash).language));
+      }
       failed(e);
     }
   };
@@ -120,7 +169,7 @@ export function Guest() {
       </Frame>
     );
   }
-  if (error) return <Frame><PageHead title="Keepsake" /><Notice kind="error">{error}</Notice></Frame>;
+  if (error) return <Frame><PageHead title="Keepsake" /><Notice kind="error">{message(error.e)}</Notice></Frame>;
   if (!page && key) {
     return (
       <Frame>
@@ -198,7 +247,7 @@ export function Guest() {
             {page.person && <GuestProfile page={page} name={who!} />}
             {showQuestions && <GuestQuestions questions={page.questions} name={who!} kid={kid} onAsk={canAsk ? () => setAsking(true) : undefined} />}
             <p><button type="button" className="ks-text" onClick={() => void forget()}>{t('guest.forget')}</button></p>
-            <TextSizePick />
+            <GuestFoot page={page} onPage={setPage} />
           </div>
         </div>
       </div>
@@ -210,20 +259,20 @@ export function Guest() {
 /** "Ask for a new link": whoever sent it is told; the answer is the same whatever became of it. */
 function AskForLink({ link }: { link: Key | null }) {
   const [asked, setAsked] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [busy, guard] = useBusy();
   if (!link) return null;
   if (asked) return <p role="status"><b>{t('guest.asked')}</b></p>;
   const ask = async () => {
     if (!guard.start()) return;
     setError(null);
-    try { await api('/guest/ask', { method: 'POST', body: link }); setAsked(true); } catch (e) { setError(message(e)); } finally { guard.end(); }
+    try { await api('/guest/ask', { method: 'POST', body: link }); setAsked(true); } catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   return (
     <>
       <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void ask()}>{t('guest.askNew')}</button>
       <p className="ks-guest-small">{t('guest.askNewHint')}</p>
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{message(error.e)}</Notice>}
     </>
   );
 }
@@ -240,30 +289,30 @@ const NAME_FIELD = 'guest-name';
 function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
   const id = useId();
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { onDone(await api<GuestPage>('/guest/name', { method: 'PUT', body: { name: name.trim() } })); } catch (err) { setError(message(err)); }
+    try { onDone(await api<GuestPage>('/guest/name', { method: 'PUT', body: { name: name.trim() } })); } catch (err) { setError(keepFailure(err)); }
   };
   return (
     <form className="ks-name-first" onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
       <h2 className="headline" id={`${id}-h`}>{t('guest.nameTitle')}</h2>
       <p id="name-first" style={{ color: 'var(--text-2)' }}>{t('guest.nameAbout')}</p>
       <Field label={t('guest.nameLabel')} id={NAME_FIELD}><input className="input" id={NAME_FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-describedby="name-first" /></Field>
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{message(error.e)}</Notice>}
       <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>{t('guest.nameSave')}</button>
     </form>
   );
 }
 
 function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestPage) => void }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [revealing, setRevealing] = useState(false);
   useEffect(() => { if (!revealing) return; const t = setTimeout(() => setRevealing(false), 900); return () => clearTimeout(t); }, [revealing]);
   const c = page.celebration;
   const d = page.draw;
   if (!c || !d) return null;
-  const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(message(e)); } };
+  const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(keepFailure(e)); } };
   const budget = d.budgetMinor !== null && page.currency ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, page.currency) }) : null;
   const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
   /** The line under the draw: its sentences one after another. */
@@ -284,7 +333,7 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
           </p>
           {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>}
         </>}
-        {error && <Notice kind="error">{error}</Notice>}
+        {error && <Notice kind="error">{message(error.e)}</Notice>}
       </div>
     </DrawStage>
   );

@@ -6,13 +6,15 @@
 // link's address is shown to its maker once: only its hash is kept.
 // Where the edge lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type LinkLimitsInput, type ShareUntil } from './api';
+import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type Language, type LinkLimitsInput, type LinkReadingInput, type ShareUntil } from './api';
 import { addDays, ago, day, longDay, mediumDate, throughDay, today, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
 import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
 import { toast } from './toast';
-import { t } from './i18n';
+import { language, locale, t } from './i18n';
+import { currencyOptions, SavingSelect } from './account';
+import { languageOptions } from './language-pick';
 
 /** "Works until 16 May, or 20 opens." */
 const works = (l: GuestLink) => [l.endsAt ? `until ${until(l.endsAt)}` : null, l.maxOpens ? `${l.maxOpens} ${l.maxOpens === 1 ? 'open' : 'opens'}` : null].filter(Boolean).join(', or ');
@@ -102,6 +104,38 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
 }
 const USUAL: LinkLimitsInput = { lasts: 'celebration', opens: 20 };
 
+/** The language a new link opens in, by default the maker's own (ADR 0015): the page's, a development pseudo-locale as English. */
+const ownLanguage = (): Language => { const l = language(); return l === 'pseudo' ? 'en' : l; };
+
+/**
+ * The language a link's page opens in and the currency its prices are read in (slice 2.5): on making it, two boxes; on
+ * its row, the same two, each saved as soon as it is chosen (`save`). The guest can change both on their page.
+ */
+function Reading({ value, onChange, save }: { value: LinkReadingInput; onChange?: (v: LinkReadingInput) => void; save?: (v: LinkReadingInput) => Promise<unknown> }) {
+  const id = useId();
+  const family = useContext(HouseholdContext)?.household.currency ?? null;
+  const currencies = currencyOptions(value.currency ?? null, locale());
+  const box = (which: 'language' | 'currency', label: string, current: string, options: React.ReactNode, hint?: string) => {
+    const read = (v: string): LinkReadingInput => ({ [which]: v || null });
+    return (
+      <Field label={label} id={`${id}-${which}`} hint={hint}>
+        {save
+          ? <SavingSelect id={`${id}-${which}`} value={current} describedBy={hint ? `${id}-${which}-hint` : undefined} save={(v) => save(read(v))}>{options}</SavingSelect>
+          : <select className="select" id={`${id}-${which}`} value={current} aria-describedby={hint ? `${id}-${which}-hint` : undefined} onChange={(e) => onChange?.({ ...value, ...read(e.target.value) })}>{options}</select>}
+      </Field>
+    );
+  };
+  return (
+    <div className="ks-link-reading">
+      {box('language', t('links.language'), value.language ?? '', <><option value="">{t('links.languageNone')}</option>{languageOptions()}</>, t('links.languageHint'))}
+      {box('currency', t('account.pricesIn'), value.currency ?? '', <>
+        <option value="">{family ? t('account.pricesInFamily', { currency: family }) : t('account.pricesInFamilyUnset')}</option>
+        {currencies.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+      </>)}
+    </div>
+  );
+}
+
 /** Making a share link, or keeping one longer: how long and how often, then (a new one) its address, once. */
 function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
   open: boolean; onClose: () => void; name: string; personId: string; usual: ShareUntil; keep?: GuestLink; onDone: () => void;
@@ -109,17 +143,18 @@ function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
   const id = useId();
   const [label, setLabel] = useState('');
   const [limits, setLimits] = useState(USUAL);
+  const [reading, setReading] = useState<LinkReadingInput>({ language: ownLanguage(), currency: null });
   const [made, setMade] = useState<GuestLinkMade | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
-  useEffect(() => { if (open) { setLabel(''); setLimits(USUAL); setMade(null); setError(null); } }, [open]);
+  useEffect(() => { if (open) { setLabel(''); setLimits(USUAL); setReading({ language: ownLanguage(), currency: null }); setMade(null); setError(null); } }, [open]);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guard.start()) return;
     setError(null);
     try {
       if (keep) { await api(`/links/${keep.id}/keep`, { method: 'POST', body: limits }); onClose(); toast({ text: t('toast.linkKept', { label: keep.label }) }); }
-      else { const m = await api<GuestLinkMade>(`/people/${personId}/links`, { method: 'POST', body: { label: label.trim(), ...limits } }); setMade(m); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }
+      else { const m = await api<GuestLinkMade>(`/people/${personId}/links`, { method: 'POST', body: { label: label.trim(), ...limits, ...reading } }); setMade(m); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }
       onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
@@ -130,6 +165,7 @@ function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
         <form className="ks-stack" onSubmit={(e) => void save(e)} noValidate>
           {!keep && <Field label="Who it is for" id={`${id}-l`}><input className="input" id={`${id}-l`} maxLength={60} placeholder="Godmother, the neighbours" value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" /></Field>}
           {open && <Limits usual={usual} onChange={setLimits} />}
+          {!keep && <Reading value={reading} onChange={setReading} />}
           {error && <Notice kind="error">{error}</Notice>}
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!keep && !label.trim())}>{keep ? 'Keep it longer' : 'Make the link'}</button>
         </form>
@@ -252,6 +288,15 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
               </button>
               {open && <>
                 <p className="row-sub wrap">{more(l)}</p>
+                {/* never throws: a failed save says why under the list, and the box goes back to what is saved */}
+                {!stopped && <Reading value={{ language: l.language ?? null, currency: l.currency ?? null }} save={async (v) => {
+                  setError(null);
+                  try {
+                    const next = await api<GuestLink>(`/links/${l.id}`, { method: 'PATCH', body: v });
+                    setLinks((xs) => xs && xs.map((x) => (x.id === next.id ? next : x)));
+                    toast({ text: t('links.readingSaved', { label: l.label }) });
+                  } catch (e) { setError(message(e)); }
+                }} />}
                 {!stopped && <span className="ks-link-actions">
                   {l.kind === 'share' && l.until && !off && <button type="button" className={`btn btn-sm${l.askedOn ? ' btn-primary' : ''}`} onClick={() => setKeeping({ link: l, open: true })}>Keep longer<span className="sr-only"> for {l.label}</span></button>}
                   {!off && <button type="button" className="btn btn-sm" onClick={() => void address(l)}>New address<span className="sr-only"> for {l.label}</span></button>}
@@ -266,7 +311,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
         {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">
-            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
+            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim(), language: ownLanguage() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
               <label className="sr-only" htmlFor={`${id}-l`}>{make.label}</label>
               <input className="input" id={`${id}-l`} maxLength={60} placeholder={make.label} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
               <button type="submit" className="btn btn-primary btn-sm" disabled={!text.trim()}>{make.button}</button>

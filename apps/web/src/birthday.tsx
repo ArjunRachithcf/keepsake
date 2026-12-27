@@ -7,7 +7,8 @@ import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
 import { toast } from './toast';
-import { t, useLocale } from './i18n';
+import { choosePersonLanguage, t, useLocale } from './i18n';
+import { AuthFoot } from './language-pick';
 
 /** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not, in the page's language. */
 export function readBirthday(day: string, month: string, year: string, now = today()): { birthday: string } | { error: string } {
@@ -96,8 +97,14 @@ export const needsBirthday = (p: Person) => p.birthday?.length !== 10;
 /** Before anything else, once: the last step of signing up, and for someone who was here before it was asked. */
 export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {
   const { language } = useLocale();
-  const { me } = useHousehold();
+  const { me, reload } = useHousehold();
   useEffect(() => { document.title = tabTitle(t('askBirthday.tab')); }, [language]);
+  // signed in: a language chosen here is theirs, saved first (a failed save changes nothing and says why); the server's
+  // own words follow from the household's next answer
+  const choose = async (code: Parameters<typeof choosePersonLanguage>[0]) => {
+    await choosePersonLanguage(code, (l) => api('/me/settings', { method: 'PATCH', body: { language: l } }));
+    void reload().catch(() => undefined);
+  };
   const lede = t('askBirthday.lede');
   return (
     <main className="ks-auth tone-deep has-orbs" id="main">
@@ -115,6 +122,7 @@ export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {
             {onSignOut && <button type="button" className="btn btn-plain" onClick={onSignOut}>{t('askBirthday.notYou', { name: me.name })}</button>}
           </section>
         </div>
+        <AuthFoot choose={choose} />
       </div>
     </main>
   );

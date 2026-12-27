@@ -535,6 +535,11 @@ const messages = {
   // people as the reader reads them (household.tsx)
   'person.you': 'You',
   'person.someone': 'Someone',
+  // a kid's language, set by whoever keeps the kid (slice 2.5) on the kid's page
+  'person.kidLanguage': 'Language',
+  'person.kidLanguageUnset': 'Not chosen yet (their device’s)',
+  'person.kidLanguageFoot': 'Keepsake is in this language on every device {name} signs in on.',
+  'toast.kidLanguageSaved': 'Language saved for {name}.',
   'role.admin': 'Admin',
   'role.adult': 'Grown-up',
   'role.kid': 'Kid',
@@ -771,6 +776,9 @@ const messages = {
   'guest.forgetBody': 'This device still counts as one of the two it opens on. If you have used both, it opens nowhere new until whoever sent it gives it a new address.',
   'guest.forgetYes': 'Forget it',
   'guest.forgetNo': 'Keep it',
+  // the currency the guest reads prices in, at the page's foot (slice 2.5): kept on their link; until slice 3.2 a price
+  // shows only in the currency it was written in
+  'guest.pricesInFoot': 'Kept for this link. A price stays in the currency it was written in.',
   // the name a guest gives before claiming
   'guest.nameTitle': 'First, your name',
   'guest.nameAbout': 'The family sees it on what you say you’ll get, never on the person it’s for. Until you give your name, you can look but not claim.',
@@ -934,6 +942,12 @@ const messages = {
   // {name} is one of the person's celebrations in the next 30 days that the chosen end comes before, on {day}
   'links.endsBefore': 'This ends before {name} on {day}. Choose a later end?',
   'links.laterEnd': 'Make it 30 days',
+  // the language a link's page opens in and the currency its prices are read in (slice 2.5), on making it and on its
+  // row: {label} is who it is for, as its maker wrote it
+  'links.language': 'Its page opens in',
+  'links.languageNone': 'The language of their device',
+  'links.languageHint': 'They can change it on the page.',
+  'links.readingSaved': 'Saved for the link for {label}.',
 
   // notices that lead somewhere and say when (notify.tsx, slice 1.6). {celebration} is a celebration's name, {name} a
   // person's; {when} is how far off it is, "in 3 days", "tomorrow", "today", "yesterday" or "3 days ago", and {past} says

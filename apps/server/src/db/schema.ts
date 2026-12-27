@@ -600,7 +600,7 @@ export const guestLink = sqliteTable('guest_link', {
   opensUsed: integer('opens_used').notNull().default(0),
   /** The day its guest last asked for more (once a day); cleared when it is kept longer or gets a new address. */
   askedOn: text('asked_on'),
-  /** The language its page opens in (ADR 0015; from slice 7.1, its maker's by default); null: the device's. */
+  /** The language its page opens in (ADR 0015, slice 2.5: its maker picks it, by default their own; its guest may change it); null: the device's. */
   language: text('language'),
   /** The currency its amounts are read in (ADR 0016); null: the household's. */
   currency: text('currency'),

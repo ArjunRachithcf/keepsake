@@ -1470,6 +1470,23 @@ paths:
   /links/{linkId}:
     parameters:
       - { $ref: '#/components/parameters/linkId' }
+    patch:
+      tags: [links]
+      operationId: editLink
+      summary: 'The language its page opens in and the currency its prices are read in (slice 2.5), by whoever manages it (as for revoking); only the fields given. An address already sent keeps the language it carries until Open; once opened the page follows the link''s'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkReadingInput' }
+      responses:
+        '200':
+          description: The link as it is now
+          content: { application/json: { schema: { $ref: '#/components/schemas/GuestLink' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [links]
       operationId: revokeLink
@@ -1601,6 +1618,7 @@ paths:
       operationId: startGuest
       summary: 'A guest''s link token (from the link''s #fragment) for a session cookie (__Host-keepsake_guest) on up to two devices: the second exchange spends the token, and a session lasts as long as the link (at most 400 days); a browser that opened it may exchange again, a third gets 409. One 401 for every other failure, also when the browser carries a household session the link is not for (its person, a kid; for a draw link, anyone in that draw); rate limited like a sign-in'
       security: []
+      parameters: [ { $ref: '#/components/parameters/guestLanguage' } ]
       requestBody:
         required: true
         content:
@@ -1639,9 +1657,26 @@ paths:
       operationId: getGuestPage
       summary: 'What the guest''s link reaches: one person''s wishes (a share link) or their draw and their person''s list for the celebration (a draw link), as a giver sees them'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       responses:
         '200': { $ref: '#/components/responses/GuestAnswer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/Ended' }
+    patch:
+      tags: [guest]
+      operationId: editGuestReading
+      summary: 'The guest''s language and the currency they read prices in (slice 2.5), kept on the link, so both its devices open in them; only the fields given. The page itself is in the language chosen on the device, and each guest request says it (X-Keepsake-Language), so the words the server writes (a birthday''s name, "Someone") are in it'
+      security: [ { guestSession: [] } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkReadingInput' }
+      responses:
+        '200': { $ref: '#/components/responses/GuestAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '410': { $ref: '#/components/responses/Ended' }
@@ -1652,7 +1687,7 @@ paths:
       operationId: guestCelebrationFile
       summary: A draw link's celebration as a calendar file, on the draw's day (404 for a share link)
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       responses:
         '200':
           description: iCalendar text
@@ -1668,7 +1703,7 @@ paths:
       operationId: setGuestName
       summary: 'The guest''s own name (claims wait for it)'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       requestBody:
         required: true
         content:
@@ -1688,7 +1723,7 @@ paths:
       operationId: openGuestDraw
       summary: 'A draw guest opens theirs (from the draw-together time on)'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       responses:
         '200': { $ref: '#/components/responses/GuestAnswer' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1723,7 +1758,7 @@ paths:
       operationId: guestClaim
       summary: '"I''ll get this", as the guest (on what their link reaches; once they gave their name)'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       requestBody:
         required: true
         content:
@@ -1743,7 +1778,7 @@ paths:
       operationId: guestEditClaim
       summary: 'Bought, given, or back to claimed, and the day they give it, as the guest'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       requestBody:
         required: true
         content:
@@ -1779,7 +1814,7 @@ paths:
       operationId: guestAsk
       summary: 'The guest asks their link''s person (a draw guest: their own person, once opened) one anonymous question'
       security: [ { guestSession: [] } ]
-      parameters: [ { $ref: '#/components/parameters/guestLink' } ]
+      parameters: [ { $ref: '#/components/parameters/guestLink' }, { $ref: '#/components/parameters/guestLanguage' } ]
       requestBody:
         required: true
         content:
@@ -1987,6 +2022,12 @@ components:
       required: true
       description: 'The link a guest request is for (its id, from the guest page): the device''s session of that link counts'
       schema: { $ref: '#/components/schemas/Id' }
+    guestLanguage:
+      name: X-Keepsake-Language
+      in: header
+      required: false
+      description: 'The language the guest page is shown in (ADR 0015: the device''s choice, then the link''s, then the browser''s): the words the server writes in the answer (a birthday''s name, an unnamed celebration''s, "Someone") are in it, so one page is in one language. Without one of the five, the link''s language; without that, English'
+      schema: { $ref: '#/components/schemas/Language' }
     personId:
       name: personId
       in: path
@@ -2913,8 +2954,14 @@ components:
     GuestLink:
       type: object
       additionalProperties: false
-      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, secondOpenedAt, revokedAt, reissuedAt, reissueCount, endsAt, maxOpens, opensUsed, ended, askedOn, until, holds, madeBy, revokedBy]
+      required: [id, kind, label, guestName, person, celebration, lastDay, createdAt, openedAt, secondOpenedAt, revokedAt, reissuedAt, reissueCount, endsAt, maxOpens, opensUsed, ended, askedOn, until, holds, madeBy, revokedBy, language, currency]
       properties:
+        language:
+          description: 'The language its page opens in (slice 2.5, ADR 0015; its maker''s own when made without one; its guest may change it); null: the device''s. Its address carries it after the token (/guest#<token>.<lang>)'
+          anyOf:
+            - { $ref: '#/components/schemas/Language' }
+            - { type: 'null' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency its guest reads prices in (ISO 4217, ADR 0016); null: the household''s. Kept and read back until slice 3.2 writes "about" amounts in it' }
         endsAt: { description: 'A share link: when it ends (null: no limit of its own)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         maxOpens: { type: [integer, 'null'], minimum: 1, description: 'How many visits it opens (null: any number)' }
         opensUsed: { type: integer, minimum: 0 }
@@ -3026,6 +3073,12 @@ components:
         label: { type: string, minLength: 1, maxLength: 60, description: 'Who it is for (Godmother, the neighbours)' }
         lasts: { $ref: '#/components/schemas/LinkLasts' }
         opens: { $ref: '#/components/schemas/LinkOpens' }
+        language:
+          description: 'The language its page opens in (slice 2.5); not said: its maker''s own (none if they saved none); null: the device''s'
+          anyOf:
+            - { $ref: '#/components/schemas/Language' }
+            - { type: 'null' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
 
     DrawLinkInput:
       type: object
@@ -3033,6 +3086,24 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 60, description: 'The guest''s name' }
+        language:
+          description: 'The language its page opens in (slice 2.5); not said: its maker''s own (none if they saved none); null: the device''s'
+          anyOf:
+            - { $ref: '#/components/schemas/Language' }
+            - { type: 'null' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
+
+    LinkReadingInput:
+      description: 'How a guest link''s page reads (slice 2.5): only the fields given change; null clears one'
+      type: object
+      additionalProperties: false
+      properties:
+        language:
+          description: 'The language its page opens in; null: the device''s'
+          anyOf:
+            - { $ref: '#/components/schemas/Language' }
+            - { type: 'null' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null: the household''s' }
 
     GuestTokenInput:
       type: object
@@ -3051,8 +3122,14 @@ components:
     GuestPage:
       type: object
       additionalProperties: false
-      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, secondDeviceOn, reissued, timeZone, placeName, endsAt, opensLeft, sharedBy, occasions, answeredBy]
+      required: [link, kind, name, currency, person, profile, celebration, draw, wishes, questions, lastDay, secondDeviceOn, reissued, timeZone, placeName, endsAt, opensLeft, sharedBy, occasions, answeredBy, language, pricesIn]
       properties:
+        language:
+          description: 'The link''s language (slice 2.5, ADR 0015): the page is in it when this device chose none; the names the server gives (a birthday''s, "Someone") are written in it. Null: none (the device''s, else the browser''s)'
+          anyOf:
+            - { $ref: '#/components/schemas/Language' }
+            - { type: 'null' }
+        pricesIn: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency the guest reads prices in (the link''s, slice 2.5; ADR 0016); null: the household''s (`currency`). Kept and read back until slice 3.2 writes "about" amounts in it' }
         placeName: { type: [string, 'null'], description: 'The household''s place as clock times name it (Household.placeName)' }
         endsAt: { description: 'When a share link ends (null: no limit of its own)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         opensLeft: { type: [integer, 'null'], minimum: 0, description: 'How many more visits it opens after this one (null: any number)' }

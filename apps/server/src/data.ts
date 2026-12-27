@@ -43,7 +43,7 @@ import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQues
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
 import {
   askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
-  startGuestSession, type GuestLink,
+  LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, unrevealedDraws } from './draws/draws';
 import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
@@ -265,7 +265,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           const invitedBy = key ? db.select({ by: t.passkey.invitedBy }).from(t.passkey).where(eq(t.passkey.id, key)).get()?.by ?? null : null;
           // A new link for someone ends the one before it: a link sent astray never outlives its replacement.
           if (kind === 'admin') cancelInvites(db, mustGetPerson(db, personId).id);
-          const made = createInvite(db, cfg, { kind, personId: mustGetPerson(db, personId).id, createdBy: p.id, invitedBy });
+          // The page it opens reads in the language of whoever signs in with it: theirs when saved, else its maker's (slice 2.5).
+          const language = mustGetPerson(db, personId).language ?? p.language;
+          const made = createInvite(db, cfg, { kind, personId: mustGetPerson(db, personId).id, createdBy: p.id, invitedBy, language });
           db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: p.id, action: 'invite_created', subjectId: personId }).run();
           return linkAnswer(fastifyRequestOf(r), made);
         });
@@ -484,18 +486,20 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** Guest links (guests/guests.ts): a new link's address is built here and shown once. */
     links: {
-      share: (r: Req, personId: string, label: string, limits?: Limits) => {
+      share: (r: Req, personId: string, label: string, limits?: Limits, reading?: Reading) => {
         guestsOn();
-        const made = createShareLink(db, me(r), personId, label, cfg.timezone, limits);
-        return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
+        const made = createShareLink(db, me(r), personId, label, cfg.timezone, limits, undefined, reading);
+        return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token, getLink(db, made.id)?.language));
       },
       /** A personal draw link: the guest joins the draw in the same transaction (a re-draw once drawn). */
-      invite: (r: Req, celebrationId: string, name: string) => {
-        const out: { id?: string; token?: string } = {};
+      invite: (r: Req, celebrationId: string, name: string, reading?: Reading) => {
+        const out: { id?: string; token?: string; language?: string | null } = {};
         guestsOn();
-        drawsTold(r, () => { addGuest(db, me(r), celebrationId, drawLinkWriter(me(r), celebrationId, name, out), day(), keyring(cfg)); settled(0); });
-        return viewOf(r).linkMade(out.id!, linkUrl(cfg, out.token!));
+        drawsTold(r, () => { addGuest(db, me(r), celebrationId, drawLinkWriter(me(r), celebrationId, name, out, reading), day(), keyring(cfg)); settled(0); });
+        return viewOf(r).linkMade(out.id!, linkUrl(cfg, out.token!, out.language));
       },
+      /** The language its page opens in and the currency its prices are read in (slice 2.5): whoever manages it. */
+      setReading: (r: Req, id: string, reading: Reading) => { setLinkReading(db, me(r), id, reading); return viewOf(r).link(id); },
       revoke: (r: Req, id: string) => drawsTold(r, () => { revokeLink(db, me(r), id, (linkId) => guestLeaves(db, linkId)); settled(0); }),
       /** Longer, on the same address. */
       keep: (r: Req, id: string, limits: Limits) => { guestsOn(); keepLink(db, me(r), id, limits, cfg.timezone); return viewOf(r).link(id); },
@@ -504,7 +508,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         // A link left from a standalone past waits for the edge too (Gate routes L5).
         guestsOn();
         const made = reissueLink(db, me(r), id, cfg.timezone);
-        return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token));
+        return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token, getLink(db, made.id)?.language));
       },
     },
     /** A person's own calendar link (celebrations/calendar.ts): made, changed and ended by them alone. */
@@ -530,7 +534,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What a guest does (ADR 0009), as the request's guest: only on what their link reaches. */
     guest: {
       /** Read again: a change in this request (their name) shows in its answer. */
-      view: (r: Req) => guestViewFor(db, cfg, getLink(db, guestOf(r).id) ?? guestOf(r), fastifyRequestOf(r)),
+      view: (r: Req) => { const req = fastifyRequestOf(r); return guestViewFor(db, cfg, getLink(db, guestOf(r).id) ?? guestOf(r), req, req.headers[LANGUAGE_HEADER]); },
       /**
        * A link's token for a session, on up to two devices (review N2): the cookie's token, its age, and the page for that
        * guest. The browser's own guest session of that link goes on; another exchange of an opened link is refused.
@@ -540,7 +544,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const now = new Date();
         const s = startGuestSession(db, key, day(), now, by, req.cookies?.[GUEST_COOKIE]);
         // The device cookie outlives any one session: it is how this browser opens its links again (review M-a).
-        return { cookie: s.device, maxAge: GUEST_DAYS * 86_400, page: guestViewFor(db, cfg, s.link, req).page() };
+        return { cookie: s.device, maxAge: GUEST_DAYS * 86_400, page: guestViewFor(db, cfg, s.link, req, req.headers[LANGUAGE_HEADER]).page() };
       },
       /** "Ask for a new link": whoever may give one is told; the guest hears the same whatever became of it. */
       askForLink: (r: Req, key: unknown) => {
@@ -552,6 +556,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       },
       signOut: (r: Req) => forgetLink(db, fastifyRequestOf(r).cookies?.[GUEST_COOKIE], guestOf(r).id),
       setName: (r: Req, name: string) => { setGuestName(db, guestOf(r), name); },
+      /** The guest's language and currency (slice 2.5): kept on the link, so the server's own words follow. */
+      setReading: (r: Req, reading: Reading) => { setGuestReading(db, guestOf(r), reading); },
       openDraw: (r: Req) => openDrawAsGuest(db, guestOf(r).id, new Date(), keyring(cfg)),
       claim: (r: Req, wishId: string, quantity: number) => {
         const g = guestOf(r);

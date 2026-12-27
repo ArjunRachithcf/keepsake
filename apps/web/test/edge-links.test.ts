@@ -11,12 +11,13 @@ import { HouseholdContext } from '../src/household';
 import { LinksList } from '../src/links';
 import { HouseholdPage, InviteRow } from '../src/pages/HouseholdPage';
 import { SignIn } from '../src/pages/SignIn';
+import { setLocale } from '../src/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
-afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); await setLocale('en'); });
 
 describe('signing out at the edge', () => {
   it('ends this device\'s push subscription, then leaves for the sign-out', async () => {
@@ -53,6 +54,18 @@ describe('inviting at the edge', () => {
     expect(a.getAttribute('href')).toBe('https://home.example/invite');
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  // slice 2.5 review, finding 1: the invitation is the one Authentik flow page HomersLab links to, so it asks for the
+  // admin's language; an address that is not a flow page is left as it is (the test above)
+  it('an invitation at an Authentik flow page asks for the page\'s language', async () => {
+    const url = 'https://auth.home.example:9443/if/flow/extended-family-invite-create/';
+    await setLocale('fr');
+    act(() => root.render(h(InviteRow, { url })));
+    expect(host.querySelector('a')!.getAttribute('href')).toBe(`${url}?locale=fr`);
+    await setLocale('en');
+    act(() => root.render(h(InviteRow, { url: `${url}?next=%2F` })));
+    expect(host.querySelector('a')!.getAttribute('href')).toBe(`${url}?next=%2F&locale=en`);
   });
 });
 

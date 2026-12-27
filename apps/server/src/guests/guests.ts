@@ -25,7 +25,7 @@
 //   only on the one person or draw their link reaches. Revoking a link ends its sessions at once.
 import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
-import { LANGUAGES } from '@keepsake/contracts';
+import { LANGUAGES, type Language } from '@keepsake/contracts';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -55,6 +55,12 @@ export const GUEST_IDLE_DAYS = 30;
 export const VISIT_HOURS = 12;
 /** The request header naming the link a guest route is for (one device holds the sessions of several links). */
 export const LINK_HEADER = 'x-keepsake-link';
+/**
+ * The request header saying which language the guest page is shown in (ADR 0015: the device's choice, then the link's,
+ * then the browser's), so the words the server writes on it (a birthday's name, "Someone") are in the same language as
+ * the page; without one of the five, the link's language.
+ */
+export const LANGUAGE_HEADER = 'x-keepsake-language';
 /** Open share links one person may have. */
 export const MAX_SHARE_LINKS = 20; // the message says it
 const DAY = 86_400_000;
@@ -63,10 +69,28 @@ const ts = () => new Date().toISOString();
 const audit = (db: Db, actorId: string, action: 'link_created' | 'link_revoked' | 'link_opened' | 'link_reissued' | 'link_kept' | 'link_asked', id: string) =>
   db.insert(t.audit).values({ id: ulid(), at: ts(), actorId, action, subjectId: id }).run();
 
-export const linkUrl = (cfg: Pick<Config, 'origin'>, token: string) => `${cfg.origin}/guest#${token}`;
+/**
+ * A link's address: the token in the #fragment, and after a dot the language its page opens in when it has one
+ * (`/guest#<token>.fr`, slice 2.5, ADR 0015), so the page is in it before Open. The language stays in the fragment:
+ * never in a request line or a log. An address without it (made before 2.5, or for a link without a language) works.
+ */
+export const linkUrl = (cfg: Pick<Config, 'origin'>, token: string, language?: string | null) =>
+  `${cfg.origin}/guest#${token}${language && (LANGUAGES as readonly string[]).includes(language) ? `.${language}` : ''}`;
+
+/** How a link's page reads (slice 2.5): the language it opens in and the currency its prices are read in; null clears one. */
+export interface Reading { language?: Language | null; currency?: string | null }
+
+/**
+ * The language a new link opens in (ADR 0015: its maker picks it, by default their own): the one asked for (null: none,
+ * the device's), else the maker's saved language, else none. Its currency: the one asked for, else the household's (null).
+ */
+const readingOf = (me: Person, r: Reading = {}) => ({
+  language: r.language !== undefined ? r.language : (LANGUAGES as readonly string[]).includes(me.language ?? '') ? me.language : null,
+  currency: r.currency ?? null,
+});
 
 /** A new link row (with its token's hash) in `db`; returns the id and the token, which is shown once. */
-function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebrationId' | 'label' | 'guestName' | 'createdBy'> & Partial<Pick<GuestLink, 'endsAt' | 'maxOpens'>>): { id: string; token: string } {
+function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebrationId' | 'label' | 'guestName' | 'createdBy'> & Partial<Pick<GuestLink, 'endsAt' | 'maxOpens' | 'language' | 'currency'>>): { id: string; token: string } {
   const token = newToken();
   const id = ulid();
   db.insert(t.guestLink).values({ id, ...v, approvedAt: ts(), tokenHash: hashToken(token), createdAt: ts() }).run();
@@ -122,12 +146,12 @@ export const endedBy = (l: GuestLink, now = new Date()): 'time' | 'opens' | null
   l.endsAt !== null && l.endsAt <= now.toISOString() ? 'time' : l.maxOpens !== null && l.opensUsed >= l.maxOpens ? 'opens' : null;
 
 /** A share link to a person's wishes, by another grown-up (a kid's: a parent). The token is shown to its maker once. */
-export function createShareLink(db: Db, me: Person, personId: string, label: string, tz: string, limits: Limits = USUAL, now = new Date()): { id: string; token: string } {
+export function createShareLink(db: Db, me: Person, personId: string, label: string, tz: string, limits: Limits = USUAL, now = new Date(), reading?: Reading): { id: string; token: string } {
   const owner = mustGetPerson(db, personId);
   if (!sharesFor(db, me, owner)) throw new Refused(403, owner.role === 'kid' ? 'share_kid_parent' : 'share_other_grown_up');
   const open = db.select().from(t.guestLink).where(and(eq(t.guestLink.personId, owner.id), isNull(t.guestLink.revokedAt))).all().filter((l) => endedBy(l, now) !== 'time').length;
   if (open >= MAX_SHARE_LINKS) throw new Refused(409, 'links_full');
-  const made = insertLink(db, { kind: 'share', personId: owner.id, celebrationId: null, label: label.trim(), guestName: null, createdBy: me.id, endsAt: endsAtFor(db, tz, owner.id, limits.lasts, now), maxOpens: limits.opens });
+  const made = insertLink(db, { kind: 'share', personId: owner.id, celebrationId: null, label: label.trim(), guestName: null, createdBy: me.id, endsAt: endsAtFor(db, tz, owner.id, limits.lasts, now), maxOpens: limits.opens, ...readingOf(me, reading) });
   audit(db, me.id, 'link_created', made.id);
   return made;
 }
@@ -180,10 +204,12 @@ export function checkMemberName(db: Db, me: Person, name: string, self?: string)
 }
 
 /** A personal draw link's row, written inside draws.addGuest's transaction. */
-export function drawLinkWriter(me: Person, celebrationId: string, name: string, out: { id?: string; token?: string }) {
+export function drawLinkWriter(me: Person, celebrationId: string, name: string, out: { id?: string; token?: string; language?: string | null }, reading?: Reading) {
   return (tx: Db) => {
     checkGuestName(tx, name);
-    const made = insertLink(tx, { kind: 'draw', personId: null, celebrationId, label: name.trim(), guestName: name.trim(), createdBy: me.id });
+    const r = readingOf(me, reading);
+    const made = insertLink(tx, { kind: 'draw', personId: null, celebrationId, label: name.trim(), guestName: name.trim(), createdBy: me.id, ...r });
+    out.language = r.language;
     audit(tx, me.id, 'link_created', made.id);
     Object.assign(out, made);
     return made.id;
@@ -277,6 +303,18 @@ export function keepLink(db: Db, me: Person, id: string, limits: Limits, tz: str
     tx.update(t.guestLink).set({ endsAt: endsAtFor(tx as unknown as Db, tz, l.personId!, limits.lasts, now), maxOpens: limits.opens, opensUsed: 0, askedOn: null }).where(eq(t.guestLink.id, l.id)).run();
     audit(tx as unknown as Db, me.id, 'link_kept', l.id);
   });
+}
+
+/**
+ * The language a link's page opens in and the currency its prices are read in (slice 2.5), changed by whoever manages
+ * it (as for stopping it); only the fields given. The address already sent keeps the language it carries until Open;
+ * once opened, the page follows the link's.
+ */
+export function setLinkReading(db: Db, me: Person, id: string, r: Reading): void {
+  const l = managed(db, me, id);
+  if (r.language === undefined && r.currency === undefined) return;
+  db.update(t.guestLink).set({ ...(r.language !== undefined ? { language: r.language } : {}), ...(r.currency !== undefined ? { currency: r.currency } : {}) })
+    .where(eq(t.guestLink.id, l.id)).run();
 }
 
 /**
@@ -468,6 +506,16 @@ export function forgetLink(db: Db, deviceCookie: string | undefined, linkId: str
 export function endDeviceSessions(db: Db, deviceCookie: string | undefined): void {
   const device = deviceOf(deviceCookie);
   if (device) db.delete(t.guestSession).where(eq(t.guestSession.deviceHash, device)).run();
+}
+
+/**
+ * The guest's own choice of language and currency (slice 2.5, `PATCH /api/guest`): kept on the link, so the words the
+ * server writes for them (a birthday's name, "Someone") follow, on both its devices. Only the fields given.
+ */
+export function setGuestReading(db: Db, l: GuestLink, r: Reading): void {
+  if (r.language === undefined && r.currency === undefined) return;
+  db.update(t.guestLink).set({ ...(r.language !== undefined ? { language: r.language } : {}), ...(r.currency !== undefined ? { currency: r.currency } : {}) })
+    .where(eq(t.guestLink.id, l.id)).run();
 }
 
 export function setGuestName(db: Db, l: GuestLink, name: string): void {

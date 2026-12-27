@@ -5,7 +5,7 @@
 // admin removes someone here, on their own page. On a desktop: the list on the left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
-import { api, message, type Celebration, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
+import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, isOwnBirthday, Large, nameFor, type Tone } from '../blocks';
@@ -25,6 +25,8 @@ import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
 import { toast } from '../toast';
 import { t } from '../i18n';
+import { SavingSelect } from '../account';
+import { languageOptions } from '../language-pick';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person, who } = useHousehold();
@@ -163,6 +165,7 @@ export function Person({ id }: { id: string }) {
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
           {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} usual={page.shareUntil} /> : null}
           {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}
+          {page.keeps && !self && p.role === 'kid' && <KidLanguage kid={p} onChanged={load} />}
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
@@ -217,6 +220,36 @@ function RemovedGroup({ kid, self, removed, onChanged }: { kid: string; self: bo
         </li>
       ))}
       {error && <li className="row"><span className="row-error" role="alert">{error}</span></li>}
+    </Group>
+  );
+}
+
+/**
+ * A kid's language, set by whoever keeps the kid (slice 2.5, ADR 0015: a parent sets a kept child's language), saved as
+ * soon as it is chosen; the kid reads Keepsake in it on every device they sign in on.
+ */
+function KidLanguage({ kid, onChanged }: { kid: PersonInfo; onChanged: () => void }) {
+  const id = useId();
+  const [error, setError] = useState<string | null>(null);
+  // never throws: a failed save says why under the box, and the box goes back to what is saved
+  const save = async (v: string) => {
+    setError(null);
+    try {
+      await api(`/people/${kid.id}/settings`, { method: 'PATCH', body: { language: v || null } });
+      toast({ text: t('toast.kidLanguageSaved', { name: kid.name }) });
+      onChanged();
+    } catch (e) { setError(message(e)); }
+  };
+  return (
+    <Group title={t('person.kidLanguage')} footer={t('person.kidLanguageFoot', { name: kid.name })}>
+      <li className="row ks-kid-language">
+        <label className="sr-only" htmlFor={id}>{t('person.kidLanguage')}</label>
+        <SavingSelect id={id} value={kid.language ?? ''} describedBy={error ? `${id}-e` : undefined} save={save}>
+          <option value="">{t('person.kidLanguageUnset')}</option>
+          {languageOptions()}
+        </SavingSelect>
+      </li>
+      {error && <li className="row"><span className="row-error" id={`${id}-e`} role="alert">{error}</span></li>}
     </Group>
   );
 }

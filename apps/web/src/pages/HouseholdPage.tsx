@@ -16,7 +16,8 @@ import { LinksList } from '../links';
 import { Icon } from '../icons';
 import { AddRow, Avatar, Check, Link, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 import { toast } from '../toast';
-import { locale, t, useLocale } from '../i18n';
+import { language, locale, t, useLocale } from '../i18n';
+import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
@@ -320,12 +321,15 @@ export function HouseholdPage() {
   );
 }
 
-/** HomersLab: people join at the edge (KEEPSAKE_INVITE_URL), another site, so it opens in a new tab. */
+/**
+ * HomersLab: people join at the edge (KEEPSAKE_INVITE_URL), another site, so it opens in a new tab, asking the edge's
+ * flow page for the admin's language (slice 2.5).
+ */
 export function InviteRow({ url, edgeName = DEFAULT_EDGE_NAME }: { url: string; edgeName?: string }) {
   return (
     <ul className="group glass">
       <li>
-        <a className="row row-link row-action" href={url} target="_blank" rel="noopener noreferrer">
+        <a className="row row-link row-action" href={withEdgeLanguage(url, language())} target="_blank" rel="noopener noreferrer">
           <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="plus" className="icon icon-md" /></span>
           <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">In {edgeName}, in a new tab. They appear here once they open Keepsake.</span></span>
           <Icon name="external" className="icon row-chev" />

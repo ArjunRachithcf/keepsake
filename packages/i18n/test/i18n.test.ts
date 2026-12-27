@@ -207,6 +207,15 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
   });
 
+  // slice 2.5 final review: "de" is French for before a first name; free text such as a link's label ("les voisins")
+  // gives "de les voisins", so a label is quoted instead
+  it('French puts "de" (the {…, de} filter) only before a first name', () => {
+    for (const [k, m] of Object.entries(fr.messages)) {
+      for (const [, param] of (m ?? '').matchAll(/\{([a-zA-Z]+), de\}/g)) expect(['name', 'kid'], `${k}: {${param}, de}`).toContain(param);
+    }
+    expect(text(fr.messages['links.readingSaved']!, { label: 'les voisins' }, 'fr')).toBe('Enregistré pour le lien «\u00a0les voisins\u00a0».');
+  });
+
   // What a sighted reader sees: the words a screen reader alone hears (<sr>) left out, other tags kept as their words
   const visible = (m: string) => m.replace(/<sr>[\s\S]*?<\/sr>/g, '').replace(/<\/?[a-zA-Z]+>/g, '').trim();
   it('French starts with a capital where English does, in what a sighted reader sees, in the keys the sweep has done', () => {

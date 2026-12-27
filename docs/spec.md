@@ -316,7 +316,11 @@ page with what comes next (wishes, the draw); "Not sure of the day?" comes after
 - Dates, numbers and money come from `Intl`: dates written out day first, weeks from Monday, 24-hour clocks, Latin
   digits, for everyone.
 - A guest link carries its language (`/guest#<token>.<lang>`). The server sends refusal codes, birthday names in the
-  reader's language, and the calendar feed in its maker's.
+  reader's language, and the calendar feed in its maker's. As built in slice 2.5: a link opens in its maker's own
+  language unless they pick another, and its maker (on its row) or its guest (at the page's foot, kept on the link) may
+  change it and the currency its prices are read in; a one-time link carries the language of whoever signs in with it
+  (`?l=`); an Authentik flow page is asked for it (`?locale=`), which under HomersLab today is only the invitation in
+  Family settings: its sign-in and its way to ask to join carry no language yet (ADR 0015).
 - Larger text: sizes in `rem`, and "Text size: Default, Large, Larger" on the device (app, guest page, welcome).
 - Under HomersLab, the edge's own screens follow the browser and are in English for Hindi and Malayalam readers;
   the waiting, invited and approved explanations are Keepsake's (§19).

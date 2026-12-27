@@ -44,10 +44,33 @@ screens Keepsake does not draw.
   (`<html lang dir>` set before React starts), so nothing flashes in English.
 - **A switch on every interface**: the account sheet; the guest page's footer, in every state; the welcome, sign-in,
   enrol, birthday gate and error screens (`AuthFrame`).
+  - **Slice 2.5 as built.** Signed out (the welcome, sign-in, enrol, the error screen) a choice is the device's and is
+    saved to the person at their next sign-in; the birthday gate is signed in, so it saves to the person first. A
+    guest's choice is the device's (never saved to an account) and, with a page open, kept on the link
+    (`PATCH /api/guest { language, currency }`), so both its devices open in it. The words the server writes on the
+    guest page (a birthday's name, an unnamed celebration's, "Someone") are in the language the page is shown in: every
+    guest request says it (`X-Keepsake-Language`, the device's choice, then the link's, then the browser's), and the
+    server writes in it, else in the link's language, else English. So a choice made before "Open", a link left on "the
+    language of their device" (none) or a device with an earlier choice never mixes two languages on one page, and the
+    link a maker left on none stays on none. Where the page turns to the link's language after an answer (an older
+    address without one), it asks for the page again in it. The guest footer's
+    "Show prices in" shows once a page is open (an ended link or the page before "Open" has no session to keep it on,
+    and no prices); until slice 3.2 it is kept and read back only. A kept kid's language is set on the kid's page.
 - **A guest link carries its language.** Its maker picks it (default: the maker's own); the address becomes
   `/guest#<token>.<lang>`. The page splits the fragment on `.` before it checks the 43-character token, so older
   addresses still work, and the language stays in the fragment: never in a request line, a log or the server's
   answer to a peek beyond what the link already holds (ADR 0020).
+  - **Slice 2.5 as built.** The page makes a share link and a draw invite in its maker's own language (the page's)
+    unless they pick another; made through the API without one, a link takes its maker's saved language (none if they
+    saved none). The maker changes it on the link's row (`PATCH /api/links/:id`), and a new address keeps it. Once
+    opened, the page keeps the language in its fragment (`/guest?link=<id>#.fr`), also when Open is refused, and follows
+    the link's while the device chose none. A one-time link (another device, an invite, a recovery link) carries the
+    language of whoever signs in with it as `?l=`. An edge address gets `?locale=` only when it is an Authentik flow
+    page (`/if/flow/…`): under HomersLab today that is the invitation an admin opens from Family settings
+    (`KEEPSAKE_INVITE_URL`). The sign-in (the outpost's start, `/outpost.goauthentik.io/start`) and the way to ask to
+    join (Google's sign-in) are not flow pages, so they carry no language: a limit until `tests/authentik/run.sh` shows
+    a locale survives the outpost's start. Whether Authentik 2026.8.3 reads `?locale=` on its flow pages is not verified
+    either.
 - **The server sends codes, the page writes words.** Refusals carry `code` (and `params`) beside the English text,
   which stays for logs and old shells; the page shows the catalogue's sentence for the code. A birthday's name is made
   when it is read, in the reader's language ("Anne's birthday", "L'anniversaire d'Anne"), never stored; a renamed one
