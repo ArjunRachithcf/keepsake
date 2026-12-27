@@ -96,15 +96,28 @@ describe('a person\'s row', () => {
 
   it('says when they last opened Keepsake as the server says it, never for the reader, and nothing for never', async () => {
     await show(household(anne, [anne, robin, leo, ada, { ...tom, opened: 'recently' }]));
-    expect(row('Robin').lines).toContain('Not opened Keepsake for over a month');
+    expect(row('Robin').lines).toContain('Had not opened Keepsake in the month before this week');
     expect(row('Tom').lines).toContain('Opened Keepsake in the last month');
     for (const name of ['Anne', 'Léo', 'Ada']) expect(row(name).lines.filter((l) => /opened/i.test(l)), name).toEqual([]);
+  });
+
+  it('says nothing for a span it does not know (a later server may add one), never "Never opened"', async () => {
+    await show(household(anne, [anne, { ...robin, opened: 'lastWeek' }, { ...leo, opened: '' }]));
+    for (const name of ['Robin', 'Léo']) expect(row(name).lines.filter((l) => /opened|jamais/i.test(l)), name).toEqual([]);
+    await setLocale('fr');
+    await show(household(anne, [anne, { ...robin, opened: 'lastWeek' }, { ...robin, id: 'p_ida', name: 'Ida', opened: 'longAgo' }]));
+    expect(row('Robin').lines.filter((l) => /Keepsake/.test(l) && !l.includes('anniversaire'))).toEqual([]);
+    expect(row('Ida').lines).toContain('N’avait pas ouvert Keepsake dans le mois avant cette semaine');
   });
 
   it('where the birthday button is missing, says why, in words that stay true when kids act alone', async () => {
     await show(household(anne, [anne, robin, leo, ada, tom]));
     expect(row('Robin').lines).toContain('Robin sets their own birthday.');
     expect(row('Léo').lines).toContain('Léo adds their birthday when they next open Keepsake.');
+    // someone without an account has never opened it: "once they sign in", not "next"
+    await show(household(anne, [anne, { ...leo, signsIn: false }], { mode: 'standalone' }));
+    expect(row('Léo').lines).toContain('Léo adds their birthday once they sign in.');
+    await show(household(anne, [anne, robin, leo, ada, tom]));
     expect(row('Tom').lines).toContain('Robin and Léo set Tom’s birthday on Tom’s page.');
     expect(document.body.textContent).not.toMatch(/only (she|he|they) can/i);
     // where the reader sets it, the button, and no reason
@@ -150,7 +163,7 @@ describe('a person\'s row', () => {
     await setLocale('fr');
     await show(household(anne, [anne, robin, ada]));
     expect(row('Ada').lines[0]).toBe('Enfant · pas de compte · Parents : vous · anniversaire le 12 décembre 2018');
-    expect(row('Robin').lines).toContain('N’a pas ouvert Keepsake depuis plus d’un mois');
+    expect(row('Robin').lines).toContain('N’avait pas ouvert Keepsake dans le mois avant cette semaine');
     expect(row('Anne').title).toBe('Anne (vous)');
   });
 });

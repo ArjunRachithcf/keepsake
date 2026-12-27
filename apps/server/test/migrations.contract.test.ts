@@ -227,7 +227,7 @@ describe('migrations', () => {
       c.prepare("insert into setting (key, value) values ('currency', 'CHF')").run();
       c.prepare("update wish set price_minor = 2500 where id = 'w1'").run();
       c.prepare("update draw set budget_minor = 99999999 where id = 'd1'").run();
-      const before = everyRow(c);
+      const before = everyRow(c, FILLED);
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0016 comes next
       const now = openDb(file).$client;
@@ -266,7 +266,7 @@ describe('migrations', () => {
       expect(() => c.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run()).toThrow(/celebration_recurrence/);
       expect(() => c.prepare("update notice set kind = 'later_kind'").run()).toThrow(/notice_kind/);
       expect(() => c.prepare("update audit set action = 'later_action'").run()).toThrow(/audit_action/);
-      const before = everyRow(c);
+      const before = everyRow(c, FILLED);
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0017 comes next
       const now = openDb(file).$client;
@@ -302,7 +302,7 @@ describe('migrations', () => {
       const c = openDb(file).$client;
       seedChildren(c);
       c.prepare("update wish set state = 'removed' where id = 'w2'").run();
-      const before = everyRow(c);
+      const before = everyRow(c, FILLED);
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0018 comes next
       const now = openDb(file).$client;
@@ -316,6 +316,29 @@ describe('migrations', () => {
       expect(() => now.prepare("update wish set removed_by = 'nobody' where id = 'w2'").run()).toThrow(/FOREIGN KEY/);
       now.prepare("delete from person where id = 'k1'").run();
       expect(now.prepare("select state, removed_at, removed_by from wish where id = 'w2'").get()).toEqual({ state: 'removed', removed_at: '2026-12-01T10:00:00.000Z', removed_by: null });
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0019 (opened_week) starts standalone people\'s last visit from their sessions\' last request, keeps any it had, and adds an empty week before it', () => {
+    const { file, cleanup } = head(18);
+    try {
+      const c = openDb(file).$client;
+      const at = (d: number) => `2026-12-${String(d).padStart(2, '0')}T10:00:00.000Z`;
+      c.prepare("insert into person (id, name, role, created_at, last_seen_at) values ('p1','A','admin',?,null),('p2','B','adult',?,null),('p3','C','adult',?,?)").run(at(1), at(1), at(1), at(9));
+      const session = c.prepare("insert into session (id, person_id, created_at, last_seen_at, expires_at) values (?, ?, ?, ?, '2999-01-01T00:00:00.000Z')");
+      session.run('s1', 'p1', at(2), at(20));
+      session.run('s2', 'p1', at(3), at(22));
+      session.run('s3', 'p3', at(3), at(24));
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0019 comes next
+      const now = openDb(file).$client;
+      // A's latest session; B, who never opened it, stays unseen; C (marked before, as under HomersLab) keeps its own.
+      expect(now.prepare('select id, last_seen_at, seen_week_before from person order by id').all()).toEqual([
+        { id: 'p1', last_seen_at: at(22), seen_week_before: null }, { id: 'p2', last_seen_at: null, seen_week_before: null }, { id: 'p3', last_seen_at: at(9), seen_week_before: null }]);
+      expect(now.prepare('select count(*) as n from session').get()).toEqual({ n: 3 });
       now.close();
     } finally {
       cleanup();
@@ -488,8 +511,16 @@ function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}
   return out;
 }
 
-/** Columns that migrations after 0017 add, empty on every row they find: left out when 0016 and 0017 are compared. */
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'] };
+/**
+ * Columns that later migrations fill: 0019 (opened_week) starts a standalone person's `last_seen_at` from their
+ * sessions' last request (its own test checks it). Left out on both sides when an earlier migration is compared.
+ */
+const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
+/**
+ * Columns that migrations after 0017 add, empty on every row they find, and those later ones fill: left out when 0016,
+ * 0017 and 0018 are compared.
+ */
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!] };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,

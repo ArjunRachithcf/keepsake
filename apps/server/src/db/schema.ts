@@ -19,7 +19,8 @@ export const person = sqliteTable('person', {
    * When this person last opened Keepsake (at most an hour off): under HomersLab when the edge last brought them, which
    * is all Keepsake learns, since the edge says nothing when someone leaves, so nobody it has not shown for 30 days is
    * pushed (Gate surprise L5); standalone, their session's last request (from slice 1.12; null before), where their
-   * sessions, idle after 7 days, decide pushes. Admins read it on Family settings. Null: not since.
+   * sessions, idle after 7 days, decide pushes. Admins read it on Family settings, only as `openedOf` has it. Null:
+   * not since.
    */
   lastSeenAt: text('last_seen_at'),
   /** Demoted from admin: still counts as one for passkey resets until then (Gate routes M1: no demote, reset, promote). */
@@ -50,6 +51,11 @@ export const person = sqliteTable('person', {
   kidNotices: integer('kid_notices').notNull().default(1),
   /** The name they go by in Keepsake, edited on "About you" and left alone by the edge's sync (slice 4.7); null: `name`. */
   displayName: text('display_name'),
+  /**
+   * The week (its Monday, UTC) of their last visit before the week of lastSeenAt, kept by `markSeen` (slice 1.12): the
+   * admins' answer is judged as of this week's start, so a visit this week changes nothing until the next one.
+   */
+  seenWeekBefore: text('seen_week_before'),
 }, (t) => [
   uniqueIndex('person_external_id').on(t.externalId),
   check('person_role', sql`${t.role} IN ('admin', 'adult', 'kid')`),

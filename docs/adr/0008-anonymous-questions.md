@@ -33,3 +33,9 @@ question, one answer, no chat. The asker is never sent to the person.
 
 **Amended** (2026-12-25): a question arrives at 08:00 in the asked person's time zone, not the household's (ADR
 0017). Named questions sit beside anonymous ones, and an answer is told at once to everyone who can see it (ADR 0019).
+
+**Amended** (2026-12-27, slice 1.12): admins read when each person last opened Keepsake (`Person.opened`), so that
+answer must not move with a visit either. It is judged as of the start of the week (Monday, UTC) on the visits before
+it, and turns for everyone at once on a Monday: never at the visit, nor 30 days after it to the hour. The batch hides
+the hour a question was asked; this keeps an admin to the week of a first visit or of a return after 4 whole weeks.
+Open to change: a month in place of the week, if the owner prefers less for the admins to read.

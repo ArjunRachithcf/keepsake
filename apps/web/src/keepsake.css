@@ -167,7 +167,7 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
 /* Family settings (slice 1.12): a person's row opens their page; a kid's parents and what is done from here sit under
    it, in line with the name (a page's rows have no side padding, so the name starts after the avatar and its gap) */
-.ks-row-tools { display: grid; gap: 10px; padding: 0 var(--row-pad-x) 14px var(--sep-inset); }
+.ks-row-tools { display: grid; gap: 10px; padding-block: 0 14px; padding-inline: var(--sep-inset) var(--row-pad-x); }
 .ks-page .ks-row-tools { padding-inline: calc(var(--sep-inset) - var(--row-pad-x)) 0; }
 .ks-row-tools .ks-checks { gap: 2px; }
 .ks-row-tools legend { margin-bottom: 2px; font-weight: 600; }

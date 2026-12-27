@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
 import { deliveryOf } from '../src/questions/questions';
-import { GUESTS, PEOPLE, as, everyoneOpened, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
+import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const BATCH = new Date('2026-12-02T08:00:00.000Z');
@@ -33,7 +33,6 @@ describe.each([
 ])('who asked is sent to nobody else: $title', ({ person, askers, answerer }) => {
   it('every other viewer\'s answers are the same whoever asked, and before the batch the same as with no question', async () => {
     const [a, b, none] = [await home(), await home(), await home()];
-    everyoneOpened(a, b, none);
     const qa = await askIn(a, askers[0]!, person);
     const qb = await askIn(b, askers[1]!, person);
     // The same question in both: only the asker differs.

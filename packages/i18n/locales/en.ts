@@ -225,11 +225,12 @@ const messages = {
   'settings.passkey': 'signs in with a passkey',
   'settings.birthday': 'birthday {date}',
   // when they last opened Keepsake, as the server says it (never a day): recently is the last 30 days
-  'settings.opened': '{when, select, recently {Opened Keepsake in the last month} longAgo {Not opened Keepsake for over a month} other {Never opened Keepsake}}',
+  'settings.opened': '{when, select, recently {Opened Keepsake in the last month} longAgo {Had not opened Keepsake in the month before this week} other {}}',
   // why a row has no birthday button, in words that stay true when kids act alone (4.6): a grown-up's birthday is
   // theirs; a kid's is set on the kid's page by the kid's parents ({names}, {count} of them), who are not the reader
   'settings.birthdayTheirs': '{name} sets their own birthday.',
   'settings.birthdayLater': '{name} adds their birthday when they next open Keepsake.',
+  'settings.birthdayFirst': '{name} adds their birthday once they sign in.',
   'settings.birthdayParents': '{count, plural, one {{names} sets {kid}’s birthday on {kid}’s page.} other {{names} set {kid}’s birthday on {kid}’s page.}}',
   // why an admin's row has no "Reset passkeys" (standalone)
   'settings.adminRecovers': 'An admin who loses every device gets back in on the server, with keepsake recover.',

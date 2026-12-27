@@ -235,8 +235,9 @@ grown-up (2026-12-25) and, for admins, Family settings (`/household`). Someone w
 their page (removing someone is there) and sums them up in one
 line: "Kid · no account · Parents: Anne · birthday 12 December 2018" (no account: standalone, no passkey yet; under
 HomersLab, a child added in Keepsake). Admins read when each person last opened Keepsake, only as "in the last month",
-"over a month ago" or never (`Person.opened`), never the day, which would say who opened it the day before an
-anonymous question came; standalone, a session's request now marks it too. Where an action is missing, the row says
+"not in the month before this week" or never (`Person.opened`), judged as of Monday (UTC) on the visits before it: a
+visit shows from the next Monday, for everyone at once, never with its day, which would say who opened it the day before
+an anonymous question came; standalone, a session's request now marks it too. Where an action is missing, the row says
 why, in words that stay true once kids act alone (§16): a grown-up sets their own birthday; a kid's parents set the
 kid's on the kid's page; an admin who loses every device gets back in on the server. A kid's parents are a "Parents"
 group, with what parents do said under it. A kid is asked before signing out: coming back takes their passkey (under

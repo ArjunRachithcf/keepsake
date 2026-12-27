@@ -57,7 +57,8 @@ export function personSummary(p: Person, h: Pick<Household, 'me' | 'people' | 'm
  */
 export function birthdayWhy(p: Person, h: Pick<Household, 'me' | 'people'>): string | null {
   if (p.setsBirthday) return null;
-  if (p.role !== 'kid') return t(p.birthday ? 'settings.birthdayTheirs' : 'settings.birthdayLater', { name: p.name });
+  // someone without an account has never opened Keepsake: they add it once they sign in, not "next"
+  if (p.role !== 'kid') return t(p.birthday ? 'settings.birthdayTheirs' : p.signsIn === false ? 'settings.birthdayFirst' : 'settings.birthdayLater', { name: p.name });
   return t('settings.birthdayParents', { kid: p.name, names: parentNames(p.managers, h.me.id, h, t('parents.you')), count: p.managers.length });
 }
 
@@ -244,7 +245,7 @@ export function HouseholdPage() {
                     <span className="row-main">
                       <span className="row-title">{p.id === me.id ? t('settings.you', { name: p.name }) : p.name}</span>
                       <span className="row-sub wrap">{personSummary(p, household)}</span>
-                      {p.id !== me.id && p.opened && p.opened !== 'never' && <span className="row-sub wrap">{t('settings.opened', { when: p.opened })}</span>}
+                      {p.id !== me.id && (p.opened === 'recently' || p.opened === 'longAgo') && <span className="row-sub wrap">{t('settings.opened', { when: p.opened })}</span>}
                       {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
                       {why && <span className="row-sub wrap">{why}</span>}
                       {standalone && p.role === 'admin' && p.signsIn && <span className="row-sub wrap">{t('settings.adminRecovers')}</span>}

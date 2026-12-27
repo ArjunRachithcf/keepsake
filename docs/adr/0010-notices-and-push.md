@@ -124,3 +124,8 @@ before it was told, or further on than the longest lead (60 days), is dropped ra
 A notice is "new" for 7 days at most, and following one marks it read (`POST /api/notices/read` with its `id`); a
 `draw` notice carries `opensAt`, when everyone opens theirs, while that is still to come. Every kind leads somewhere
 in the app (`notify.tsx`).
+
+**Amended** (2026-12-27, slice 1.12): standalone marks `person.last_seen_at` too, at each request of a person's
+session (at most once an hour), for the admins' Family settings; sessions still decide who is pushed there, since one
+idle for 7 days ends, and its device's subscription with it, long before the mark is 30 days old. Under HomersLab
+nothing changes.

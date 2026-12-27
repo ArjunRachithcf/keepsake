@@ -129,7 +129,8 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
  * household; null for everyone else. Slice 1.5: a guest link names who made it (`madeBy`) and who stopped it
  * (`revokedBy`, null for every seeded link); a share link's end lists the person's celebrations in the next 30 days
  * (`soon`). Slice 1.12: an admin reads when each person last opened Keepsake (`opened`, after the person's other
- * fields); standalone a session's request marks it, so to Alex, who asks first, only he has opened it yet.
+ * fields), judged as of the start of the week: a visit this week, Alex's own included, shows from next Monday, so to
+ * Alex nobody has opened it yet.
  */
 /** Who made each of `seeded`'s links (slice 1.5's `GuestLink.madeBy`). */
 const MADE_BY: Record<string, { id: string; name: string }> = { l_robin: { id: 'p_sam', name: 'Sam' }, l_sam: { id: 'p_alex', name: 'Alex' }, l_leo: { id: 'p_alex', name: 'Alex' } };
@@ -174,7 +175,7 @@ export function sinceSnapshot(snapshot: string): string {
     if (Array.isArray(v)) return v.forEach(seen);
     if (!v || typeof v !== 'object') return;
     const o = v as Record<string, unknown>;
-    if ('canRemove' in o && 'setsBirthday' in o && !('opened' in o)) o.opened = o.id === 'p_alex' ? 'recently' : 'never';
+    if ('canRemove' in o && 'setsBirthday' in o && !('opened' in o)) o.opened = 'never';
     Object.values(o).forEach(seen);
   };
   for (const [k, v] of Object.entries(all)) if (k.startsWith('p_alex ')) seen(v);
