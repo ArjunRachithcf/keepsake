@@ -2396,6 +2396,17 @@ export interface components {
                 count: number;
                 earlierLastUsedOn: components["schemas"]["Day"] | null;
             } | null;
+            /** @description The days the guest may give on, named, soonest first (the chips after "I'll get it", slice 1.10): of a share link's person's celebrations as that person sees them, at their next day within GIVE_AHEAD_DAYS, only those a listed wish counts for (an any-time wish: the next) and the person's own birthday (ADR 0009: no other people); a draw link's own celebration once the guest's person is known; none before */
+            occasions: components["schemas"]["GuestOccasion"][];
+        };
+        GuestOccasion: {
+            id: components["schemas"]["Id"];
+            /** @description In the link's language where Keepsake names it: a birthday is named for the person alone, never by the name of one they share */
+            name: string;
+            /** @description Its next day, as the person sees it */
+            date: components["schemas"]["Day"];
+            /** @description It is the person's own birthday */
+            birthday: boolean;
         };
         ImportInput: {
             /** @description The sheet's "Gift List" tab as CSV: Person, Item, Link, Priority, Status, Bought by, Price, Occasion, Notes (at most 2000 rows) */

@@ -6,15 +6,15 @@
 // guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
 // (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestPage, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestOccasion, type GuestPage, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
-import { GiftLine, isBought } from '../gift';
+import { GiftLine } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
 import { AskSheet, knownQuestions } from '../questions';
-import type { Occasion } from '../when';
+import { giveChips, type Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
 import { t } from '../i18n';
@@ -183,7 +183,7 @@ export function Guest() {
               <section className="ks-section" aria-label={`${who}’s wishes`}>
                 <ul className="group glass">
                   {known.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
-                  {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} currency={page.currency} named={named} onChanged={() => void load()} />)}
+                  {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} occasions={page.occasions} currency={page.currency} named={named} onChanged={() => void load()} />)}
                 </ul>
                 <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${throughDay(page.lastDay, mediumDate)}.` : ''}</p>
               </section>
@@ -229,6 +229,9 @@ function GuestTitle({ title }: { title: string }) {
   return <h1 ref={h1} tabIndex={-1}><Large max={88} wide={136}>{title}</Large></h1>;
 }
 
+/** The name field, which "I'll get it" leads to while the guest has given no name. */
+const NAME_FIELD = 'guest-name';
+
 function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
   const id = useId();
   const [name, setName] = useState('');
@@ -241,7 +244,7 @@ function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
     <form className="ks-name-first" onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
       <h2 className="headline" id={`${id}-h`}>First, your name</h2>
       <p id="name-first" style={{ color: 'var(--text-2)' }}>The family sees it on what you say you’ll get, never on the person it’s for. Until you give your name, you can look but not claim.</p>
-      <Field label="Your name" id={`${id}-n`}><input className="input" id={`${id}-n`} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+      <Field label="Your name" id={NAME_FIELD}><input className="input" id={NAME_FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-describedby="name-first" /></Field>
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>That’s me</button>
     </form>
@@ -280,21 +283,42 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   );
 }
 
-function GuestWish({ wish, to, occasion, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; currency: string | null; named: boolean; onChanged: () => void }) {
+/**
+ * Whether a wish is someone else's to give, on the guest page (slice 1.10): every one wanted is taken, or a group gift
+ * is bought, and none of it by this guest. It then reads "Already taken" in words, and its name is not struck through.
+ */
+export const takenByOthers = (g: Wish['gift']): boolean =>
+  Boolean(g && !g.claims.some((c) => c.mine) && (g.group ? g.group.state !== 'open' : g.left === 0));
+
+/**
+ * Whether a guest could take this wish once named: listed, not a group gift (guests do not chip in, ADR 0009) and some
+ * still left. Only then does an unnamed guest see "I'll get it"; otherwise they see what a named guest sees.
+ */
+export const claimable = (w: Pick<Wish, 'state' | 'gift'>): boolean => Boolean(w.gift && w.state === 'listed' && !w.gift.group && w.gift.left > 0);
+
+/** "I'll get it" before the guest has a name: to the name field, which says why (never a button that does nothing). */
+const toName = () => {
+  const field = document.getElementById(NAME_FIELD);
+  field?.scrollIntoView({ block: 'center' });
+  field?.focus({ preventScroll: true });
+};
+
+function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; occasions: GuestOccasion[]; currency: string | null; named: boolean; onChanged: () => void }) {
   const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? `${wish.quantity} wanted` : null].filter(Boolean).join(' · ');
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
+  const taken = takenByOthers(wish.gift);
   return (
-    <li className={`row ks-wish${mine ? ' is-mine' : ''}${!mine && wish.gift && !wish.gift.group && wish.gift.left === 0 ? ' is-taken' : ''}`} data-row={wish.id}>
+    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}`} data-row={wish.id}>
       <WishPicture wish={wish} guest />
       <span className="row-main">
-        <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>{wish.mostWanted && <Star />}{wish.name}</span>
+        <span className="row-title">{wish.mostWanted && <Star />}{wish.name}</span>
         {meta && <span className="row-sub">{meta}</span>}
         {wish.note && <span className="row-note">{wish.note}</span>}
-        {wish.gift && (named
-          ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} />
-          : wish.gift.left === 0
-            ? <span className="ks-taken is-other">Someone is getting this</span>
-            : <span className="ks-wish-do"><button type="button" className="btn btn-sm" disabled aria-describedby="name-first">I’ll get it</button></span>)}
+        {wish.gift && (taken
+          ? <span className="ks-taken is-other">{t('guest.taken')}</span>
+          : named || !claimable(wish)
+            ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} chips={giveChips(wish, occasions)} />
+            : <span className="ks-wish-do"><button type="button" className="btn btn-sm btn-primary" aria-describedby="name-first" onClick={toName}>I’ll get it<span className="sr-only">: {wish.name}</span></button></span>)}
         {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow"><span className="sr-only">Open {wish.name} at </span>{host(wish.link)}</a></span>}
       </span>
     </li>

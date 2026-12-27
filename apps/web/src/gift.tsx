@@ -5,7 +5,7 @@
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ApiError, api, message, type Gift, type Wish } from './api';
+import { ApiError, api, message, type Gift, type GuestOccasion, type Wish } from './api';
 import { fractionDigits, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
@@ -13,7 +13,7 @@ import { t } from './i18n';
 import { still } from './motion';
 import { toast } from './toast';
 import { useSwipe } from './swipe';
-import { WhenSheet, type Occasion } from './when';
+import { GiveDaySheet, WhenSheet, type Occasion } from './when';
 
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
@@ -34,12 +34,15 @@ export function groupWords(g: NonNullable<Gift['group']>, currency: string | nul
 
 /**
  * `guest`: on the guest page (ADR 0009), where a guest claims through /guest/… and starts no group gift; the currency
- * then comes from `currency` (a guest has no household).
+ * then comes from `currency` (a guest has no household). A guest's "I'll get it" takes the gift on the tap and then asks
+ * the day with `chips` (slice 1.10); a member's opens the calendar at `occasion`.
  */
-export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
+export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips = [] }: {
   wish: Wish; onChanged: () => void; guest?: boolean; currency?: string | null;
   /** Whose wish it is, and the day it is most likely given: for "When will you give it?". */
   to: string; occasion: Occasion | null;
+  /** A guest's days to choose from, named (when.tsx giveChips). */
+  chips?: readonly GuestOccasion[];
 }) {
   const g = wish.gift!;
   const open = wish.state === 'listed';
@@ -50,6 +53,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'chip' | 'group' | null>(null);
   const [when, setWhen] = useState(false);
+  /** A guest's day as chips: right after taking the gift (`taken`), or to say or change it later. */
+  const [days, setDays] = useState<'taken' | 'later' | null>(null);
+  /** The calendar opened from those chips, for a gift taken since `wish` was read. */
+  const [held, setHeld] = useState(false);
   const act = useRef<HTMLSpanElement>(null);
   // once its day is said, the colour of "yours" fills the row from the button before the list moves it up
   const [filling, setFilling] = useState(false);
@@ -78,9 +85,20 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
   const shareable = !guest && !grp && g.claims.length === 0 && Boolean(cur);
   const gw = grp ? groupWords(grp, cur) : null;
   const free = open && !grp && !mine && g.left > 0;
-  useSwipe(act, free && !busy, () => setWhen(true));
+  /** "I'll get it": a member chooses the day first; a guest has it at once, then is asked the day (slice 1.10). */
+  const take = async () => {
+    if (!guest) { setWhen(true); return; }
+    if (!guard.start()) return; setError(null);
+    try { await api(`/guest/wishes/${wish.id}/claim`, { method: 'PUT', body: { quantity: 1 } }); setDays('taken'); } catch (e) {
+      // Someone was faster: the list reloads and the row may become "Already taken" (and this line go), so the reason
+      // comes as a toast as well as on the row.
+      setError(message(e)); toast({ text: message(e) }); onChanged();
+    } finally { guard.end(); }
+  };
+  const sayDay = () => (guest ? setDays('later') : setWhen(true));
+  useSwipe(act, free && !busy, () => void take());
   const said = () => {
-    setWhen(false);
+    setWhen(false); setDays(null); setHeld(false);
     if (!free || still()) { onChanged(); return; }
     fill.current = [setTimeout(() => setFilling(true), 180), setTimeout(onChanged, 560), setTimeout(() => setFilling(false), 4000)];
   };
@@ -100,8 +118,8 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
       {free && <span className="ks-swipe" aria-hidden="true">I’ll get it</span>}
       {free && filling && <span className="ks-fill" aria-hidden="true" />}
       {open && <span className="ks-wish-do" ref={act}>
-        {free && <Act primary disabled={busy} onClick={() => setWhen(true)} label={wish.name}>I’ll get it</Act>}
-        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={() => setWhen(true)} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
+        {free && <Act primary disabled={busy} onClick={() => void take()} label={wish.name}>I’ll get it</Act>}
+        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
@@ -121,8 +139,11 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion }: {
         {grp?.canManage && grp.state !== 'open' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'open' })}>Open again</Act>}
         {grp?.canManage && grp.state === 'open' && grp.givers.every((x) => x.mine) && <Act plain disabled={busy} onClick={() => void call('/group', 'DELETE')}>Not a group gift</Act>}
       </span>}
-      <WhenSheet open={when} onClose={() => { setWhen(false); onChanged(); }} onDone={said} wish={wish} to={to} occasion={occasion} guest={guest}
+      <WhenSheet open={when} onClose={() => { setWhen(false); setHeld(false); onChanged(); }} onDone={said} wish={wish} to={to} occasion={guest ? null : occasion} guest={guest} held={held}
         onShare={shareable ? () => { setWhen(false); setSheet('group'); } : undefined} />
+      {guest && <GiveDaySheet open={days !== null} taken={days === 'taken'} wish={wish} to={to} chips={chips} onDone={(kept) => { if (kept) said(); else { setDays(null); onChanged(); } }}
+        onClose={() => { const was = days; setDays(null); if (was === 'taken') said(); else onChanged(); }}
+        onOther={() => { setHeld(days === 'taken'); setDays(null); setWhen(true); }} />}
       <Sheet title={sheet === 'chip' ? t('chip.in') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'chip' && cur && <AmountForm currency={cur} wish={wish} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet === 'group' && cur && <GroupForm currency={cur} wish={wish} to={to} onDone={() => { setSheet(null); onChanged(); }} />}

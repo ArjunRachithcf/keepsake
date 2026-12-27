@@ -24,7 +24,11 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   person's list for the celebration; as a giver, but **with nobody's name on a gift** (counts and their own only): a
   forwarded link should not tell an outsider who in the family gives what. That person's sizes, likes and "please
   no", read-only (a relative buying clothes needs them; a draw guest only their own person's, once opened). No
-  ideas, household or other people. Guests claim (and mark bought, given, back) but do not chip into group gifts.
+  ideas, household or other people. Since slice 1.10 (2026-12-27; ADR 0020 groups the page by occasion later): the
+  days to give on, named, and only those: the celebrations the listed wishes count for and the person's own birthday,
+  named for them alone, never the name of a birthday they share; a draw guest only the draw's own celebration.
+  Guests claim (and mark bought, given, back) but do not chip into group gifts, so a group gift offers a guest no
+  "I'll get it", named or not.
 - **What the household sees**: a guest's claim, marked as a guest's, with the name the guest gave and the link's label
   ("Ada (guest: Family friend)"), except while a draw keeps its people's gifts unnamed (guests count as its people).
   Claims wait until the guest has given a name; a guest's name is never a household member's (case and accents aside)

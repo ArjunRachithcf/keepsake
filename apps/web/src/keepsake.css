@@ -325,16 +325,21 @@ dialog.ks-dialog .sheet-body { min-height: 0; }
   /* soft text on a page that is always deep (.ks-auth): the light mint in both schemes, since --k-soft turns dark teal
      at night and all but vanishes on --k-deep (1.37:1); this is 9.4:1 on --k-deep, still well under the white headline */
   --k-soft-on-deep: #CDEDE6;
+  /* a pressed chip's ring (.ks-pick, .ks-days-pills, .ks-give-days): none by day, where --k-deep stands out on its own;
+     at night --k-deep is barely brighter than an unpressed chip (1.2:1), so the light link teal rings it (9:1 on one) */
+  --k-pressed-ring: transparent;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --k-soft: #24544E; --k-on-soft: #FFFFFF; --k-bg: #000000; --k-ink: #F5F5F7; --k-mute: #A3AAA8; --k-link: #86D3C8;
     --k-rule: rgba(255, 255, 255, 0.2); --k-key: rgba(255, 255, 255, 0.13); --k-box: linear-gradient(180deg, rgba(134, 211, 200, 0.12), rgba(134, 211, 200, 0.2)); --k-edge: #7F9A95;
+    --k-pressed-ring: #86D3C8;
   }
 }
 [data-theme="dark"] {
   --k-soft: #24544E; --k-on-soft: #FFFFFF; --k-bg: #000000; --k-ink: #F5F5F7; --k-mute: #A3AAA8; --k-link: #86D3C8;
   --k-rule: rgba(255, 255, 255, 0.2); --k-key: rgba(255, 255, 255, 0.13); --k-box: linear-gradient(180deg, rgba(134, 211, 200, 0.12), rgba(134, 211, 200, 0.2)); --k-edge: #7F9A95;
+  --k-pressed-ring: #86D3C8;
 }
 
 /* the full sheet: the whole screen on a phone, a tall card on anything wider */
@@ -399,7 +404,7 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-pick.is-many { flex-wrap: wrap; gap: 8px; padding: 0; background: none; }
 .ks-pick button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: 1rem; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; hyphens: auto; cursor: pointer; }
 .ks-pick.is-many button { flex: 0 1 auto; padding: 6px 18px; background: var(--k-key); }
-.ks-pick button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
+.ks-pick button[aria-pressed="true"] { background: var(--k-deep); box-shadow: inset 0 0 0 2px var(--k-pressed-ring); color: #FFFFFF; }
 /* "More lists…" opens the rest rather than being one: no fill, underlined, in the link colour */
 .ks-pick button.is-more, .ks-pick.is-many button.is-more { background: none; color: var(--k-link); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .ks-count { display: flex; align-items: center; gap: 12px; }
@@ -426,6 +431,23 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-cta:active { transform: scale(0.98); transition-duration: var(--dur-press); }
 .ks-cta[disabled] { background: rgba(255, 255, 255, 0.16); box-shadow: none; color: #FFFFFF; cursor: default; transform: none; }
 .ks-level-text { min-height: 48px; border: 0; border-radius: 24px; background: none; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
+/* the other way on, as large as the first (slice 1.10: "I don't know the day yet" beside "Give it on …"): a white ring */
+.ks-cta.is-second { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); color: #FFFFFF; }
+/* while a save is under way it must not look ready: its ring and clear fill win over [disabled] above, so it dims */
+.ks-cta.is-second[disabled] { opacity: 0.6; }
+
+/* a guest's day after "I'll get it" (when.tsx GiveDaySheet, slice 1.10): under the question in the title, the sentence
+   that says the gift is theirs (or the wish's name), then the days as chips that wrap, each its celebration's name over
+   its day, as large as a finger at any text size */
+.ks-give-ask { margin-top: 4px; overflow-wrap: break-word; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; }
+.ks-give-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 16px; }
+.ks-give-days button { display: grid; gap: 2px; max-width: 100%; min-height: 52px; padding: 8px 20px; border: 0; border-radius: 26px; background: var(--k-key); color: inherit; font: inherit; font-size: 1.0625rem; line-height: 1.2942; text-align: start; overflow-wrap: break-word; hyphens: auto; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
+.ks-give-days button:active { transform: scale(0.97); transition-duration: var(--dur-press); }
+.ks-give-days button b { font-weight: 600; }
+.ks-give-days small { font-size: 0.9375rem; line-height: 1.3334; color: var(--k-mute); }
+.ks-give-days button[aria-pressed="true"], .ks-give-days button.is-said { background: var(--k-deep); box-shadow: inset 0 0 0 2px var(--k-pressed-ring); color: #FFFFFF; --k-mute: #FFFFFF; }
+.ks-give-days button:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+.ks-give-days button[disabled] { cursor: default; }
 
 /* when will you give it? the day is teal, every day after it is theirs */
 .ks-day { margin-inline-start: -0.04em; font-size: min(4.5rem, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
@@ -1134,7 +1156,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-days-time .icon { transition: transform var(--dur-base); }
 .ks-days-pills, .ks-days-answer > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 :is(.ks-days-pills, .ks-days-answer) button { min-width: 0; min-height: 48px; padding: 4px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background-color var(--dur-base); }
-.ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; }
+.ks-days-pills button[aria-pressed="true"] { background: var(--k-deep); box-shadow: inset 0 0 0 2px var(--k-pressed-ring); color: #FFFFFF; }
 .ks-days-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ks-days-times .ks-box { width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
 .ks-days-times .ks-step-hint { grid-column: 1 / -1; }
@@ -1490,6 +1512,9 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-step-main > span,
   .is-switch .hint,
   .ks-pick button,
+  .ks-give-ask,
+  .ks-give-days button,
+  .ks-give-days small,
   .ks-cta,
   .ks-cal-key,
   .ks-block-title,

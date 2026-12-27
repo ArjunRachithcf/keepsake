@@ -107,6 +107,7 @@ export type CalendarShows = S['CalendarShows'];
 export type CalendarLink = S['CalendarLink'];
 export type CalendarLinkMade = S['CalendarLinkMade'];
 export type GuestPage = S['GuestPage'];
+export type GuestOccasion = S['GuestOccasion'];
 export type ImportPlan = S['ImportPlan'];
 export type ImportDone = S['ImportDone'];
 export type AnswerWishInput = S['AnswerWishInput'];

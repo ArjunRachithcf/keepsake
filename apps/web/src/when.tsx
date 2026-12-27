@@ -1,11 +1,16 @@
 // "When will you give it?": the day a giver gives a gift (ADR 0003, decided 2026-12-24). From the day after, its person
 // sees it as received, for good; up to and on that day the giver may change it. Only the giver sees the day. A day is
 // the household's: where this device's clock reads another time, the sheet says when that day ends here (ADR 0017).
-import { useId, useState } from 'react';
-import { api, message, type Wish } from './api';
+//
+// A member's "I'll get it" opens the calendar at the occasion's day, with "I don't know the day yet" as a button as large
+// as "Give it on …"; a guest's takes the gift on the tap and then offers the day as a few chips (slice 1.10): one job per
+// screen, and never a button that is there but does nothing.
+import { useEffect, useId, useState } from 'react';
+import { api, message, type GuestOccasion, type Wish } from './api';
 import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
 import { t } from './i18n';
 import { Icon } from './icons';
+import { toast } from './toast';
 import { Level, Notice, Sheet, useBusy } from './ui';
 
 /** How far ahead the server takes a day (apps/server/src/gifts/gifts.ts, GIVE_AHEAD_DAYS). */
@@ -20,13 +25,18 @@ export function startDay(said: string | null, occasion: Occasion | null, now: st
   return ok(said) ?? ok(occasion?.date) ?? null;
 }
 
-export function WhenSheet({ open, ...rest }: { open: boolean; onClose: () => void; onDone: () => void; wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onShare?: () => void }) {
-  return <Sheet full title="When will you give it?" open={open} onClose={rest.onClose}>{open && <When {...rest} />}</Sheet>;
+type WhenProps = {
+  onDone: () => void; wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onShare?: () => void;
+  /** The gift is the giver's already, though `wish` was read before they took it (a guest's "Another day"): only the day is sent. */
+  held?: boolean;
+};
+export function WhenSheet({ open, onClose, ...rest }: { open: boolean; onClose: () => void } & WhenProps) {
+  return <Sheet full title="When will you give it?" open={open} onClose={onClose}>{open && <When {...rest} />}</Sheet>;
 }
 
-function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: string; occasion: Occasion | null; guest?: boolean; onDone: () => void; onShare?: () => void }) {
+function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
   const id = useId();
-  const mine = wish.gift?.claims.find((c) => c.mine);
+  const mine = held || wish.gift?.claims.some((c) => c.mine);
   const said = wish.gift?.mine?.giveOn ?? null;
   const now = today();
   const last = addDays(now, AHEAD);
@@ -76,11 +86,79 @@ function When({ wish, to, occasion, guest, onDone, onShare }: { wish: Wish; to: 
           ? <><b>From {longWeekday(addDays(day, 1))} {longDay(addDays(day, 1))} {to} sees it as received.</b> Until the end of {longDay(day)} you can change the day or let the wish go.</>
           : <>The day after you give it, {to} sees it as received. Only you see the day you choose.</>}{ends && <> {ends}</>}</p>
       </div>
+      {/* Two equal ways on: the day chosen, or none yet. Until a day is tapped there is only the second, never a button that waits. */}
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
-        <button type="button" className="ks-cta" disabled={busy || !day} aria-busy={busy} onClick={() => void save(day)}><span>{day ? `Give it on ${longDay(day)}` : 'Pick a day above'}</span></button>
-        <button type="button" className="ks-level-text" disabled={busy} onClick={() => void save(null)}>I don’t know the day yet</button>
+        {day && <button type="button" className="ks-cta" disabled={busy} aria-busy={busy} onClick={() => void save(day)}><span>{`Give it on ${longDay(day)}`}</span></button>}
+        <button type="button" className="ks-cta is-second" disabled={busy} onClick={() => void save(null)}><span>I don’t know the day yet</span></button>
         {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>{t('group.title')}</button>}
       </Level>
     </div>
+  );
+}
+
+/**
+ * The chips a guest is offered for the day (slice 1.10): the day the wish is for (an any-time wish: the soonest of its
+ * person's celebrations, the one its gift counts for), then the person's own birthday when that is another. A day that
+ * can no longer be said (gone, or beyond a year) is left out.
+ */
+export function giveChips(wish: Pick<Wish, 'celebrationId'>, occasions: readonly GuestOccasion[], now = today()): GuestOccasion[] {
+  const ok = (o: GuestOccasion | undefined) => (o && o.date >= now && o.date <= addDays(now, AHEAD) ? [o] : []);
+  const own = wish.celebrationId ? occasions.find((o) => o.id === wish.celebrationId) : occasions[0];
+  const birthday = occasions.find((o) => o.birthday && o.id !== own?.id);
+  return [...ok(own), ...ok(birthday)];
+}
+
+/**
+ * A guest's day, as chips (slice 1.10), under the short title "When will you give it?". `taken`: right after the tap
+ * that took the gift, a sentence in the body says so and "Not me after all" takes it back; otherwise it is the guest's
+ * "Say when you give it" or "Change the day", the wish's name first in the body. Anything as long as a wish's name
+ * stays in the body, which scrolls, so at 200% on a phone a long one never pushes the chips out of the sheet. A chip
+ * says the day at once; "I don't know yet" leaves it unsaid (or unsays it); "Another day" opens the calendar.
+ */
+export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, onDone }: {
+  open: boolean; taken: boolean; wish: Wish; to: string; chips: readonly GuestOccasion[];
+  /** Closed without a choice, or after one (`onDone` first). */
+  onClose: () => void;
+  /** "Another day": the calendar, in its place. */
+  onOther: () => void;
+  /** Something was said: the day or none (`kept`), or the gift let go. */
+  onDone: (kept: boolean) => void;
+}) {
+  const [busy, guard] = useBusy();
+  const ask = useId();
+  const [error, setError] = useState<string | null>(null);
+  // The sheet stays with its row: what went wrong the last time it was open is not news the next.
+  useEffect(() => { if (open) setError(null); }, [open]);
+  const said = taken ? null : wish.gift?.mine?.giveOn ?? null;
+  const url = `/guest/wishes/${wish.id}/claim`;
+  const run = async (f: () => Promise<unknown>, done: string, kept = true) => {
+    if (!guard.start()) return;
+    setError(null);
+    try { await f(); onDone(kept); toast({ text: done }); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  const give = (giveOn: string | null) => {
+    const done = giveOn ? t('claim.dayToast', { day: longDay(giveOn) }) : t('claim.laterToast');
+    if (giveOn === said) { onDone(true); toast({ text: done }); return; }
+    void run(() => api(url, { method: 'PATCH', body: { giveOn } }), done);
+  };
+  const other = said !== null && !chips.some((c) => c.date === said);
+  return (
+    <Sheet title={t('claim.when')} open={open} onClose={onClose} describedBy={ask}>
+      {/* The dialog's description, not a live region: one inserted already filled in is often not announced. */}
+      <p className="ks-give-ask" id={ask}>{taken ? t('claim.taken', { name: to, wish: wish.name }) : wish.name}</p>
+      <div className="ks-give-days" role="group" aria-label={t('claim.when')}>
+        {chips.map((c) => (
+          <button key={c.id} type="button" disabled={busy} aria-pressed={said === c.date} onClick={() => give(c.date)}>
+            <b>{c.name}</b><small>{longDay(c.date)}</small>
+          </button>
+        ))}
+        <button type="button" disabled={busy} aria-pressed={!taken && said === null} onClick={() => give(null)}><b>{t('claim.unknown')}</b></button>
+        {/* Opens the calendar: no toggle, so no pressed state; a day said there shows under it, in its name too. */}
+        <button type="button" className={other ? 'is-said' : undefined} disabled={busy} onClick={onOther}><b>{t('claim.other')}</b>{other && <small>{longDay(said!)}</small>}</button>
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+      <p className="ks-step-sub">{t('claim.foot', { name: to })}</p>
+      {taken && <p><button type="button" className="ks-text" disabled={busy} onClick={() => void run(() => api(url, { method: 'DELETE' }), t('claim.letGoToast'), false)}>{t('claim.notMe')}</button></p>}
+    </Sheet>
   );
 }

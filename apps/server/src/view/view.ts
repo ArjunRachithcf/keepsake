@@ -19,14 +19,14 @@ import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
-import { languageOf, personName } from '../words';
+import { birthdayName, languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
-import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
@@ -851,8 +851,9 @@ export type View = ReturnType<typeof viewFor>;
 /**
  * What a guest sees (ADR 0009): only what their link reaches (one person's listed wishes; a draw guest's own person's
  * list for the celebration, once opened), as a giver sees it but with nobody's name on a gift (their own claims marked
- * mine), that person's sizes, likes and "please no" (read-only), questions without askers (theirs marked mine), no
- * ideas, nothing else of the household.
+ * mine), that person's sizes, likes and "please no" (read-only), questions without askers (theirs marked mine), the
+ * days their wishes are for and that person's own birthday (`occasions`, slice 1.10), no ideas, nothing else of the
+ * household.
  */
 export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, l: GuestLink, owner: object) {
   const answer = marker(owner);
@@ -891,11 +892,12 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w), addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
-  const wishes = (reach: ReturnType<typeof reachNow>) => {
+  /** The wishes the page lists: reached, and not given in full. */
+  const listed = (reach: ReturnType<typeof reachNow>) => {
     const rows = reach ? wishesOf(db, [reach.personId]).flatMap((w) => reachedWish(db, reach, l.id, w) ?? []) : [];
     const gifts = giftsOf(db, rows.map((w) => w.id));
     return rows.map((w) => ({ w, g: gifts.get(w.id) ?? NO_GIFTS })).filter(({ w, g }) => !fullyGiven(w, g))
-      .sort((a, b) => a.w.position - b.w.position || a.w.createdAt.localeCompare(b.w.createdAt)).map(({ w, g }) => wishOf(w, g));
+      .sort((a, b) => a.w.position - b.w.position || a.w.createdAt.localeCompare(b.w.createdAt));
   };
   const questions = (reach: ReturnType<typeof reachNow>) => {
     if (!reach) return [];
@@ -909,6 +911,30 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     if (!found) throw new Refused(404, 'no_such_question');
     return found;
   };
+  /**
+   * The days a guest may give on, named (slice 1.10: the chips after "I'll get it"; ADR 0020 groups the page by them
+   * later), and only the ones those chips use (ADR 0009: no household or other people). A share guest: of their
+   * person's celebrations as that person sees them (a day kept from a birthday's own person stays kept), the ones a
+   * listed wish counts for (an any-time wish: the soonest) and the person's own birthday, each at its next day within
+   * the year a day may be said for, soonest first. A birthday is named for the person alone ("Robin's birthday", never
+   * the name of one shared with someone else); one that is not theirs is never listed. A draw guest: the draw's own
+   * celebration, the only one their list is for.
+   */
+  const occasions = (reach: ReturnType<typeof reachNow>, place: ReturnType<typeof guestPlace> | null, rows: readonly Wish[]): api.GuestOccasion[] => {
+    if (!reach) return [];
+    if (place) return [{ id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), birthday: false }];
+    const who = mustGetPerson(db, reach.personId);
+    const seen = calendarOf(db, (c) => asSeenBy(db, c, who.id));
+    const used = new Set(rows.map((w) => occasionOf(w, now, seen).celebrationId));
+    const last = addDays(now, GIVE_AHEAD_DAYS);
+    return seen.ofPerson(who.id).flatMap((c) => {
+      const birthday = birthdaysIn(db, c).some((b) => b.birthdayOf === who.id);
+      if (c.birthdayOf ? !birthday : !used.has(c.id)) return [];
+      const date = nextDay(c, now);
+      if (date < now || date > last) return [];
+      return [{ id: c.id, name: birthday ? birthdayName(lang, [who.name]) : shownName(db, c, lang), date, birthday }];
+    }).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  };
 
   return {
     page: (): Viewed<api.GuestPage> => {
@@ -918,6 +944,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       const own = place?.me.openedAt && place.d.drawnAt ? openOwn(db, ring, place.d, place.me) : null;
       const receiver = own && own !== 'unreadable' ? ps.find((p) => p.id === own) : undefined;
       const person = reach ? mustGetPerson(db, reach.personId) : null;
+      const rows = listed(reach);
       return answer({
         link: l.id, kind: l.kind, name: l.guestName, currency: currency(db), timeZone: cfg.timezone, placeName: placeName(db),
         person: person ? { id: person.id, name: personName(lang, person.name) } : null,
@@ -929,7 +956,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
           total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor, drawTogetherAt: place.d.drawTogetherAt,
           receiverGuest: receiver?.kind === 'guest' && receiver.guestId ? guestNamesOf(db).get(receiver.guestId) ?? null : null,
         } : null,
-        wishes: wishes(reach),
+        wishes: rows.map(({ w, g }) => wishOf(w, g)),
         questions: questions(reach),
         lastDay: lastDayOf(db, l),
         endsAt: l.endsAt, opensLeft: l.maxOpens === null ? null : Math.max(0, l.maxOpens - l.opensUsed),
@@ -940,6 +967,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by
         // whoever held it in between shows to the guest.
         reissued: l.reissuedAt ? { on: dayOfInstant(cfg.timezone, l.reissuedAt), count: l.reissueCount, earlierLastUsedOn: l.earlierLastUsedAt ? dayOfInstant(cfg.timezone, l.earlierLastUsedAt) : null } : null,
+        occasions: occasions(reach, place, rows.map(({ w }) => w)),
       });
     },
     /** One wish the guest reaches (404 otherwise). */

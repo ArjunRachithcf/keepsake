@@ -16,6 +16,7 @@ import { ORIGIN, hl, homerslab, household, inDays, sessionCookie, standalone, wi
 import { as, makeHome, ok, pin, reads, setNow, tokenOf, type Home } from './m4';
 import { openLink } from '../src/guests/guests';
 import { refusal } from '../src/errors';
+import { birthdayName } from '../src/words';
 
 const apps: BuiltApp[] = [];
 const homes: Home[] = [];
@@ -431,6 +432,51 @@ describe('share links', () => {
       for (const k of Object.keys(x)) expect(x[k], `${v} ${k}`).toBe(y[k]);
     }
   }, 30_000);
+  it('a share guest is told the days their wishes are for and their person\'s own birthday, named in the link\'s language (slice 1.10)', async () => {
+    const h = await home();
+    // Mia's birthday, named by Keepsake. Her one listed wish is for it; nothing of hers is for Christmas.
+    h.db.update(t.celebration).set({ birthdayOf: 'p_mia', birthYear: 2019, name: birthdayName('en', ['Mia']) }).where(eq(t.celebration.id, 'c_mia')).run();
+    const now = new Date().toISOString().slice(0, 10);
+    const next = (mmdd: string) => (`${now.slice(0, 4)}-${mmdd}` >= now ? `${now.slice(0, 4)}-${mmdd}` : `${Number(now.slice(0, 4)) + 1}-${mmdd}`);
+    const xmas = { id: 'c_xmas', name: 'Christmas', date: next('12-24'), birthday: false };
+    const mia = { id: 'c_mia', name: birthdayName('en', ['Mia']), date: next('03-14'), birthday: true };
+    expect((await as(h, 'gM').get('/api/guest')).json().occasions).toEqual([mia]);
+    // An any-time wish counts for the person's next celebration: that one is named too.
+    await ok(as(h, 'sam').send('POST', '/api/wishes', { personId: 'p_mia', name: 'A kite', celebrationId: null }));
+    expect((await as(h, 'gM').get('/api/guest')).json().occasions).toEqual(xmas.date < mia.date ? [xmas, mia] : [mia]);
+    // Robin lists nothing a guest could take (the scarf is given): no day at all.
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions).toEqual([]);
+    // In the link's language where Keepsake gives the name.
+    h.db.update(t.guestLink).set({ language: 'fr' }).where(eq(t.guestLink.id, 'l_gM')).run();
+    expect((await as(h, 'gM').get('/api/guest')).json().occasions.find((o: { id: string }) => o.id === 'c_mia').name).toBe(birthdayName('fr', ['Mia']));
+    // A one-off that is over is no day to give on.
+    await ok(as(h, 'robin').send('POST', '/api/wishes', { personId: 'p_robin', name: 'A lantern', celebrationId: 'c_xmas' }));
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions).toEqual([xmas]);
+    h.db.update(t.celebration).set({ date: inDays(-3), recurrence: 'none' }).where(eq(t.celebration.id, 'c_xmas')).run();
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions).toEqual([]);
+  });
+
+  it('a share guest\'s days name nobody else: a birthday shared with a kid is their person\'s alone, a celebration no wish is for is left out (slice 1.10, ADR 0009)', async () => {
+    const h = await home();
+    // Robin and Mia share a birthday (Mia's merged into Robin's, named by Keepsake for both); Robin is also in a wedding
+    // of Quinn's and Uma's that no wish of Robin's is for.
+    h.db.insert(t.celebration).values([
+      { id: 'c_rb', name: birthdayName('en', ['Robin', 'Mia']), date: '1990-06-01', poster: 'berry', recurrence: 'yearly', hostId: 'p_robin', birthdayOf: 'p_robin', birthYear: 1990, createdAt: new Date().toISOString() },
+      { id: 'c_wed', name: 'Quinn and Uma\'s wedding', date: inDays(20), poster: 'gold', recurrence: 'none', hostId: 'p_quinn', createdAt: new Date().toISOString() },
+    ]).run();
+    h.db.update(t.celebration).set({ birthdayOf: 'p_mia', birthYear: 2019, mergedInto: 'c_rb' }).where(eq(t.celebration.id, 'c_mia')).run();
+    h.db.insert(t.celebrationPerson).values([{ celebrationId: 'c_rb', personId: 'p_robin' }, { celebrationId: 'c_rb', personId: 'p_mia' }, { celebrationId: 'c_wed', personId: 'p_robin' }, { celebrationId: 'c_wed', personId: 'p_quinn' }, { celebrationId: 'c_wed', personId: 'p_uma' }]).run();
+    await ok(as(h, 'robin').send('POST', '/api/wishes', { personId: 'p_robin', name: 'A lantern', celebrationId: 'c_xmas' }));
+    const page = (await as(h, 'gR').get('/api/guest')).json();
+    expect(page.occasions.map((o: { id: string }) => o.id).sort()).toEqual(['c_rb', 'c_xmas']);
+    expect(page.occasions.find((o: { id: string }) => o.id === 'c_rb')).toMatchObject({ name: birthdayName('en', ['Robin']), birthday: true });
+    const body = JSON.stringify({ ...page, sharedBy: null });
+    for (const leak of ['Mia', 'p_mia', 'Quinn', 'Uma', 'wedding', 'c_wed']) expect(body, leak).not.toContain(leak);
+    // A wish for the wedding names it: the guest needs its name to give on its day.
+    await ok(as(h, 'robin').send('POST', '/api/wishes', { personId: 'p_robin', name: 'A vase', celebrationId: 'c_wed' }));
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions.map((o: { id: string }) => o.id)).toContain('c_wed');
+  });
+
   it('a share guest sees their person\'s sizes, likes and "please no", read-only', async () => {
     const h = await home();
     await ok(as(h, 'robin').send('PUT', '/api/people/p_robin/profile', { sizes: [{ label: 'Jumper', value: 'M' }], likes: ['Kites'], pleaseNo: ['Glitter'] }));
@@ -525,11 +571,15 @@ describe('personal draw links', () => {
     const g = s.guest(await s.exchange(made.json().url));
     const before = (await g.get('/api/guest')).json();
     expect(before).toMatchObject({ kind: 'draw', name: 'Cousin Ada', person: null, wishes: [], draw: { drawn: false, opened: false, total: 5 } });
+    // No day to name before their person is known (slice 1.10).
+    expect(before.occasions).toEqual([]);
     expect((await g.send('POST', '/api/guest/draw/open')).statusCode).toBe(409);
     expect((await g.send('POST', '/api/guest/questions', { text: 'x?' })).json().error).toBe('open your draw first: then you can ask your person');
     expect((await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/draw/run')).statusCode).toBe(200);
     const opened = (await ok(g.send('POST', '/api/guest/draw/open'))).json();
     expect(opened.draw).toMatchObject({ drawn: true, opened: true, openedCount: 1 });
+    // The one day their list is for: the draw's, never their person's birthday or other celebrations (slice 1.10).
+    expect(opened.occasions).toEqual([{ id: 'c_xmas', name: 'Christmas', date: draw.on, birthday: false }]);
     // Their person is one of the four (a guest never draws themselves); their list for Christmas, nothing else.
     expect(['p_alex', 'p_sam', 'p_robin', 'p_mia']).toContain(opened.person.id);
     const theirs = db.select().from(t.wish).all().filter((w) => w.personId === opened.person.id && w.state === 'listed' && (w.celebrationId === null || w.celebrationId === 'c_xmas'))

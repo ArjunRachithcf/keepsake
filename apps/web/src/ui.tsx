@@ -164,8 +164,13 @@ export function useSheetBack(back: (() => void) | null) {
   useLayoutEffect(() => { if (!ref) return; ref.current = back; return () => { ref.current = null; }; });
 }
 
-export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false, focusField = true }: {
+export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false, focusField = true, describedBy }: {
   title: string; sub?: ReactNode; open: boolean; onClose: () => void; children?: ReactNode; footer?: ReactNode;
+  /**
+   * The id of a sentence in the body that describes the sheet (in place of `sub`): read with its title as it opens,
+   * which a live region already filled in when it appears often is not.
+   */
+  describedBy?: string;
   icon?: ReactNode; closable?: boolean; wide?: boolean;
   /** One thing at a time (add a wish, choose a day): the whole screen on a phone, with a way back and its own headings. */
   full?: boolean;
@@ -249,7 +254,7 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
   const body = k.children !== undefined && k.children !== null && k.children !== false;
   // In <body>, outside the page's markup: a sheet may be opened from inside a row.
   return createPortal(
-    <dialog ref={ref} className="ks-dialog" aria-labelledby={`${id}-t`} aria-describedby={k.sub ? `${id}-s` : undefined}
+    <dialog ref={ref} className="ks-dialog" aria-labelledby={`${id}-t`} aria-describedby={describedBy ?? (k.sub ? `${id}-s` : undefined)}
       onCancel={(e) => { e.preventDefault(); if (open) close.current(); }} onKeyDown={onKey}>
       <div className={`scrim${shown ? ' is-open' : ''}${open ? '' : ' is-leaving'}`} onClick={() => { if (open) close.current(); }} aria-hidden="true" />
       <section ref={panel} className={`sheet${wide ? ' sheet-wide' : ''}${k.full ? ' ks-full' : ''}${shown ? ' is-open' : ''}${plain ? ' is-plain' : ''}${open ? '' : ' is-leaving'}`} tabIndex={-1}
