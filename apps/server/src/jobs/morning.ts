@@ -5,7 +5,8 @@
 //   the `days` chosen, to whoever asked. Once for each time a celebration comes, at the first batch inside its lead
 //   time (slice 1.6): a reminder set when its day is nearer than that, or a batch missed, still comes, the next
 //   morning, never on the day itself. So the first batch of the release that brought this sent once every reminder
-//   whose lead time had already begun;
+//   whose lead time had already begun. It is one notice for each person and time a celebration comes: their week
+//   and their "Remind me"s about its people are told once, by the longest lead;
 // - a draw whose reveal date has come, to its people and its host;
 // - gifts that reached their person (the day after the celebration, as their thank-yous show them), to that person
 //   and, for a kid, the kid's parents.
@@ -119,19 +120,23 @@ export interface NextReminder { celebrationId: string; date: string; on: string;
  * When a "Remind me" about `aboutId`, `days` before, next tells `ownerId` (slice 1.6), as the batch above decides it:
  * the first batch still to come (today's while it has not run, else tomorrow's), or the one `days` before a later
  * celebration. A time it comes that is already told, or that is that first batch's own day, is passed for the next.
- * A celebration the owner is in tells them a week before in any case (the same notice), so the longer lead counts.
- * Null when none of their celebrations is still to come.
+ * The notice is one for each celebration and time it comes, whoever it is about: a celebration the owner is in tells
+ * them a week before in any case, and their other "Remind me"s about its people are the same notice, so the longest of
+ * those leads counts (slice 1.6 review). Today's batch, due but not run yet (a failed one waiting to be tried again), is
+ * said to come now. Null when none of their celebrations is still to come.
  */
 export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, ownerId: string, aboutId: string, days: number): NextReminder | null {
   const day = today(cfg.timezone, now);
   const ran = db.select().from(t.jobRun).where(and(eq(t.jobRun.name, JOB), eq(t.jobRun.day, day))).get() !== undefined;
   const first = ran ? addDays(day, 1) : day;
   const cPeople = peopleByCelebration(db);
+  const mine = db.select().from(t.reminder).where(eq(t.reminder.personId, ownerId)).all();
   let best: NextReminder | null = null;
   for (const c of allCelebrations(db)) {
     const its = cPeople.get(c.id) ?? [];
     if (!its.includes(aboutId)) continue;
-    const lead = its.includes(ownerId) ? Math.max(days, REMIND_DAYS) : days;
+    // One notice a celebration and time (its id names no one): whichever lead is longest tells it, for all of them.
+    const lead = Math.max(days, its.includes(ownerId) ? REMIND_DAYS : 0, ...mine.filter((r) => its.includes(r.aboutId)).map((r) => r.days));
     const seen = asSeenBy(db, c, ownerId);
     // The next two times it comes: the first may be that batch's own day, or told already.
     for (let from = first, i = 0; i < 2; i++) {
@@ -141,7 +146,8 @@ export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, o
         const back = addDays(date, -lead);
         const on = back > first ? back : first;
         if (!best || on < best.on || (on === best.on && (date < best.date || (date === best.date && c.id < best.celebrationId)))) {
-          best = { celebrationId: c.id, date, on, at: atHour(on, BATCH_HOUR, cfg.timezone) };
+          const at = atHour(on, BATCH_HOUR, cfg.timezone);
+          best = { celebrationId: c.id, date, on, at: at < now ? now : at };
         }
         break;
       }

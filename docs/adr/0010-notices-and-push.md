@@ -111,8 +111,11 @@ stored by the page; the push stays `{"v":1}` (ADR 0015). Answers are told at onc
 celebration, not only on the exact day, so one set when the day is already nearer, or a batch missed, still comes the
 next morning; never on the day itself. It is made once each time a celebration comes: its id holds the celebration's
 day, while the notice is kept on the day it is told (it lists with that day's news; `Notice.on` still gives the
-celebration's day). The first batch of that release sent once every reminder whose lead time had already begun.
-Setting a "Remind me" answers when its next reminder comes (`Reminder.next`: which celebration, its day, the batch).
+celebration's day). Its id names nobody: one notice for each person and time a celebration comes covers their own
+week and all their "Remind me"s about its people, told by the longest lead and named after that one; a celebration
+moved after it was told lists once, as the newest. The first batch of that release sent once every reminder whose
+lead time had already begun. Setting a "Remind me" answers when its next reminder comes (`Reminder.next`: which
+celebration, its day, the batch that tells it, the longest of those leads counted).
 A notice is "new" for 7 days at most, and following one marks it read (`POST /api/notices/read` with its `id`); a
 `draw` notice carries `opensAt`, when everyone opens theirs, while that is still to come. Every kind leads somewhere
 in the app (`notify.tsx`).

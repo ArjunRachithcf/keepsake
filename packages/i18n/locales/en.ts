@@ -509,13 +509,42 @@ const messages = {
   'notice.drawnAny': 'Names are drawn: open yours',
   'notice.drawnOpens': 'Names are drawn for {celebration}. Everyone opens theirs at once: {when}.',
   'notice.thanked': '{name} thanked you',
+  // a draw's reveal date has come: everyone's pairs show
+  'notice.reveal': '{celebration}: everyone’s draw is shown now',
+  'notice.revealAny': 'A draw is shown now',
+  // a reset of a sign-in (passkeys), asked or done. {by} is the admin who did it, {known} whether the server names one
+  // (yes) or not (no, "an admin"); {name} whose sign-in. "Mine": the reader's own, who can call it off or confirm it
+  'notice.resetAskedMine': '{known, select, yes {{by}} other {An admin}} asked to reset your sign-in: if you did not lose your devices, call it off',
+  'notice.resetAsked': '{known, select, yes {{by}} other {An admin}} asked to reset {name}’s sign-in',
+  'notice.signinResetMine': 'Your sign-in was reset by {known, select, yes {{by}} other {an admin}}: confirm it was you to open your draws',
+  'notice.signinReset': '{name}’s sign-in was reset by {known, select, yes {{by}} other {an admin}}',
+  // the buttons on the reader's own reset notice: stop the reset while it waits, or confirm it on the new device
+  'notice.callOff': 'Call it off',
+  'notice.wasMe': 'That was me',
+  'notice.newAdmin': '{name} is an admin now',
+  // signed out on every device by someone else ({by}, {known} as above)
+  'notice.sessionsEndedMine': '{known, select, yes {{by}} other {An admin}} signed you out everywhere',
+  'notice.sessionsEnded': '{known, select, yes {{by}} other {Someone}} signed {name} out everywhere',
+  // a celebration's day is asked, or chosen
+  'notice.dayAsked': 'Which day suits you for {celebration}?',
+  'notice.dayAskedAny': 'Which day suits you?',
+  'notice.daySet': 'The day for {celebration} is chosen',
+  'notice.daySetAny': 'A day is chosen',
+  // {guest} is a guest's name (or "Someone") asking for a new link: to a person's list, a celebration's draw, or a list
+  'notice.linkAsked': '{guest} asked for a new link to {name}’s wishes',
+  'notice.linkAskedDraw': '{guest} asked for a new link to {celebration}’s draw',
+  'notice.linkAskedAny': '{guest} asked for a new link to a list',
+  // two birthdays asked to be one celebration, and it is a yes
+  'notice.birthdayJoined': 'It’s a yes: {celebration} is one celebration',
+  'notice.birthdayJoinedAny': 'It’s a yes: one celebration for both birthdays',
+  'notice.targetRaised': 'The target of a group gift for {name} went up',
   // the notices' group on My wishes: {n} how many are new; its button; the earlier ones, read or older than a week
   'notice.new': 'New · {n}',
   'notice.markSeen': 'Mark seen',
   'notice.earlier': 'Earlier news',
   'notice.news': 'News',
   // "Remind me" on someone's page (notify.tsx RemindMe): {name} is whose celebrations, {time} the morning batch's time
-  // ("08:00", or "14:30 for you (08:00 in Zurich)"); with notifications sent by this Keepsake, or without
+  // ("08:00", or "14:30 for you (08:00 in Reykjavík)"); with notifications sent by this Keepsake, or without
   'remind.title': 'Remind me',
   'remind.label': 'Before {name}’s celebrations',
   'remind.off': 'Off',
@@ -528,9 +557,28 @@ const messages = {
   'remind.next': 'The next reminder comes on {when}, for {celebration} on {date}.',
   'remind.none': '{name} has no celebration coming, so no reminder is due yet.',
   'remind.toCalendar': 'To my calendar',
-  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button; {n} how many are still wrapped
+  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button, which a screen reader names by what it
+  // does ({n} how many are still wrapped, this one included); the area's name; after one, the next; all at once
   'unwrap.tap': 'Tap to unwrap',
-  'unwrap.more': '{n, plural, one {# gift still wrapped} other {# gifts still wrapped}}',
+  'unwrap.label': '{n, plural, one {Unwrap the gift} other {Unwrap a gift, # still wrapped}}',
+  'unwrap.region': 'Gifts to unwrap',
+  'unwrap.next': 'Next gift',
+  'unwrap.all': 'Unwrap them all',
+  // one celebration added to the reader's calendar once (calendar.tsx AddToCalendar): the button, the sheet's title
+  // ({name} the celebration), its choices; added once it does not move, unlike the year the reader's calendar follows
+  // ({tab} is the Year tab's name, {button} that page's button, 'calendar.toYours')
+  'calendar.add': 'Add to calendar',
+  'calendar.addTitle': 'Add {name}',
+  'calendar.everyYear': 'Every year',
+  'calendar.file': 'Calendar file',
+  'calendar.fileSub': 'iPhone, Mac, Outlook, Android',
+  'calendar.google': 'Google Calendar',
+  'calendar.googleSub': 'Opens filled in, you save it there',
+  'calendar.once': 'Added once, it stays as it is now, even if the day moves.',
+  'calendar.followYear': 'To have it move by itself, follow the year instead ({tab}, {button}).',
+  // the Year page's button: the family's year in the reader's calendar, followed or not yet
+  'calendar.toYours': 'To your calendar',
+  'calendar.inYours': 'In your calendar',
 } as const;
 
 /** Every key of the catalogues: English's. */

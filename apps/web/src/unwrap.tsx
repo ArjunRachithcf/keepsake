@@ -65,21 +65,21 @@ export function Unwrap({ gifts, current, onOpen, onNext, onAll, onChanged }: { g
     timer.current = setTimeout(() => { setOpening(null); onOpen(id); }, 760);
   };
   return (
-    <section className="ks-unwrap tone-soft" aria-label="Gifts to unwrap">
+    <section className="ks-unwrap tone-soft" aria-label={t('unwrap.region')}>
       {current ? (
         <div ref={inner} className="ks-unwrapped">
           <p className="ks-block-title">{from(x)}</p>
           <p className="ks-draw-title" ref={name} tabIndex={-1}>{x.wish.name}</p>
           <ThankYou thanks={x} onChanged={onChanged} />
-          {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => tap.current?.focus({ preventScroll: true })); }}>Next gift</button>}
+          {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => tap.current?.focus({ preventScroll: true })); }}>{t('unwrap.next')}</button>}
         </div>
       ) : <>
-        <button key={x.wish.id} ref={tap} type="button" className="ks-gift-tap" onClick={open}>
+        {/* named for what it does, not for a touch screen: the caption is what a sighted reader sees (review) */}
+        <button key={x.wish.id} ref={tap} type="button" className="ks-gift-tap" onClick={open} aria-label={t('unwrap.label', { n: gifts.length })}>
           <span ref={box} className={`ks-gift is-${gifts.length % 3}`} aria-hidden="true"><i className="is-down" /><i className="is-across" /></span>
-          <span className="ks-block-title">{opening ? '\u00a0' : t('unwrap.tap')}</span>
-          {gifts.length > 1 && <span className="sr-only">, {t('unwrap.more', { n: gifts.length })}</span>}
+          <span className="ks-block-title" aria-hidden="true">{opening ? '\u00a0' : t('unwrap.tap')}</span>
         </button>
-        {gifts.length > 1 && <button type="button" className="ks-text" onClick={onAll}>Unwrap them all</button>}
+        {gifts.length > 1 && <button type="button" className="ks-text" onClick={onAll}>{t('unwrap.all')}</button>}
       </>}
     </section>
   );

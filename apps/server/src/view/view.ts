@@ -480,10 +480,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     for (const a of ids.length ? db.select().from(t.audit).where(inArray(t.audit.id, ids)).all() : []) if ((m.get(a.subjectId) ?? '') < a.id) m.set(a.subjectId, a.id);
     return m;
   });
-  // New for a week at most (slice 1.6): an older notice nobody marked seen is earlier news, not "New" for weeks.
+  // New for a week at most (slice 1.6): the day it is told and six more; an older notice nobody marked seen is earlier
+  // news, not "New" for weeks.
   const oldest = addDays(now, -NEW_DAYS);
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day < oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -790,7 +791,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     },
     /** The viewer's notices (ADR 0010), newest first. */
     notices: (): Viewed<api.Notices> => {
-      const ns = noticesOf(db, viewer.id).flatMap(noticeOf);
+      // A celebration moved after its reminder was told is told again for its new day, and the older notice now reads
+      // that day too (slice 1.6 review): listed once, the newest.
+      const listed = new Set<string>();
+      const ns = noticesOf(db, viewer.id).flatMap(noticeOf).filter((n) => {
+        if (n.kind !== 'remind' || !n.celebration) return true;
+        const key = `${n.celebration.id} ${n.on}`;
+        return !listed.has(key) && Boolean(listed.add(key));
+      });
       return answer({ notices: ns, unread: ns.filter((n) => !n.read).length });
     },
     /** The viewer's own calendar link: what it shows and when it was last read, never its address again. */

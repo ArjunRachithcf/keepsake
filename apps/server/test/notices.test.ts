@@ -373,6 +373,32 @@ describe('reminders say when, and still come when set late (slice 1.6)', () => {
     expect(await remind(h, 'quinn', 'p_sam', 3)).toMatchObject({ next: { celebration: { id: 'c_xmas' }, on: '2026-12-21' } });
   });
 
+  it('two "Remind me"s about people of one celebration are one notice, by the longer lead: the second says so, and nothing comes on its own day (review)', async () => {
+    const h = await home();
+    expect(await remind(h, 'quinn', 'p_sam', 7)).toMatchObject({ next: { celebration: { id: 'c_xmas' }, on: '2026-12-17' } });
+    expect(await remind(h, 'quinn', 'p_mia', 3)).toMatchObject({ next: { celebration: { id: 'c_xmas' }, date: '2026-12-24', on: '2026-12-17' } });
+    for (let d = 14; d <= 23; d++) await morning(h, new Date(`2026-12-${d}T08:00:00.000Z`));
+    expect(await reminds(h, 'quinn')).toMatchObject([{ celebration: { id: 'c_xmas' }, person: { id: 'p_sam' }, on: '2026-12-24' }]);
+    expect(h.db.select().from(t.notice).where(eq(t.notice.personId, 'p_quinn')).all().map((n) => n.day)).toEqual(['2026-12-17']);
+  }, 30_000);
+
+  it('a celebration moved after its reminder was told lists once, for its new day (review)', async () => {
+    const h = await home();
+    await morning(h, new Date('2026-12-17T08:00:00.000Z'));
+    expect(await reminds(h, 'sam')).toMatchObject([{ celebration: { id: 'c_xmas' }, on: '2026-12-24' }]);
+    await ok(as(h, 'alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2026-12-23' }));
+    await morning(h, new Date('2026-12-18T08:00:00.000Z'));
+    const n = await notices(h, 'sam');
+    expect(n.notices.filter((x) => x.kind === 'remind')).toMatchObject([{ celebration: { id: 'c_xmas' }, on: '2026-12-23', read: false }]);
+    expect(n.unread).toBe(1);
+  });
+
+  it('today\'s batch due but not run yet (a failed one, tried again): it comes now, never at 08:00 already past (review)', async () => {
+    const h = await home();
+    travel(h, new Date('2027-03-09T10:00:00.000Z'));
+    expect(await remind(h, 'quinn', 'p_mia', 14)).toMatchObject({ next: { celebration: { id: 'c_mia' }, on: '2027-03-09', at: '2027-03-09T10:00:00.000Z' } });
+  });
+
   it('a reminder kept before this release (on the celebration\'s own day) is found again: the batch does not send it twice', async () => {
     const h = await home();
     h.db.insert(t.notice).values({ id: noticeId('p_sam', 'remind', 'c_xmas', '2026-12-24'), personId: 'p_sam', kind: 'remind', subjectId: 'c_xmas', day: '2026-12-24' }).run();
@@ -387,8 +413,9 @@ describe('a notice is new for a week at most, and read when followed (slice 1.6)
   it('older than 7 days: read, and out of unread; following one marks it alone; another\'s id changes nothing', async () => {
     const h = await home();
     const raw = h.db.$client.prepare('INSERT INTO notice (id, person_id, kind, subject_id, about_id, day, read_at) VALUES (?, ?, ?, ?, NULL, ?, NULL)');
-    raw.run('n_old', 'p_alex', 'say_thanks', 'any', '2026-11-23');
-    raw.run('n_week', 'p_alex', 'say_thanks', 'c_xmas', '2026-11-24');
+    // told on 24 Nov: new that day and six more, so read on 1 Dec (review); told on 25 Nov: new until 1 Dec
+    raw.run('n_old', 'p_alex', 'say_thanks', 'any', '2026-11-24');
+    raw.run('n_week', 'p_alex', 'say_thanks', 'c_xmas', '2026-11-25');
     raw.run('n_new', 'p_alex', 'new_admin', 'p_alex', '2026-12-01');
     const read = async () => Object.fromEntries((await notices(h, 'alex')).notices.map((n) => [(n as { id?: string }).id, n.read]));
     expect(await read()).toEqual({ n_new: false, n_week: false, n_old: true });

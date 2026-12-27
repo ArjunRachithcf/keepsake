@@ -2003,7 +2003,7 @@ export interface components {
             kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made";
             /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
-            /** @description Marked seen, followed, or more than 7 days old */
+            /** @description Marked seen, followed, or told 7 days ago or more */
             read: boolean;
             celebration: components["schemas"]["CelebrationRef"] | null;
             person: components["schemas"]["PersonRef"] | null;
@@ -2060,9 +2060,9 @@ export interface components {
             celebration: components["schemas"]["CelebrationRef"];
             /** @description The day the celebration comes, as the caller knows it */
             date: components["schemas"]["Day"];
-            /** @description The household day of the morning batch that brings the reminder: `days` before it, or the next batch when that is nearer */
+            /** @description The household day of the morning batch that brings the reminder: the longest lead before it among the caller's week (when in it) and their "Remind me"s about its people (one notice tells them all), or the next batch when that is nearer */
             on: components["schemas"]["Day"];
-            /** @description That batch, as an instant */
+            /** @description That batch, as an instant; now when today's is due but has not run yet */
             at: components["schemas"]["DateTime"];
         };
         NoticesReadInput: {

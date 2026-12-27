@@ -22,6 +22,7 @@ const unknownKind = (_kind: never): null => null;
 export const ACCOUNT = '#account';
 const toCelebration = (c: NoticeT['celebration']) => (c ? `/celebrations/${c.id}` : '/celebrations');
 const toPerson = (p: NoticeT['person']) => (p ? `/family/${p.id}` : '/family');
+const someone = (p: NoticeT['person']) => p?.name ?? t('person.someone');
 /** Whole days from the household's today to a day (negative: past). */
 const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) / 86_400_000);
 
@@ -32,6 +33,8 @@ const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) /
  */
 export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false): { text: string; to: string } | null {
   const c = n.celebration;
+  // who did it: an admin, unnamed, when the server names nobody
+  const by = { by: n.by?.name ?? '', known: n.by ? 'yes' : 'no' };
   switch (n.kind) {
     case 'question': return { text: n.person && !isMe(n.person.id) ? t('notice.questionFor', { name: n.person.name }) : t('notice.question'), to: '/' };
     case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
@@ -49,34 +52,40 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
         to: n.person ? toPerson(n.person) : toCelebration(c),
       };
     }
-    case 'reveal': return { text: c ? `${c.name}: everyone’s draw is shown now` : 'A draw is shown now', to: toCelebration(c) };
+    case 'reveal': return { text: c ? t('notice.reveal', { celebration: c.name }) : t('notice.revealAny'), to: toCelebration(c) };
     // to the person, and to a kid's parents: the gifts may be the kid's
     case 'say_thanks': return { text: c ? t('notice.sayThanks', { celebration: c.name }) : t('notice.sayThanksAny'), to: '/wishes/received' };
     case 'thanked': return { text: t('notice.thanked', { name: n.person?.name ?? t('person.someone') }), to: '/wishes/given' };
     // Gate routes M1: a reset of someone's sign-in, asked or done, and by whom.
     case 'reset_asked': return n.person && isMe(n.person.id)
-      ? { text: `${n.by?.name ?? 'An admin'} asked to reset your sign-in: if you did not lose your devices, call it off`, to: ACCOUNT }
-      : { text: `${n.by?.name ?? 'An admin'} asked to reset ${n.person?.name ?? 'someone'}’s sign-in`, to: '/family' };
+      ? { text: t('notice.resetAskedMine', by), to: ACCOUNT }
+      : { text: t('notice.resetAsked', { ...by, name: someone(n.person) }), to: '/family' };
     case 'signin_reset': return n.person && isMe(n.person.id)
-      ? { text: `Your sign-in was reset by ${n.by?.name ?? 'an admin'}: confirm it was you to open your draws`, to: ACCOUNT }
-      : { text: `${n.person?.name ?? 'Someone'}’s sign-in was reset by ${n.by?.name ?? 'an admin'}`, to: toPerson(n.person) };
+      ? { text: t('notice.signinResetMine', by), to: ACCOUNT }
+      : { text: t('notice.signinReset', { ...by, name: someone(n.person) }), to: toPerson(n.person) };
     // Gate re-attack 2: a new admin (C1), being signed out by someone else (C2), a group gift's target raised (Q3).
-    case 'new_admin': return { text: `${n.person?.name ?? 'Someone'} is an admin now`, to: '/family' };
+    case 'new_admin': return { text: t('notice.newAdmin', { name: someone(n.person) }), to: '/family' };
     case 'sessions_ended': return n.person && isMe(n.person.id)
-      ? { text: `${n.by?.name ?? 'An admin'} signed you out everywhere`, to: ACCOUNT }
-      : { text: `${n.by?.name ?? 'Someone'} signed ${n.person?.name ?? 'someone'} out everywhere`, to: toPerson(n.person) };
-    case 'day_asked': return { text: c ? `Which day suits you for ${c.name}?` : 'Which day suits you?', to: toCelebration(c) };
-    case 'day_set': return { text: c ? `The day for ${c.name} is chosen` : 'A day is chosen', to: toCelebration(c) };
-    case 'link_asked': return { text: `${n.guest ?? 'Someone'} asked for a new link to ${n.person ? `${n.person.name}’s wishes` : c ? `${c.name}’s draw` : 'a list'}`, to: n.person ? toPerson(n.person) : toCelebration(c) };
+      ? { text: t('notice.sessionsEndedMine', by), to: ACCOUNT }
+      : { text: t('notice.sessionsEnded', { ...by, name: someone(n.person) }), to: toPerson(n.person) };
+    case 'day_asked': return { text: c ? t('notice.dayAsked', { celebration: c.name }) : t('notice.dayAskedAny'), to: toCelebration(c) };
+    case 'day_set': return { text: c ? t('notice.daySet', { celebration: c.name }) : t('notice.daySetAny'), to: toCelebration(c) };
+    case 'link_asked': {
+      const guest = n.guest ?? t('person.someone');
+      return {
+        text: n.person ? t('notice.linkAsked', { guest, name: n.person.name }) : c ? t('notice.linkAskedDraw', { guest, celebration: c.name }) : t('notice.linkAskedAny', { guest }),
+        to: n.person ? toPerson(n.person) : toCelebration(c),
+      };
+    }
     // a kid's parent may have asked, and the birthday asked about may be the reader's kid's
     case 'birthday_asked': {
       const name = n.person?.name ?? t('person.someone');
       return { text: c ? t('notice.birthdayAsked', { name, celebration: c.name }) : t('notice.birthdayAskedAny', { name }), to: '/' };
     }
-    case 'birthday_joined': return { text: c ? `It’s a yes: ${c.name} is one celebration` : 'It’s a yes: one celebration for both birthdays', to: toCelebration(c) };
+    case 'birthday_joined': return { text: c ? t('notice.birthdayJoined', { celebration: c.name }) : t('notice.birthdayJoinedAny'), to: toCelebration(c) };
     // slice 1.4: an admin ticked the reader as a kid's parent (or added the child with them as one)
     case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
-    case 'target_raised': return { text: `The target of a group gift for ${n.person?.name ?? 'someone'} went up`, to: toPerson(n.person) };
+    case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
   }
 }
@@ -126,7 +135,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
                 <button type="button" className="btn btn-sm" onClick={() => void (follow(), n.kind === 'reset_asked'
                   ? api(`/people/${me.id}/passkeys/reset`, { method: 'DELETE' })
                   : api('/me/reset/confirm', { method: 'POST' })).catch(() => undefined).then(load)}>
-                  {n.kind === 'reset_asked' ? 'Call it off' : 'That was me'}
+                  {t(n.kind === 'reset_asked' ? 'notice.callOff' : 'notice.wasMe')}
                 </button>
               </span>
             </li>
@@ -249,7 +258,8 @@ export function RemindMe({ personId, name, days, celebrations, onChanged }: { pe
     } catch (e) { setError(message(e)); }
   };
   const next = saved?.next ?? null;
-  // the celebration the next reminder is for, on the day it is for (a year on, when this year's is already told)
+  // the celebration the next reminder is for, as its page offers it: the next time it comes, the same day in the link to
+  // Google and in the calendar file (a year on from its reminder when this year's is already told, review)
   const c = next ? celebrations.find((x) => x.id === next.celebration.id) : undefined;
   return (
     <Group title={t('remind.title')} footer={t(push ? 'remind.footPush' : 'remind.foot', { name, time: batchDaily() })}>
@@ -265,7 +275,7 @@ export function RemindMe({ personId, name, days, celebrations, onChanged }: { pe
             <span className="row-sub wrap">{next
               ? t('remind.next', { when: batchAt(next.on, next.at), celebration: next.celebration.name, date: longDay(next.date) })
               : t('remind.none', { name })}</span>
-            {c && <span className="row-actions"><AddToCalendar label={t('remind.toCalendar')} className="btn btn-sm" event={{ name: c.name, date: next!.date, time: next!.date === c.nextDate ? c.time : null, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`} /></span>}
+            {c && <span className="row-actions"><AddToCalendar label={t('remind.toCalendar')} className="btn btn-sm" event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`} /></span>}
           </span>
         </li>
       )}

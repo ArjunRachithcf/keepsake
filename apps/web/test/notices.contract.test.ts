@@ -16,6 +16,7 @@ import { AccountContext } from '../src/account';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { ACCOUNT, NoticesGroup, noticeText, RemindMe } from '../src/notify';
+import { Unwrap } from '../src/unwrap';
 import { parse, pathOf } from '../src/router';
 import { currentToast, dismissToast } from '../src/toast';
 
@@ -69,6 +70,34 @@ describe('every kind of notice leads somewhere', () => {
   it('gifts to thank for lead to what you received; a thank-you, to what you gave', () => {
     expect(noticeText(n('say_thanks', { celebration: xmas }), isMe)).toEqual({ text: 'The gifts for Christmas are here: say thank you', to: '/wishes/received' });
     expect(noticeText(n('thanked', { person: { id: 'p_leo', name: 'Léo' } }), isMe)).toEqual({ text: 'Léo thanked you', to: '/wishes/given' });
+  });
+});
+
+describe('every notice is in the reader\'s language (review: the catalogue, EN and FR)', () => {
+  const by = { id: 'p_leo', name: 'Léo' };
+  it('English, as before; an unnamed admin', () => {
+    expect(noticeText(n('reveal', { celebration: xmas }), isMe)!.text).toBe('Christmas: everyone’s draw is shown now');
+    expect(noticeText(n('reset_asked', { person: anne, by }), isMe)!.text).toBe('Léo asked to reset your sign-in: if you did not lose your devices, call it off');
+    expect(noticeText(n('signin_reset', { person: anne }), isMe)!.text).toBe('Your sign-in was reset by an admin: confirm it was you to open your draws');
+    expect(noticeText(n('sessions_ended', { person: leo }), isMe)!.text).toBe('Someone signed Léo out everywhere');
+    expect(noticeText(n('link_asked', { celebration: xmas, guest: 'Ada' }), isMe)!.text).toBe('Ada asked for a new link to Christmas’s draw');
+  });
+  it('every kind\'s sentence is French in French, with no English left', async () => {
+    await setLocale('fr');
+    const fr = (kind: Notice['kind'], over: Partial<Notice>) => noticeText(n(kind, over), isMe)!.text;
+    expect(fr('reveal', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Noël : le tirage de chacun est visible maintenant');
+    expect(fr('reset_asked', { person: anne, by })).toBe('Léo a demandé de réinitialiser votre connexion : si vous n’avez pas perdu vos appareils, annulez-la');
+    expect(fr('signin_reset', { person: leo })).toBe('La connexion de Léo a été réinitialisée par un admin');
+    expect(fr('sessions_ended', { person: anne, by })).toBe('Léo a fermé toutes vos connexions');
+    expect(fr('link_asked', { person: anne, guest: 'Ada' })).toBe('Ada a demandé un nouveau lien vers les souhaits d’Anne');
+    for (const kind of KINDS) {
+      for (const person of [anne, leo, null]) {
+        const text = fr(kind, { person, celebration: { id: 'c_x', name: 'Noël' }, by, guest: 'Ada' });
+        expect(text, `${kind} ${person?.id}`).not.toMatch(/\b(the|is|was|asked|your|signed|draw|wishes|new link|went up|chosen|suits|thanked)\b/i);
+      }
+    }
+    setReader({ kid: true });
+    expect(fr('day_asked', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Quel jour te convient pour Noël ?');
   });
 });
 
@@ -143,6 +172,35 @@ describe('"Remind me" says when, and how it comes', () => {
     expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toContain('To my calendar');
   });
 
+  it('"To my calendar" offers the celebration as its page does: one day, the same in the file and at Google, also when the next reminder is a year on (review)', async () => {
+    answers['/push'] = { available: false, publicKey: null };
+    answers['/people/p_leo/reminder'] = { days: 7, next: { celebration: { id: 'c_x', name: 'Christmas' }, date: '2027-12-24', on: '2027-12-17', at: '2027-12-17T08:00:00.000Z' } };
+    const timed = { ...party, time: { from: '18:00', to: '22:00' } } as unknown as Celebration;
+    show(h('ul', null, h(RemindMe, { personId: 'p_leo', name: 'Léo', days: null, celebrations: [timed], onChanged: () => undefined })));
+    await wait(10);
+    await choose('7');
+    const add = [...document.querySelectorAll('button')].find((b) => b.textContent === 'To my calendar')!;
+    await act(async () => add.click());
+    await wait(10);
+    const google = new URL([...document.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.href.startsWith('https://calendar.google.com'))!.href);
+    expect(google.searchParams.get('dates')).toBe('20261224T180000/20261224T220000');
+    expect([...document.querySelectorAll<HTMLAnchorElement>('a')].map((a) => a.getAttribute('href'))).toContain('/api/celebrations/c_x/event.ics');
+    expect(document.body.textContent).toContain('Add Christmas');
+  });
+
+  it('the sheet is in French in French', async () => {
+    await setLocale('fr');
+    answers['/push'] = { available: false, publicKey: null };
+    answers['/people/p_leo/reminder'] = { days: 7, next: { celebration: { id: 'c_x', name: 'Noël' }, date: '2026-12-24', on: '2026-12-17', at: '2026-12-17T08:00:00.000Z' } };
+    remindMe();
+    await wait(10);
+    await choose('7');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Dans mon agenda')!.click());
+    await wait(10);
+    for (const s of ['Ajouter « Christmas »', 'Fichier d’agenda', 'Google Agenda', 'Ajouté une fois, il reste tel quel']) expect(document.body.textContent).toContain(s);
+    expect(document.body.textContent).not.toMatch(/Calendar file|Added once|Opens filled in/);
+  });
+
   it('off: a toast and no line; without notifications here, the footer says so', async () => {
     answers['/push'] = { available: false, publicKey: null };
     answers['/people/p_leo/reminder'] = { days: null, next: null };
@@ -161,5 +219,26 @@ describe('"Remind me" says when, and how it comes', () => {
     await wait(10);
     await choose('3');
     expect(document.body.textContent).toContain('Léo has no celebration coming, so no reminder is due yet.');
+  });
+});
+
+describe('the wrapped gift is named for what it does (review)', () => {
+  const gift = (id: string) => ({ wish: { id, name: 'A kite', personId: 'p_anne' }, from: [], on: '2026-11-26', sent: null }) as never;
+  const unwrap = (gifts: never[]) => show(h(Unwrap, { gifts, current: null, onOpen: () => undefined, onNext: () => undefined, onAll: () => undefined, onChanged: () => undefined }));
+  it('one: "Unwrap the gift"; more: how many are still wrapped; the touch caption is only what is seen', async () => {
+    unwrap([gift('w1')]);
+    const b = document.querySelector<HTMLButtonElement>('.ks-gift-tap')!;
+    expect(b.getAttribute('aria-label')).toBe('Unwrap the gift');
+    expect(b.querySelector('.ks-block-title')!.getAttribute('aria-hidden')).toBe('true');
+    expect(b.textContent).toBe('Tap to unwrap');
+    unwrap([gift('w1'), gift('w2'), gift('w3')]);
+    expect(document.querySelector('.ks-gift-tap')!.getAttribute('aria-label')).toBe('Unwrap a gift, 3 still wrapped');
+    expect(document.querySelector('section')!.getAttribute('aria-label')).toBe('Gifts to unwrap');
+  });
+  it('in French', async () => {
+    await setLocale('fr');
+    unwrap([gift('w1'), gift('w2')]);
+    expect(document.querySelector('.ks-gift-tap')!.getAttribute('aria-label')).toBe('Ouvrir un cadeau, 2 encore emballés');
+    expect(document.body.textContent).toContain('Tout ouvrir');
   });
 });
