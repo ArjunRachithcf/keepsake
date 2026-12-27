@@ -40,7 +40,7 @@ export class EdgeRedirect extends ApiError {
   constructor(path: string, method = 'GET') {
     const member = !publicPath(path);
     const read = method === 'GET' || method === 'HEAD';
-    super(401, member && !read ? SIGNED_OUT : 'keepsake did not answer. Try again in a moment.');
+    super(401, member && !read ? SIGNED_OUT : t('error.noAnswer'));
     this.toFrontDoor = member && read;
     this.signedOut = member && !read;
   }
@@ -67,7 +67,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const data: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
     const { error: msg, code, params } = data as { error?: string; code?: string; params?: RefusalParams };
-    throw new ApiError(res.status, msg ?? (res.status === 429 ? 'Too many tries; wait a minute.' : 'Something went wrong.'), typeof code === 'string' ? code : null, params ?? null);
+    throw new ApiError(res.status, msg ?? (res.status === 429 ? t('error.tooMany') : t('error.wrong')), typeof code === 'string' ? code : null, params ?? null);
   }
   return data as T;
 }
@@ -75,7 +75,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 /** A guest's file: fetched, since a guest's request names their link, then handed to the device. */
 export async function saveGuestFile(path: string, name: string): Promise<void> {
   const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} });
-  if (!res.ok) throw new ApiError(res.status, 'That did not work. Try again.');
+  if (!res.ok) {
+    // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
+    const { error: msg, code, params } = await res.json().catch(() => ({})) as { error?: string; code?: string; params?: RefusalParams };
+    throw new ApiError(res.status, msg ?? (res.status === 429 ? t('error.tooMany') : t('error.wrong')), typeof code === 'string' ? code : null, params ?? null);
+  }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
@@ -95,7 +99,7 @@ export const message = (e: unknown) => {
   }
   const words = e instanceof ApiError && e.code ? refusalWords(e.code, e.params) : undefined;
   if (words) return words;
-  const m = e instanceof Error && e.message ? e.message : 'Something went wrong.';
+  const m = e instanceof Error && e.message ? e.message : t('error.wrong');
   return m.charAt(0).toUpperCase() + m.slice(1);
 };
 

@@ -6,7 +6,7 @@
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, message, type Gift, type GuestOccasion, type Wish } from './api';
-import { fractionDigits, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
+import { fractionDigits, listOf, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { t } from './i18n';
@@ -14,8 +14,6 @@ import { still } from './motion';
 import { toast } from './toast';
 import { useSwipe } from './swipe';
 import { GiveDaySheet, WhenSheet, type Occasion } from './when';
-
-const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 /** Whether the row's title is struck through: someone bought it (or everything wanted is bought). */
 export const isBought = (g: Gift | undefined) => Boolean(g && (g.group ? g.group.state !== 'open' : g.claims.length > 0 && g.left === 0 && g.claims.every((c) => c.state !== 'claimed')));
@@ -27,8 +25,8 @@ export const worthSharing = (priceMinor: number | null, currency: string) => pri
 /** What a group gift says, and all it says: whether it is enough, and your own share (never the total). */
 export function groupWords(g: NonNullable<Gift['group']>, currency: string | null): { state: string; mine: string | null } {
   return {
-    state: g.state === 'bought' ? 'Bought' : g.state === 'given' ? 'Given' : g.enough ? 'Enough' : 'Not enough yet',
-    mine: g.myShareMinor !== null && currency ? `Your share ${shortMoney(g.myShareMinor, currency)}` : null,
+    state: t(g.state === 'bought' ? 'gift.groupBought' : g.state === 'given' ? 'gift.groupGiven' : g.enough ? 'gift.groupEnough' : 'gift.groupNotEnough'),
+    mine: g.myShareMinor !== null && currency ? t('gift.yourShare', { amount: shortMoney(g.myShareMinor, currency) }) : null,
   };
 }
 
@@ -70,16 +68,17 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const others = g.claims.filter((c) => !c.mine);
   // A guest is marked as one, with their link's label (review M2); an imported reservation is nobody's.
   const who = (c: Gift['claims'][number]) => c.giver?.name
-    ?? (c.guest ? `${c.guest.name} (guest${c.guest.label !== c.guest.name ? `: ${c.guest.label}` : ''})` : c.imported ? 'An imported reservation' : 'Someone');
+    ?? (c.guest ? (c.guest.label !== c.guest.name ? t('gift.guestLabel', { name: c.guest.name, label: c.guest.label }) : t('gift.guest', { name: c.guest.name }))
+      : c.imported ? t('gift.imported') : t('person.someone'));
   const admin = ctx?.household.me.role === 'admin';
   const lines: { text: string; mine: boolean }[] = [];
   const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
-  if (mine) lines.push({ text: `${mine.state === 'claimed' ? 'You’re getting this' : mine.state === 'bought' ? 'You bought this' : 'You gave this'}${giveOn ? `, and giving it on ${longDay(giveOn)}` : ''}`, mine: true });
+  if (mine) lines.push({ text: giveOn ? t('gift.mineOn', { state: mine.state, date: longDay(giveOn) }) : t('gift.mine', { state: mine.state }), mine: true });
   const getting = others.filter((c) => c.state === 'claimed').map(who);
   const bought = others.filter((c) => c.state !== 'claimed').map(who);
-  if (getting.length) lines.push({ text: `${names(getting)} ${getting.length > 1 ? 'are' : 'is'} getting this`, mine: false });
-  if (bought.length) lines.push({ text: `${names(bought)} bought this`, mine: false });
-  if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: `${g.claimed} of ${wish.quantity} claimed`, mine: false });
+  if (getting.length) lines.push({ text: t('gift.getting', { names: listOf(getting), n: getting.length }), mine: false });
+  if (bought.length) lines.push({ text: t('gift.boughtBy', { names: listOf(bought), n: bought.length }), mine: false });
+  if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: t('gift.claimedOf', { claimed: g.claimed, quantity: wish.quantity }), mine: false });
 
   const grp = g.group;
   const shareable = !guest && !grp && g.claims.length === 0 && Boolean(cur);
@@ -103,7 +102,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     fill.current = [setTimeout(() => setFilling(true), 180), setTimeout(onChanged, 560), setTimeout(() => setFilling(false), 4000)];
   };
   const release = async () => {
-    if (await ask({ title: 'Release the imported reservation?', body: 'It came with the sheet and is nobody’s here. Once released, anyone giving may get it.', confirm: 'Release it', dismiss: 'Keep it' })) void call('/imported-claim', 'DELETE');
+    if (await ask({ title: t('gift.releaseTitle'), body: t('gift.releaseBody'), confirm: t('gift.releaseYes'), dismiss: t('gift.releaseNo') })) void call('/imported-claim', 'DELETE');
   };
 
   return (
@@ -115,29 +114,29 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         </span>
       ) : lines.map((l) => <span key={l.text} className={`ks-taken${l.mine ? '' : ' is-other'}`}>{l.text}</span>)}
       {error && <span className="row-error" role="alert">{error}</span>}
-      {free && <span className="ks-swipe" aria-hidden="true">I’ll get it</span>}
+      {free && <span className="ks-swipe" aria-hidden="true">{t('gift.get')}</span>}
       {free && filling && <span className="ks-fill" aria-hidden="true" />}
       {open && <span className="ks-wish-do" ref={act}>
-        {free && <Act primary disabled={busy} onClick={() => void take()} label={wish.name}>I’ll get it</Act>}
-        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? 'Change the day' : 'Say when you give it'}</Act>}
+        {free && <Act primary disabled={busy} onClick={() => void take()} label={wish.name}>{t('gift.get')}</Act>}
+        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? t('gift.changeDay') : t('gift.sayDay')}</Act>}
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
-        {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>One more</Act>}
+        {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
         {mine && mine.state !== 'given' && (
           <Act pressed={mine.state === 'bought'} disabled={busy} label={wish.name}
-            onClick={() => void call('/claim', 'PATCH', { state: mine.state === 'bought' ? 'claimed' : 'bought' })}>{mine.state === 'bought' ? 'Bought' : 'Mark bought'}</Act>
+            onClick={() => void call('/claim', 'PATCH', { state: mine.state === 'bought' ? 'claimed' : 'bought' })}>{mine.state === 'bought' ? t('gift.bought') : t('gift.markBought')}</Act>
         )}
-        {mine?.state === 'bought' && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>Given</Act>}
-        {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>Not given yet</Act>}
-        {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>Not me after all</Act>}
-        {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>Release the imported reservation</Act>}
+        {mine?.state === 'bought' && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
+        {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
+        {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
         {shareable && worthSharing(wish.priceMinor, cur!) && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
-        {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>Take my share back</Act>}
-        {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>Mark bought</Act>}
-        {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>Given</Act>}
-        {grp?.canManage && grp.state !== 'open' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'open' })}>Open again</Act>}
-        {grp?.canManage && grp.state === 'open' && grp.givers.every((x) => x.mine) && <Act plain disabled={busy} onClick={() => void call('/group', 'DELETE')}>Not a group gift</Act>}
+        {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>{t('gift.shareBack')}</Act>}
+        {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>{t('gift.markBought')}</Act>}
+        {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
+        {grp?.canManage && grp.state !== 'open' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'open' })}>{t('gift.openAgain')}</Act>}
+        {grp?.canManage && grp.state === 'open' && grp.givers.every((x) => x.mine) && <Act plain disabled={busy} onClick={() => void call('/group', 'DELETE')}>{t('gift.notGroup')}</Act>}
       </span>}
       <WhenSheet open={when} onClose={() => { setWhen(false); setHeld(false); onChanged(); }} onDone={said} wish={wish} to={to} occasion={guest ? null : occasion} guest={guest} held={held}
         onShare={shareable ? () => { setWhen(false); setSheet('group'); } : undefined} />

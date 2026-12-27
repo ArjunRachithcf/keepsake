@@ -191,12 +191,34 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
   });
 
   // docs/i18n.md: a narrow screen never leaves "?" alone on a line. The keys written since the rule; the sweep (2.1–2.4)
-  // adds the rest of the catalogue's prefixes as it touches them.
-  const NO_BREAK_FROM = ['welcome.'];
-  it('French puts a no-break space, never a plain one, before ? ! ; : in the keys that follow the rule', () => {
+  // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's)
+  const NO_BREAK_FROM = ['welcome.', 'guest.', 'claim.', 'when.', 'gift.', 'ask.', 'question.', 'idea.', 'calendar.', 'picture.', 'profile.',
+    'sheet.', 'refusal.', 'error.', 'chip.', 'group.', 'amount.', 'clock.', 'format.', 'textSize.'];
+  it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);
-    for (const [k, m] of checked) expect(m, k).not.toMatch(/[ \t][?!;:]/);
+    for (const [k, m] of checked) {
+      expect(m, k).not.toMatch(/[ \t][?!;:»]/);
+      expect(m, k).not.toMatch(/«[ \t]/);
+    }
     expect(fr.messages['welcome.linkTitle']).toBe('Vous avez reçu un lien\u00a0?');
+    expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
+  });
+
+  // What a sighted reader sees: the words a screen reader alone hears (<sr>) left out, other tags kept as their words
+  const visible = (m: string) => m.replace(/<sr>[\s\S]*?<\/sr>/g, '').replace(/<\/?[a-zA-Z]+>/g, '').trim();
+  it('French starts with a capital where English does, in what a sighted reader sees, in the keys the sweep has done', () => {
+    const lower = Object.entries(fr.messages)
+      .filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)))
+      .filter(([k, m]) => {
+        const source = visible(en.messages[k as keyof typeof en.messages] ?? en.messages[k.replace(/@kid$/, '') as keyof typeof en.messages]!);
+        const shown = visible(m!);
+        const a = source.charAt(0), b = shown.charAt(0);
+        return /\p{Lu}/u.test(a) && /\p{Ll}/u.test(b);
+      })
+      .map(([k]) => k);
+    expect(lower).toEqual([]);
+    // the copy button after the tap: a capital to see, and a screen reader still hears what was copied
+    expect(visible(fr.messages['calendar.copied']!)).toBe('Copié');
   });
 });

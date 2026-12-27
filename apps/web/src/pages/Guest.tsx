@@ -13,11 +13,11 @@ import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZ
 import { GiftLine } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
-import { AskSheet, knownQuestions } from '../questions';
+import { AskSheet, knownQuestions, type KidAnswers } from '../questions';
 import { giveChips, type Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
-import { t } from '../i18n';
+import { rich, t } from '../i18n';
 import { Loading, Mark } from '../logo';
 import { knownWishes } from '../wish';
 import { TextSizePick } from '../text-size';
@@ -96,26 +96,26 @@ export function Guest() {
   if (ended === 'ended') {
     return (
       <Frame>
-        <PageHead title="This link has ended" />
-        <section className="ks-stack ks-guest-first"><p>What you said you’d get is kept.</p><AskForLink link={key} /></section>
+        <PageHead title={t('guest.endedTitle')} />
+        <section className="ks-stack ks-guest-first"><p>{t('guest.endedKept')}</p><AskForLink link={key} /></section>
       </Frame>
     );
   }
   if (ended === 'off') {
     return (
       <Frame>
-        <PageHead title="Guests can’t come in yet" />
-        <Notice title="Nothing is wrong with your link">This household hasn’t opened its door to guests yet. Keep the link and try it again later, or tell whoever sent it.</Notice>
+        <PageHead title={t('guest.offTitle')} />
+        <Notice title={t('guest.offNotice')}>{t('guest.offBody')}</Notice>
       </Frame>
     );
   }
   if (ended) {
     return (
       <Frame>
-        <PageHead title={ended === 'elsewhere' ? 'Opened on two devices already' : 'This link does not open'} />
+        <PageHead title={ended === 'elsewhere' ? t('guest.elsewhereTitle') : t('guest.goneTitle')} />
         {ended === 'elsewhere'
-          ? <Notice title="A link opens on two devices">It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.</Notice>
-          : <Notice title="It opens nothing (any more)">It may have been stopped, given a new address, or its celebration may be over. Ask whoever sent it for a new address.</Notice>}
+          ? <Notice title={t('guest.elsewhereNotice')}>{t('guest.elsewhereBody')}</Notice>
+          : <Notice title={t('guest.goneNotice')}>{t('guest.goneBody')}</Notice>}
         {ended === 'elsewhere' && <section className="ks-stack ks-guest-first"><AskForLink link={key} /></section>}
       </Frame>
     );
@@ -124,11 +124,11 @@ export function Guest() {
   if (!page && key) {
     return (
       <Frame>
-        <PageHead title="A wish list for you" />
-        <section className="ks-stack ks-guest-first" aria-label="Open the link">
-          <p>Tap Open to see it on this phone or computer.</p>
-          <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void open()}>Open</button>
-          <p className="ks-guest-small">Opens on two devices, like your phone and your computer.</p>
+        <PageHead title={t('guest.openTitle')} />
+        <section className="ks-stack ks-guest-first" aria-label={t('guest.openLabel')}>
+          <p>{t('guest.openHint', { button: t('guest.open') })}</p>
+          <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void open()}>{t('guest.open')}</button>
+          <p className="ks-guest-small">{t('guest.openDevices')}</p>
         </section>
       </Frame>
     );
@@ -138,12 +138,18 @@ export function Guest() {
   const who = page.person?.name;
   const c = page.celebration;
   const forget = async () => {
-    if (!(await ask({ title: 'Forget this link on this device?', body: 'This device still counts as one of the two it opens on. If you have used both, it opens nowhere new until whoever sent it gives it a new address.', confirm: 'Forget it', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: t('guest.forgetTitle'), body: t('guest.forgetBody'), confirm: t('guest.forgetYes'), dismiss: t('guest.forgetNo'), destructive: true }))) return;
     await api('/guest/sign-out', { method: 'POST' }).catch(() => undefined);
     history.replaceState(null, '', location.pathname);
     setEnded('gone');
   };
   const named = Boolean(page.name);
+  const kid = kidAnswers(page.answeredBy);
+  // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then, as
+  // on the person page (Person.tsx `canAsk`). The server's own word, not `kid`: a newer server's word reads as "anyone"
+  // there, and keeps its Ask.
+  const canAsk = page.answeredBy !== 'anyone';
+  const showQuestions = Boolean(page.person) && (canAsk || knownQuestions(page.questions).length > 0);
   // a newer server's wish state renders nothing here (slice 0.8)
   const known = knownWishes(page.wishes);
   const taken = known.filter((w) => w.gift?.claims.some((x) => x.mine && x.state !== 'given'));
@@ -153,51 +159,50 @@ export function Guest() {
       <header className="ks-hero tone-violet has-orbs">
         <Balls />
         <div className="ks-inner">
-          <p className="ks-block-title">{page.name ? `Hello, ${page.name}` : page.kind === 'share' ? 'A list shared with you' : 'You are in the draw'}</p>
-          <GuestTitle title={who ?? c?.name ?? 'Your draw'} />
-          {c && <p className="ks-block-title">{who ? `${c.name}, ` : ''}{longDay(c.date)}</p>}
+          <p className="ks-block-title">{page.name ? t('guest.hello', { name: page.name }) : page.kind === 'share' ? t('guest.shared') : t('guest.inDraw')}</p>
+          <GuestTitle title={who ?? c?.name ?? t('guest.yourDraw')} />
+          {c && <p className="ks-block-title">{who ? t('guest.celebrationDay', { celebration: c.name, date: longDay(c.date) }) : longDay(c.date)}</p>}
           {c && <AddToCalendar guest event={{ name: c.name, date: c.date, time: null, place: c.place, url: null }} />}
         </div>
       </header>
-      {(page.sharedBy || page.endsAt) && <p className="ks-guest-by">{[page.sharedBy ? `Shared by ${page.sharedBy}.` : null, page.endsAt ? `Works until ${until(page.endsAt)}.` : null].filter(Boolean).join(' ')}</p>}
+      {(page.sharedBy || page.endsAt) && <p className="ks-guest-by">{page.sharedBy && page.endsAt ? t('guest.sharedByUntil', { by: page.sharedBy, when: until(page.endsAt) })
+        : page.sharedBy ? t('guest.sharedBy', { by: page.sharedBy }) : t('guest.worksUntil', { when: until(page.endsAt!) })}</p>}
       {page.opensLeft !== null && page.opensLeft <= 2 && (
-        <section className="ks-tell tone-soft"><b>{page.opensLeft === 0 ? 'This is the last time this link opens' : `This link opens ${page.opensLeft === 1 ? 'once more' : '2 more times'}`}</b><p>Need longer? Ask {page.sharedBy ?? 'whoever sent it'}.</p></section>
+        <section className="ks-tell tone-soft"><b>{t('guest.opensLeft', { n: page.opensLeft })}</b><p>{page.sharedBy ? t('guest.needLonger', { by: page.sharedBy }) : t('guest.needLongerAnyone')}</p></section>
       )}
       {page.secondDeviceOn && (
-        <section className="ks-tell tone-deep"><b>This link is open on two devices</b><p>The second one since {longDay(page.secondDeviceOn.slice(0, 10))}. If that wasn’t you, tell whoever sent it: they can give the link a new address, and you keep everything you did with it.</p></section>
+        <section className="ks-tell tone-deep"><b>{t('guest.secondTitle')}</b><p>{t('guest.secondBody', { date: longDay(page.secondDeviceOn.slice(0, 10)) })}</p></section>
       )}
       {page.kind === 'draw' && <GuestDraw page={page} onChanged={setPage} />}
       <div className="ks-body">
         {page.reissued && (
-          <Notice title={`This link got a new address on ${day(page.reissued.on)}`}>
-            {page.reissued.count > 1 ? `It has had ${page.reissued.count} new addresses. ` : ''}
-            {page.reissued.earlierLastUsedOn
-              ? `The earlier one was last opened on ${day(page.reissued.earlierLastUsedOn)}. If that wasn’t you, tell whoever sent it.`
-              : 'The earlier one was never opened.'}
+          <Notice title={t('guest.reissuedTitle', { date: day(page.reissued.on) })}>
+            {[page.reissued.count > 1 ? t('guest.reissuedCount', { n: page.reissued.count }) : null,
+              page.reissued.earlierLastUsedOn ? t('guest.reissuedLastOpened', { date: day(page.reissued.earlierLastUsedOn) }) : t('guest.reissuedNever')].filter(Boolean).join(' ')}
           </Notice>
         )}
         <div className="ks-two is-guest">
           <div>
             {!named && <NameCard onDone={setPage} />}
             {page.person && (
-              <section className="ks-section" aria-label={`${who}’s wishes`}>
+              <section className="ks-section" aria-label={t('guest.listLabel', { name: who! })}>
                 <ul className="group glass">
-                  {known.length === 0 && <li className="row"><span className="row-sub">Nothing on the list yet.</span></li>}
+                  {known.length === 0 && <li className="row"><span className="row-sub">{t('guest.empty')}</span></li>}
                   {wishes.map((w) => <GuestWish key={w.id} wish={w} to={who!} occasion={page.celebration} occasions={page.occasions} currency={page.currency} named={named} onChanged={() => void load()} />)}
                 </ul>
-                <p className="group-foot">Say you’ll get one and the others giving see it is taken. {who} never sees who is getting what.{page.lastDay ? ` This link works until ${throughDay(page.lastDay, mediumDate)}.` : ''}</p>
+                <p className="group-foot">{page.lastDay ? t('guest.footUntil', { name: who!, date: throughDay(page.lastDay, mediumDate) }) : t('guest.foot', { name: who! })}</p>
               </section>
             )}
           </div>
           <div>
             {page.person && <GuestProfile page={page} name={who!} />}
-            {page.person && <GuestQuestions questions={page.questions} name={who!} onAsk={() => setAsking(true)} />}
-            <p><button type="button" className="ks-text" onClick={() => void forget()}>Forget this link on this device</button></p>
+            {showQuestions && <GuestQuestions questions={page.questions} name={who!} kid={kid} onAsk={canAsk ? () => setAsking(true) : undefined} />}
+            <p><button type="button" className="ks-text" onClick={() => void forget()}>{t('guest.forget')}</button></p>
             <TextSizePick />
           </div>
         </div>
       </div>
-      {who && <AskSheet name={who} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
+      {who && canAsk && <AskSheet name={who} kid={kid} url="/guest/questions" open={asking} onClose={() => setAsking(false)} onSent={() => void load()} canTakeBack={false} />}
     </main>
   );
 }
@@ -208,7 +213,7 @@ function AskForLink({ link }: { link: Key | null }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   if (!link) return null;
-  if (asked) return <p role="status"><b>Asked. They’ll get back to you.</b></p>;
+  if (asked) return <p role="status"><b>{t('guest.asked')}</b></p>;
   const ask = async () => {
     if (!guard.start()) return;
     setError(null);
@@ -216,8 +221,8 @@ function AskForLink({ link }: { link: Key | null }) {
   };
   return (
     <>
-      <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void ask()}>Ask for a new link</button>
-      <p className="ks-guest-small">Whoever sent it gets a note. You can ask once a day.</p>
+      <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void ask()}>{t('guest.askNew')}</button>
+      <p className="ks-guest-small">{t('guest.askNewHint')}</p>
       {error && <Notice kind="error">{error}</Notice>}
     </>
   );
@@ -242,11 +247,11 @@ function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
   };
   return (
     <form className="ks-name-first" onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
-      <h2 className="headline" id={`${id}-h`}>First, your name</h2>
-      <p id="name-first" style={{ color: 'var(--text-2)' }}>The family sees it on what you say you’ll get, never on the person it’s for. Until you give your name, you can look but not claim.</p>
-      <Field label="Your name" id={NAME_FIELD}><input className="input" id={NAME_FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-describedby="name-first" /></Field>
+      <h2 className="headline" id={`${id}-h`}>{t('guest.nameTitle')}</h2>
+      <p id="name-first" style={{ color: 'var(--text-2)' }}>{t('guest.nameAbout')}</p>
+      <Field label={t('guest.nameLabel')} id={NAME_FIELD}><input className="input" id={NAME_FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-describedby="name-first" /></Field>
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>That’s me</button>
+      <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>{t('guest.nameSave')}</button>
     </form>
   );
 }
@@ -259,21 +264,23 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const d = page.draw;
   if (!c || !d) return null;
   const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(message(e)); } };
-  const budget = d.budgetMinor !== null && page.currency ? `About ${shortMoney(d.budgetMinor, page.currency)}. ` : '';
-  const to = page.person?.name ?? d.receiverGuest ?? 'someone';
+  const budget = d.budgetMinor !== null && page.currency ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, page.currency) }) : null;
+  const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
+  /** The line under the draw: its sentences one after another. */
+  const line = (...xs: (string | null | false)[]) => xs.filter(Boolean).join(' ');
   return (
     <DrawStage open={d.opened} sealed={!d.opened && d.drawn && d.canOpen} revealing={revealing}>
       <div className="ks-inner">
         {d.opened ? <>
-          <p className="ks-draw-lead">For {c.name} you give to</p>
+          <p className="ks-draw-lead">{t('guest.drawLead', { celebration: c.name })}</p>
           <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{to}</Large></div>
-          <p className="ks-draw-sub">{budget}Only you can see this name.{d.receiverGuest ? ` ${d.receiverGuest} joined by link too and keeps no list here.` : ''}</p>
+          <p className="ks-draw-sub">{line(budget, t('guest.drawOnlyYou'), d.receiverGuest && t('guest.drawReceiverGuest', { name: d.receiverGuest }))}</p>
         </> : <>
-          <p className="ks-block-title">Your draw</p>
-          <p className="ks-draw-title">{!d.drawn ? 'Not drawn yet' : d.canOpen ? 'Who will it be?' : 'Opens together'}</p>
+          <p className="ks-block-title">{t('guest.yourDraw')}</p>
+          <p className="ks-draw-title">{!d.drawn ? t('guest.drawNotYet') : d.canOpen ? t('guest.drawWho') : t('guest.drawTogether')}</p>
           <p className="ks-draw-sub">
-            {d.drawn && !d.canOpen && d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}. ` : ''}
-            {budget}{d.drawn ? `${d.openedCount} of ${d.total} opened theirs.` : `${d.total} drawing names.`}{c.place ? ` At ${c.place}.` : ''}
+            {line(d.drawn && !d.canOpen && d.drawTogetherAt && t('guest.drawAtOnce', { when: dateTime(d.drawTogetherAt) }), budget,
+              d.drawn ? t('guest.drawOpened', { opened: d.openedCount, total: d.total }) : t('guest.drawTotal', { n: d.total }), c.place && t('guest.drawAt', { place: c.place }))}
           </p>
           {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>}
         </>}
@@ -304,7 +311,7 @@ const toName = () => {
 };
 
 function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; occasions: GuestOccasion[]; currency: string | null; named: boolean; onChanged: () => void }) {
-  const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? `${wish.quantity} wanted` : null].filter(Boolean).join(' · ');
+  const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   const taken = takenByOthers(wish.gift);
   return (
@@ -318,36 +325,55 @@ function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }
           ? <span className="ks-taken is-other">{t('guest.taken')}</span>
           : named || !claimable(wish)
             ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} chips={giveChips(wish, occasions)} />
-            : <span className="ks-wish-do"><button type="button" className="btn btn-sm btn-primary" aria-describedby="name-first" onClick={toName}>I’ll get it<span className="sr-only">: {wish.name}</span></button></span>)}
-        {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow"><span className="sr-only">Open {wish.name} at </span>{host(wish.link)}</a></span>}
+            : <span className="ks-wish-do"><button type="button" className="btn btn-sm btn-primary" aria-describedby="name-first" onClick={toName}>{t('gift.get')}<span className="sr-only">: {wish.name}</span></button></span>)}
+        {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow">{rich('guest.openAt', { wish: wish.name, host: host(wish.link) }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</a></span>}
       </span>
     </li>
   );
 }
 
-export function GuestQuestions({ questions, name, onAsk }: { questions: AskedQuestion[]; name: string; onAsk: () => void }) {
+/**
+ * Who answers for the kid a guest's link reaches (slice 2.1, the follow-up of 1.3): the kid's parents, or the admins
+ * while the kid has none; undefined for a grown-up. A newer server's word reads as "a grown-up who looks after the
+ * kid's list" (slice 0.8), which is true whoever it is.
+ */
+export function kidAnswers(by: GuestPage['answeredBy']): KidAnswers | undefined {
+  if (by === null || by === undefined) return undefined;
+  return (['parent', 'parents', 'admin', 'admins', 'anyone'] as const).find((w) => w === by) ?? 'anyone';
+}
+
+/**
+ * The questions on the list a guest reaches, the guest's own marked. `kid`: the list is a kid's, so the sentences name
+ * whoever answers for the kid, never the kid (slice 2.1, the follow-up of 1.3). Without `onAsk` (nobody answers for the
+ * kid) there is no Ask, and no foot about asking.
+ */
+export function GuestQuestions({ questions, name, onAsk, kid }: { questions: AskedQuestion[]; name: string; onAsk?: () => void; kid?: KidAnswers }) {
+  const waiting = (q: AskedQuestion) => (kid ? t('question.reachesKid', { kid: name, who: kid, when: batchAt(q.on, q.arrivesAt) }) : t('question.reachesName', { name, when: batchAt(q.on, q.arrivesAt) }));
+  const declined = () => (kid ? t('question.declinedKid', { kid: name, who: kid }) : t('question.declined'));
   return (
     <section className="ks-section" aria-labelledby="g-q">
-      <h2 className="group-head" id="g-q">Questions and answers</h2>
+      <h2 className="group-head" id="g-q">{t('question.title')}</h2>
       <ul className="group glass">
         {/* a newer server's question state renders no row (slice 0.8) */}
         {knownQuestions(questions).map((q) => (
           <li key={q.id} className="row is-top">
             <span className="row-main">
-              <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
-              <span className="row-sub wrap">{q.state === 'waiting' ? t('question.reachesName', { name, when: batchAt(q.on, q.arrivesAt) }) : q.state === 'answered' ? (q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`) : q.state === 'declined' ? 'They’d rather not say' : 'No answer yet'}</span>
+              <span className="row-title wrap">{q.text}{q.mine && <span className="badge">{t('question.yours')}</span>}</span>
+              <span className="row-sub wrap">{q.state === 'waiting' ? waiting(q) : q.state === 'answered' ? (q.wish ? t('question.answeredWish', { wish: q.wish.name }) : t('question.quoted', { text: q.answer ?? '' })) : q.state === 'declined' ? declined() : t('question.noAnswer')}</span>
             </span>
           </li>
         ))}
-        <li>
-          <button type="button" className="row row-link row-action" onClick={onAsk}>
-            <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="ask" className="icon icon-md" /></span>
-            <span className="row-main"><span className="row-label">Ask {name} something</span></span>
-            <Icon name="chevronRight" className="icon row-chev" />
-          </button>
-        </li>
+        {onAsk && (
+          <li>
+            <button type="button" className="row row-link row-action" onClick={onAsk}>
+              <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="ask" className="icon icon-md" /></span>
+              <span className="row-main"><span className="row-label">{t('question.askSomething', { name })}</span></span>
+              <Icon name="chevronRight" className="icon row-chev" />
+            </button>
+          </li>
+        )}
       </ul>
-      <p className="group-foot">{t('question.guestFoot', { name, time: batchDaily() })}</p>
+      {onAsk && <p className="group-foot">{kid ? t('question.guestFootKid', { kid: name, who: kid, time: batchDaily() }) : t('question.guestFoot', { name, time: batchDaily() })}</p>}
     </section>
   );
 }
@@ -358,13 +384,13 @@ function GuestProfile({ page, name }: { page: GuestPage; name: string }) {
   if (!pr || pr.sizes.length + pr.likes.length + pr.pleaseNo.length === 0) return null;
   return (
     <section className="ks-section" aria-labelledby="g-s">
-      <h2 className="group-head" id="g-s">Sizes and likes</h2>
+      <h2 className="group-head" id="g-s">{t('profile.title')}</h2>
       <ul className="group glass">
         {pr.sizes.map((s) => <li key={s.label} className="row"><span className="row-main"><span className="row-label">{s.label}</span></span><span className="row-value">{s.value}</span></li>)}
-        {pr.likes.length > 0 && <li className="row"><span className="row-main"><span className="row-label">Likes</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.likes.join(', ')}</span></li>}
-        {pr.pleaseNo.length > 0 && <li className="row"><span className="row-main"><span className="row-label">Please no</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.pleaseNo.join(', ')}</span></li>}
+        {pr.likes.length > 0 && <li className="row"><span className="row-main"><span className="row-label">{t('profile.likes')}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.likes.join(', ')}</span></li>}
+        {pr.pleaseNo.length > 0 && <li className="row"><span className="row-main"><span className="row-label">{t('profile.pleaseNo')}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.pleaseNo.join(', ')}</span></li>}
       </ul>
-      <p className="group-foot">Kept by {name}’s family{pr.sizesUpdatedAt ? `; sizes ${since(pr.sizesUpdatedAt)}` : ''}.</p>
+      <p className="group-foot">{pr.sizesUpdatedAt ? t('guest.profileFootSizes', { name, since: since(pr.sizesUpdatedAt) }) : t('guest.profileFoot', { name })}</p>
     </section>
   );
 }

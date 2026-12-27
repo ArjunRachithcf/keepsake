@@ -133,7 +133,7 @@ describe('sign-in and one-time links say what went wrong (the owner\'s click-thr
     expect(signInWords(new ApiError(401, 'that passkey did not sign you in'))).toBe('That passkey did not sign you in');
     expect(signInWords(new PasskeyNotUsed('The passkey was not used.'))).toBe(`${NO_PASSKEY} If there is one, try again.`);
     expect(signInWords(new ApiError(401, 'this sign-in step expired; start again', 'sign_in_step_expired'))).toBe('This sign-in step expired; start again');
-    expect(signInWords(new ApiError(429, 'too many tries; wait a minute', 'too_many_tries'))).toBe('Too many tries; wait a minute');
+    expect(signInWords(new ApiError(429, 'too many tries; wait a minute', 'too_many_tries'))).toBe('Too many tries; wait a minute.');
   });
   it('a replaced or used setup link points to the newest one in keys/setup-link.txt', () => {
     const gone = new ApiError(401, 'this link is unknown, used or expired', 'link_gone');
@@ -162,7 +162,7 @@ describe('a refusal the catalogue writes (docs/i18n.md: `refusal.<code>`)', () =
   });
   it('is written from the catalogue; a code without a key shows the server\'s English', () => {
     expect(message(new ApiError(409, 'it is a group gift already', 'group_gift_already'))).toBe('Someone has made this a group gift already.');
-    expect(message(new ApiError(404, 'no such wish', 'no_such_wish'))).toBe('No such wish');
+    expect(message(new ApiError(404, 'it is not a group gift', 'not_group_gift'))).toBe('It is not a group gift');
     expect(message(new ApiError(409, 'something new', null))).toBe('Something new');
   });
 });

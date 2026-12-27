@@ -8,6 +8,7 @@ import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
 import { layer } from './toast';
+import { t } from './i18n';
 
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
 export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : `${title} · Keepsake`);
@@ -261,13 +262,13 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
         inert={!open} aria-hidden={open ? undefined : true}>
         <span className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
-          {k.full && <button type="button" className="icon-btn" aria-label="Back" onClick={() => (back.current ?? close.current)()}><Icon name="chevronLeft" /></button>}
+          {k.full && <button type="button" className="icon-btn" aria-label={t('sheet.back')} onClick={() => (back.current ?? close.current)()}><Icon name="chevronLeft" /></button>}
           <div className="sheet-head-text">
             {k.icon}
             <h2 className={k.full ? 'sr-only' : 'sheet-title'} id={`${id}-t`}>{k.title}</h2>
             {k.sub && <div className="sheet-sub" id={`${id}-s`}>{k.sub}</div>}
           </div>
-          {closable && !k.full && <button type="button" className="sheet-close" aria-label="Close" onClick={() => close.current()}><Icon name="x" /></button>}
+          {closable && !k.full && <button type="button" className="sheet-close" aria-label={t('sheet.close')} onClick={() => close.current()}><Icon name="x" /></button>}
         </div>
         {body && <div className="sheet-body"><SheetBack.Provider value={back}>{k.children}</SheetBack.Provider></div>}
         {k.footer && <div className="sheet-foot">{k.footer}</div>}

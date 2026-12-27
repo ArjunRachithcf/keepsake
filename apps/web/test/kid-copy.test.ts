@@ -13,6 +13,7 @@ import { decidersOf, HouseholdContext, whoIn } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
 import { DrawCard } from '../src/draw';
 import { noticeText, NoticesGroup } from '../src/notify';
+import { GuestQuestions, kidAnswers } from '../src/pages/Guest';
 import { MyWishes, receivedTitle } from '../src/pages/MyWishes';
 import { Person } from '../src/pages/Person';
 import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
@@ -122,6 +123,23 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     sweep(text);
   });
 
+  // slice 2.1, the follow-up of 1.3: a guest holding a link to a kid's list reads the same (the server says who answers,
+  // by kind and number: GuestPage.answeredBy)
+  it('on a guest\'s page of a kid\'s list: who it reaches, who turned it down, who answers; a newer server\'s word names nobody', async () => {
+    const mine = q({ mine: true, arrivesAt: '2026-12-25T08:00:00.000Z' });
+    let text = await render(leo, h(GuestQuestions, { name: 'Ada', kid: kidAnswers('parent'), questions: [mine, q({ id: 'q2', state: 'declined', mine: true })], onAsk: () => undefined }));
+    expect([...document.querySelectorAll('.row-sub')].map((s) => s.textContent)).toEqual([
+      expect.stringMatching(/^Ada’s parent gets it 25 Dec at \d\d:\d\d, with the morning’s other questions$/),
+      'Ada’s parent would rather not say',
+    ]);
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Anonymous: nobody learns who asked. Ada’s parent answers for Ada. Questions arrive with the next morning’s batch at 08:00.');
+    sweep(text);
+    expect([kidAnswers(null), kidAnswers('admins'), kidAnswers('someone new' as never)]).toEqual([undefined, 'admins', 'anyone']);
+    text = await render(leo, h(GuestQuestions, { name: 'Robin', questions: [q({ state: 'declined', mine: true })], onAsk: () => undefined }));
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Anonymous: Robin never learns who asked. Questions arrive with the next morning’s batch at 08:00.');
+    expect(text).toContain('They’d rather not say');
+  });
+
   it('a grown-up\'s Ask sheet is as it was', async () => {
     const text = await render(anne, h(AskSheet, { name: 'Léo', url: '/people/p_leo/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
     expect(text).toContain('Léo never learns it was you. Nobody else does either.');
@@ -175,8 +193,8 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     expect(t('ask.sentSubKid', { kid: 'Ada', who: 'parent', when: 'demain' })).toMatch(/^Le parent d’Ada la reçoit demain/);
     expect(t('ask.sentSubKid', { kid: 'Ada', who: 'admin', when: 'demain' })).toMatch(/^L’admin la reçoit demain/);
     expect(t('question.declinedKid', { kid: 'Ada', who: 'admin' })).toBe('L’admin préfère ne pas répondre');
-    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'parent' })).toBe('« Laine ? » n’arrivera jamais au parent d’Ada.');
-    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'admin' })).toBe('« Laine ? » n’arrivera jamais à l’admin.');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'parent' })).toBe('«\u00a0Laine ?\u00a0» n’arrivera jamais au parent d’Ada.');
+    expect(t('question.takeBackBodyKid', { question: 'Laine ?', kid: 'Ada', who: 'admin' })).toBe('«\u00a0Laine ?\u00a0» n’arrivera jamais à l’admin.');
     expect(t('question.footKid', { kid: 'Ada', who: 'parent' })).toContain('Le parent d’Ada répond pour Ada');
   });
 
@@ -401,7 +419,7 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
     const fr = say('fr');
     expect(fr[1]).toBe('Personne ne saura que c’était vous, pas même un adulte qui s’occupe de la liste d’Ada.');
     expect(fr[3]).toBe('Arrive chez un adulte qui s’occupe de la liste d’Ada tomorrow, avec les autres questions du matin');
-    expect(fr[6]).toBe('« Wool? » n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
+    expect(fr[6]).toBe('«\u00a0Wool?\u00a0» n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
     expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et le foyer n’a pas encore d’admin : personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
     expect(t('parents.footNoneOwn', { who: 'anyone' })).toContain('personne ne s’occupe de ta liste');
   });

@@ -7,7 +7,7 @@ import { batchAt, batchPromise, day, eitherOf, listOf } from './format';
 import { Icon } from './icons';
 import { Chips, Field, Group, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { WishForm } from './wish-form';
-import { t } from './i18n';
+import { rich, t } from './i18n';
 import type { Deciders } from './household';
 
 /**
@@ -16,7 +16,8 @@ import type { Deciders } from './household';
  */
 export type KidAnswers = Deciders['who'];
 
-const STARTERS = ['Which size?', 'Which colour?', 'Do you have one already?', 'Big or small?', 'Something to do, or something to keep?'];
+/** The questions the Ask sheet offers to start from: copy, so catalogue keys, each a whole question in the page's language. */
+const STARTERS = ['ask.starterSize', 'ask.starterColour', 'ask.starterHave', 'ask.starterBig', 'ask.starterDoKeep'] as const;
 
 /**
  * The Ask sheet: one question and its promises; once sent, "Sent, anonymously" says when it arrives, with "Take it
@@ -46,31 +47,31 @@ export function AskSheet({ name, url, open, onClose, onSent, canTakeBack = true,
   // One sheet throughout: once sent it turns into "Sent, anonymously", with Done.
   return (
     <Sheet open={open} onClose={onClose} closable={!sent}
-      title={sent ? 'Sent, anonymously' : `Ask ${name}`}
+      title={sent ? t('ask.sent') : t('ask.title', { name })}
       icon={sent ? <span className="sheet-icon" aria-hidden="true"><Icon name="check" /></span> : undefined}
-      sub={sent ? (kid ? t('ask.sentSubKid', { kid: name, who: kid, when: batchAt(sent.on, sent.arrivesAt) }) : t('ask.sentSub', { name, when: batchAt(sent.on, sent.arrivesAt) })) : 'Anonymously: nobody learns it was you.'}
+      sub={sent ? (kid ? t('ask.sentSubKid', { kid: name, who: kid, when: batchAt(sent.on, sent.arrivesAt) }) : t('ask.sentSub', { name, when: batchAt(sent.on, sent.arrivesAt) })) : t('ask.sub')}
       footer={sent ? <>
-        {canTakeBack && sent.state === 'waiting' && <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>Take it back</button>}
-        <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>Done</button>
+        {canTakeBack && sent.state === 'waiting' && <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>{t('question.takeBack')}</button>}
+        <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>{t('ask.done')}</button>
       </> : undefined}>
       {sent ? (
         <>
-          <ul className="group"><li className="row is-top"><span className="row-main"><span className="row-sub">Your question</span><span className="row-title wrap">{sent.text}</span></span></li></ul>
+          <ul className="group"><li className="row is-top"><span className="row-main"><span className="row-sub">{t('ask.yourQuestion')}</span><span className="row-title wrap">{sent.text}</span></span></li></ul>
           {error && <Notice kind="error">{error}</Notice>}
         </>
       ) : (
         <form onSubmit={send} noValidate>
           <ul className="ks-promises">
-            <li><Icon name="shield" /><span><b>Anonymous.</b><small>{kid ? t('ask.anonymousKid', { kid: name, who: kid }) : t('ask.anonymous', { name })}</small></span></li>
-            <li><Icon name="calendar" /><span><b>{batchPromise()}</b><small>Questions arrive together each morning, so the time gives nobody away.</small></span></li>
-            <li><Icon name="ask" /><span><b>One answer.</b><small>{kid ? t('ask.oneAnswerKid', { kid: name, who: kid }) : t('ask.oneAnswer', { name })}</small></span></li>
+            <li><Icon name="shield" /><span><b>{t('ask.anonymousTitle')}</b><small>{kid ? t('ask.anonymousKid', { kid: name, who: kid }) : t('ask.anonymous', { name })}</small></span></li>
+            <li><Icon name="calendar" /><span><b>{batchPromise()}</b><small>{t('ask.morning')}</small></span></li>
+            <li><Icon name="ask" /><span><b>{t('ask.oneAnswerTitle')}</b><small>{kid ? t('ask.oneAnswerKid', { kid: name, who: kid }) : t('ask.oneAnswer', { name })}</small></span></li>
           </ul>
-          <Chips label="Start from" value={'' as string} options={STARTERS.map((s) => ({ id: s, label: s }))} onChange={(v) => setText(v)} />
-          <Field label={`Your question for ${name}`} id={`${id}-q`} hint="Up to 200 characters, about their wishes.">
+          <Chips label={t('ask.startFrom')} value={'' as (typeof STARTERS)[number] | ''} options={STARTERS.map((k) => ({ id: k, label: t(k) }))} onChange={(k) => setText(k ? t(k) : '')} />
+          <Field label={t('ask.label', { name })} id={`${id}-q`} hint={t('ask.hint')}>
             <textarea className="textarea" id={`${id}-q`} rows={3} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-q-hint`} />
           </Field>
           {error && <Notice kind="error">{error}</Notice>}
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || !text.trim()} aria-busy={busy}>Send it anonymously</button>
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || !text.trim()} aria-busy={busy}>{t('ask.send')}</button>
         </form>
       )}
     </Sheet>
@@ -85,9 +86,9 @@ export const knownQuestions = <Q extends Pick<AskedQuestion, 'state'>>(questions
 const asked = (q: AskedQuestion, name: string, kid: KidAnswers | undefined) => q.state === 'waiting'
   ? (q.mine ? t('question.arrives', { when: batchAt(q.on, q.arrivesAt) })
     : kid ? t('question.reachesKid', { kid: name, who: kid, when: batchAt(q.on, q.arrivesAt) }) : t('question.reaches', { when: batchAt(q.on, q.arrivesAt) }))
-  : q.state === 'open' ? 'No answer yet'
+  : q.state === 'open' ? t('question.noAnswer')
     : q.state === 'declined' ? (kid ? t('question.declinedKid', { kid: name, who: kid }) : t('question.declined'))
-      : q.wish ? `Answered with a wish: ${q.wish.name}` : `“${q.answer}”`;
+      : q.wish ? t('question.answeredWish', { wish: q.wish.name }) : t('question.quoted', { text: q.answer ?? '' });
 
 /** A person's questions as a giver sees them: answers for everyone giving; yours marked, with when it arrives. */
 export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, youAnswer }: {
@@ -101,20 +102,20 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const takeBack = async (q: AskedQuestion) => {
-    if (!(await ask({ title: 'Take this question back?', body: kid ? t('question.takeBackBodyKid', { question: q.text, kid: name, who: kid }) : t('question.takeBackBody', { question: q.text, name }), confirm: 'Take it back', dismiss: 'Leave it' }))) return;
+    if (!(await ask({ title: t('question.takeBackTitle'), body: kid ? t('question.takeBackBodyKid', { question: q.text, kid: name, who: kid }) : t('question.takeBackBody', { question: q.text, name }), confirm: t('question.takeBack'), dismiss: t('question.leaveIt') }))) return;
     try { await api(`/questions/${q.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
-    <Group title="Questions and answers" footer={kid && youAnswer ? t('question.footKeeper', { kid: name, others: youAnswer.length ? 'some' : 'none', names: eitherOf(youAnswer) })
+    <Group title={t('question.title')} footer={kid && youAnswer ? t('question.footKeeper', { kid: name, others: youAnswer.length ? 'some' : 'none', names: eitherOf(youAnswer) })
       : kid ? t('question.footKid', { kid: name, who: kid }) : t('question.foot', { name })}>
-      {questions.length === 0 && <li className="row"><span className="row-sub">No questions yet.</span></li>}
+      {questions.length === 0 && <li className="row"><span className="row-sub">{t('question.none')}</span></li>}
       {questions.map((q) => (
         <li key={q.id} className="row is-top" data-row={q.id}>
           <span className="row-main">
-            <span className="row-title wrap">{q.text}{q.mine && <span className="badge">Yours</span>}</span>
+            <span className="row-title wrap">{q.text}{q.mine && <span className="badge">{t('question.yours')}</span>}</span>
             <span className="row-sub wrap">{asked(q, name, kid)}</span>
           </span>
-          {q.mine && q.state === 'waiting' && <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void takeBack(q)}>Take it back</button></span>}
+          {q.mine && q.state === 'waiting' && <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void takeBack(q)}>{t('question.takeBack')}</button></span>}
         </li>
       ))}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
@@ -122,7 +123,7 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
         <li>
           <button type="button" className="row row-link row-action" onClick={onAsk}>
             <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="ask" className="icon icon-md" /></span>
-            <span className="row-main"><span className="row-label">Ask {name} something</span></span>
+            <span className="row-main"><span className="row-label">{t('question.askSomething', { name })}</span></span>
             <Icon name="chevronRight" className="icon row-chev" />
           </button>
         </li>
@@ -147,23 +148,23 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
   };
   return (
     <>
-      <Group title="Questions for you" footer={foot}>
+      <Group title={t('question.forYou')} footer={foot}>
         {questions.map((q) => (
           <li key={q.id} className="row is-top" data-row={q.id}>
             <span className="row-main">
               <span className="row-title wrap">{q.text}</span>
-              <span className="row-sub">{q.for.id === meId ? `Arrived ${day(q.on)}` : `For ${q.for.name} · arrived ${day(q.on)}`}</span>
+              <span className="row-sub">{q.for.id === meId ? t('question.arrived', { date: day(q.on) }) : t('question.arrivedFor', { name: q.for.name, date: day(q.on) })}</span>
               <span className="ks-wish-actions">
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => setSheet({ q, kind: 'answer' })}>Answer</button>
-                <button type="button" className="btn btn-sm" onClick={() => setSheet({ q, kind: 'wish' })}>Add a wish instead</button>
-                <button type="button" className="btn btn-sm btn-plain" onClick={() => void decline(q)}>Rather not say<span className="sr-only">: {q.text}</span></button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => setSheet({ q, kind: 'answer' })}>{t('question.answer')}</button>
+                <button type="button" className="btn btn-sm" onClick={() => setSheet({ q, kind: 'wish' })}>{t('question.wishInstead')}</button>
+                <button type="button" className="btn btn-sm btn-plain" onClick={() => void decline(q)}>{t('question.ratherNot')}<span className="sr-only">: {q.text}</span></button>
               </span>
             </span>
           </li>
         ))}
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
-      <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? 'Add a wish instead' : 'Answer'} sub={sheet ? `“${sheet.q.text}”` : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? t('question.wishInstead') : t('question.answer')} sub={sheet ? t('question.quoted', { text: sheet.q.text }) : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} kid={sheet.q.for.id !== meId} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet?.kind === 'wish' && (sheet.q.for.id === meId
           ? <WishForm personId={meId} celebrations={celebrations} answering={sheet.q.id} onDone={() => { setSheet(null); onChanged(); }} />
@@ -183,7 +184,7 @@ function KidWish({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) {
     return () => { live = false; };
   }, [q.for.id]);
   if (error) return <Notice kind="error">{error}</Notice>;
-  if (!cs) return <p className="hint">Loading…</p>;
+  if (!cs) return <p className="hint">{t('shell.loading')}</p>;
   return <WishForm personId={q.for.id} celebrations={cs} answering={q.id} onDone={onDone} />;
 }
 
@@ -197,11 +198,11 @@ function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onD
   };
   return (
     <form onSubmit={send} noValidate>
-      <Field label="Your answer" id={`${id}-a`} hint={kid ? t('question.answerHintKid', { kid: q.for.name }) : t('question.answerHint')}>
+      <Field label={t('question.yourAnswer')} id={`${id}-a`} hint={kid ? t('question.answerHintKid', { kid: q.for.name }) : t('question.answerHint')}>
         <textarea className="textarea" id={`${id}-a`} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-a-hint`} />
       </Field>
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={!text.trim()}>Send the answer</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={!text.trim()}>{t('question.sendAnswer')}</button>
     </form>
   );
 }
@@ -213,21 +214,21 @@ export function IdeasGroup({ personId, name, ideas, onChanged }: { personId: str
   const [error, setError] = useState<string | null>(null);
   const run = async (f: () => Promise<unknown>) => { setError(null); try { await f(); onChanged(); } catch (e) { setError(message(e)); } };
   return (
-    <Group title="Ideas" footer={`For the grown-ups giving to ${name}. ${name} never sees them, and neither do the kids.`}>
+    <Group title={t('idea.title')} footer={t('idea.foot', { name })}>
       {ideas.map((i) => (
         <li key={i.id} className="row" data-row={i.id}>
           <span className="row-main">
             <span className="row-title wrap">{i.text}</span>
-            <span className="row-sub">{i.mine ? 'Yours' : i.by ? `From ${i.by.name}` : 'From someone giving'}</span>
+            <span className="row-sub">{i.mine ? t('idea.yours') : i.by ? t('idea.from', { name: i.by.name }) : t('idea.fromSomeone')}</span>
           </span>
-          {i.mine && <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void run(() => api(`/ideas/${i.id}`, { method: 'DELETE' }))}>Remove<span className="sr-only"> {i.text}</span></button></span>}
+          {i.mine && <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void run(() => api(`/ideas/${i.id}`, { method: 'DELETE' }))}>{rich('idea.remove', { idea: i.text }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button></span>}
         </li>
       ))}
       <li className="row">
         <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api(`/people/${personId}/ideas`, { method: 'POST', body: { text: text.trim() } }); setText(''); }); }}>
-          <label className="sr-only" htmlFor={`${id}-i`}>An idea for {name}</label>
-          <input className="input" id={`${id}-i`} maxLength={200} placeholder={`An idea for ${name}`} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
-          <button type="submit" className="btn btn-sm" disabled={!text.trim()}>Keep it</button>
+          <label className="sr-only" htmlFor={`${id}-i`}>{t('idea.label', { name })}</label>
+          <input className="input" id={`${id}-i`} maxLength={200} placeholder={t('idea.label', { name })} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+          <button type="submit" className="btn btn-sm" disabled={!text.trim()}>{t('idea.keep')}</button>
         </form>
       </li>
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}

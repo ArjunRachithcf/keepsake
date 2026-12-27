@@ -3,6 +3,7 @@
 // The lockup's shapes are those of assets/horizontal-white.svg, its wordmark cut into its eight letters.
 import { useEffect, useRef } from 'react';
 import { play, SPRING } from './motion';
+import { t } from './i18n';
 
 const K = 'M44 28H92V88.5L138 28H200L152.6 90.4A46 46 0 0 0 152.6 165.6L200 228H138L92 167.5V228H44Z';
 const LETTERS = [
@@ -68,5 +69,5 @@ export function Logo({ size }: { size: 'sm' | 'lg' }) {
 
 /** While something loads: the orb slips out of the K and back in. Said in words, and shown only once it takes a moment. */
 export function Loading() {
-  return <p className="loading" role="status"><Mark waiting /><span className="sr-only">Loading…</span></p>;
+  return <p className="loading" role="status"><Mark waiting /><span className="sr-only">{t('shell.loading')}</span></p>;
 }

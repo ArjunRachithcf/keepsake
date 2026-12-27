@@ -28,7 +28,10 @@ rate limited, read-only except claims, questions and the guest's own name; no ro
   days to give on, named, and only those: the celebrations the listed wishes count for and the person's own birthday,
   named for them alone, never the name of a birthday they share; a draw guest only the draw's own celebration.
   Guests claim (and mark bought, given, back) but do not chip into group gifts, so a group gift offers a guest no
-  "I'll get it", named or not.
+  "I'll get it", named or not. Since slice 2.1 (2026-12-27): on a kid's list, who answers the guest's questions for
+  the kid, by kind and number only (the kid's parent or parents, else the admin or admins; anyone while nobody can be
+  named: `GuestPage.answeredBy`), never a name, so the page names them and not the kid; with nobody to answer, the
+  page offers no Ask. A guest so learns that much of the household's makeup, and no more.
 - **What the household sees**: a guest's claim, marked as a guest's, with the name the guest gave and the link's label
   ("Ada (guest: Family friend)"), except while a draw keeps its people's gifts unnamed (guests count as its people).
   Claims wait until the guest has given a name; a guest's name is never a household member's (case and accents aside)

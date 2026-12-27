@@ -189,9 +189,9 @@ describe('"Share the cost with others": the gift costs, and your share', () => {
       expect(errors()).toEqual([french]);
     }
     // a code the catalogue does not write yet still shows the server's English
-    answer('no_such_wish', 'no such wish');
+    answer('not_group_gift', 'it is not a group gift');
     await click(button('Lancer le cadeau commun'));
-    expect(errors()).toEqual(['No such wish']);
+    expect(errors()).toEqual(['It is not a group gift']);
   });
 
   it('an error is read with its field: each field\'s notice is in its aria-describedby while it shows (review of 1.14)', async () => {

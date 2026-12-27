@@ -125,6 +125,34 @@ describe('share links', () => {
     expect([await listed('p_sam'), (await listed('p_robin')).includes(robin.link.id)]).toEqual([[robin.link.id], false]);
   });
 
+  it('a kid\'s list says who answers the guest\'s questions for the kid, by kind and number, never by name (slice 2.1)', async () => {
+    const db = household();
+    const s = await start(db);
+    const open = async (by: string, personId: string) => {
+      const made = (await ok(s.person(by).send('POST', `/api/people/${personId}/links`, { label: 'Granny' }))).json();
+      return s.guest(await ok(s.exchange(made.url)));
+    };
+    const by = async (g: Awaited<ReturnType<typeof open>>) => (await ok(g.get('/api/guest'))).json() as { answeredBy: string | null };
+    const robin = await open('p_sam', 'p_robin');
+    const mia = await open('p_sam', 'p_mia');
+    const leo = await open('p_alex', 'p_leo');
+    // A grown-up answers for themselves; Mia's one parent (Sam); Leo has none, so the one admin (Alex).
+    expect([(await by(robin)).answeredBy, (await by(mia)).answeredBy, (await by(leo)).answeredBy]).toEqual([null, 'parent', 'admin']);
+    // Two parents for Mia, two admins for Leo.
+    await ok(s.person('p_alex').send('PUT', '/api/people/p_mia/managers', { managerIds: ['p_sam', 'p_robin'] }));
+    db.update(t.person).set({ role: 'admin', adminSince: new Date().toISOString() }).where(eq(t.person.id, 'p_robin')).run();
+    expect([(await by(mia)).answeredBy, (await by(leo)).answeredBy]).toEqual(['parents', 'admins']);
+    // Nobody to name: Mia's only parent is a kid now (a kid manages no one), and Leo's household has no admin.
+    db.delete(t.manager).where(eq(t.manager.kidId, 'p_mia')).run();
+    db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_leo' }).run();
+    db.update(t.person).set({ role: 'adult' }).where(eq(t.person.role, 'admin')).run();
+    expect([(await by(mia)).answeredBy, (await by(leo)).answeredBy]).toEqual(['anyone', 'anyone']);
+    // Never a name: no grown-up of the household is on the guest's page of a kid's list, but whoever shared it (ADR 0009).
+    const { sharedBy, ...page } = (await ok(mia.get('/api/guest'))).json();
+    expect(sharedBy).toBe('Sam');
+    for (const name of ['Alex', 'Sam', 'Robin']) expect(JSON.stringify(page)).not.toContain(name);
+  });
+
   it('one answer for every failure: unknown, revoked, and a browser whose household session the link is not for', async () => {
     const db = withDraws(household());
     const s = await start(db);

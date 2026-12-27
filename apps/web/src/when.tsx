@@ -8,7 +8,7 @@
 import { useEffect, useId, useState } from 'react';
 import { api, message, type GuestOccasion, type Wish } from './api';
 import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
-import { t } from './i18n';
+import { rich, t } from './i18n';
 import { Icon } from './icons';
 import { toast } from './toast';
 import { Level, Notice, Sheet, useBusy } from './ui';
@@ -31,7 +31,7 @@ type WhenProps = {
   held?: boolean;
 };
 export function WhenSheet({ open, onClose, ...rest }: { open: boolean; onClose: () => void } & WhenProps) {
-  return <Sheet full title="When will you give it?" open={open} onClose={onClose}>{open && <When {...rest} />}</Sheet>;
+  return <Sheet full title={t('claim.when')} open={open} onClose={onClose}>{open && <When {...rest} />}</Sheet>;
 }
 
 function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
@@ -63,33 +63,33 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
   return (
     <div className="ks-steps">
       <div className="ks-step">
-        <h3 className="ks-step-lead">When will you give {to} “{wish.name}”?</h3>
-        <p className="ks-day" aria-live="polite">{day ? longDay(day) : 'Pick a day'}</p>
-        <p className="ks-step-sub">{day ? [longWeekday(day), occasion?.date === day ? occasion.name : null].filter(Boolean).join(', ') : 'Or say it later.'}</p>
+        <h3 className="ks-step-lead">{t('when.lead', { name: to, wish: wish.name })}</h3>
+        <p className="ks-day" aria-live="polite">{day ? longDay(day) : t('when.pick')}</p>
+        <p className="ks-step-sub">{day ? (occasion?.date === day ? t('when.weekdayFor', { weekday: longWeekday(day), occasion: occasion.name }) : longWeekday(day)) : t('when.later')}</p>
         <div className="ks-cal">
           <div className="ks-cal-head">
-            <button type="button" aria-label="The month before" disabled={month <= now.slice(0, 7)} onClick={() => step(-1)}><Icon name="chevronLeft" /></button>
+            <button type="button" aria-label={t('when.prevMonth')} disabled={month <= now.slice(0, 7)} onClick={() => step(-1)}><Icon name="chevronLeft" /></button>
             <b aria-live="polite" id={`${id}-m`}>{monthName(month)}</b>
-            <button type="button" aria-label="The next month" disabled={month >= last.slice(0, 7)} onClick={() => step(1)}><Icon name="chevronRight" /></button>
+            <button type="button" aria-label={t('when.nextMonth')} disabled={month >= last.slice(0, 7)} onClick={() => step(1)}><Icon name="chevronRight" /></button>
           </div>
           <div className="ks-cal-grid" role="group" aria-labelledby={`${id}-m`}>
             {weekHeads().map((w, i) => <span key={i} className="ks-cal-week" aria-hidden="true">{w}</span>)}
             {days.map((d, i) => (
-              <button key={d.date} type="button" disabled={d.date < now || d.date > last} aria-pressed={d.date === day} aria-label={`${longWeekday(d.date)} ${longDay(d.date)}${d.date === now ? ', today' : ''}`}
+              <button key={d.date} type="button" disabled={d.date < now || d.date > last} aria-pressed={d.date === day} aria-label={t(d.date === now ? 'when.dayLabelToday' : 'when.dayLabel', { weekday: longWeekday(d.date), date: longDay(d.date) })}
                 className={[d.date === day ? 'is-day' : day && d.date > day ? 'is-after' : '', d.date === now ? 'is-today' : '', d.column === 1 || i === 0 || (day && d.date === addDays(day, 1)) ? 'is-first' : '', d.column === 7 || i === days.length - 1 ? 'is-last' : ''].filter(Boolean).join(' ') || undefined}
                 style={i === 0 ? { gridColumnStart: d.column } : undefined} onClick={() => setDay(d.date)}>{Number(d.date.slice(8))}</button>
             ))}
           </div>
-          <p className="ks-cal-key"><span><i className="is-day" aria-hidden="true" />You give it</span><span><i className="is-after" aria-hidden="true" />{to} has it</span></p>
+          <p className="ks-cal-key"><span><i className="is-day" aria-hidden="true" />{t('when.keyGive')}</span><span><i className="is-after" aria-hidden="true" />{t('when.keyHas', { name: to })}</span></p>
         </div>
         <p className="ks-step-hint ks-cal-foot">{day
-          ? <><b>From {longWeekday(addDays(day, 1))} {longDay(addDays(day, 1))} {to} sees it as received.</b> Until the end of {longDay(day)} you can change the day or let the wish go.</>
-          : <>The day after you give it, {to} sees it as received. Only you see the day you choose.</>}{ends && <> {ends}</>}</p>
+          ? rich('when.footDay', { weekday: longWeekday(addDays(day, 1)), date: longDay(addDays(day, 1)), name: to, day: longDay(day) }, { b: (c) => <b key="b">{c}</b> })
+          : t('when.footNone', { name: to })}{ends && <> {ends}</>}</p>
       </div>
       {/* Two equal ways on: the day chosen, or none yet. Until a day is tapped there is only the second, never a button that waits. */}
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
-        {day && <button type="button" className="ks-cta" disabled={busy} aria-busy={busy} onClick={() => void save(day)}><span>{`Give it on ${longDay(day)}`}</span></button>}
-        <button type="button" className="ks-cta is-second" disabled={busy} onClick={() => void save(null)}><span>I don’t know the day yet</span></button>
+        {day && <button type="button" className="ks-cta" disabled={busy} aria-busy={busy} onClick={() => void save(day)}><span>{t('when.giveOn', { date: longDay(day) })}</span></button>}
+        <button type="button" className="ks-cta is-second" disabled={busy} onClick={() => void save(null)}><span>{t('when.unknown')}</span></button>
         {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>{t('group.title')}</button>}
       </Level>
     </div>

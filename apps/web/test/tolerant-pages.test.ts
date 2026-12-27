@@ -144,7 +144,7 @@ describe('a guest’s page', () => {
   it('shows and counts only the known wishes; with none known, says the list is empty', async () => {
     const guestPage = (wishes: Wish[]) => ({ endsAt: null, opensLeft: null, sharedBy: 'Alex', timeZone: 'UTC', link: 'l_1', kind: 'share', name: 'Sam',
       currency: 'CHF', person: { id: 'p_robin', name: 'Robin' }, profile: null, celebration: null, draw: null, wishes,
-      questions: [question('q1', 'x', 'ZZ question?')], lastDay: null, secondDeviceOn: null, reissued: null, occasions: [] });
+      questions: [question('q1', 'x', 'ZZ question?')], lastDay: null, secondDeviceOn: null, reissued: null, occasions: [], answeredBy: null });
     const open = async (wishes: Wish[]) => {
       history.replaceState(null, '', `/guest#${'a'.repeat(43)}`);
       routes['/guest/session'] = guestPage(wishes);

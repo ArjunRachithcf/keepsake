@@ -119,7 +119,7 @@ describe('the morning batch, in its sentences', () => {
     act(() => root.render(h(GuestQuestions, { questions: [q({})], name: 'Léo', onAsk: () => undefined })));
     const text = host.textContent ?? '';
     expect(text).toContain('Léo la reçoit 24 déc. à 23:00 pour vous (25 déc. à 08:00 à Zurich)');
-    expect(text).toContain('Anonyme : Léo ne sait jamais qui a demandé. Les questions arrivent avec l’envoi du lendemain matin, à 23:00 pour vous, la veille (08:00 à Zurich).');
+    expect(text).toContain('Anonyme\u00a0: Léo ne sait jamais qui a demandé. Les questions arrivent avec l’envoi du lendemain matin, à 23:00 pour vous, la veille (08:00 à Zurich).');
   });
 
   it('the ask sheet promises this evening here, not "tomorrow", and once sent says when it arrives', async () => {
