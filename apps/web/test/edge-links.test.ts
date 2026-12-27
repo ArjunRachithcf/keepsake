@@ -68,10 +68,10 @@ describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'
     return host.textContent ?? '';
   };
 
-  it('the Household page names it: people, leaving and inviting', async () => {
+  it('Family settings names it: people, leaving and inviting', async () => {
     const text = await page('Rachith');
     expect(text).toContain('People and roles come from Rachith.');
-    expect(text).toContain('Someone leaves the household in Rachith.');
+    expect(text).toContain('Someone leaves the family in Rachith.');
     expect(text).toContain('In Rachith, in a new tab.');
     expect(text).not.toContain('HomersLab');
     expect(text).not.toContain('Homeward');

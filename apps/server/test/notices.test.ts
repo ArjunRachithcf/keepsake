@@ -10,7 +10,7 @@ import type { Egress } from '../src/net/egress';
 import { noticeId } from '../src/notices/notices';
 import { refreshRevealed } from '../src/gifts/gifts';
 import { ORIGIN, TEST_P256DH, TEST_VAPID, sessionCookie } from './helpers';
-import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
+import { GUESTS, PEOPLE, as, everyoneOpened, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
 import { vapidFrom } from '../src/push/webpush';
 import { subscribe, unsubscribe } from '../src/push/push';
 import { buildApp } from '../src/app';
@@ -486,6 +486,7 @@ describe('an answer tells its asker, and nobody else', () => {
 
   it('who asked changes nobody else\'s notices or pushes (twin households)', async () => {
     const [a, b] = [await home(), await home()];
+    everyoneOpened(a, b);
     const qa = (await ok(as(a, 'quinn').send('POST', '/api/people/p_robin/questions', { text: 'Leather or wool?' }))).json().id;
     const qb = (await ok(as(b, 'uma').send('POST', '/api/people/p_robin/questions', { text: 'Leather or wool?' }))).json().id;
     b.db.update(t.question).set({ id: qa }).where(eq(t.question.id, qb)).run();
@@ -497,6 +498,7 @@ describe('an answer tells its asker, and nobody else', () => {
 describe('"Remind me" is its owner\'s alone', () => {
   it('only the one who set it sees it; never about oneself; everyone else\'s answers are as with none', async () => {
     const [a, none] = [await home(), await home()];
+    everyoneOpened(a, none);
     await ok(as(a, 'quinn').send('PUT', '/api/people/p_mia/reminder', { days: 3 }));
     await ok(as(a, 'robin').send('PUT', '/api/people/p_mia/reminder', { days: 10 }));
     expect((await as(a, 'quinn').get('/api/people/p_mia')).json().reminder).toBe(3);

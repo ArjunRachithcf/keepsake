@@ -52,6 +52,15 @@ export async function makeHome(env: NodeJS.ProcessEnv = {}, opts: Parameters<typ
   return { db, built, cookies, pushes };
 }
 
+/**
+ * Everyone of these homes has opened Keepsake lately (slice 1.12), as in a household in use: twins then differ in what
+ * an asker or a reminder changes, not in a first visit, which the admins read (`Person.opened`: never, recently or
+ * longAgo; a first visit turns never into recently, docs/security.md).
+ */
+export const everyoneOpened = (...homes: Home[]) => {
+  for (const h of homes) h.db.update(t.person).set({ lastSeenAt: new Date().toISOString() }).run();
+};
+
 /** A guest's requests name their link (X-Keepsake-Link), as the guest page does. */
 const linkOf = (who: string): Record<string, string> => (who in GUESTS ? { 'x-keepsake-link': `l_${who}` } : {});
 export const as = (h: Home, who: Who | Guest) => ({

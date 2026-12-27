@@ -1700,6 +1700,11 @@ export interface components {
             timeZone?: string | null;
             /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
             currency?: string | null;
+            /**
+             * @description When they last opened Keepsake (under HomersLab, when the edge last brought them; standalone, a request of their session), never the day, which would say who opened it before an anonymous question came: never (or not since Keepsake kept it; a child added without an account never opens it), recently (in the last 30 days) or longAgo. Only for admins; absent for anyone else
+             * @enum {unknown}
+             */
+            opened?: "never" | "recently" | "longAgo";
         };
         BirthdayInput: {
             /** @description A day that has come, YYYY-MM-DD */

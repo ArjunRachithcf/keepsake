@@ -16,8 +16,10 @@ export const person = sqliteTable('person', {
   role: text('role', { enum: ['admin', 'adult', 'kid'] }).notNull(),
   createdAt: text('created_at').notNull(),
   /**
-   * Under HomersLab, when the edge last brought this person (at most an hour off): the edge says nothing when someone
-   * leaves, so nobody it has not shown for 30 days is pushed (Gate surprise L5). Standalone: null.
+   * When this person last opened Keepsake (at most an hour off): under HomersLab when the edge last brought them, which
+   * is all Keepsake learns, since the edge says nothing when someone leaves, so nobody it has not shown for 30 days is
+   * pushed (Gate surprise L5); standalone, their session's last request (from slice 1.12; null before), where their
+   * sessions, idle after 7 days, decide pushes. Admins read it on Family settings. Null: not since.
    */
   lastSeenAt: text('last_seen_at'),
   /** Demoted from admin: still counts as one for passkey resets until then (Gate routes M1: no demote, reset, promote). */

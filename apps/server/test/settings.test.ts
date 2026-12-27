@@ -102,6 +102,8 @@ describe('what is accepted', () => {
     ['a field it does not have', { showAge: false }],
     ['a list in place of an object', []],
   ])('refused with 400 and nothing kept: %s', async (_n, body) => {
+    // Opened first: a request marks its person seen (slice 1.12), which a refusal does not undo.
+    await send('p_robin', 'GET', '/me/settings');
     const before = row('p_robin');
     const r = await send('p_robin', 'PATCH', '/me/settings', body);
     expect(r.statusCode, r.body).toBe(400);

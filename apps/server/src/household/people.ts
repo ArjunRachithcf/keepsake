@@ -163,6 +163,25 @@ export function setManagers(db: Db, kidId: string, managerIds: string[]): void {
  */
 /** How stale lastSeenAt may be before a request writes it again (one write an hour, not one a request). */
 const SEEN_EVERY_MS = 3_600_000;
+/**
+ * Marks someone seen by a request of theirs, at most once an hour: under HomersLab the edge's request, standalone their
+ * session's. Admins read it on Family settings, only as `openedOf` has it (slice 1.12). `p` is changed in place too.
+ */
+export function markSeen(db: Db, p: Person, now = new Date()): void {
+  if (p.lastSeenAt && now.getTime() - Date.parse(p.lastSeenAt) <= SEEN_EVERY_MS) return;
+  db.update(t.person).set({ lastSeenAt: now.toISOString() }).where(eq(t.person.id, p.id)).run();
+  p.lastSeenAt = now.toISOString();
+}
+/** How long ago someone may have last opened Keepsake and still read as having opened it lately: a month. */
+export const OPENED_LATELY_DAYS = 30;
+/**
+ * When someone last opened Keepsake, as the admins read it (slice 1.12): never, in the last 30 days, or longer ago;
+ * never the day. A day would say who opened Keepsake the day before an anonymous question arrived (ADR 0008).
+ */
+export function openedOf(p: Pick<Person, 'lastSeenAt'>, now = new Date()): 'never' | 'recently' | 'longAgo' {
+  if (!p.lastSeenAt) return 'never';
+  return now.getTime() - Date.parse(p.lastSeenAt) <= OPENED_LATELY_DAYS * 86_400_000 ? 'recently' : 'longAgo';
+}
 export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now = new Date()): Person {
   const existing = db.select().from(t.person).where(eq(t.person.externalId, id.externalId)).get();
   if (!existing) {
@@ -172,10 +191,7 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
     return getPerson(db, p.id)!;
   }
   // A request through the edge is the only sign Keepsake has that someone is still in the household (Gate surprise L5).
-  if (!existing.lastSeenAt || now.getTime() - Date.parse(existing.lastSeenAt) > SEEN_EVERY_MS) {
-    db.update(t.person).set({ lastSeenAt: now.toISOString() }).where(eq(t.person.id, existing.id)).run();
-    existing.lastSeenAt = now.toISOString();
-  }
+  markSeen(db, existing, now);
   // Before slice 0.5 a name nobody gave was stored as the English "Someone": it becomes empty, so it is read in each
   // reader's language. Only while the edge still gives none: a person it calls "Someone" keeps that name.
   const unnamedBefore = !id.name && existing.name === 'Someone';

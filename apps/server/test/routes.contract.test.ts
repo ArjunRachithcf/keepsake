@@ -200,8 +200,11 @@ describe('admins only, refused to anyone else (standalone)', () => {
     const { app } = await buildApp(standalone(), db, { webauthn: fakeWebAuthn() });
     const o = ops.find((x) => x.op.operationId === id)!;
     const req = request(o);
+    // Robin has opened Keepsake already: a request marks its person seen (slice 1.12), refused or not.
+    const cookie = sessionCookie(db, 'p_robin');
+    await app.inject({ method: 'GET', url: '/api/home', headers: { cookie } });
     const before = JSON.stringify([db.select().from(t.person).all(), db.select().from(t.manager).all(), db.select().from(t.passkey).all(), db.select().from(t.invite).all(), db.select().from(t.setting).all()]);
-    const res = await app.inject({ ...req, headers: { ...req.headers, cookie: sessionCookie(db, 'p_robin') } });
+    const res = await app.inject({ ...req, headers: { ...req.headers, cookie } });
     expect(res.statusCode, res.body).toBe(403);
     expectValid(o, 403, res.json());
     expect(JSON.stringify([db.select().from(t.person).all(), db.select().from(t.manager).all(), db.select().from(t.passkey).all(), db.select().from(t.invite).all(), db.select().from(t.setting).all()])).toBe(before);

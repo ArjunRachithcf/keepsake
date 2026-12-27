@@ -165,6 +165,13 @@ body.has-wallpaper { min-height: 100vh; min-height: 100dvh; }
 .ks-checks legend { padding: 0; margin-bottom: 6px; }
 .ks-checks-row { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .ks-check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+/* Family settings (slice 1.12): a person's row opens their page; a kid's parents and what is done from here sit under
+   it, in line with the name (a page's rows have no side padding, so the name starts after the avatar and its gap) */
+.ks-row-tools { display: grid; gap: 10px; padding: 0 var(--row-pad-x) 14px var(--sep-inset); }
+.ks-page .ks-row-tools { padding-inline: calc(var(--sep-inset) - var(--row-pad-x)) 0; }
+.ks-row-tools .ks-checks { gap: 2px; }
+.ks-row-tools legend { margin-bottom: 2px; font-weight: 600; }
+.ks-row-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ks-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
 .ks-switch-row { display: flex; align-items: center; gap: 12px; }
 .ks-switch-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }

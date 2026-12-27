@@ -122,6 +122,8 @@ describe('kept from whoever’s birthday it is', () => {
 
   it('nor when Robin is an admin', async () => {
     db.update(t.person).set({ role: 'admin' }).where(eq(t.person.id, 'p_robin')).run();
+    // Alex has opened Keepsake today already: an admin reads the day each person last opened it (slice 1.12).
+    await send('alex', 'GET', '/home');
     const before = await robinSees();
     await pick('alex', { hidden: true });
     expect(await robinSees()).toEqual(before);

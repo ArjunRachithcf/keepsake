@@ -247,7 +247,7 @@ function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: (
 /**
  * A kid's parents, for everyone who sees the kid's page (slice 1.8): who keeps the kid's list and says yes to what
  * others suggest, or, with none chosen, that the admins do; said as "you" to the reader who keeps the list, and to the
- * kid on their own page about "your list". Read-only here: admins choose them on the Household page, which an admin
+ * kid on their own page about "your list". Read-only here: admins choose them in Family settings, which an admin
  * reaches from here.
  */
 function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {

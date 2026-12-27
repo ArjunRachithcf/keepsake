@@ -5,12 +5,12 @@
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
+import { api, DEFAULT_EDGE_NAME, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
 import { currentZone, LANGUAGES } from '@keepsake/contracts';
 import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
 import { day, deviceZone, weekdayDate, zoneName } from './format';
 import { useFreshSignIn } from './fresh';
-import { roleLabel, useHousehold } from './household';
+import { HouseholdContext, roleLabel, useHousehold } from './household';
 import { choosePersonLanguage, language, locale, t, useLocale } from './i18n';
 import { Icon } from './icons';
 import { currentMotion, GLASS_LEVELS, MOTION_LEVELS, savedGlass, setGlass, setMotion, type GlassLevel, type MotionLevel } from './motion';
@@ -284,17 +284,35 @@ export async function leaveForSignOut(url: string, unsubscribe: () => Promise<vo
   go(url);
 }
 
+/**
+ * A kid is asked before signing out (slice 1.12; persona review 3.10, a kid on a shared tablet): coming back takes their
+ * passkey, or under HomersLab the edge's sign-in, which a parent may have to help with. Anyone else signs out at once.
+ */
+export function useKidSignOut(): () => Promise<boolean> {
+  const household = useContext(HouseholdContext)?.household;
+  const ask = useConfirm();
+  return async () => !household || household.me.role !== 'kid' || ask({
+    title: t('signOut.kidTitle'),
+    body: household.mode === 'standalone' ? t('signOut.kidBody') : t('signOut.kidBodyEdge', { edge: household.edgeName ?? DEFAULT_EDGE_NAME }),
+    confirm: t('signOut.kidYes'), dismiss: t('signOut.kidNo'),
+  });
+}
+
 /** HomersLab: Sign out, a plain link to the edge's sign-out (it works without the app's script too). */
 export function EdgeSignOut({ url }: { url: string }) {
   const [leaving, setLeaving] = useState(false);
+  const sure = useKidSignOut();
   return (
     <section className="ks-buttons" aria-label="Signing out">
       <a className="btn btn-block" href={url} aria-disabled={leaving || undefined} onClick={(e) => {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         if (leaving) return;
-        setLeaving(true);
-        void leaveForSignOut(url);
+        void sure().then((yes) => {
+          if (!yes) return;
+          setLeaving(true);
+          void leaveForSignOut(url);
+        });
       }}>{leaving ? 'Signing out…' : 'Sign out'}</a>
     </section>
   );
@@ -343,6 +361,7 @@ export function MotionPick() {
 /** Standalone: your passkeys (remove one: its sessions end; the last stays), another device, sign out, everywhere. */
 export function You({ onSignOut }: { onSignOut: () => void }) {
   const ask = useConfirm();
+  const sure = useKidSignOut();
   const freshly = useFreshSignIn();
   const [link, setLink] = useState<OneTimeLink | null>(null);
   const [keys, setKeys] = useState<Passkeys['passkeys']>([]);
@@ -383,7 +402,7 @@ export function You({ onSignOut }: { onSignOut: () => void }) {
           </ul>
         )}
         {error && <Notice kind="error">{error}</Notice>}
-        <button type="button" className="btn btn-block" onClick={onSignOut}>Sign out</button>
+        <button type="button" className="btn btn-block" onClick={() => void sure().then((yes) => { if (yes) onSignOut(); })}>Sign out</button>
         <button type="button" className="btn btn-destructive btn-block" onClick={() => void everywhere()}>Sign out everywhere</button>
       </section>
     </>

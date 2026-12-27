@@ -1,19 +1,20 @@
-// The household, for admins (spec §4, board 5b): the currency, the time zone (set on the server) and the name of the
-// household's place that clock times give (ADR 0017), the people (roles, kids' parents, one-time sign-in
-// links shown right under whom they are for, signing out and resetting passkeys; under HomersLab inviting someone at
-// the edge, when it gives its address), every guest link, and the sheet's one-time import. Removing someone is on
-// their own page (Family › their name › Remove).
+// Family settings, for admins (spec §4, board 5b; the path stays /household): the currency, the time zone (set on the
+// server) and the name of the household's place that clock times give (ADR 0017), the people (each row opens their
+// page and sums them up, with when they last opened Keepsake and, where an action is missing, why; kids' parents,
+// one-time sign-in links shown right under whom they are for, signing out and resetting passkeys; under HomersLab
+// inviting someone at the edge, when it gives its address), every guest link, and the sheet's one-time import.
+// Removing someone is on their own page, which their row opens.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type OneTimeLink, type PasskeyReset, type Person } from '../api';
+import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type Household, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
 import { batchClock, birthdayText, dateTime, day, fractionDigits, money, weekdayDate, zoneName } from '../format';
-import { roleLabel, useHousehold } from '../household';
+import { parentNames, roleLabel, useHousehold } from '../household';
 import { ImportWizard } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
-import { AddRow, Avatar, Check, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
+import { AddRow, Avatar, Check, Link, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 import { toast } from '../toast';
 import { locale, t, useLocale } from '../i18n';
 import { currencyOptions } from '../account';
@@ -36,6 +37,28 @@ export function currencyChange(n: number, before: string, after: string): string
   if (fractionDigits(before) === fractionDigits(after)) return t('currency.changeBody', { n });
   const x = 25 * 10 ** fractionDigits(before);
   return t('currency.changeBodyDigits', { n, before: money(x, before), after: money(x, after) });
+}
+
+/**
+ * The line under someone's name on Family settings (slice 1.12): "Kid · no account · Parents: Anne · birthday 3 May
+ * 2018". No account: standalone, no passkey yet; under HomersLab, a kid added here (the one person an admin may remove
+ * there, `canRemove`), whom the edge does not know.
+ */
+export function personSummary(p: Person, h: Pick<Household, 'me' | 'people' | 'mode'>): string {
+  const account = h.mode === 'standalone' ? t(p.signsIn ? 'settings.passkey' : 'settings.noAccount')
+    : p.role === 'kid' && p.canRemove ? t('settings.noAccount') : null;
+  const parents = p.role !== 'kid' ? null : p.managers.length ? t('parents.line', { names: parentNames(p.managers, h.me.id, h, t('parents.you')) }) : t('parents.none');
+  return [roleLabel(p), account, parents, p.birthday ? t('settings.birthday', { date: birthdayText(p.birthday) }) : null].filter(Boolean).join(' · ');
+}
+
+/**
+ * Why someone's row has no birthday button, in words that stay true when kids act alone (slice 1.12, before 4.6): a
+ * grown-up sets their own; a kid's parents set the kid's on the kid's page. Null where the reader sets it.
+ */
+export function birthdayWhy(p: Person, h: Pick<Household, 'me' | 'people'>): string | null {
+  if (p.setsBirthday) return null;
+  if (p.role !== 'kid') return t(p.birthday ? 'settings.birthdayTheirs' : 'settings.birthdayLater', { name: p.name });
+  return t('settings.birthdayParents', { kid: p.name, names: parentNames(p.managers, h.me.id, h, t('parents.you')), count: p.managers.length });
 }
 
 export function HouseholdPage() {
@@ -154,8 +177,8 @@ export function HouseholdPage() {
 
   return (
     <>
-      <TopLine back={{ to: '/family', label: 'Family' }} />
-      <PageHead title="Household" sub={`${household.people.length} ${household.people.length === 1 ? 'person' : 'people'}${links !== null ? `, ${links} guest ${links === 1 ? 'link' : 'links'}` : ''}. Only admins see this page.`} />
+      <TopLine back={{ to: '/family', label: t('tab.family') }} />
+      <PageHead title={t('family.settings')} sub={links === null ? t('settings.sub', { people: household.people.length }) : t('settings.subLinks', { people: household.people.length, links })} />
       {error && <Notice kind="error">{error}</Notice>}
 
       <div>
@@ -206,50 +229,72 @@ export function HouseholdPage() {
           )}
           <ul className="group glass"><AddRow label={t('child.title')} onClick={() => setChild(true)} /></ul>
           {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} edgeName={edge} />}
-          <ul className="group glass lead-md">
-            {household.people.map((p) => [
-              <li className={`row row-wrap${p.role === 'kid' ? ' is-top' : ''}`} key={p.id} data-row={p.id}>
-                <span className="row-lead"><Avatar id={p.id} name={p.name} /></span>
-                <span className="row-main">
-                  <span className="row-title">{p.id === me.id ? `${p.name} (you)` : p.name}</span>
-                  <span className="row-sub">{roleLabel(p)}{standalone ? (p.signsIn === false ? ' · no passkey yet' : ' · signs in with a passkey') : ''}</span>
-                  {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
-                  <span className="row-sub wrap">{p.birthday ? `Birthday ${birthdayText(p.birthday)}` : p.setsBirthday ? 'No birthday yet: add it for them' : 'Sets their birthday when they next open Keepsake'}</span>
-                  {p.role === 'kid' && (
-                    <fieldset className="ks-checks" style={{ marginTop: 10 }}>
-                      <legend className="row-sub wrap">Parents approve {p.name}’s wishes (none ticked: the admins)</legend>
-                      <span className="ks-checks-row">
-                        {grownUps.map((g) => (
-                          <Check key={g.id} label={g.id === me.id ? `${g.name} (you)` : g.name} checked={p.managers.includes(g.id)} onChange={(on) => void tickParent(p, g, on)} />
-                        ))}
-                      </span>
-                    </fieldset>
+          <ul className="group glass lead-md ks-people">
+            {household.people.map((p) => {
+              const why = birthdayWhy(p, household);
+              // what is done from here: a birthday the reader sets, and standalone a sign-in link, signing out, a reset
+              const signsOut = standalone && p.id !== me.id && p.signsIn === true;
+              const resets = standalone && p.signsIn === true && p.role !== 'admin';
+              const buttons = p.setsBirthday || (standalone && p.signsIn === false) || signsOut || resets;
+              return [
+                <li key={p.id} data-row={p.id}>
+                  {/* the row opens their page (Family › their name): removing them, and all else of theirs, is there */}
+                  <Link to={`/family/${p.id}`} className="row row-link">
+                    <span className="row-lead"><Avatar id={p.id} name={p.name} /></span>
+                    <span className="row-main">
+                      <span className="row-title">{p.id === me.id ? t('settings.you', { name: p.name }) : p.name}</span>
+                      <span className="row-sub wrap">{personSummary(p, household)}</span>
+                      {p.id !== me.id && p.opened && p.opened !== 'never' && <span className="row-sub wrap">{t('settings.opened', { when: p.opened })}</span>}
+                      {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
+                      {why && <span className="row-sub wrap">{why}</span>}
+                      {standalone && p.role === 'admin' && p.signsIn && <span className="row-sub wrap">{t('settings.adminRecovers')}</span>}
+                    </span>
+                    <Icon name="chevronRight" className="icon row-chev" />
+                  </Link>
+                  {(p.role === 'kid' || buttons) && (
+                    <div className="ks-row-tools">
+                      {p.role === 'kid' && (
+                        <fieldset className="ks-checks" aria-describedby={`${id}-${p.id}-parents`}>
+                          <legend>{t('parents.title')}</legend>
+                          <p className="row-sub wrap" id={`${id}-${p.id}-parents`}>{t('settings.parentsHint', { kid: p.name })}</p>
+                          <span className="ks-checks-row">
+                            {grownUps.map((g) => (
+                              <Check key={g.id} label={g.id === me.id ? t('settings.you', { name: g.name }) : g.name} checked={p.managers.includes(g.id)} onChange={(on) => void tickParent(p, g, on)} />
+                            ))}
+                          </span>
+                        </fieldset>
+                      )}
+                      {buttons && (
+                        <span className="ks-row-buttons">
+                          {p.setsBirthday && (p.birthday
+                            ? <button type="button" className="btn btn-sm" onClick={() => setBirthday(p)}>{t('person.changeBirthday')}<span className="sr-only"> ({p.name})</span></button>
+                            : <button type="button" className="btn btn-sm btn-primary" onClick={() => setBirthday(p)}>{p.id === me.id ? t('person.addYourBirthday') : t('person.addBirthday', { name: p.name })}</button>)}
+                          {standalone && <>
+                            {p.signsIn === false && (
+                              <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>
+                                {p.invite ? 'Make a new link' : 'Make a sign-in link'}<span className="sr-only"> for {p.name}</span>
+                              </button>
+                            )}
+                            {p.signsIn === false && p.invite && <button type="button" className="btn btn-sm btn-destructive" onClick={() => void cancelInvite(p)}>Cancel link<span className="sr-only"> ({p.name})</span></button>}
+                            {signsOut && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>Sign out their devices<span className="sr-only"> ({p.name})</span></button>}
+                            {resets && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>Reset passkeys<span className="sr-only"> ({p.name})</span></button>}
+                          </>}
+                        </span>
+                      )}
+                    </div>
                   )}
-                </span>
-                <span className="row-trail">
-                  {p.setsBirthday && <button type="button" className={`btn btn-sm${p.birthday ? '' : ' btn-primary'}`} onClick={() => setBirthday(p)}>{p.birthday ? 'Change birthday' : 'Add birthday'}<span className="sr-only"> ({p.name})</span></button>}
-                  {standalone && <>
-                    {p.signsIn === false && (
-                      <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>
-                        {p.invite ? 'Make a new link' : 'Make a sign-in link'}<span className="sr-only"> for {p.name}</span>
-                      </button>
-                    )}
-                    {p.signsIn === false && p.invite && <button type="button" className="btn btn-sm btn-destructive" onClick={() => void cancelInvite(p)}>Cancel link<span className="sr-only"> ({p.name})</span></button>}
-                    {p.id !== me.id && p.signsIn && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>Sign out their devices<span className="sr-only"> ({p.name})</span></button>}
-                    {p.signsIn && p.role !== 'admin' && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>Reset passkeys<span className="sr-only"> ({p.name})</span></button>}
-                  </>}
-                </span>
-              </li>,
-              under?.person === p.id && under.link ? (
-                <MadeLink key={`${p.id}-link`} indented title={`A one-time link for ${p.name}`} url={under.link.url}>
-                  <p>Send it to {p.name} yourself. It works once, until {weekdayDate(under.link.expiresAt)}.</p>
-                </MadeLink>
-              ) : under?.person === p.id && under.text ? (
-                <li key={`${p.id}-asked`} className="ks-made is-indented" role="status"><p>{under.text}</p></li>
-              ) : null,
-            ])}
+                </li>,
+                under?.person === p.id && under.link ? (
+                  <MadeLink key={`${p.id}-link`} indented title={`A one-time link for ${p.name}`} url={under.link.url}>
+                    <p>Send it to {p.name} yourself. It works once, until {weekdayDate(under.link.expiresAt)}.</p>
+                  </MadeLink>
+                ) : under?.person === p.id && under.text ? (
+                  <li key={`${p.id}-asked`} className="ks-made is-indented" role="status"><p>{under.text}</p></li>
+                ) : null,
+              ];
+            })}
           </ul>
-          <p className="group-foot">{standalone ? 'Remove someone from their own page: Family › their name › Remove.' : `Someone leaves the household in ${edge}. A child added here is removed from their own page.`}</p>
+          <p className="group-foot">{standalone ? t('settings.foot') : t('settings.footEdge', { edge })}</p>
         </Sec>
 
         <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; Stop ends one at once.">
