@@ -1,4 +1,4 @@
-// Signing in (standalone: passkeys only), the public welcome under HomersLab (/welcome, ADR 0014), and the one-time
+// Signing in (standalone: passkeys only), the public welcome under HomersLab (/welcome, ADR 0014 and 0020), and the one-time
 // links: the first admin's setup link (/setup#token) and an invite (/enrol#token). The token is read from the #fragment,
 // kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
 // on a desktop the words sit beside the card.
@@ -9,6 +9,7 @@ import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
 import { Logo } from '../logo';
 import { TextSizePick } from '../text-size';
+import { rich, t, useLocale, type MessageKey } from '../i18n';
 
 export function takeToken(): string | null {
   const t = location.hash.slice(1);
@@ -85,7 +86,7 @@ function AuthFrame({ badge, intro, children, foot }: { badge?: ReactNode; intro:
 
 const Host = () => <span className="pill"><span className="dot dot-green dot-sm" aria-hidden="true" /><span className="mono">{location.host}</span></span>;
 
-/** What Keepsake is, beside the card of every page before an account. */
+/** What Keepsake is, beside the sign-in card (the welcome's own, in the catalogue, is `WelcomeIntro`; this one joins it with 2.2). */
 const intro = (
   <>
     <h1>Wishes and celebrations for the family. <span className="ks-soft">The surprise stays a surprise.</span></h1>
@@ -93,20 +94,49 @@ const intro = (
   </>
 );
 
-/** What the welcome and the card under HomersLab say: the name is the household's (KEEPSAKE_EDGE_NAME), else Homeward. */
+/** What the card under HomersLab says to someone it signed in without a role: the name is the household's (KEEPSAKE_EDGE_NAME), else Homeward. */
 const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? DEFAULT_EDGE_NAME} signs you in; Keepsake has no sign-in of its own here.`;
 
 /**
- * The public welcome (ADR 0014): where HomersLab's edge sends someone who opens Keepsake signed out, instead of
+ * Where someone stands, as the edge's own pages and mails say it (ADR 0020): `?s=waiting` after asking to join,
+ * `approved` once let in, `invited` once an invitation made the account. Any other value, or none, is the plain welcome.
+ * Read by the page only: never sent to the server, and it grants nothing (anyone may type it).
+ */
+export type WelcomeState = 'waiting' | 'approved' | 'invited';
+export function welcomeState(search: string): WelcomeState | null {
+  const s = new URLSearchParams(search).get('s');
+  return s === 'waiting' || s === 'approved' || s === 'invited' ? s : null;
+}
+const STATE_WORDS: Record<WelcomeState, { title: MessageKey; text: MessageKey }> = {
+  waiting: { title: 'welcome.waitingTitle', text: 'welcome.waitingText' },
+  approved: { title: 'welcome.approvedTitle', text: 'welcome.approvedText' },
+  invited: { title: 'welcome.invitedTitle', text: 'welcome.invitedText' },
+};
+
+/** What Keepsake is, beside the welcome's card on a wide screen, in the page's language. */
+const WelcomeIntro = () => (
+  <>
+    <h1>{rich('welcome.introTitle', {}, { soft: (c) => <span key="soft" className="ks-soft">{c}</span> })}</h1>
+    <p>{t('welcome.introText')}</p>
+  </>
+);
+
+/**
+ * The public welcome (ADR 0014, 0020): where HomersLab's edge sends someone who opens Keepsake signed out, instead of
  * straight to its sign-in. It asks the server one thing, `/api/welcome` (a guest path: operator settings, nothing of the
- * household), and "Sign in" is a plain link to the edge's start of sign-in, never a fetch: the edge's flow needs the
- * whole page. Without the setting there is no button; standalone signs people in itself, so it goes to its sign-in.
- * Any failure, the edge's redirect of `/api/welcome` too, leaves the page where it is: going to the front door from here
- * could only bring it back here.
+ * household), and offers three doors: "Sign in with your {edge} account", a plain link to the edge's start of sign-in
+ * (never a fetch: the edge's flow needs the whole page); "New in the family?", a plain link to the edge's way to ask
+ * to join (`joinUrl`), or without one a word to ask for an invitation; and "Got a link from someone?", which says
+ * where a guest's link opens. The edge is named only in the sign-in button. `?s=` (`welcomeState`) swaps the doors for
+ * where someone stands. Without a sign-in address there is no button; standalone signs people in itself, so it goes to
+ * its sign-in. Any failure, the edge's redirect of `/api/welcome` too, leaves the page where it is: going to the front
+ * door from here could only bring it back here.
  */
 export function Welcome() {
+  useLocale();
   const [answer, setAnswer] = useState<WelcomeAnswer | null>(null);
   const [failed, setFailed] = useState(false);
+  const [state] = useState(() => welcomeState(location.search));
   useEffect(() => { document.title = tabTitle('Keepsake'); }, []);
   useEffect(() => {
     api<WelcomeAnswer>('/welcome').then((a) => {
@@ -114,25 +144,52 @@ export function Welcome() {
       else setAnswer(a);
     }, () => setFailed(true));
   }, []);
-  // The name of what signs people in comes with the answer (KEEPSAKE_EDGE_NAME). Until it comes the words are kept
-  // from view, so no other name shows first; offline, the page says it without a name.
-  const lede = answer ? signsYouIn(answer.edgeName) : 'Your household’s account signs you in; Keepsake has no sign-in of its own here.';
-  const waiting = !answer && !failed;
+  const words = state ? STATE_WORDS[state] : null;
+  const title = t(words ? words.title : 'welcome.title');
+  const lede = t(words ? words.text : 'welcome.lede');
+  // Someone waiting has nothing to sign in to yet: the button is there for once they are in, not the first thing to do.
+  const signIn = answer?.signInUrl ? (
+    <a className={state === 'waiting' ? 'btn btn-lg btn-block' : 'btn btn-primary btn-lg btn-block'} href={answer.signInUrl}>
+      {t('welcome.signIn', { edge: answer.edgeName ?? DEFAULT_EDGE_NAME })}
+    </a>
+  ) : null;
   return (
-    <AuthFrame intro={intro}>
-      <section className="glass-thick ks-auth-card is-hero" aria-labelledby="wl-h">
+    <AuthFrame intro={<WelcomeIntro />}>
+      <section className="glass-thick ks-auth-card is-hero ks-welcome" aria-labelledby="wl-h">
         <div className="ks-card-head">
           <div>
-            <h1 className="ks-auth-title ks-narrow" id="wl-h">Wishes and celebrations for the family</h1>
-            <h2 className="title ks-wide">Welcome</h2>
-            <p className="subhead ks-wide" style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</p>
+            <h1 className="ks-auth-title ks-narrow" id="wl-h">{words ? title : t('welcome.display')}</h1>
+            <h2 className="title ks-wide">{title}</h2>
+            <p className="subhead ks-wide">{lede}</p>
           </div>
         </div>
-        <p className="ks-auth-lede ks-narrow">What others get you stays a surprise. <span style={waiting ? { visibility: 'hidden' } : undefined}>{lede}</span></p>
-        {answer?.signInUrl && <a className="btn btn-primary btn-lg btn-block" href={answer.signInUrl}>Sign in</a>}
+        <p className="ks-auth-lede ks-narrow">{lede}</p>
+        {signIn}
         {/* Offline (the worker serves the kept page) or Keepsake not answering, which a page cannot tell apart reliably:
             the page stays, without a way on, and says one thing for both. */}
-        {failed && <Notice>Keepsake can’t be reached right now. Check you’re online, then try again.</Notice>}
+        {failed && <Notice>{t('welcome.offline')}</Notice>}
+        {/* The other two doors, once the answer says whether the edge takes newcomers (offline: only the link's). */}
+        {!state && (answer || failed) && (
+          <ul className="group ks-doors" aria-label={t('welcome.doors')}>
+            {answer && (
+              <li className="row">
+                <span className="row-lead"><Icon name="people" className="icon icon-md" /></span>
+                <span className="row-main">
+                  <span className="row-title wrap">{t('welcome.newTitle')}</span>
+                  <span className="row-sub wrap">{t(answer.joinUrl ? 'welcome.newText' : 'welcome.newAsk')}</span>
+                  {answer.joinUrl && <a className="btn ks-door" href={answer.joinUrl}>{t('welcome.join')}</a>}
+                </span>
+              </li>
+            )}
+            <li className="row">
+              <span className="row-lead"><Icon name="link" className="icon icon-md" /></span>
+              <span className="row-main">
+                <span className="row-title wrap">{t('welcome.linkTitle')}</span>
+                <span className="row-sub wrap">{t('welcome.linkText')}</span>
+              </span>
+            </li>
+          </ul>
+        )}
       </section>
     </AuthFrame>
   );

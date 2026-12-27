@@ -881,6 +881,16 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
    size (text-size.tsx) stays inside a 320 px phone instead of widening the card past the screen */
 .ks-auth .ks-auth-card .btn { max-width: 100%; height: auto; min-height: 44px; padding-block: 10px; line-height: 1.25; white-space: normal; overflow-wrap: break-word; text-align: center; }
 .ks-auth .ks-auth-card .btn-primary { min-height: 60px; margin-top: 10px; border-radius: 30px; font-size: 1.1875rem; }
+/* the welcome's newcomer door (SignIn.tsx, slice 1.11): its button sits under the door's words, as wide as its own
+   words, never the row's trailing control, so a long French label wraps inside a 320 px phone at the Larger text size */
+.ks-auth .ks-doors .row { align-items: flex-start; }
+.ks-auth .ks-doors .row-title { overflow-wrap: break-word; hyphens: auto; }
+.ks-auth .ks-doors .row-sub { margin-top: 2px; }
+.ks-auth .ks-auth-card .ks-door { justify-self: start; margin-top: 10px; border-radius: 22px; padding-inline: 20px; font-size: 1.0625rem; }
+/* beside the words on a wide screen the welcome's card is taller than they are, so centred it would rise into the
+   lilac cluster in its corner: its top stays where a short card's would be, its words below the balls at rest
+   (orbs.test.ts: the card from 252 px down), whatever the state shows */
+@media (min-width: 901px) { .ks-auth .ks-auth-card.ks-welcome { align-self: start; margin-top: 100px; } }
 .ks-auth .pill { height: auto; min-height: 32px; font-size: 0.875rem; background: rgba(255, 255, 255, 0.14); color: #FFFFFF; }
 .ks-auth .ks-auth-intro :is(.ks-soft, p:not(.ks-auth-display)) { color: var(--k-soft-on-deep); }
 .ks-auth .ks-auth-card .group { background: none; border-radius: 0; }

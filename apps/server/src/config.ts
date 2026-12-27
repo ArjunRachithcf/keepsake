@@ -82,6 +82,12 @@ export interface Config {
    */
   signInUrl: string | null;
   /**
+   * homerslab only: where the public welcome's "New in the family?" door goes (KEEPSAKE_JOIN_URL), the edge's own way
+   * to ask to join (ADR 0020). Checked like the three above; the same for every visitor. null: the door says to ask for
+   * an invitation, with no button.
+   */
+  joinUrl: string | null;
+  /**
    * homerslab only: the name people read for what signs them in (KEEPSAKE_EDGE_NAME), e.g. the household's own brand;
    * default "Homeward" (Homeward ADR 0022). Words only, never a machine name: the headers, the contract and the mode
    * keep HomersLab's. Checked strictly (`edgeNameOf`); in standalone it is the default and unused.
@@ -152,6 +158,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
   const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
   const signInUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_IN_URL');
+  const joinUrl = edgeUrl(env, mode, 'KEEPSAKE_JOIN_URL');
   const edgeName = edgeNameOf(env.KEEPSAKE_EDGE_NAME, mode);
   return {
     mode,
@@ -179,6 +186,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signOutUrl,
     inviteUrl,
     signInUrl,
+    joinUrl,
     edgeName,
   };
 }
@@ -204,7 +212,7 @@ function edgeNameOf(v: string | undefined, mode: Mode): string {
  * absolute https:// address without credentials. Never a control character, a space or a backslash anywhere, never
  * another scheme (javascript:, data:, http:). Unset or empty: null.
  */
-function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL' | 'KEEPSAKE_SIGN_IN_URL'): string | null {
+function edgeUrl(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_SIGN_OUT_URL' | 'KEEPSAKE_INVITE_URL' | 'KEEPSAKE_SIGN_IN_URL' | 'KEEPSAKE_JOIN_URL'): string | null {
   const v = env[key];
   if (v === undefined || v === '') return null;
   if (mode !== 'homerslab') throw new Error(`${key} is for homerslab mode only (standalone signs people in itself)`);

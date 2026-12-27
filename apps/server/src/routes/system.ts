@@ -1,5 +1,5 @@
-// Public: says only that the server runs, its version and mode, and the welcome's sign-in address (an operator setting,
-// ADR 0014; contracts/openapi.yaml, docs/security.md).
+// Public: says only that the server runs, its version and mode, and the welcome's addresses and the edge's name
+// (operator settings, ADR 0014 and 0020; contracts/openapi.yaml, docs/security.md).
 import type { Data } from '../data';
 import type { Router } from '../router';
 import { VERSION } from '../version';
