@@ -93,7 +93,14 @@ export function useRouter() {
     moved = true;
     change(from, to, (by) => { setPath(to, by); scrollTo({ top: 0 }); });
   }, []);
-  return { route: parse(path), path, arrival, go };
+  // Another page in this one's place (slice 1.7: a non-admin's /household is Family): the address changes, nothing
+  // moves and no entrance plays again, and Back skips the old address.
+  const replace = useCallback((to: string) => {
+    history.replaceState(null, '', to);
+    at = to;
+    setAt((was) => ({ path: to, arrival: was.arrival }));
+  }, []);
+  return { route: parse(path), path, arrival, go, replace };
 }
 
 export const Nav = createContext<(to: string) => void>(() => undefined);

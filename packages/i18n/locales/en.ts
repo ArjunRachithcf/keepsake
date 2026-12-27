@@ -195,6 +195,24 @@ const messages = {
   'parents.choose': 'Choose',
   'parents.changeLabel': 'Change {kid}’s parents on the Household page',
   'parents.chooseLabel': 'Choose {kid}’s parents on the Household page',
+  // Family (pages/Family.tsx, slice 1.7): the line under the title, or with nobody else here, the empty state and, for
+  // an admin, where people are added (<link> goes to Family settings)
+  'family.sub': 'Pick someone to see what they’d like. Next birthday first.',
+  'family.empty': 'Nobody else is here yet.',
+  'family.emptyAdmin': 'Add people in <link>Family settings</link>.',
+  // where someone who is not an admin lands after opening Family settings; {who} is some or none (no admin to ask),
+  // {names} the admins ("Anne or Robin")
+  'family.onlyAdmins': '{who, select, none {Only admins change family settings.} other {Only admins change family settings. Ask {names}.}}',
+  // the headings after the people: your own page, then what grown-ups manage
+  'family.you': 'You',
+  'family.manage': 'Manage',
+  // the row that adds a child, open to every grown-up (spec, 2026-12-25); {mode} is standalone (a Keepsake of its own,
+  // where a child may get a sign-in) or other
+  'family.addChildSub': '{mode, select, standalone {With or without their own phone} other {For their parents and legal guardians}}',
+  'family.settings': 'Family settings',
+  'family.settingsSub': 'People, parents, guest links and currency',
+  // the add-child form's title (child.tsx), on the Family row that opens it too
+  'child.title': 'Add a child',
   // "Which list is it for?" on a person's page offers the lists with a wish and their own days; this shows the rest
   'wishForm.otherList': 'More lists…',
 

@@ -2,7 +2,7 @@
 // of anything wider), and the account; the sign-in and the one-time links before them. A screen never calls the network
 // beyond Keepsake's own API.
 import { setTimeZone } from './format';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { AddingProvider, PlusButton, useAdding } from './adding';
 import { api, message, type AuthSession, type Household } from './api';
 import { HouseholdContext } from './household';
@@ -40,7 +40,7 @@ export function App() {
 
 function Keepsake() {
   useLocale();
-  const { route, path, arrival, go } = useRouter();
+  const { route, path, arrival, go, replace } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -62,6 +62,12 @@ function Keepsake() {
   // Nobody signed in (a sign-out, an ended session): the last person's language and kid register go with them.
   useEffect(() => { if (session && !session.signedIn) void signedOutLanguage(); }, [session]);
   useKeepSubscription(session?.signedIn && !open ? household?.me.id ?? null : null);
+  // Family settings are the admins' (slice 1.7): anyone else who opens /household lands on Family, at /family, which
+  // says whom to ask. The line goes once they move on.
+  const notAdmin = route.tab === 'household' && household !== null && household.me.role !== 'admin';
+  const [askAdmin, setAskAdmin] = useState(false);
+  useLayoutEffect(() => { if (notAdmin) { setAskAdmin(true); replace('/family'); } }, [notAdmin, replace]);
+  useEffect(() => { if (path !== '/family' && path !== '/household') setAskAdmin(false); }, [path]);
 
   const signedIn = (s: AuthSession) => { setSession(s); go('/'); };
   const signOut = async () => {
@@ -88,19 +94,20 @@ function Keepsake() {
     return <HouseholdContext.Provider value={{ household, reload }}><AskBirthday onSignOut={household.mode === 'standalone' ? () => void signOut() : undefined} /></HouseholdContext.Provider>;
   }
 
-  const admin = household.me.role === 'admin';
+  const shown: Route = notAdmin ? { tab: 'family' } : route;
   return (
     <Nav.Provider value={go}>
       <HouseholdContext.Provider value={{ household, reload }}>
         <AccountContext.Provider value={() => setAccount(true)}>
           <a className="skip" href="#main">{t('shell.skip')}</a>
           <AddingProvider>
-            <Bar route={route} onAccount={() => setAccount(true)} />
-            <main id="main" className={`ks-page vt-screen${route.tab === 'household' || (route.tab === 'celebrations' && !route.celebration) ? ' is-plain' : ''}`} key={path} data-arrive={arrival}>
-              {route.tab === 'wishes' && <MyWishes list={route.list} />}
-              {route.tab === 'family' && (route.person ? <Person key={route.person} id={route.person} /> : <Family />)}
-              {route.tab === 'household' && (admin ? <HouseholdPage /> : <Family />)}
-              {route.tab === 'celebrations' && (route.celebration ? <CelebrationView key={route.celebration} id={route.celebration} /> : <Celebrations />)}
+            <Bar route={shown} onAccount={() => setAccount(true)} />
+            {/* keyed by the page shown, so Family stays as it is when a non-admin's /household becomes /family */}
+            <main id="main" className={`ks-page vt-screen${shown.tab === 'household' || (shown.tab === 'celebrations' && !shown.celebration) ? ' is-plain' : ''}`} key={notAdmin ? '/family' : path} data-arrive={arrival}>
+              {shown.tab === 'wishes' && <MyWishes list={shown.list} />}
+              {shown.tab === 'family' && (shown.person ? <Person key={shown.person} id={shown.person} /> : <Family askAdmin={askAdmin || notAdmin} />)}
+              {shown.tab === 'household' && <HouseholdPage />}
+              {shown.tab === 'celebrations' && (shown.celebration ? <CelebrationView key={shown.celebration} id={shown.celebration} /> : <Celebrations />)}
             </main>
           </AddingProvider>
           <AccountSheet open={account} onClose={() => setAccount(false)} onSignOut={household.mode === 'standalone' ? signOut : undefined} />

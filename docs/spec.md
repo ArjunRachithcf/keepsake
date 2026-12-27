@@ -223,6 +223,13 @@ then a block of colour per list with its number; each list is a page (`/wishes/<
 gifts received and given. Family is a block per person, whoever has their own day next first. Violet is someone's own
 day, the teals are shared celebrations and any time.
 
+2026-12-27 (slice 1.7): Family's line says what it is for ("Pick someone to see what they'd like. Next birthday
+first."); with nobody else in the household it says so, and tells an admin people are added in Family settings. The
+people's blocks take violet, teal and deep teal in turn; the soft teal is only ever the reader's own. After the people,
+under headings of their own, come "You" (one's own page) and, for grown-ups, "Manage": "Add a child" for every
+grown-up (2026-12-25) and, for admins, Family settings (`/household`). Someone who is not an admin and opens
+`/household` lands on Family, at `/family`, which says only admins change family settings and names whom to ask.
+
 Decided by default (open to change): a giver chooses, per gift, whether the person learns their name after the
 celebration (for thank-yous); exclusions are seen by the host only; the reveal date is the host's choice, "never" by
 default.
