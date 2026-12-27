@@ -17,6 +17,17 @@ import { Chips } from '../src/ui';
 import { all, selectors, type Rule } from './css-rules';
 
 const inAt = (r: Rule, re: RegExp) => r.at.some((a) => re.test(a));
+/** A shorthand's values, split at its own spaces (not those inside calc(), var() or env()). */
+const values = (v: string) => {
+  const out: string[] = [];
+  let depth = 0, word = '';
+  for (const ch of v.trim()) {
+    if (ch === '(') depth++; else if (ch === ')') depth--;
+    if (/\s/.test(ch) && !depth) { if (word) out.push(word); word = ''; } else word += ch;
+  }
+  if (word) out.push(word);
+  return out;
+};
 const decl = (body: string, prop: string) => new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim();
 
 describe('the plus below about 1000 px', () => {
@@ -259,7 +270,18 @@ describe('logical properties (slice 0.7)', () => {
       expect(r.body, r.sel).not.toMatch(/(^|[;\s])((margin|padding)-(left|right)|left|right)\s*:/);
       expect(r.body, r.sel).not.toMatch(/text-align:\s*(left|right)/);
       expect(r.body, r.sel).not.toMatch(/border-(top|bottom)-(left|right)-radius/);
+      // a four-value shorthand with another right than left puts the inline start on the physical left (slice 1.12
+      // review); the safe-area insets are the device's own edges
+      for (const m of r.body.matchAll(/(?:^|;)\s*(margin|padding)\s*:\s*([^;]+)/g)) {
+        const v = values(m[2]!);
+        if (v.length === 4 && v[1] !== v[3] && !/safe-area-inset-(left|right)/.test(m[2]!)) expect.fail(`${r.sel}: ${m[1]}: ${m[2]}`);
+      }
     }
+  });
+  it('catches a four-value shorthand with another right than left, and lets a symmetric one or a calc() through', () => {
+    expect(values('0 var(--row-pad-x) 14px var(--sep-inset)')).toEqual(['0', 'var(--row-pad-x)', '14px', 'var(--sep-inset)']);
+    expect(values('calc(14px + env(safe-area-inset-top)) 16px 8px')).toHaveLength(3);
+    expect(values('1px calc(2px + 3px) 4px calc(2px + 3px)')).toEqual(['1px', 'calc(2px + 3px)', '4px', 'calc(2px + 3px)']);
   });
   it('slides a switch on toward the inline end in a right-to-left language too', () => {
     expect(all.some((r) => r.sel === '.ks-full .switch:checked:dir(rtl)::after' && /translateX\(-24px\)/.test(r.body))).toBe(true);

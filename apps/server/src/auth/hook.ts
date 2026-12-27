@@ -7,7 +7,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import { refusal } from '../errors';
-import { getPerson, syncHomersLabPerson, type Person } from '../household/people';
+import { getPerson, markSeen, syncHomersLabPerson, type Person } from '../household/people';
 import { resolveIdentity } from '../identity';
 import { SESSION_COOKIE, liveSession, type Session } from './sessions';
 import { GUEST_COOKIE, LINK_HEADER, endGuestSession, endedOn, liveGuest, mayOpenAsGuest, type GuestLink } from '../guests/guests';
@@ -35,7 +35,10 @@ export function callerOf(cfg: Config, db: Db, req: FastifyRequest): Caller | 'no
   }
   const s = liveSession(db, req.cookies?.[SESSION_COOKIE]);
   const p = s ? getPerson(db, s.personId) : undefined;
-  return s && p ? { person: p, via: 'session', session: s } : null;
+  if (!s || !p) return null;
+  // When they last opened Keepsake, for the admins (slice 1.12); their sessions still decide who is pushed.
+  markSeen(db, p);
+  return { person: p, via: 'session', session: s };
 }
 
 export function authHook(cfg: Config, db: Db) {

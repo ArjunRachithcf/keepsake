@@ -10,7 +10,7 @@ import { t } from './i18n';
 import { Check, Level, MadeLink, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
 
 export function AddChild({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (id: string) => void }) {
-  return <Sheet full title="Add a child" open={open} onClose={onClose}>{open && <ChildForm onAdded={onAdded} />}</Sheet>;
+  return <Sheet full title={t('child.title')} open={open} onClose={onClose}>{open && <ChildForm onAdded={onAdded} />}</Sheet>;
 }
 
 function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
@@ -70,15 +70,17 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
   return (
     <form className="ks-steps" onSubmit={submit} noValidate>
       <div className="ks-step">
-        <h3 className="ks-step-title">Add a child</h3>
+        {/* one title (slice 1.7): the sheet's heading, which names the dialog, says it to a screen reader; this is it on the screen */}
+        <p className="ks-step-title" aria-hidden="true">{t('child.title')}</p>
         <p className="ks-step-sub">Only for their parents and legal guardians.</p>
         <label className="ks-step-label" htmlFor={`${id}-name`}>Name</label>
         <input className="ks-box" id={`${id}-name`} value={name} maxLength={60} autoComplete="off" onChange={(e) => { setName(e.target.value); setError(null); }} />
         <div className="ks-child-born" role="group" aria-label="When they were born">
           <BirthdayBoxes value={born} onChange={(b) => { setBorn(b); setError(null); }} hint="It becomes a celebration every year." />
         </div>
-        <p className="ks-step-label" id={`${id}-yes`}>Who says yes to their wishes?</p>
+        <p className="ks-step-label" id={`${id}-yes`}>{t('parents.title')}</p>
         <div className="ks-child-yes" role="group" aria-labelledby={`${id}-yes`}>
+          {/* whoever adds a child is one of their parents: a ticked box like the others', that cannot be unticked */}
           <Check label={t('person.you')} checked disabled onChange={() => undefined} />
           {grownUps.map((g) => <Check key={g.id} label={g.name} checked={others.includes(g.id)} onChange={(on) => setOthers(on ? [...others, g.id] : others.filter((o) => o !== g.id))} />)}
         </div>

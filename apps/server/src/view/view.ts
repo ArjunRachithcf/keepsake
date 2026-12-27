@@ -23,7 +23,7 @@ import { languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
-import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, placeName, type Person } from '../household/people';
+import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
@@ -221,6 +221,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
     // Their language, zone and currency (slice 0.2): to themselves, whoever keeps them and the admins; absent for anyone else.
     ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency } : {}),
+    // When they last opened Keepsake (slice 1.12), never the day: to the admins only, for Family settings; absent for
+    // anyone else.
+    ...(viewer.role === 'admin' ? { opened: openedOf(p, instant) } : {}),
   });
 
   /**

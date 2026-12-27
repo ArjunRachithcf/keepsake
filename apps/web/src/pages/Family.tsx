@@ -1,18 +1,21 @@
 // Family (spec §4): a block per person, whoever celebrates next first and largest, with how many wishes they have and
-// how many wait for your yes. You come last (your sizes and likes are on your page). Admins reach the Household here.
+// how many wait for your yes. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
+// "Manage": adding a child, and for admins Family settings.
 import { useEffect, useRef, useState } from 'react';
 import { useAdding } from '../adding';
-import { api, type Celebration, type Home, type Person, type PersonPage } from '../api';
+import { api, DEFAULT_EDGE_NAME, type Celebration, type Home, type Person, type PersonPage } from '../api';
 import { AddChild } from '../child';
 import { Icon } from '../icons';
 import { useGo } from '../router';
-import { Block, comingLine, isOwnDay, Strip, type Tone } from '../blocks';
+import { Block, comingLine, isOwnDay, type Tone } from '../blocks';
+import { eitherOf } from '../format';
 import { decidersOf, parentNames, useHousehold } from '../household';
-import { t } from '../i18n';
-import { usePageTitle } from '../ui';
+import { rich, t } from '../i18n';
+import { Group, Link, Notice, usePageTitle } from '../ui';
 import { knownWishes } from '../wish';
 
-const TONES: Tone[] = ['violet', 'teal', 'deep', 'soft'];
+/** Everyone else's colours, in turn; never `soft`, which is yours (your page, the account's "About you"). */
+export const TONES: Tone[] = ['violet', 'teal', 'deep'];
 const SIZES = [96, 64, 48, 38];
 
 /** Someone's next day: their own (a birthday) if one is coming, else the next celebration they are in. */
@@ -34,10 +37,11 @@ export function inOrder(people: Person[], upcoming: Celebration[]): Person[] {
 /** The colour of someone's block, and so of their page: soft for yourself. */
 export function toneOf(id: string, me: string, people: Person[], upcoming: Celebration[]): Tone {
   const i = inOrder(people.filter((p) => p.id !== me), upcoming).findIndex((p) => p.id === id);
-  return i < 0 ? 'soft' : TONES[i % 4]!;
+  return i < 0 ? 'soft' : TONES[i % TONES.length]!;
 }
 
-export function Family() {
+/** `askAdmin`: they opened Family settings, which are the admins' (App.tsx), so the page says whom to ask. */
+export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const { household, me } = useHousehold();
   const { added } = useAdding();
   const [upcoming, setUpcoming] = useState<Celebration[] | null>(() => familySeen(me.id)?.upcoming ?? null);
@@ -46,7 +50,7 @@ export function Family() {
   const [adding, setAdding] = useState(false);
   const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
-  usePageTitle('Family', h1);
+  usePageTitle(t('tab.family'), h1);
   const others = household.people.filter((p) => p.id !== me.id);
   const ids = others.map((p) => p.id).join(' ');
   useEffect(() => {
@@ -81,22 +85,39 @@ export function Family() {
       p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');
   };
+  const admin = me.role === 'admin';
+  const admins = household.people.filter((p) => p.role === 'admin').map((p) => p.name);
+  const chev = <Icon name="chevronRight" className="icon row-chev" />;
   return (
     <>
       <header className="ks-plain-head">
-        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>Family</h1>
-        <p className="ks-step-sub">{others.length ? 'Whoever celebrates next is the biggest.' : 'Nobody else is here yet.'}</p>
+        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>{t('tab.family')}</h1>
+        <p className="ks-step-sub">{t(others.length ? 'family.sub' : 'family.empty')}</p>
+        {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', { how: household.mode !== 'standalone' && !household.inviteUrl ? 'edge' : 'other', edge: household.edgeName ?? DEFAULT_EDGE_NAME }, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
+        {askAdmin && <Notice>{t('family.onlyAdmins', { who: admins.length ? 'some' : 'none', names: eitherOf(admins) })}</Notice>}
       </header>
-      {upcoming && <nav className="ks-blocks is-people" aria-label="The family">
-        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % 4]!} large={p.name} sub={sub(p) || (p.role === 'kid' ? 'Kid' : 'Grown-up')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
-        {me.role !== 'kid' && (
-          <button type="button" className="ks-add-child" onClick={() => setAdding(true)}>
-            <Icon name="plus" /><span><b>Add a child</b>{household.mode === 'standalone' ? 'With or without their own phone' : 'For their parents and legal guardians'}</span>
-          </button>
-        )}
-        {me.role === 'admin' && <Strip to="/household" tone="deep" title="Household: people, links and roles" />}
-        <Strip to={`/family/${me.id}`} tone="soft" title="You: your sizes and likes" />
+      {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label="The family">
+        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % TONES.length]!} large={p.name} sub={sub(p) || (p.role === 'kid' ? 'Kid' : 'Grown-up')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
       </nav>}
+      {/* after a gap, under headings of their own, so "You" no longer reads as one more person, and clear of the tab bar */}
+      {upcoming && <div className="ks-family-more">
+        <Group title={t('family.you')}>
+          <li><Link to={`/family/${me.id}`} className="row row-link">
+            <span className="row-main"><span className="row-title">{t('account.aboutYou')}</span><span className="row-sub wrap">{t('account.aboutYouSub')}</span></span>{chev}
+          </Link></li>
+        </Group>
+        {me.role !== 'kid' && (
+          <Group title={t('family.manage')}>
+            {/* every grown-up may add a child (spec, 2026-12-25), so it stays here for all of them */}
+            <li><button type="button" className="row row-link" onClick={() => setAdding(true)}>
+              <span className="row-main"><span className="row-title">{t('child.title')}</span><span className="row-sub wrap">{t('family.addChildSub', { mode: household.mode === 'standalone' ? 'standalone' : 'other' })}</span></span>{chev}
+            </button></li>
+            {admin && <li><Link to="/household" className="row row-link">
+              <span className="row-main"><span className="row-title">{t('family.settings')}</span><span className="row-sub wrap">{t('family.settingsSub')}</span></span>{chev}
+            </Link></li>}
+          </Group>
+        )}
+      </div>}
       <AddChild open={adding} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); go(`/family/${id}`); }} />
     </>
   );

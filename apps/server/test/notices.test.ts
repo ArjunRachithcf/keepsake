@@ -497,6 +497,9 @@ describe('an answer tells its asker, and nobody else', () => {
 describe('"Remind me" is its owner\'s alone', () => {
   it('only the one who set it sees it; never about oneself; everyone else\'s answers are as with none', async () => {
     const [a, none] = [await home(), await home()];
+    // Quinn and Robin open Keepsake in both homes, which the admins read from the next Monday (slice 1.12): the homes
+    // differ only in the reminders.
+    for (const who of ['quinn', 'robin'] as const) await ok(as(none, who).get('/api/people/p_mia'));
     await ok(as(a, 'quinn').send('PUT', '/api/people/p_mia/reminder', { days: 3 }));
     await ok(as(a, 'robin').send('PUT', '/api/people/p_mia/reminder', { days: 10 }));
     expect((await as(a, 'quinn').get('/api/people/p_mia')).json().reminder).toBe(3);

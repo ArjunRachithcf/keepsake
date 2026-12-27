@@ -178,23 +178,78 @@ const messages = {
   'parents.line': 'Parents: {names}',
   'parents.you': 'you',
   'parents.none': 'No parents chosen yet',
-  'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
+  'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents in Family settings.',
   'parents.footNone': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps {kid}’s list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
   // the same, said to the kid on their own page; {names} is "Anne and Robin"
   'parents.footOwn': '{who, select, parent {{names} keeps your list and says yes to the wishes others suggest.} other {{names} keep your list and say yes to the wishes others suggest.}}',
   'parents.footNoneOwn': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
   // the same, said to a reader who keeps the list themselves (a parent, or with none chosen an admin); {others} is none
   // or some, {names} the other keepers ("Robin", "Robin and Léo")
-  'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents on the Household page.',
+  'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents in Family settings.',
   'parents.footNoneKeeper': '{others, select, none {Until parents are chosen, you keep {kid}’s list and say yes to the wishes others suggest.} other {Until parents are chosen, you and {names} keep {kid}’s list and say yes to the wishes others suggest.}}',
   // parents were chosen, but none of them is a grown-up any more: nobody keeps the list until an admin chooses again
   'parents.noneLeft': 'No parents at the moment',
-  'parents.footNoneLeft': 'Admins choose parents on the Household page.',
-  // an admin's button beside the title, to the Household page; the label is its whole name for a screen reader
+  'parents.footNoneLeft': 'Admins choose parents in Family settings.',
+  // an admin's button beside the title, to Family settings; the label is its whole name for a screen reader
   'parents.change': 'Change',
   'parents.choose': 'Choose',
-  'parents.changeLabel': 'Change {kid}’s parents on the Household page',
-  'parents.chooseLabel': 'Choose {kid}’s parents on the Household page',
+  'parents.changeLabel': 'Change {kid}’s parents in Family settings',
+  'parents.chooseLabel': 'Choose {kid}’s parents in Family settings',
+  // Family (pages/Family.tsx, slice 1.7): the line under the title, or with nobody else here, the empty state and, for
+  // an admin, where people are added (<link> goes to Family settings)
+  'family.sub': 'Pick someone to see what they’d like. Next birthday first.',
+  'family.empty': 'Nobody else is here yet.',
+  // for an admin alone here: {how} is edge (under HomersLab with no invitation address, where grown-ups come from the
+  // edge {edge} and Family settings can only add children) or other; <link> goes to Family settings
+  'family.emptyAdmin': '{how, select, edge {Grown-ups appear here once they sign in with {edge}. Add children in <link>Family settings</link>.} other {Add people in <link>Family settings</link>.}}',
+  // where someone who is not an admin lands after opening Family settings; {who} is some or none (no admin to ask),
+  // {names} the admins ("Anne or Robin")
+  'family.onlyAdmins': '{who, select, none {Only admins change family settings.} other {Only admins change family settings. Ask {names}.}}',
+  // the headings after the people: your own page, then what grown-ups manage
+  'family.you': 'You',
+  'family.manage': 'Manage',
+  // the row that adds a child, open to every grown-up (spec, 2026-12-25); {mode} is standalone (a Keepsake of its own,
+  // where a child may get a sign-in) or other
+  'family.addChildSub': '{mode, select, standalone {With or without their own phone} other {For their parents and legal guardians}}',
+  'family.settings': 'Family settings',
+  'family.settingsSub': 'People, parents, guest links and currency',
+  // the add-child form's title (child.tsx), on the Family row that opens it too
+  'child.title': 'Add a child',
+  // Family settings (pages/HouseholdPage.tsx, slice 1.12): under the title, how many people and, once known, how many
+  // guest links still stand
+  'settings.sub': '{people, plural, one {# person} other {# people}}. Only admins see this page.',
+  'settings.subLinks': '{people, plural, one {# person} other {# people}}, {links, plural, one {# guest link} other {# guest links}}. Only admins see this page.',
+  // a person's row, which opens their page: their name, then one line "Kid · no account · Parents: Anne · birthday 3 May 2018"
+  'settings.you': '{name} (you)',
+  'settings.noAccount': 'no account',
+  'settings.passkey': 'signs in with a passkey',
+  'settings.birthday': 'birthday {date}',
+  // when they last opened Keepsake, as the server says it (never a day): recently is a visit in the 4 whole weeks
+  // before this week, judged as of Monday (a visit this week counts from next Monday); never shows nothing
+  'settings.opened': '{when, select, recently {Opened Keepsake in the last month} longAgo {Had not opened Keepsake in the month before this week} other {}}',
+  // why a row has no birthday button, in words that stay true when kids act alone (4.6): a grown-up's birthday is
+  // theirs; a kid's is changed on the kid's page, naming no one who changes it (the kid may, and the parents listed
+  // just before it); where every parent chosen has since become a kid, no grown-up may until parents are chosen again
+  'settings.birthdayTheirs': '{name} sets their own birthday.',
+  'settings.birthdayLater': '{name} adds their birthday when they next open Keepsake.',
+  'settings.birthdayFirst': '{name} adds their birthday once they sign in.',
+  'settings.birthdayParents': '{kid}’s birthday is changed on {kid}’s page.',
+  'settings.birthdayNoParents': 'No grown-up can change {kid}’s birthday until parents are chosen again.',
+  // why an admin's row has no "Reset passkeys" (standalone)
+  'settings.adminRecovers': 'An admin who loses every device gets back in on the server, with keepsake recover.',
+  // under the "Parents" ticks of a kid's row
+  'settings.parentsHint': 'They keep {kid}’s list and say yes to the wishes others suggest. With none ticked, the admins do.',
+  // under the people: removing someone is on their own page, which their row opens; {edge} is what signs people in
+  // under HomersLab
+  'settings.foot': 'Open someone to remove them: it is on their own page.',
+  'settings.footEdge': 'Someone leaves the family in {edge}. Open a child added here to remove them.',
+  // asked before a kid signs out (account.tsx, slice 1.12; the kid register only): standalone they come back with
+  // their passkey, under HomersLab with {edge}
+  'signOut.kidTitle': 'Sign out of Keepsake?',
+  'signOut.kidBody': 'To come back, you need your passkey. A parent can help you sign in again.',
+  'signOut.kidBodyEdge': 'To come back, you sign in with {edge} again. A parent can help you.',
+  'signOut.kidYes': 'Sign out',
+  'signOut.kidNo': 'Stay signed in',
   // "Which list is it for?" on a person's page offers the lists with a wish and their own days; this shows the rest
   'wishForm.otherList': 'More lists…',
 

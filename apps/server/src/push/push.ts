@@ -297,7 +297,8 @@ export class Pusher {
     this.heldBack.clear();
     const people = this.db.select().from(t.pendingPush).all().map((p) => p.personId);
     // Someone the edge has not brought for CONFIRM_DAYS (HomersLab: it never says who left) is pushed no more (Gate
-    // surprise L5); their rows go as if pushed. Standalone people have no lastSeenAt: their sessions decide.
+    // surprise L5); their rows go as if pushed. Standalone, their sessions decide: one idle for 7 days ends, and its
+    // device's subscription with it, long before lastSeenAt is 30 days old.
     const gone = new Set(this.db.select({ id: t.person.id }).from(t.person)
       .where(lt(t.person.lastSeenAt, new Date(now - CONFIRM_DAYS * DAY).toISOString())).all().map((p) => p.id));
     const subs = this.db.select().from(t.pushSubscription).where(inArray(t.pushSubscription.personId, people)).all().filter((s) => !gone.has(s.personId));
