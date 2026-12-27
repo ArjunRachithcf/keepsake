@@ -42,7 +42,7 @@ import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { NEW_DAYS, noticesOf, type Notice } from '../notices/notices';
-import { nextReminder } from '../jobs/morning';
+import { MAX_REMIND_DAYS, nextReminder } from '../jobs/morning';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
@@ -509,12 +509,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         return c ? [{ ...base, celebration: c, opensAt }] : [];
       }
       // `on` is the day the celebration comes, as the viewer knows it (the notice is kept on the day it was told, slice
-      // 1.6; one kept before that release holds the celebration's day itself, which this finds again).
+      // 1.6; one kept before that release holds the celebration's day itself, which this finds again). A celebration
+      // moved since to a day before the notice was told, or further on than any lead, is no longer the time it told:
+      // dropped, rather than read as a year on (slice 1.6 review); the batch tells its new day in its time.
       case 'remind': {
         const c = getCelebration(db, n.subjectId);
         const cr = celebrationRef(n.subjectId);
-        return c && cr && !(n.aboutId && sealedFor(n.aboutId))
-          ? [{ ...base, celebration: cr, person: n.aboutId ? ref(n.aboutId) : null, on: nextDay(asSeenBy(db, c, viewer.id), n.day) }] : [];
+        const on = c ? nextDay(asSeenBy(db, c, viewer.id), n.day) : null;
+        return c && cr && on && on >= n.day && daysBetween(n.day, on) <= MAX_REMIND_DAYS && !(n.aboutId && sealedFor(n.aboutId))
+          ? [{ ...base, celebration: cr, person: n.aboutId ? ref(n.aboutId) : null, on }] : [];
       }
       // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so.
       case 'day_asked': case 'day_set': {
@@ -785,7 +788,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** The viewer's own "Remind me" about someone, and when it next tells them (slice 1.6); nothing while it is off. */
     reminder: (personId: string): Viewed<api.Reminder> => {
       const days = reminderFor(personId);
-      const n = days === null ? null : nextReminder(db, cfg, instant, viewer.id, personId, days);
+      const n = days === null ? null : nextReminder(db, cfg, instant, viewer.id, personId, days, (id) => !sealedFor(id));
       const c = n ? celebrationRef(n.celebrationId) : null;
       return answer({ days, next: n && c ? { celebration: c, date: n.date, on: n.on, at: n.at.toISOString() } : null });
     },

@@ -19,6 +19,7 @@ import { ACCOUNT, NoticesGroup, noticeText, RemindMe } from '../src/notify';
 import { Unwrap } from '../src/unwrap';
 import { parse, pathOf } from '../src/router';
 import { currentToast, dismissToast } from '../src/toast';
+import { fromZoned, setTimeZone } from '../src/format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -219,6 +220,26 @@ describe('"Remind me" says when, and how it comes', () => {
     await wait(10);
     await choose('3');
     expect(document.body.textContent).toContain('Léo has no celebration coming, so no reminder is due yet.');
+  });
+
+  it('today\'s batch due and not run yet (the server says it comes now): "shortly", never 08:00 already past (PR #58 review)', async () => {
+    answers['/push'] = { available: true, publicKey: 'k' };
+    // The household's zone known, and this device's own (one clock in the line, wherever the tests run).
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    setTimeZone(here);
+    const batch = fromZoned('2026-12-17T08:00', here);
+    try {
+      answers['/people/p_leo/reminder'] = { days: 14, next: { celebration: { id: 'c_x', name: 'Christmas' }, date: '2026-12-24', on: '2026-12-17', at: new Date(Date.parse(batch) + 2 * 3_600_000).toISOString() } };
+      remindMe();
+      await wait(10);
+      await choose('14');
+      expect(document.body.textContent).toContain('The next reminder comes shortly, for Christmas on 24 December.');
+      expect(document.body.textContent).not.toContain('08:00, for');
+      // At the hour itself, as the server says when the batch is still to come: the hour.
+      answers['/people/p_leo/reminder'] = { days: 7, next: { celebration: { id: 'c_x', name: 'Christmas' }, date: '2026-12-24', on: '2026-12-17', at: batch } };
+      await choose('7');
+      expect(document.body.textContent).toContain('The next reminder comes on 17 Dec at 08:00, for Christmas on 24 December.');
+    } finally { setTimeZone(null); }
   });
 });
 

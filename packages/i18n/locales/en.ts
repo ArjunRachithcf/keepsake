@@ -555,6 +555,8 @@ const messages = {
   'remind.stopped': 'Reminder off.',
   // after saving: {when} is the batch that brings it ("28 Dec at 08:00"), {celebration} which one, {date} its day ("4 January")
   'remind.next': 'The next reminder comes on {when}, for {celebration} on {date}.',
+  // today's batch is due and has not run yet (it is tried again within minutes)
+  'remind.nextSoon': 'The next reminder comes shortly, for {celebration} on {date}.',
   'remind.none': '{name} has no celebration coming, so no reminder is due yet.',
   'remind.toCalendar': 'To my calendar',
   // the wrapped gift on Received (unwrap.tsx): its caption is part of the button, which a screen reader names by what it

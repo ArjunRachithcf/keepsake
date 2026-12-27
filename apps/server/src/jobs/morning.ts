@@ -24,12 +24,14 @@ import { allCelebrations, peopleByCelebration } from '../celebrations/celebratio
 import { revealed } from '../gifts/gifts';
 import { household, managesKid, type Person } from '../household/people';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
-import { latestDraws, isRevealed, participantsOf } from '../draws/draws';
+import { latestDraws, isRevealed, participantsOf, sealedMates } from '../draws/draws';
 import { KEEP_DAYS, noticeId, pruneNotices, tell } from '../notices/notices';
 import { purgeRemoved } from '../wishes/wishes';
 
 /** A celebration's own people are reminded this many days before it. */
 export const REMIND_DAYS = 7;
+/** The longest "Remind me" lead (`PUT /people/{id}/reminder`). */
+export const MAX_REMIND_DAYS = 60;
 /** How far back a missed batch catches up questions, reveals and thank-yous. */
 const CATCH_UP_DAYS = 7;
 
@@ -78,13 +80,29 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     const celebrations = allCelebrations(db);
     const cPeople = peopleByCelebration(db);
     const reminders = db.select().from(t.reminder).all();
+    const sealed = new Map<string, (personId: string) => boolean>();
+    const sealedOf = (ownerId: string) => sealed.get(ownerId) ?? sealed.set(ownerId, sealedMates(db, byId.get(ownerId)!, day)).get(ownerId)!;
+    // While reset and not confirmed (Gate re-attack 2, Q2), a "Remind me" about one of the owner's draw-mates is sealed:
+    // it tells nothing (no hidden notice, no push), and comes once they confirm, if still inside its lead time. A notice
+    // told about a draw-mate before the reset, hidden while sealed, is told again by whatever else reminds them of that
+    // time, as theirs: so it comes when `nextReminder` says, which counts only what they may see (slice 1.6 review).
+    const remind = (ownerId: string, c: string, on: string, aboutId: string | null) => {
+      const hidden = sealedOf(ownerId);
+      if (aboutId !== null && hidden(aboutId)) return;
+      const id = noticeId(ownerId, 'remind', c, on);
+      const was = db.select({ aboutId: t.notice.aboutId }).from(t.notice).where(eq(t.notice.id, id)).get();
+      if (was?.aboutId && hidden(was.aboutId)) {
+        db.update(t.notice).set({ aboutId, day, readAt: null }).where(eq(t.notice.id, id)).run();
+        add([ownerId]);
+      } else add(tell(db, [ownerId], 'remind', c, on, { aboutId, toldOn: day }));
+    };
     for (const c of celebrations) {
       // Each as they know it: a day kept from whoever's birthday it is never moves their reminder (days.ts).
       const nextOf = (id: string) => nextDay(asSeenBy(db, c, id), day);
       const its = (cPeople.get(c.id) ?? []).filter((id) => byId.has(id));
-      for (const id of its) if (within(day, nextOf(id), REMIND_DAYS)) add(tell(db, [id], 'remind', c.id, nextOf(id), { toldOn: day }));
+      for (const id of its) if (within(day, nextOf(id), REMIND_DAYS)) remind(id, c.id, nextOf(id), null);
       for (const r of reminders) {
-        if (its.includes(r.aboutId) && byId.has(r.personId) && within(day, nextOf(r.personId), r.days)) add(tell(db, [r.personId], 'remind', c.id, nextOf(r.personId), { aboutId: r.aboutId, toldOn: day }));
+        if (its.includes(r.aboutId) && byId.has(r.personId) && within(day, nextOf(r.personId), r.days)) remind(r.personId, c.id, nextOf(r.personId), r.aboutId);
       }
     }
 
@@ -124,13 +142,21 @@ export interface NextReminder { celebrationId: string; date: string; on: string;
  * them a week before in any case, and their other "Remind me"s about its people are the same notice, so the longest of
  * those leads counts (slice 1.6 review). Today's batch, due but not run yet (a failed one waiting to be tried again), is
  * said to come now. Null when none of their celebrations is still to come.
+ * `counts`: whether a reminder or notice about someone counts for the owner. While they are reset and not confirmed,
+ * those about the people of their draws are sealed (Gate re-attack 2, Q2), so they neither lengthen the lead nor make
+ * a time told: the answer is the one it would be without them, which the batch above keeps to (slice 1.6 review).
  */
-export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, ownerId: string, aboutId: string, days: number): NextReminder | null {
+export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, ownerId: string, aboutId: string, days: number,
+  counts: (aboutId: string) => boolean = () => true): NextReminder | null {
   const day = today(cfg.timezone, now);
   const ran = db.select().from(t.jobRun).where(and(eq(t.jobRun.name, JOB), eq(t.jobRun.day, day))).get() !== undefined;
   const first = ran ? addDays(day, 1) : day;
   const cPeople = peopleByCelebration(db);
-  const mine = db.select().from(t.reminder).where(eq(t.reminder.personId, ownerId)).all();
+  const mine = db.select().from(t.reminder).where(eq(t.reminder.personId, ownerId)).all().filter((r) => counts(r.aboutId));
+  const told = (c: string, date: string) => {
+    const n = db.select({ aboutId: t.notice.aboutId }).from(t.notice).where(eq(t.notice.id, noticeId(ownerId, 'remind', c, date))).get();
+    return n !== undefined && (n.aboutId === null || counts(n.aboutId));
+  };
   let best: NextReminder | null = null;
   for (const c of allCelebrations(db)) {
     const its = cPeople.get(c.id) ?? [];
@@ -142,7 +168,7 @@ export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, o
     for (let from = first, i = 0; i < 2; i++) {
       const date = nextDay(seen, from);
       if (date < from) break; // a one-off that has been
-      if (date > first && !db.select({ id: t.notice.id }).from(t.notice).where(eq(t.notice.id, noticeId(ownerId, 'remind', c.id, date))).get()) {
+      if (date > first && !told(c.id, date)) {
         const back = addDays(date, -lead);
         const on = back > first ? back : first;
         if (!best || on < best.on || (on === best.on && (date < best.date || (date === best.date && c.id < best.celebrationId)))) {

@@ -393,6 +393,19 @@ describe('reminders say when, and still come when set late (slice 1.6)', () => {
     expect(n.unread).toBe(1);
   });
 
+  it('a celebration moved to a day before its reminder was told: that notice is dropped, never read as a year on (PR #58 review)', async () => {
+    const h = await home();
+    await morning(h, new Date('2026-12-17T08:00:00.000Z'));
+    expect(await reminds(h, 'sam')).toMatchObject([{ celebration: { id: 'c_xmas' }, on: '2026-12-24' }]);
+    await ok(as(h, 'alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2026-12-16' }));
+    expect(await reminds(h, 'sam')).toEqual([]);
+    // Moved further on than any lead (60 days): dropped too; the batch tells the new day in its time.
+    await ok(as(h, 'alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2027-03-01' }));
+    expect(await reminds(h, 'sam')).toEqual([]);
+    await ok(as(h, 'alex').send('PATCH', '/api/celebrations/c_xmas', { date: '2027-02-10' }));
+    expect(await reminds(h, 'sam')).toMatchObject([{ celebration: { id: 'c_xmas' }, on: '2027-02-10' }]);
+  });
+
   it('today\'s batch due but not run yet (a failed one, tried again): it comes now, never at 08:00 already past (review)', async () => {
     const h = await home();
     travel(h, new Date('2027-03-09T10:00:00.000Z'));

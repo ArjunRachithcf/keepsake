@@ -461,6 +461,7 @@ export const fr: Catalogue<Messages> = {
     'remind.saved': 'Rappel enregistré.',
     'remind.stopped': 'Rappel désactivé.',
     'remind.next': 'Le prochain rappel arrive le {when}, pour {celebration} le {date}.',
+    'remind.nextSoon': 'Le prochain rappel arrive sous peu, pour {celebration} le {date}.',
     'remind.none': '{name} n’a aucune fête à venir : pas de rappel pour l’instant.',
     'remind.toCalendar': 'Dans mon agenda',
     'unwrap.tap': 'Touchez pour ouvrir',

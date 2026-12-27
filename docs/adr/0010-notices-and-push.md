@@ -115,7 +115,12 @@ celebration's day). Its id names nobody: one notice for each person and time a c
 week and all their "Remind me"s about its people, told by the longest lead and named after that one; a celebration
 moved after it was told lists once, as the newest. The first batch of that release sent once every reminder whose
 lead time had already begun. Setting a "Remind me" answers when its next reminder comes (`Reminder.next`: which
-celebration, its day, the batch that tells it, the longest of those leads counted).
+celebration, its day, the batch that tells it, the longest of those leads counted). While the owner's draws are
+sealed after a sign-in reset, their "Remind me"s about the people of those draws are sealed too (Gate re-attack 2,
+Q2): they tell nothing, count for no lead and make no time told, and a notice told about such a person before the
+reset is told again, as theirs, by whatever else reminds them of that time; once they confirm, a sealed one still
+inside its lead time comes at the next batch (PR #58 review). A notice whose celebration was moved since to a day
+before it was told, or further on than the longest lead (60 days), is dropped rather than read as a later time.
 A notice is "new" for 7 days at most, and following one marks it read (`POST /api/notices/read` with its `id`); a
 `draw` notice carries `opensAt`, when everyone opens theirs, while that is still to come. Every kind leads somewhere
 in the app (`notify.tsx`).
