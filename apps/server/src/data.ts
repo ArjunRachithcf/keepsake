@@ -584,7 +584,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** Notices and "Remind me" (ADR 0010): the caller's own only. */
     notices: {
-      read: (r: Req) => markRead(db, me(r).id),
+      read: (r: Req, id?: string) => markRead(db, me(r).id, new Date(), id),
       /** Reminded `days` before each of this person's celebrations, or not (null). Never about oneself. */
       remind: (r: Req, personId: string, days: number | null) => {
         const by = about(r, personId);

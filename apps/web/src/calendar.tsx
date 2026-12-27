@@ -123,8 +123,11 @@ function Follow({ link, setLink }: { link: CalendarLink['link']; setLink: (l: Ca
 }
 
 /** One celebration, once: on its page and, for a guest, on their draw's. */
-export function AddToCalendar({ event, file, yearly, guest }: {
+export function AddToCalendar({ event, file, yearly, guest, label, className = 'ks-cal-add' }: {
   event: OneEvent;
+  /** The button's words ("Add to calendar") and class (the hero's white one), where another place needs others. */
+  label?: string;
+  className?: string;
   /** Its file: where the browser opens it (a guest's is fetched, since their requests name their link). */
   file?: string;
   /** It comes every year, on this day of its own: offered as such. */
@@ -137,7 +140,7 @@ export function AddToCalendar({ event, file, yearly, guest }: {
   const what: OneEvent = every && yearly ? { ...event, date: yearly.date, time: null, yearly: true } : event;
   return (
     <>
-      <button type="button" className="ks-cal-add" onClick={() => { setError(null); setOpen(true); }}>Add to calendar</button>
+      <button type="button" className={className} onClick={() => { setError(null); setOpen(true); }}>{label ?? 'Add to calendar'}</button>
       <Sheet title={`Add ${event.name}`} open={open} onClose={() => setOpen(false)}>
         {yearly && <div className="ks-cal-every"><Switch label="Every year" hint={yearly.hint} checked={every} onChange={setEvery} /></div>}
         <div className="ks-cal-ways">

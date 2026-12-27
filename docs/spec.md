@@ -105,7 +105,10 @@ In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake": ne
 even what kind of thing, so a lock screen and the push service give nothing away; the app shows what is new ("Your draw
 is ready", "Leo answered your question") once opened, as the person. Questions, reminders and reveals come in the 08:00
 batch (ADR 0008), at 08:00 in each person's time zone since 2026-12-25 (§13). "Remind me" sends one a set number of days
-before each of a person's celebrations; a celebration's own people hear of it a week before.
+before each of a person's celebrations; a celebration's own people hear of it a week before. A reminder comes at the
+first batch inside its lead time, once each time a celebration comes, so one set late still comes the next morning;
+saving it says when the next one comes, and offers the celebration for one's own calendar. Every notice leads to a
+page, is new for a week at most, and is read once followed (ADR 0010, amended 2026-12-27).
 
 ## 7. Milestones
 

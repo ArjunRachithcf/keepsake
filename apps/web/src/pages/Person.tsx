@@ -159,7 +159,7 @@ export function Person({ id }: { id: string }) {
             <Group title="Sizes and likes"><AddRow label="Add sizes and likes" onClick={() => setSheet('profile')} /></Group>
           )}
           {page.ideas && <IdeasGroup personId={p.id} name={p.name} ideas={page.ideas} onChanged={load} />}
-          {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} onChanged={load} />}
+          {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
           {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} usual={page.shareUntil} /> : null}
           {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}

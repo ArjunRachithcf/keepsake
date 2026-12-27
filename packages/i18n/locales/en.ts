@@ -497,6 +497,40 @@ const messages = {
   // {name} is one of the person's celebrations in the next 30 days that the chosen end comes before, on {day}
   'links.endsBefore': 'This ends before {name} on {day}. Choose a later end?',
   'links.laterEnd': 'Make it 30 days',
+
+  // notices that lead somewhere and say when (notify.tsx, slice 1.6). {celebration} is a celebration's name, {name} a
+  // person's; {when} is how far off it is, "in 3 days", "tomorrow", "today", "yesterday" or "3 days ago", and {past} says
+  // whether that is behind (yes) or not (no)
+  'notice.remind': '{celebration} {past, select, yes {was} other {is}} {when}',
+  'notice.remindFor': '{celebration} {past, select, yes {was} other {is}} {when}: {name}’s wishes',
+  'notice.remindAny': 'A celebration is coming',
+  // names drawn: open yours now, or, while everyone opens theirs at a time still to come, that time ({when}: "Thu, 24 Dec 2026, 18:00")
+  'notice.drawn': 'Names are drawn for {celebration}: open yours',
+  'notice.drawnAny': 'Names are drawn: open yours',
+  'notice.drawnOpens': 'Names are drawn for {celebration}. Everyone opens theirs at once: {when}.',
+  'notice.thanked': '{name} thanked you',
+  // the notices' group on My wishes: {n} how many are new; its button; the earlier ones, read or older than a week
+  'notice.new': 'New · {n}',
+  'notice.markSeen': 'Mark seen',
+  'notice.earlier': 'Earlier news',
+  'notice.news': 'News',
+  // "Remind me" on someone's page (notify.tsx RemindMe): {name} is whose celebrations, {time} the morning batch's time
+  // ("08:00", or "14:30 for you (08:00 in Zurich)"); with notifications sent by this Keepsake, or without
+  'remind.title': 'Remind me',
+  'remind.label': 'Before {name}’s celebrations',
+  'remind.off': 'Off',
+  'remind.days': '{n, plural, one {A day before} other {# days before}}',
+  'remind.footPush': 'At {time}, a notification on your devices that have them turned on, and a note on My wishes, before each of {name}’s celebrations. Nobody else sees it.',
+  'remind.foot': 'At {time}, a note on My wishes before each of {name}’s celebrations. Nobody else sees it. This Keepsake does not send notifications.',
+  'remind.saved': 'Reminder saved.',
+  'remind.stopped': 'Reminder off.',
+  // after saving: {when} is the batch that brings it ("28 Dec at 08:00"), {celebration} which one, {date} its day ("4 January")
+  'remind.next': 'The next reminder comes on {when}, for {celebration} on {date}.',
+  'remind.none': '{name} has no celebration coming, so no reminder is due yet.',
+  'remind.toCalendar': 'To my calendar',
+  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button; {n} how many are still wrapped
+  'unwrap.tap': 'Tap to unwrap',
+  'unwrap.more': '{n, plural, one {# gift still wrapped} other {# gifts still wrapped}}',
 } as const;
 
 /** Every key of the catalogues: English's. */

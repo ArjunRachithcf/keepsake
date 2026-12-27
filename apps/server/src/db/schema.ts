@@ -681,6 +681,7 @@ export const notice = sqliteTable('notice', {
   subjectId: text('subject_id').notNull(),
   /** remind: whose celebration ("Remind me" about someone); null for one's own celebrations. */
   aboutId: text('about_id').references(() => person.id, { onDelete: 'cascade' }),
+  /** The day of the thing it is about; for `remind`, the day it was told (its id holds the celebration's day, slice 1.6). */
   day: text('day').notNull(),
   readAt: text('read_at'),
 }, (t) => [

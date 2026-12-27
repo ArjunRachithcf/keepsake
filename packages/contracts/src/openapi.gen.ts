@@ -1496,7 +1496,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The caller has seen their notices */
+        /** The caller has seen their notices ("Mark seen"), or followed one (`id`: that one only; an id not theirs changes nothing) */
         post: operations["readNotices"];
         delete?: never;
         options?: never;
@@ -1565,7 +1565,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** "Remind me": a notice at the morning batch `days` before each of their celebrations (null: no more). Only the caller sees it */
+        /** "Remind me": a notice at the morning batch inside the `days` before each of their celebrations, once each time one comes (null: no more). Only the caller sees it; the answer says when the next one comes */
         put: operations["setReminder"];
         post?: never;
         delete?: never;
@@ -1993,13 +1993,17 @@ export interface components {
         Notice: {
             /** @description link_asked: whom the link is for, as its maker wrote it */
             guest: string | null;
+            /** @description draw: when everyone opens theirs, while that is still to come; else null */
+            opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
              * @description link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person` (while they still are)
              * @enum {string}
              */
             kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made";
+            /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
+            /** @description Marked seen, followed, or more than 7 days old */
             read: boolean;
             celebration: components["schemas"]["CelebrationRef"] | null;
             person: components["schemas"]["PersonRef"] | null;
@@ -2045,6 +2049,25 @@ export interface components {
         };
         ReminderInput: {
             days: number | null;
+        };
+        Reminder: {
+            /** @description The caller's "Remind me" about them, or null (off) */
+            days: number | null;
+            /** @description When it next tells the caller; null while it is off, or when none of their celebrations is still to come */
+            next: components["schemas"]["ReminderNext"] | null;
+        };
+        ReminderNext: {
+            celebration: components["schemas"]["CelebrationRef"];
+            /** @description The day the celebration comes, as the caller knows it */
+            date: components["schemas"]["Day"];
+            /** @description The household day of the morning batch that brings the reminder: `days` before it, or the next batch when that is nearer */
+            on: components["schemas"]["Day"];
+            /** @description That batch, as an instant */
+            at: components["schemas"]["DateTime"];
+        };
+        NoticesReadInput: {
+            /** @description The notice followed; without it, all of the caller's */
+            id?: components["schemas"]["Id"];
         };
         LinkPreviewInput: {
             url: string;
@@ -5561,7 +5584,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NoticesReadInput"];
+            };
+        };
         responses: {
             /** @description Marked read */
             204: {
@@ -5663,11 +5690,13 @@ export interface operations {
         };
         responses: {
             /** @description Set */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Reminder"];
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

@@ -1,15 +1,18 @@
 // The morning batch (ADR 0008, 0010): once a day at 08:00 household time, for everyone at once, so when a notice
 // arrives says nothing about who did what or was online. It tells:
 // - the questions that reached their person this morning (a kid's go to the kid's parents);
-// - the celebrations a week away, to their people; and "Remind me": a celebration of someone `days` away, to whoever
-//   asked;
+// - the celebrations coming within a week, to their people; and "Remind me": a celebration of someone coming within
+//   the `days` chosen, to whoever asked. Once for each time a celebration comes, at the first batch inside its lead
+//   time (slice 1.6): a reminder set when its day is nearer than that, or a batch missed, still comes, the next
+//   morning, never on the day itself. So the first batch of the release that brought this sent once every reminder
+//   whose lead time had already begun;
 // - a draw whose reveal date has come, to its people and its host;
 // - gifts that reached their person (the day after the celebration, as their thank-yous show them), to that person
 //   and, for a kid, the kid's parents.
 // It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018).
 // Each notice is made once (notices/notices.ts noticeId), so running it again, or after a restart, adds nothing. A
 // batch missed (the server was off at 08:00) runs at the next start the same day; the questions and thank-yous of the
-// last week are caught up too, the reminders only on their day.
+// last week are caught up too, and a reminder whose celebration has not come yet.
 import { and, eq, gte, lte } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
@@ -21,7 +24,7 @@ import { revealed } from '../gifts/gifts';
 import { household, managesKid, type Person } from '../household/people';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
 import { latestDraws, isRevealed, participantsOf } from '../draws/draws';
-import { KEEP_DAYS, pruneNotices, tell } from '../notices/notices';
+import { KEEP_DAYS, noticeId, pruneNotices, tell } from '../notices/notices';
 import { purgeRemoved } from '../wishes/wishes';
 
 /** A celebration's own people are reminded this many days before it. */
@@ -30,6 +33,9 @@ export const REMIND_DAYS = 7;
 const CATCH_UP_DAYS = 7;
 
 export const JOB = 'morning';
+
+/** A reminder `lead` days ahead fires at a batch on `day` for a celebration on `on`: from `lead` days before to the day before. */
+const within = (day: string, on: string, lead: number) => { const left = daysBetween(day, on); return left >= 1 && left <= lead; };
 
 /** Whether today's batch is due at `now` and has not run. */
 export function due(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): boolean {
@@ -66,7 +72,8 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
       if (p) add(tell(db, answerers(p), 'question', q.id, today(cfg.timezone, new Date(q.deliverAt))));
     }
 
-    // Celebrations coming: their people a week before; "Remind me" whoever asked, the days they chose.
+    // Celebrations coming: their people within a week; "Remind me" whoever asked, within the days they chose. The id
+    // holds the day it comes (one notice each time), the notice is kept on today (listed with today's news).
     const celebrations = allCelebrations(db);
     const cPeople = peopleByCelebration(db);
     const reminders = db.select().from(t.reminder).all();
@@ -74,9 +81,9 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
       // Each as they know it: a day kept from whoever's birthday it is never moves their reminder (days.ts).
       const nextOf = (id: string) => nextDay(asSeenBy(db, c, id), day);
       const its = (cPeople.get(c.id) ?? []).filter((id) => byId.has(id));
-      for (const id of its) if (daysBetween(day, nextOf(id)) === REMIND_DAYS) add(tell(db, [id], 'remind', c.id, nextOf(id)));
+      for (const id of its) if (within(day, nextOf(id), REMIND_DAYS)) add(tell(db, [id], 'remind', c.id, nextOf(id), { toldOn: day }));
       for (const r of reminders) {
-        if (its.includes(r.aboutId) && byId.has(r.personId) && daysBetween(day, nextOf(r.personId)) === r.days) add(tell(db, [r.personId], 'remind', c.id, nextOf(r.personId), { aboutId: r.aboutId }));
+        if (its.includes(r.aboutId) && byId.has(r.personId) && within(day, nextOf(r.personId), r.days)) add(tell(db, [r.personId], 'remind', c.id, nextOf(r.personId), { aboutId: r.aboutId, toldOn: day }));
       }
     }
 
@@ -103,6 +110,45 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     db.insert(t.jobRun).values({ name: JOB, day, at: now.toISOString() }).onConflictDoNothing().run();
   });
   return [...told];
+}
+
+/** The next reminder "Remind me" sends: for which celebration, the day it comes, and the batch that tells it. */
+export interface NextReminder { celebrationId: string; date: string; on: string; at: Date }
+
+/**
+ * When a "Remind me" about `aboutId`, `days` before, next tells `ownerId` (slice 1.6), as the batch above decides it:
+ * the first batch still to come (today's while it has not run, else tomorrow's), or the one `days` before a later
+ * celebration. A time it comes that is already told, or that is that first batch's own day, is passed for the next.
+ * A celebration the owner is in tells them a week before in any case (the same notice), so the longer lead counts.
+ * Null when none of their celebrations is still to come.
+ */
+export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, ownerId: string, aboutId: string, days: number): NextReminder | null {
+  const day = today(cfg.timezone, now);
+  const ran = db.select().from(t.jobRun).where(and(eq(t.jobRun.name, JOB), eq(t.jobRun.day, day))).get() !== undefined;
+  const first = ran ? addDays(day, 1) : day;
+  const cPeople = peopleByCelebration(db);
+  let best: NextReminder | null = null;
+  for (const c of allCelebrations(db)) {
+    const its = cPeople.get(c.id) ?? [];
+    if (!its.includes(aboutId)) continue;
+    const lead = its.includes(ownerId) ? Math.max(days, REMIND_DAYS) : days;
+    const seen = asSeenBy(db, c, ownerId);
+    // The next two times it comes: the first may be that batch's own day, or told already.
+    for (let from = first, i = 0; i < 2; i++) {
+      const date = nextDay(seen, from);
+      if (date < from) break; // a one-off that has been
+      if (date > first && !db.select({ id: t.notice.id }).from(t.notice).where(eq(t.notice.id, noticeId(ownerId, 'remind', c.id, date))).get()) {
+        const back = addDays(date, -lead);
+        const on = back > first ? back : first;
+        if (!best || on < best.on || (on === best.on && (date < best.date || (date === best.date && c.id < best.celebrationId)))) {
+          best = { celebrationId: c.id, date, on, at: atHour(on, BATCH_HOUR, cfg.timezone) };
+        }
+        break;
+      }
+      from = addDays(date, 1);
+    }
+  }
+  return best;
 }
 
 /** After a failed batch, it is tried again this much later, while it is still due (PR #12 review, L8). */

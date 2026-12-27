@@ -20,7 +20,7 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, mustGetCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
 import { languageOf, personName } from '../words';
-import { daysBetween, occurrence, today } from '../celebrations/dates';
+import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, placeName, type Person } from '../household/people';
@@ -41,7 +41,8 @@ import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWis
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { noticesOf, type Notice } from '../notices/notices';
+import { NEW_DAYS, noticesOf, type Notice } from '../notices/notices';
+import { nextReminder } from '../jobs/morning';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
@@ -479,8 +480,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     for (const a of ids.length ? db.select().from(t.audit).where(inArray(t.audit.id, ids)).all() : []) if ((m.get(a.subjectId) ?? '') < a.id) m.set(a.subjectId, a.id);
     return m;
   });
+  // New for a week at most (slice 1.6): an older notice nobody marked seen is earlier news, not "New" for weeks.
+  const oldest = addDays(now, -NEW_DAYS);
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null, celebration: null, person: null, question: null, by: null, guest: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day < oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -493,13 +496,24 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (!q || !isAsker(q, { personId: viewer.id }) || q.state === 'open' || sealedFor(q.personId)) return [];
         return [{ ...base, person: ref(q.personId), question: q.id }];
       }
-      case 'draw': case 'reveal': {
+      case 'reveal': {
         const c = celebrationRef(n.subjectId);
         return c ? [{ ...base, celebration: c }] : [];
       }
-      case 'remind': {
+      // When everyone opens theirs, while that is still to come (slice 1.6): not "open yours" months ahead.
+      case 'draw': {
         const c = celebrationRef(n.subjectId);
-        return c && !(n.aboutId && sealedFor(n.aboutId)) ? [{ ...base, celebration: c, person: n.aboutId ? ref(n.aboutId) : null }] : [];
+        const d = c ? draws().get(c.id) : undefined;
+        const opensAt = d?.drawnAt && d.drawTogetherAt && !opensNow(d, instant) ? d.drawTogetherAt : null;
+        return c ? [{ ...base, celebration: c, opensAt }] : [];
+      }
+      // `on` is the day the celebration comes, as the viewer knows it (the notice is kept on the day it was told, slice
+      // 1.6; one kept before that release holds the celebration's day itself, which this finds again).
+      case 'remind': {
+        const c = getCelebration(db, n.subjectId);
+        const cr = celebrationRef(n.subjectId);
+        return c && cr && !(n.aboutId && sealedFor(n.aboutId))
+          ? [{ ...base, celebration: cr, person: n.aboutId ? ref(n.aboutId) : null, on: nextDay(asSeenBy(db, c, viewer.id), n.day) }] : [];
       }
       // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so.
       case 'day_asked': case 'day_set': {
@@ -767,6 +781,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       skipped: p.skipped.map((x) => ({ row: x.row, reason: x.reason })),
       warnings: p.warnings.map((x) => ({ row: x.row, kind: x.kind })),
     }),
+    /** The viewer's own "Remind me" about someone, and when it next tells them (slice 1.6); nothing while it is off. */
+    reminder: (personId: string): Viewed<api.Reminder> => {
+      const days = reminderFor(personId);
+      const n = days === null ? null : nextReminder(db, cfg, instant, viewer.id, personId, days);
+      const c = n ? celebrationRef(n.celebrationId) : null;
+      return answer({ days, next: n && c ? { celebration: c, date: n.date, on: n.on, at: n.at.toISOString() } : null });
+    },
     /** The viewer's notices (ADR 0010), newest first. */
     notices: (): Viewed<api.Notices> => {
       const ns = noticesOf(db, viewer.id).flatMap(noticeOf);

@@ -91,10 +91,12 @@ export function Balls({ n = 1 }: { n?: 1 | 2 }) {
 }
 
 /** An in-app link that keeps the page (History API), still a real <a href>. */
-export function Link({ to, className, children, ...rest }: { to: string; className?: string; children: ReactNode; 'aria-current'?: 'page' | undefined; 'aria-label'?: string }) {
+/** A link to a page of the app. `onFollow`: told when it is followed, in this tab or another. */
+export function Link({ to, className, children, onFollow, ...rest }: { to: string; className?: string; children: ReactNode; onFollow?: () => void; 'aria-current'?: 'page' | undefined; 'aria-label'?: string }) {
   const go = useGo();
   return (
     <a href={to} className={className} {...rest} onClick={(e) => {
+      onFollow?.();
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       go(to);
