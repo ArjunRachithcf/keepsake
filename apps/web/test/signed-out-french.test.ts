@@ -15,7 +15,7 @@ import type { Household, Person } from '../src/api';
 import { App } from '../src/App';
 import { AskBirthday, readBirthday } from '../src/birthday';
 import { HouseholdContext } from '../src/household';
-import { setLocale, setReader } from '../src/i18n';
+import { LocaleProvider, setLocale, setReader } from '../src/i18n';
 import { Enrol, passkeyName, SignIn, takeToken, Welcome } from '../src/pages/SignIn';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -201,6 +201,72 @@ describe('the pages before an account in French (slice 2.2)', () => {
     await choose('9', '5', '');
     expect(document.querySelector('.notice-error')?.textContent).toBe('Écris aussi l’année.');
     expect(english()).toEqual([]);
+  });
+
+  it('the birthday asked first, sent while offline or refused by the server, still says it in French (review of slice 2.2)', async () => {
+    const cases: [ReturnType<typeof answer>, string][] = [
+      ['offline', fr.messages['error.unreachable']],
+      [{ status: 400, body: { error: 'birthday: a day that has come', code: 'birthday_has_come' } }, fr.messages['refusal.birthday_has_come']],
+      [{ status: 400, body: { error: 'birthday: a whole date, YYYY-MM-DD', code: 'birthday_whole_date' } }, fr.messages['refusal.birthday_whole_date']],
+    ];
+    for (const [a, said] of cases) {
+      answer = () => a;
+      await act(async () => { root.render(ask(me())); });
+      await choose('9', '5', '1985');
+      expect(document.querySelector('.notice-error')?.textContent).toBe(said);
+      expect(english(), said).toEqual([]);
+      again();
+    }
+  });
+
+  it('a one-time link opened where the edge signs people in says so in French', async () => {
+    answer = () => ({ status: 404, body: { error: 'sign-in comes from the household\'s account, not from Keepsake', code: 'sign_in_at_edge' } });
+    await act(async () => { root.render(h(Enrol, { kind: 'enrol', token: 't'.repeat(43), onSignedIn: () => undefined })); }); await wait(10);
+    expect(document.querySelector('.notice-error')?.textContent).toBe(fr.messages['refusal.sign_in_at_edge']);
+    expect(english()).toEqual([]);
+  });
+
+  it('a failure already showing is rewritten when the language changes (review of slice 2.2)', async () => {
+    // the app's provider, which draws a page again when the language changes
+    const inLocale = (page: ReturnType<typeof h>) => h(LocaleProvider, null, page);
+    await setLocale('en');
+    try {
+      // an invite without its token
+      await act(async () => { root.render(inLocale(h(Enrol, { kind: 'enrol', token: null, onSignedIn: () => undefined }))); });
+      expect(document.querySelector('.notice-error')?.textContent).toBe(en.messages['enrol.incomplete']);
+      await act(async () => { await setLocale('fr'); });
+      expect(document.querySelector('.notice-error')?.textContent).toBe(fr.messages['enrol.incomplete']);
+      again();
+      // signing in while offline
+      await setLocale('en');
+      answer = () => 'offline';
+      await act(async () => { root.render(inLocale(h(SignIn, { session: { ...(standalone as object), setupNeeded: false } as never, onSignedIn: () => undefined }))); });
+      await click(/^Sign in with a passkey/);
+      expect(document.querySelector('.notice-error')?.textContent).toBe(en.messages['error.unreachable']);
+      await act(async () => { await setLocale('fr'); });
+      expect(document.querySelector('.notice-error')?.textContent).toBe(fr.messages['error.unreachable']);
+      again();
+      // a mistake in the birthday's boxes
+      await setLocale('en');
+      await act(async () => { root.render(inLocale(ask(me()))); });
+      await choose('30', '2', '1985');
+      expect(document.querySelector('.notice-error')?.textContent).toBe('February 1985 has only 28 days.');
+      await act(async () => { await setLocale('fr'); });
+      expect(document.querySelector('.notice-error')?.textContent).toBe('Il n’y a que 28 jours en février 1985.');
+    } finally { await setLocale('fr'); }
+  });
+
+  it('an invite opened signed out after someone else used this device is French, its failure too (review of slice 2.2)', async () => {
+    await setLocale('en');
+    localStorage.setItem('keepsake-language-person', 'en');
+    try {
+      history.replaceState(null, '', '/enrol?l=fr');
+      answer = (_m, url) => (url.endsWith('/auth/session') ? { status: 200, body: { mode: 'standalone', signedIn: false, setupNeeded: false, edgeName: null } } : { status: 200 });
+      await act(async () => { root.render(h(App)); }); await wait(50);
+      expect(document.documentElement.lang).toBe('fr');
+      expect(document.querySelector('.notice-error')?.textContent).toBe(fr.messages['enrol.incomplete']);
+      expect(english()).toEqual([]);
+    } finally { localStorage.removeItem('keepsake-language-person'); await setLocale('fr'); }
   });
 
   it('the year in a mistake is written as typed, never grouped as a number', async () => {

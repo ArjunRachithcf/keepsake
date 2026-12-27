@@ -1,18 +1,20 @@
 // The browser's half of a passkey (WebAuthn) with @simplewebauthn/browser.
 import { browserSupportsWebAuthn, startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser';
-import { api, type AuthSession, type EnrolStart, type SignInStart } from './api';
-import { t } from './i18n';
+import { api, Worded, type AuthSession, type EnrolStart, type SignInStart } from './api';
 
 /** The browser made or used no passkey: closed, refused, or (signing in) none for Keepsake on this device. */
-export class PasskeyNotUsed extends Error {}
+export class PasskeyNotUsed extends Worded {
+  constructor() { super('passkey.notUsed'); }
+}
 
 /**
- * The browser's failure in the page's language: it made or used no passkey, or it cannot use one at all. Anything else
- * the library throws is in English, so it reads as "Something went wrong."
+ * The browser's failure as a catalogue sentence, written in the page's language when it is shown: it made or used no
+ * passkey, or it cannot use one at all. Anything else the library throws is in English, so it reads as "Something went
+ * wrong."
  */
 const friendly = (e: unknown): Error => {
-  if (e instanceof WebAuthnError || (e instanceof Error && e.name === 'NotAllowedError')) return new PasskeyNotUsed(t('passkey.notUsed'));
-  return new Error(t(browserSupportsWebAuthn() ? 'error.wrong' : 'passkey.unsupported'));
+  if (e instanceof WebAuthnError || (e instanceof Error && e.name === 'NotAllowedError')) return new PasskeyNotUsed();
+  return new Worded(browserSupportsWebAuthn() ? 'error.wrong' : 'passkey.unsupported');
 };
 
 export const enrolOptions = (token: string, name?: string) =>

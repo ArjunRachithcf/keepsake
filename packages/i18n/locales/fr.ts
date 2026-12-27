@@ -281,6 +281,11 @@ export const fr: Catalogue<Messages> = {
     'refusal.sign_in_step_expired@kid': 'Cette étape de connexion a pris trop de temps. Recommence.',
     'refusal.passkey_enrolled_already': 'Cette clé d’accès est déjà enregistrée. Connectez-vous plutôt avec elle.',
     'refusal.passkey_enrolled_already@kid': 'Cette clé d’accès est déjà enregistrée. Connecte-toi plutôt avec elle.',
+    'refusal.sign_in_at_edge': 'Ici, la connexion passe par le compte de la famille, pas par un lien de Keepsake.',
+    'refusal.birthday_whole_date': 'Choisissez le jour et le mois, et écrivez l’année.',
+    'refusal.birthday_whole_date@kid': 'Choisis le jour et le mois, et écris l’année.',
+    'refusal.birthday_has_come': 'Ce jour n’est pas encore arrivé\u00a0: vérifiez l’année.',
+    'refusal.birthday_has_come@kid': 'Ce jour n’est pas encore arrivé\u00a0: vérifie l’année.',
 
     'account.aboutYou': 'À propos de vous',
     'account.aboutYou@kid': 'À propos de toi',

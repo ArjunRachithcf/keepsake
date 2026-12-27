@@ -16,6 +16,22 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code: string | null = null, readonly params: RefusalParams | null = null) { super(message); }
 }
 
+/**
+ * A failure that is a catalogue sentence, written when it is shown (`message`), so it reads in the language of that
+ * moment: Keepsake out of reach, the browser's passkey failures (passkeys.ts). Its own message is the English, for logs.
+ */
+export class Worded extends Error {
+  constructor(readonly key: MessageKey) { super(en.messages[key]); }
+}
+
+/**
+ * The network failed before Keepsake answered: offline, or nothing there. Only the request itself is turned into this, so
+ * a bug in the code around it (a TypeError of its own) still reads as itself, not as the network.
+ */
+export class Unreachable extends Worded {
+  constructor() { super('error.unreachable'); }
+}
+
 /** Whether a failure is the server's refusal with this status and code: what a page decides by, never the English. */
 export const refused = (e: unknown, status: number, code: string): e is ApiError => e instanceof ApiError && e.status === status && e.code === code;
 
@@ -54,14 +70,20 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const headers: Record<string, string> = init.body === undefined ? {} : { 'content-type': 'application/json' };
   if (guestLink && path.startsWith('/guest') && path !== '/guest/session') headers['x-keepsake-link'] = guestLink;
   const method = (init.method ?? 'GET').toUpperCase();
-  const res = await fetch(`/api${path}`, {
-    method,
-    credentials: 'same-origin',
-    headers,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    // A redirect is never followed: it is the edge's (EdgeRedirect).
-    redirect: 'manual',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      // A redirect is never followed: it is the edge's (EdgeRedirect).
+      redirect: 'manual',
+    });
+  } catch {
+    // the browser's own words for it ("Failed to fetch", "Load failed") are English: the catalogue's sentence instead
+    throw new Unreachable();
+  }
   if (res.type === 'opaqueredirect') throw new EdgeRedirect(path, method);
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => ({}));
@@ -74,7 +96,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 /** A guest's file: fetched, since a guest's request names their link, then handed to the device. */
 export async function saveGuestFile(path: string, name: string): Promise<void> {
-  const res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} });
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} }); }
+  catch { throw new Unreachable(); }
   if (!res.ok) {
     // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
     const { error: msg, code, params } = await res.json().catch(() => ({})) as { error?: string; code?: string; params?: RefusalParams };
@@ -97,17 +121,25 @@ export const message = (e: unknown) => {
     location.assign('/');
     return '';
   }
+  if (e instanceof Worded) return t(e.key);
   const words = e instanceof ApiError && e.code ? refusalWords(e.code, e.params) : undefined;
   if (words) return words;
   const m = e instanceof Error && e.message ? e.message : t('error.wrong');
   return m.charAt(0).toUpperCase() + m.slice(1);
 };
 
+/** A failure kept by a page until it shows it, so its words are written then: a change of language rewrites them. */
+export interface Failure { e: unknown }
+
 /**
- * A failure in words where the network itself may fail (the error screen, the pages before an account): the browser's
- * own words for it ("Failed to fetch", "Load failed") are English, so a failed fetch is the catalogue's sentence.
+ * Keeps a failure for `message` to write when it is shown, in the language of that moment (the pages before an account,
+ * where the language can change under a failure already showing). A read on an expired session at the edge leaves for
+ * the front door at once, as `message` does, and is not kept: nothing would show while the page leaves.
  */
-export const failureWords = (e: unknown) => (e instanceof TypeError ? t('error.unreachable') : message(e));
+export function keepFailure(e: unknown): Failure | null {
+  if (e instanceof EdgeRedirect && e.toFrontDoor) { location.assign('/'); return null; }
+  return { e };
+}
 
 /**
  * The few refusals whose English names a request field, in words for a person until the catalogue writes every code

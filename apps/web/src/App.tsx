@@ -4,7 +4,7 @@
 import { setTimeZone } from './format';
 import { useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { AddingProvider, PlusButton, useAdding } from './adding';
-import { api, failureWords, type AuthSession, type Household } from './api';
+import { api, keepFailure, message, type AuthSession, type Failure, type Household } from './api';
 import { HouseholdContext } from './household';
 import { AskBirthday, needsBirthday } from './birthday';
 import { Celebrations, CelebrationView } from './pages/Celebrations';
@@ -44,7 +44,8 @@ function Keepsake() {
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // kept, not its words, so a change of language rewrites them (keepFailure)
+  const [error, setError] = useState<Failure | null>(null);
   const [account, setAccount] = useState(false);
 
   const reload = useCallback(async () => {
@@ -57,8 +58,8 @@ function Keepsake() {
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and
   // /auth/session would answer them with the edge's redirect. Every other tab asks again when it is opened.
   const open = route.tab === 'guest' || route.tab === 'welcome';
-  useEffect(() => { if (route.tab !== 'guest' && route.tab !== 'welcome') api<AuthSession>('/auth/session').then(setSession, (e) => setError(failureWords(e))); }, [route.tab]);
-  useEffect(() => { if (session?.signedIn) reload().catch((e) => setError(failureWords(e))); }, [session, reload]);
+  useEffect(() => { if (route.tab !== 'guest' && route.tab !== 'welcome') api<AuthSession>('/auth/session').then(setSession, (e) => setError(keepFailure(e))); }, [route.tab]);
+  useEffect(() => { if (session?.signedIn) reload().catch((e) => setError(keepFailure(e))); }, [session, reload]);
   // Nobody signed in (a sign-out, an ended session): the last person's language and kid register go with them.
   useEffect(() => { if (session && !session.signedIn) void signedOutLanguage(); }, [session]);
   useKeepSubscription(session?.signedIn && !open ? household?.me.id ?? null : null);
@@ -84,7 +85,7 @@ function Keepsake() {
   if (route.tab === 'guest') return <Guest />;
   // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
   if (route.tab === 'welcome') return <Welcome />;
-  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title={t('shell.noAnswer')}>{error}</Notice></div></main>;
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title={t('shell.noAnswer')}>{message(error.e)}</Notice></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;

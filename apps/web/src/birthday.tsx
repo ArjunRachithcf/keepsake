@@ -1,7 +1,7 @@
 // A birthday (ADR 0007): the day, the month and the year. Saving it makes their yearly celebration.
 // Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948.
 import { useEffect, useId, useState } from 'react';
-import { api, message, type Person } from './api';
+import { api, keepFailure, message, type Failure, type Person } from './api';
 import { monthNames, today } from './format';
 import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
@@ -24,6 +24,12 @@ export function readBirthday(day: string, month: string, year: string, now = tod
 }
 
 export interface Boxes { day: string; month: string; year: string }
+
+/** Why the boxes as sent are no birthday, in the page's language. */
+const mistake = (b: Boxes) => {
+  const r = readBirthday(b.day, b.month, b.year);
+  return 'error' in r ? r.error : '';
+};
 
 /** The three boxes; `hint` is read out with the year. */
 export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChange: (v: Boxes) => void; hint: string }) {
@@ -60,24 +66,25 @@ export function BirthdayForm({ person, onDone, save: saveWord }: { person: Perso
   const [boxes, setBoxes] = useState<Boxes>({
     day: was ? String(Number(was.slice(-2))) : '', month: was ? String(Number(was.slice(-5, -3))) : '', year: was?.length === 10 ? was.slice(0, 4) : '',
   });
-  const [error, setError] = useState<string | null>(null);
+  // what went wrong, written when shown so a change of language rewrites it: the boxes as they were sent, or the save's failure
+  const [error, setError] = useState<{ boxes: Boxes } | Failure | null>(null);
   const [busy, guard] = useBusy();
   const self = person.id === me.id;
   const put = async (birthday: string) => {
     if (!guard.start()) return;
     setError(null);
     try { await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') }); }
-    catch (e) { setError(message(e)); } finally { guard.end(); }
+    catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const r = readBirthday(boxes.day, boxes.month, boxes.year);
-    if ('error' in r) setError(r.error); else void put(r.birthday);
+    if ('error' in r) setError({ boxes }); else void put(r.birthday);
   };
   return (
     <form className="ks-birthday-form" onSubmit={save} noValidate>
       <BirthdayBoxes value={boxes} onChange={setBoxes} hint={t(self ? 'birthdayForm.hintSelf' : 'birthdayForm.hintOther')} />
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{'boxes' in error ? mistake(error.boxes) : message(error.e)}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{saveWord ?? t('birthdayForm.save')}</button>
     </form>
   );

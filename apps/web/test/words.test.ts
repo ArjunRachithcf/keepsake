@@ -1,7 +1,7 @@
 // Words and numbers as the household reads them (UI round 4's click-through fixes): dates day first (never the US
 // order), the passkey's sensible name, the draw's "Kids draw too" line, plurals, page titles, how screens move, and a
 // group gift that never says more than "enough" or "not enough yet" and your own share.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dateTime, day, dayMonthShort, mediumDate, money, setTimeZone, since, weekdayDate } from '../src/format';
 import { kidsDrawWords } from '../src/draw';
 import { groupWords } from '../src/gift';
@@ -9,7 +9,7 @@ import { count, rowsLeftOut } from '../src/import';
 import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
 import { deviceWord, linkWords, passkeyName, signInWords } from '../src/pages/SignIn';
-import { ApiError, message } from '../src/api';
+import { api, ApiError, message, Unreachable } from '../src/api';
 import { FIELD_PROBLEMS, REFUSALS } from '../../server/src/errors';
 import { en } from '@keepsake/i18n';
 import { PasskeyNotUsed } from '../src/passkeys';
@@ -131,10 +131,10 @@ describe('sign-in and one-time links say what went wrong (the owner\'s click-thr
     // Decided by the code, never the English: its words may change, and an answer without the code is not this one.
     expect(signInWords(new ApiError(401, 'other words', 'passkey_no_match'))).toBe(NO_PASSKEY);
     expect(signInWords(new ApiError(401, 'that passkey did not sign you in'))).toBe('That passkey did not sign you in');
-    expect(signInWords(new PasskeyNotUsed('The passkey was not used.'))).toBe(`${NO_PASSKEY} If there is one, try again.`);
+    expect(signInWords(new PasskeyNotUsed())).toBe(`${NO_PASSKEY} If there is one, try again.`);
     expect(signInWords(new ApiError(401, 'this sign-in step expired; start again', 'sign_in_step_expired'))).toBe('This sign-in step took too long. Start again.');
     // the network's own words ("Failed to fetch") are the catalogue's sentence (slice 2.2)
-    expect(signInWords(new TypeError('Failed to fetch'))).toBe('Keepsake can’t be reached right now. Check you’re online, then try again.');
+    expect(signInWords(new Unreachable())).toBe('Keepsake can’t be reached right now. Check you’re online, then try again.');
     expect(signInWords(new ApiError(429, 'too many tries; wait a minute', 'too_many_tries'))).toBe('Too many tries; wait a minute.');
   });
   it('a replaced or used setup link points to the newest one in keys/setup-link.txt', () => {
@@ -142,6 +142,21 @@ describe('sign-in and one-time links say what went wrong (the owner\'s click-thr
     expect(linkWords('setup', gone)).toBe('This setup link has been replaced, used or has expired. Use the newest one in keys/setup-link.txt: one that expires is replaced there within a minute.');
     expect(linkWords('enrol', gone)).toBe('This sign-in link was used, cancelled or replaced, or it has expired. Ask whoever made it for a new one.');
     expect(linkWords('setup', new ApiError(400, 'name: required', 'field_required', { field: 'name' }))).toBe('Name: required');
+  });
+  it('only the request failing is Keepsake out of reach, never a bug of the page\'s own (review of slice 2.2)', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    try {
+      const e = await api('/auth/session').catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(Unreachable);
+      expect(message(e)).toBe('Keepsake can’t be reached right now. Check you’re online, then try again.');
+    } finally { vi.unstubAllGlobals(); }
+    // a TypeError the page's own code throws reads as itself, so the error screen does not hide it behind the network
+    expect(message(new TypeError('cannot read properties of undefined'))).toBe('Cannot read properties of undefined');
+  });
+  it('a one-time link opened where the edge signs people in, and a birthday the server refuses, have the catalogue\'s words', () => {
+    expect(linkWords('enrol', new ApiError(404, 'sign-in comes from the household\'s account, not from Keepsake', 'sign_in_at_edge'))).toBe('Here you sign in with the family’s account, not with a link from Keepsake.');
+    expect(message(new ApiError(400, 'birthday: a day that has come', 'birthday_has_come'))).toBe('That day has not come yet: check the year.');
+    expect(message(new ApiError(400, 'birthday: a whole date, YYYY-MM-DD', 'birthday_whole_date'))).toBe('Choose the day and the month, and write the year.');
   });
   it('the codes the page decides by are the server\'s', () => {
     for (const code of ['passkey_no_match', 'link_gone', 'fresh_sign_in', 'member_name_guest_like', 'member_name_like', 'reveal_on_after']) expect(Object.keys(REFUSALS)).toContain(code);

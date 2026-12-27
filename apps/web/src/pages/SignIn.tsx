@@ -3,7 +3,7 @@
 // kept in memory only, and taken out of the address bar and history at once. The logo kit's lockup leads each of them;
 // on a desktop the words sit beside the card.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, DEFAULT_EDGE_NAME, failureWords, refused, type AuthSession, type Welcome as WelcomeAnswer } from '../api';
+import { api, ApiError, DEFAULT_EDGE_NAME, keepFailure, message, refused, type AuthSession, type Failure, type Welcome as WelcomeAnswer } from '../api';
 import { Icon } from '../icons';
 import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
@@ -57,13 +57,13 @@ const SETUP_FILE = 'keys/setup-link.txt';
 export function signInWords(e: unknown): string {
   if (refused(e, 401, NO_MATCH)) return t('signIn.noPasskey');
   if (e instanceof PasskeyNotUsed) return t('signIn.noPasskeyRetry');
-  return failureWords(e);
+  return message(e);
 }
 
 /** Why a one-time link did not work: a setup link is replaced once it expired (within a minute, while Keepsake runs), or spent by its use. */
 export function linkWords(kind: 'setup' | 'enrol', e: unknown): string {
   if (refused(e, 401, LINK_GONE)) return kind === 'setup' ? t('enrol.setupGone', { file: SETUP_FILE }) : t('enrol.inviteGone');
-  return failureWords(e);
+  return message(e);
 }
 
 /** The frame of the pages before an account: the lockup, a line about this Keepsake, the words and the card, and the
@@ -200,7 +200,8 @@ const code = (c: ReactNode[]) => <code key="code">{c}</code>;
 export function SignIn({ session, onSignedIn }: { session: AuthSession; onSignedIn: (s: AuthSession) => void }) {
   useLocale();
   const [busy, guard] = useBusy();
-  const [error, setError] = useState<string | null>(null);
+  // the failure, written when shown (keepFailure): a change of language rewrites it
+  const [error, setError] = useState<Failure | null>(null);
   useEffect(() => { document.title = tabTitle('Keepsake'); }, []);
   if (session.mode === 'homerslab') {
     return (
@@ -215,7 +216,7 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
   }
   const go = async () => {
     if (!guard.start()) return; setError(null);
-    try { onSignedIn(await signIn()); } catch (e) { setError(signInWords(e)); } finally { guard.end(); }
+    try { onSignedIn(await signIn()); } catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   return (
     <AuthFrame badge={<Host />} intro={<WelcomeIntro />}>
@@ -232,7 +233,7 @@ export function SignIn({ session, onSignedIn }: { session: AuthSession; onSigned
         <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => void go()} aria-busy={busy} disabled={busy}>
           <Icon name="key" className="icon icon-md" />{t(busy ? 'signIn.waiting' : 'signIn.button')}
         </button>
-        {error && <Notice kind="error">{error}</Notice>}
+        {error && <Notice kind="error">{signInWords(error.e)}</Notice>}
         <ul className="group" aria-label={t('signIn.noPasskeyHere')}>
           <li className="row"><span className="row-lead"><Icon name="link" className="icon icon-md" /></span><span className="row-main"><span className="row-title">{t('signIn.newTitle')}</span><span className="row-sub wrap">{t('signIn.newText')}</span></span></li>
           <li className="row"><span className="row-lead"><Icon name="shield" className="icon icon-md" /></span><span className="row-main"><span className="row-title">{t('signIn.lostTitle')}</span><span className="row-sub wrap">{rich('signIn.lostText', { command: 'keepsake recover' }, { code })}</span></span></li>
@@ -251,13 +252,14 @@ export function Enrol({ kind, token, onSignedIn }: { kind: 'setup' | 'enrol'; to
   const [labelTouched, setLabelTouched] = useState(false);
   const [invitee, setInvitee] = useState<string | null>(null);
   const [busy, guard] = useBusy();
-  const [error, setError] = useState<string | null>(token ? null : t('enrol.incomplete'));
+  // what went wrong, written when shown so a change of language rewrites it: a link without its token, or a failure
+  const [error, setError] = useState<Failure | 'incomplete' | null>(token ? null : 'incomplete');
   useEffect(() => {
     if (!token) return;
-    if (kind === 'enrol') { enrolOptions(token).then((s) => setInvitee(s.person.name), (e) => setError(linkWords(kind, e))); return; }
+    if (kind === 'enrol') { enrolOptions(token).then((s) => setInvitee(s.person.name), (e) => setError(keepFailure(e))); return; }
     // The setup link is checked before anyone types a name: without one the server answers "name: required" (400)
     // for a good link and the 401 for a replaced or used one, so a stale link says so at once.
-    enrolOptions(token).then(() => undefined, (e) => { if (!(e instanceof ApiError && e.status === 400)) setError(linkWords(kind, e)); });
+    enrolOptions(token).then(() => undefined, (e) => { if (!(e instanceof ApiError && e.status === 400)) setError(keepFailure(e)); });
   }, [kind, token]);
   // The passkey's name follows the person's ("Inês’s iPhone") and the page's language until they change it themselves.
   const who = kind === 'setup' ? name : invitee ?? '';
@@ -269,7 +271,7 @@ export function Enrol({ kind, token, onSignedIn }: { kind: 'setup' | 'enrol'; to
     if (!token) return;
     if (!guard.start()) return; setError(null);
     try { onSignedIn(await finishEnrol(await enrolOptions(token, kind === 'setup' ? name.trim() : undefined), label.trim() || t('passkey.default'))); }
-    catch (err) { setError(linkWords(kind, err)); } finally { guard.end(); }
+    catch (err) { setError(keepFailure(err)); } finally { guard.end(); }
   };
   const lede = t(kind === 'setup' ? 'enrol.setupLede' : 'enrol.lede');
   return (
@@ -293,7 +295,7 @@ export function Enrol({ kind, token, onSignedIn }: { kind: 'setup' | 'enrol'; to
           <button type="submit" className="btn btn-primary btn-lg btn-block" aria-busy={busy} disabled={busy || !token || (kind === 'setup' && !name.trim())}>
             <Icon name="key" className="icon icon-md" />{t(busy ? 'signIn.waiting' : 'enrol.create')}
           </button>
-          {error && <Notice kind="error">{error}</Notice>}
+          {error && <Notice kind="error">{error === 'incomplete' ? t('enrol.incomplete') : linkWords(kind, error.e)}</Notice>}
         </form>
       </section>
     </AuthFrame>

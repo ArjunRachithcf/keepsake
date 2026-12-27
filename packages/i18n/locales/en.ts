@@ -352,6 +352,11 @@ const messages = {
   'refusal.passkey_not_verified': 'The passkey could not be checked. Try again.',
   'refusal.sign_in_step_expired': 'This sign-in step took too long. Start again.',
   'refusal.passkey_enrolled_already': 'This passkey is set up already. Sign in with it instead.',
+  // a one-time link opened where the edge signs people in (HomersLab): it has no use there
+  'refusal.sign_in_at_edge': 'Here you sign in with the family’s account, not with a link from Keepsake.',
+  // the birthday asked first, as the server checks it again
+  'refusal.birthday_whole_date': 'Choose the day and the month, and write the year.',
+  'refusal.birthday_has_come': 'That day has not come yet: check the year.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
