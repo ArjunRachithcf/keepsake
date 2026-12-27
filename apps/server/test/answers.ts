@@ -169,6 +169,8 @@ export function sinceSnapshot(snapshot: string): string {
       if (until && typeof until === 'object' && !('soon' in until) && person) until.soon = SOON[person] ?? [];
     }
     if ('opensLeft' in o && 'sharedBy' in o && 'reissued' in o && !('occasions' in o)) o.occasions = SAM_OCCASIONS;
+    // Slice 2.1: a guest's page says who answers for a kid (after `occasions`); the guest's person here is a grown-up.
+    if ('opensLeft' in o && 'sharedBy' in o && 'reissued' in o && !('answeredBy' in o)) o.answeredBy = null;
     if ('addFromLink' in o && 'currency' in o && !('amounts' in o)) {
       const after = Object.keys(o).slice(Object.keys(o).indexOf('currency') + 1);
       const moved = after.map((k) => [k, o[k]] as const);

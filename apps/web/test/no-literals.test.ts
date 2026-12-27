@@ -1,0 +1,134 @@
+// The extraction sweep (slices 2.1–2.4, ADR 0015, docs/i18n.md): a screen swept holds no sentence a person reads; each
+// is a catalogue key, so it is in the page's language. A walk of the TypeScript compiler's tree over the files swept so
+// far fails on such a literal: text between tags; a string or template in a place that is shown (a tag's child, an
+// attribute such as aria-label, title, label or placeholder, a sheet's or a toast's title, body, confirm or dismiss);
+// and anywhere else a string that reads as words (a capitalised word, two words, or typographic punctuation). Class
+// names, styles, ids, keys, imports, comparisons with a code and types are never text. The few exceptions are listed
+// below, each with its reason. Each part of the sweep adds its files to SWEPT.
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+
+const SRC = new URL('../src/', import.meta.url);
+
+/** The files swept, by the slice that swept them. */
+const SWEPT: Record<string, string[]> = {
+  // the guest journey, with what it shows of the shared pieces (the sheet's buttons are ui.tsx's, the rest of ui.tsx is 2.3's)
+  '2.1': ['pages/Guest.tsx', 'when.tsx', 'gift.tsx', 'questions.tsx', 'calendar.tsx', 'picture.tsx', 'hold.tsx', 'logo.tsx', 'icons.tsx'],
+};
+
+/** Literals that are not copy: the file, the literal, and why. */
+const ALLOWED: { file: string; text: string; why: string }[] = [
+  { file: 'pages/Guest.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md); the page title of a screen with nothing else to call it' },
+  { file: 'logo.tsx', text: 'Keepsake', why: 'the name, never translated: the logo\'s accessible name' },
+];
+
+/** Attributes whose value is never shown: classes, styles, ids, links, the kind of an input. */
+const HIDDEN_ATTRS = new Set(['className', 'style', 'key', 'id', 'htmlFor', 'type', 'role', 'rel', 'target', 'href', 'src', 'inputMode', 'autoComplete',
+  'accept', 'aria-hidden', 'aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-live', 'aria-current', 'viewBox', 'd', 'fill', 'stroke', 'name', 'icon', 'tone',
+  'kind', 'to', 'url', 'file', 'describedBy', 'data-row', 'data-arrive']);
+/** Attributes and object properties whose value a person reads or hears. */
+const SHOWN = new Set(['aria-label', 'title', 'label', 'hint', 'placeholder', 'alt', 'sub', 'dropLabel', 'body', 'confirm', 'dismiss', 'text', 'eyebrow', 'footer']);
+
+/** Reads as words: a capitalised word that is not inside an identifier, two words, or typographic punctuation (never markup, such as an icon's paths). */
+const wordy = (s: string) => !/^\s*</.test(s) && /\p{L}{2,}/u.test(s) && (/(^|[^\p{L}\p{N}_-])\p{Lu}\p{Ll}/u.test(s) || /\p{L}[ \u00a0]+\p{L}/u.test(s) || /[’“”«»…]/u.test(s));
+
+interface Found { line: number; text: string }
+
+/** The literals in a source file that a person would read untranslated. */
+function literals(source: string, name = 'x.tsx'): Found[] {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const out: Found[] = [];
+  const add = (n: ts.Node, text: string) => out.push({ line: file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1, text: text.trim() });
+  /** Whether a value at `n` ends up in a place that is shown: walks up through ternaries, `&&`, `??` and parentheses. */
+  const shown = (n: ts.Node): boolean => {
+    let at: ts.Node = n;
+    for (;;) {
+      const p = at.parent;
+      if (!p) return false;
+      if (ts.isParenthesizedExpression(p) || (ts.isConditionalExpression(p) && p.condition !== at)
+        || (ts.isBinaryExpression(p) && p.right === at && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind))) { at = p; continue; }
+      if (ts.isJsxExpression(p)) {
+        const q = p.parent;
+        if (ts.isJsxElement(q) || ts.isJsxFragment(q)) return true;
+        if (ts.isJsxAttribute(q)) return SHOWN.has(q.name.getText(file));
+        return false;
+      }
+      if (ts.isJsxAttribute(p)) return SHOWN.has(p.name.getText(file));
+      if (ts.isPropertyAssignment(p) && p.initializer === at) return SHOWN.has(p.name.getText(file).replace(/['"]/g, ''));
+      return false;
+    }
+  };
+  /** Never text: types, imports, a class name or style, a comparison with a code, a key in an object or an index. */
+  const skip = (n: ts.Node): boolean => {
+    if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n) || ts.isTypeNode(n) || ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) return true;
+    if (ts.isJsxAttribute(n) && (HIDDEN_ATTRS.has(n.name.getText(file)) || n.name.getText(file).startsWith('data-'))) return true;
+    return false;
+  };
+  const codeLike = (n: ts.Node): boolean => {
+    const p = n.parent;
+    if (!p) return false;
+    if (ts.isBinaryExpression(p) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(p.operatorToken.kind)) return true;
+    if (ts.isPropertyAssignment(p) && p.name === n) return true;
+    if (ts.isElementAccessExpression(p) && p.argumentExpression === n) return true;
+    if (ts.isCaseClause(p) && p.expression === n) return true;
+    // a catalogue key, or another call's first argument that names a thing (an api path, a storage key, a selector)
+    if (ts.isCallExpression(p) && p.arguments[0] === n && /^(t|rich|api|refused|querySelector|querySelectorAll|getElementById|closest|getItem|setItem|removeItem|addEventListener|removeEventListener|matchMedia)$/.test(p.expression.getText(file).split('.').pop()!)) return true;
+    return false;
+  };
+  const visit = (n: ts.Node) => {
+    if (skip(n)) return;
+    if (ts.isJsxText(n)) {
+      if (/\p{L}/u.test(n.text)) add(n, n.text);
+      return;
+    }
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
+      if (!codeLike(n) && (wordy(n.text) || (shown(n) && /\p{L}/u.test(n.text)))) add(n, n.text);
+      return;
+    }
+    if (ts.isTemplateExpression(n)) {
+      const text = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].join('{}');
+      // a word beside a value ("{n} wanted") is a sentence put together, wherever it goes
+      if (wordy(text) || /\{\}[ \u00a0]+\p{L}|\p{L}[ \u00a0]+\{\}/u.test(text) || (shown(n) && /\p{L}/u.test(text))) add(n, text);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return out;
+}
+
+describe('no sentence is written in a swept screen (slices 2.1–2.4)', () => {
+  it('the walk finds what a person reads, and only that', () => {
+    const found = literals(`
+      import { thing } from './Some Module';
+      type Kind = 'Not text';
+      const a = <p className="btn btn-sm" aria-label="Close">Hello there</p>;
+      const b = <b>{busy ? 'Looking' : t('picture.get')}</b>;
+      const c = ask({ title: 'Sure?', body: t('x.y'), confirm: 'yes' });
+      const d = \`\${n} wanted\`;
+      const e = state === 'Not text' ? <i title={\`Open \${x}\`} /> : null;
+      const f = { 'Not text': 1 }[k];
+      const g = api('/guest/Wishes', { method: 'PUT' });
+      const h = <span className={\`row ks-wish\${mine ? ' is-mine' : ''}\`}>: {name}</span>;
+      const i = new Error('This photo could not be opened.');
+      const j = 'someone';
+    `);
+    // a lowercase word kept in a variable is not caught ('someone' above): the walk sees where text goes, not every word
+    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.']);
+  });
+
+  for (const [slice, files] of Object.entries(SWEPT)) {
+    it.each(files)(`${slice}: %s holds no literal a person reads`, (f) => {
+      const allowed = new Set(ALLOWED.filter((a) => a.file === f).map((a) => a.text));
+      const found = literals(readFileSync(new URL(f, SRC), 'utf8'), f).filter((x) => !allowed.has(x.text));
+      expect(found.map((x) => `${f}:${x.line}: ${x.text}`)).toEqual([]);
+    });
+  }
+
+  it('every exception is still needed, and has a reason', () => {
+    for (const a of ALLOWED) {
+      expect(a.why.length, a.text).toBeGreaterThan(10);
+      expect(literals(readFileSync(new URL(a.file, SRC), 'utf8'), a.file).map((x) => x.text), `${a.file}: ${a.text}`).toContain(a.text);
+    }
+  });
+});

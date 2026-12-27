@@ -191,7 +191,7 @@ describe('a member\'s day sheet', () => {
 describe('the guest page', () => {
   const page = (wishes: Wish[], name: string | null = 'Sam') => ({ endsAt: null, opensLeft: null, sharedBy: 'Alex', timeZone: 'UTC', placeName: null, link: 'l_1',
     kind: 'share', name, currency: 'CHF', person: { id: 'p_ada', name: 'Ada' }, profile: null, celebration: null, draw: null, wishes, questions: [],
-    lastDay: null, secondDeviceOn: null, reissued: null, occasions: [xmas, bday] });
+    lastDay: null, secondDeviceOn: null, reissued: null, occasions: [xmas, bday], answeredBy: null });
   const open = async (wishes: Wish[], name: string | null = 'Sam') => {
     history.replaceState(null, '', `/guest#${'a'.repeat(43)}`);
     answer = (method, url) => ({ status: 200, body: url.endsWith('/guest/session') || url.endsWith('/guest') ? page(wishes, name) : {} });
@@ -325,7 +325,7 @@ describe('a pressed chip at night, and the second button while saving', () => {
 describe('in French', () => {
   it('"Déjà pris", and the sentence after the tap names the gift and whose it is', () => {
     expect(fr.messages['guest.taken']).toBe('Déjà pris');
-    expect(fr.messages['claim.taken']).toBe('C’est noté : vous offrez « {wish} » à {name}.');
+    expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez « {wish} » à {name}.');
     for (const k of Object.keys(en.messages).filter((x) => x.startsWith('claim.'))) expect(fr.messages, k).toHaveProperty([k]);
   });
 });

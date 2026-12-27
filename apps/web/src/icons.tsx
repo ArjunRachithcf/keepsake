@@ -1,6 +1,7 @@
 // Icons: HomersLab's outline set (the vendored icons.js, window.HL_ICONS: fixed path data shipped with the app), plus
 // those Keepsake has and Homeward does not: the gift, a file, minus and the most-wanted star. Always decorative: the words beside an
 // icon (or an aria-label on its button) say what it is.
+import { t } from './i18n';
 
 const OWN: Record<string, string> = {
   gift: '<path d="M2.75 6.25h10.5v2H2.75zM3.75 8.25v5h8.5v-5M8 6.25v7"/><path d="M8 6.25C6.6 6.25 5 5.7 5 4.4c0-.75.6-1.15 1.15-1.15C7.2 3.25 8 6.25 8 6.25s.8-3 1.85-3c.55 0 1.15.4 1.15 1.15 0 1.3-1.6 1.85-3 1.85"/>',
@@ -27,5 +28,5 @@ export function PopStar({ on }: { on: boolean }) {
 
 /** The most-wanted star, with its words for a screen reader. */
 export function Star() {
-  return <svg className="ks-star" viewBox="0 0 16 16" fill="currentColor" role="img" aria-label="Most wanted"><path d={STAR} /></svg>;
+  return <svg className="ks-star" viewBox="0 0 16 16" fill="currentColor" role="img" aria-label={t('wish.mostWanted')}><path d={STAR} /></svg>;
 }

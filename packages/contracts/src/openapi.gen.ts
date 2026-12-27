@@ -2364,6 +2364,11 @@ export interface components {
             person: components["schemas"]["PersonRef"] | null;
             /** @description That person's sizes, likes and "please no", read-only (null while there is no person) */
             profile: components["schemas"]["Profile"] | null;
+            /**
+             * @description The person is a kid: who answers questions for them, by kind and number only, never by name (the kid's parent or parents, else the admin or admins; anyone while there is nobody to name), so the page names them and not the kid (slice 2.1). Null for a grown-up or while there is no person
+             * @enum {unknown}
+             */
+            answeredBy: "parent" | "parents" | "admin" | "admins" | "anyone" | null;
             /** @description A draw link's celebration */
             celebration: {
                 id: components["schemas"]["Id"];

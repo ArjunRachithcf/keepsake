@@ -5,12 +5,13 @@
 import { Balls } from './ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { still } from './motion';
+import { t } from './i18n';
 
 const HOLD_MS = 850;
 
 export function DrawStage({ open, sealed, revealing, children }: { open: boolean; /** It can be opened now: the orb waits in the middle. */ sealed: boolean; revealing: boolean; children: ReactNode }) {
   return (
-    <section className={`ks-draw ${open ? 'tone-violet is-open' : 'tone-teal has-orbs'}${sealed ? ' is-sealed' : ''}${revealing ? ' is-revealing' : ''}`} aria-label="Your draw">
+    <section className={`ks-draw ${open ? 'tone-violet is-open' : 'tone-teal has-orbs'}${sealed ? ' is-sealed' : ''}${revealing ? ' is-revealing' : ''}`} aria-label={t('draw.yours')}>
       {!open && <Balls />}
       {(open || sealed) && <i className="ks-draw-orb" aria-hidden="true" />}
       {children}

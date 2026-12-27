@@ -191,8 +191,9 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
   });
 
   // docs/i18n.md: a narrow screen never leaves "?" alone on a line. The keys written since the rule; the sweep (2.1–2.4)
-  // adds the rest of the catalogue's prefixes as it touches them.
-  const NO_BREAK_FROM = ['welcome.'];
+  // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's)
+  const NO_BREAK_FROM = ['welcome.', 'guest.', 'claim.', 'when.', 'gift.', 'ask.', 'question.', 'idea.', 'calendar.', 'picture.', 'profile.',
+    'sheet.', 'refusal.', 'error.', 'chip.', 'group.', 'amount.', 'clock.', 'format.', 'textSize.'];
   it('French puts a no-break space, never a plain one, before ? ! ; : in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);

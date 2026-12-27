@@ -2,6 +2,7 @@
 // photo, this device draws it anew, small, on white: only that copy is sent, so nothing hidden in a photo leaves.
 import { useEffect, useRef, useState } from 'react';
 import { api, message, type Picture, type PictureInput } from './api';
+import { t } from './i18n';
 
 const SIDE = 640;
 /** What the server takes: 100 KB, here as the text it is sent as. */
@@ -66,7 +67,7 @@ async function drawn(src: string): Promise<string> {
     if (out.startsWith('data:image/jpeg') && out.length <= LONGEST) return out;
     side = Math.round(side * 0.8);
   }
-  throw new Error('This picture cannot be used. Try another.');
+  throw new Error(t('picture.unusable'));
 }
 /** The shop's picture of the page just read. */
 export const shopPicture = async (ticket: string): Promise<PictureInput> => ({ image: await drawn((await api<Picture>('/link-preview/picture', { method: 'POST', body: { ticket } })).image), ticket });
@@ -75,14 +76,14 @@ export async function ownPicture(file: File): Promise<PictureInput> {
   const src = await new Promise<string>((ok, no) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result));
-    r.onerror = () => no(new Error('This photo could not be opened.'));
+    r.onerror = () => no(new Error(t('picture.unopened')));
     r.readAsDataURL(file);
   });
-  try { return { image: await drawn(src) }; } catch { throw new Error('This photo cannot be used. Try another, or a screenshot of it.'); }
+  try { return { image: await drawn(src) }; } catch { throw new Error(t('picture.photoUnusable')); }
 }
 
 /** A picture as it arrives: it opens in a circle. */
-export function OpeningPicture({ image, onDrop, dropLabel = 'No picture' }: { image: string; onDrop?: () => void; dropLabel?: string }) {
+export function OpeningPicture({ image, onDrop, dropLabel = t('picture.none') }: { image: string; onDrop?: () => void; dropLabel?: string }) {
   return (
     <div className="ks-pic-big">
       <img src={image} alt="" key={image.length} />
@@ -118,12 +119,12 @@ export function PictureField({ wish, chosen, onChoose, letter, canOwn, fromShop 
   };
   if (!image && !canOwn && !fromShop) return null;
   return (
-    <div className="ks-pic-field" role="group" aria-label="Picture">
-      {image ? <OpeningPicture image={image} onDrop={() => { setError(null); onChoose(null); }} dropLabel="Take it off" /> : null}
+    <div className="ks-pic-field" role="group" aria-label={t('picture.label')}>
+      {image ? <OpeningPicture image={image} onDrop={() => { setError(null); onChoose(null); }} dropLabel={t('picture.takeOff')} /> : null}
       <div className="ks-pic-ways">
         {!image && <span className="ks-pic is-blank" aria-hidden="true">{letter}</span>}
-        {!image && fromShop && <button type="button" className="btn" disabled={busy} onClick={() => void get(fromShop)}>{busy ? 'Looking…' : 'Get the picture'}</button>}
-        {canOwn && <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{image ? 'Another photo' : 'Add your own photo'}</button>}
+        {!image && fromShop && <button type="button" className="btn" disabled={busy} onClick={() => void get(fromShop)}>{busy ? t('picture.looking') : t('picture.get')}</button>}
+        {canOwn && <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{image ? t('picture.another') : t('picture.addOwn')}</button>}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void get(() => ownPicture(f)); }} />
       </div>
       {error && <p className="ks-step-hint" role="alert">{error}</p>}

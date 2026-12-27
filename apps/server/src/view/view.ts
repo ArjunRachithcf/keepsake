@@ -853,6 +853,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
 export type View = ReturnType<typeof viewFor>;
 
 /**
+ * Who answers a guest's question for a kid (slice 2.1, the follow-up of 1.3): the kid's parents (managers who are
+ * grown-ups), or while the kid has none the admins, as `managesKid` has it; by kind and number only, never by name, so
+ * the guest page names them in place of the kid. `anyone` where nobody can be named; null for a grown-up. The web's
+ * `decidersOf` (household.tsx) says the same for the household.
+ */
+function answeredBy(db: Db, p: Person): api.GuestPage['answeredBy'] {
+  if (p.role !== 'kid') return null;
+  const set = managersOf(db, p.id);
+  const ids = set.length ? [...new Set(set)].filter((id) => getPerson(db, id)?.role !== 'kid') : household(db).filter((x) => x.role === 'admin').map((x) => x.id);
+  if (!ids.length) return 'anyone';
+  return set.length ? (ids.length === 1 ? 'parent' : 'parents') : ids.length === 1 ? 'admin' : 'admins';
+}
+
+/**
  * What a guest sees (ADR 0009): only what their link reaches (one person's listed wishes; a draw guest's own person's
  * list for the celebration, once opened), as a giver sees it but with nobody's name on a gift (their own claims marked
  * mine), that person's sizes, likes and "please no" (read-only), questions without askers (theirs marked mine), the
@@ -972,6 +986,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         // whoever held it in between shows to the guest.
         reissued: l.reissuedAt ? { on: dayOfInstant(cfg.timezone, l.reissuedAt), count: l.reissueCount, earlierLastUsedOn: l.earlierLastUsedAt ? dayOfInstant(cfg.timezone, l.earlierLastUsedAt) : null } : null,
         occasions: occasions(reach, place, rows.map(({ w }) => w)),
+        // A kid's list: who answers for the kid, so the page says so and not that the kid does (never their names).
+        answeredBy: person ? answeredBy(db, person) : null,
       });
     },
     /** One wish the guest reaches (404 otherwise). */

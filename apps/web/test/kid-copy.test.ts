@@ -13,6 +13,7 @@ import { decidersOf, HouseholdContext, whoIn } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
 import { DrawCard } from '../src/draw';
 import { noticeText, NoticesGroup } from '../src/notify';
+import { GuestQuestions, kidAnswers } from '../src/pages/Guest';
 import { MyWishes, receivedTitle } from '../src/pages/MyWishes';
 import { Person } from '../src/pages/Person';
 import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
@@ -120,6 +121,23 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     text = document.body.textContent ?? '';
     expect(text).toMatch(/Ada’s parents get it 25 Dec at \d\d:\d\d, with the morning’s other questions\. You’ll see the answer on Ada’s page\./);
     sweep(text);
+  });
+
+  // slice 2.1, the follow-up of 1.3: a guest holding a link to a kid's list reads the same (the server says who answers,
+  // by kind and number: GuestPage.answeredBy)
+  it('on a guest\'s page of a kid\'s list: who it reaches, who turned it down, who answers; a newer server\'s word names nobody', async () => {
+    const mine = q({ mine: true, arrivesAt: '2026-12-25T08:00:00.000Z' });
+    let text = await render(leo, h(GuestQuestions, { name: 'Ada', kid: kidAnswers('parent'), questions: [mine, q({ id: 'q2', state: 'declined', mine: true })], onAsk: () => undefined }));
+    expect([...document.querySelectorAll('.row-sub')].map((s) => s.textContent)).toEqual([
+      expect.stringMatching(/^Ada’s parent gets it 25 Dec at \d\d:\d\d, with the morning’s other questions$/),
+      'Ada’s parent would rather not say',
+    ]);
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Anonymous: nobody learns who asked. Ada’s parent answers for Ada. Questions arrive with the next morning’s batch at 08:00.');
+    sweep(text);
+    expect([kidAnswers(null), kidAnswers('admins'), kidAnswers('someone new' as never)]).toEqual([undefined, 'admins', 'anyone']);
+    text = await render(leo, h(GuestQuestions, { name: 'Robin', questions: [q({ state: 'declined', mine: true })], onAsk: () => undefined }));
+    expect(document.querySelector('.group-foot')!.textContent).toBe('Anonymous: Robin never learns who asked. Questions arrive with the next morning’s batch at 08:00.');
+    expect(text).toContain('They’d rather not say');
   });
 
   it('a grown-up\'s Ask sheet is as it was', async () => {
