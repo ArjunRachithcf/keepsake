@@ -81,7 +81,9 @@ waits.
   or `invited` and picks the explanation the page shows; any other value shows the plain welcome. Both are read by the
   page only: never sent to the server, and `/api/welcome` stays the same bytes for everyone. The edge's own links
   (waiting page, invitation, approval mail) point at `/welcome?s=…` directly; the edge's signed-out redirect of `/` to
-  `/welcome` drops the query, on purpose.
+  `/welcome` drops the query, on purpose. `invited` is where the invitation flow lands once it has made the account,
+  never the invitation message itself: the edge's invitation token cannot pass through `/welcome`, and the page tells
+  someone with `?s=invited` that their account is ready.
 - **Three doors**: sign in ("Sign in with your {edgeName} account"), new in the family (`joinUrl`, from
   `KEEPSAKE_JOIN_URL`, an address checked like the edge's others), and "got a link" (what a guest link is).
 - **The approval mail**: the edge mails the applicant when let in, in their language ("You're in. Open Keepsake here:

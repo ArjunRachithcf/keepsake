@@ -100,7 +100,10 @@ const signsYouIn = (edgeName: string | null | undefined) => `${edgeName ?? DEFAU
 /**
  * Where someone stands, as the edge's own pages and mails say it (ADR 0020): `?s=waiting` after asking to join,
  * `approved` once let in, `invited` once an invitation made the account. Any other value, or none, is the plain welcome.
- * Read by the page only: never sent to the server, and it grants nothing (anyone may type it).
+ * Read by the page only: never sent to the server, and it grants nothing (anyone may type it). `invited` is where the
+ * invitation flow lands once the account exists, never the invitation message itself (its token cannot pass through
+ * here). The words say to sign in even without a sign-in address (homerslab with KEEPSAKE_SIGN_IN_URL unset, so no
+ * button): the edge's links come from an edge that has one, and its front door still signs people in.
  */
 export type WelcomeState = 'waiting' | 'approved' | 'invited';
 export function welcomeState(search: string): WelcomeState | null {
@@ -147,9 +150,10 @@ export function Welcome() {
   const words = state ? STATE_WORDS[state] : null;
   const title = t(words ? words.title : 'welcome.title');
   const lede = t(words ? words.text : 'welcome.lede');
-  // Someone waiting has nothing to sign in to yet: the button is there for once they are in, not the first thing to do.
+  // Someone waiting has nothing to sign in to yet: the button is there for once they are in, not the first thing to do,
+  // so it is an outline, not the filled one.
   const signIn = answer?.signInUrl ? (
-    <a className={state === 'waiting' ? 'btn btn-lg btn-block' : 'btn btn-primary btn-lg btn-block'} href={answer.signInUrl}>
+    <a className={state === 'waiting' ? 'btn btn-lg btn-block ks-btn-outline' : 'btn btn-primary btn-lg btn-block'} href={answer.signInUrl}>
       {t('welcome.signIn', { edge: answer.edgeName ?? DEFAULT_EDGE_NAME })}
     </a>
   ) : null;

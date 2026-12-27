@@ -80,6 +80,19 @@ describe('the welcome', () => {
     expect(fetched.map((f) => f.url)).toEqual(['/api/welcome']);
   });
 
+  it('the newcomer\'s door promises no email: the edge mails someone let in only from homelab 8.2 on', async () => {
+    network(() => json({ mode: 'homerslab', signInUrl: '/start', joinUrl: '/join', edgeName: 'Hearth' }));
+    await show();
+    expect(host.querySelector('ul.ks-doors')!.textContent).not.toMatch(/e-?mail/i);
+    act(() => root.unmount()); root = createRoot(host);
+    await setLocale('fr');
+    try {
+      await show();
+      expect(host.querySelector('ul.ks-doors')!.textContent).toContain('Créez un compte');
+      expect(host.querySelector('ul.ks-doors')!.textContent).not.toMatch(/e-?mail|courriel/i);
+    } finally { await setLocale('en'); }
+  });
+
   it('no join address: the newcomer\'s door says to ask for an invitation, with no button', async () => {
     network(() => json({ mode: 'homerslab', signInUrl: '/start', joinUrl: null, edgeName: 'Homeward' }));
     await show();
@@ -124,8 +137,9 @@ describe('the welcome', () => {
       await show();
       expect(signInLink()!.textContent).toBe('Se connecter avec votre compte Hearth');
       expect(joinLink()!.textContent).toBe('Demander à rejoindre');
-      expect(host.textContent).toContain('Vous arrivez dans la famille ?');
-      expect(host.textContent).toContain('Vous avez reçu un lien ?');
+      // a no-break space before "?" (docs/i18n.md), so it never sits alone on a line
+      expect(host.textContent).toContain('Vous arrivez dans la famille\u00a0?');
+      expect(host.textContent).toContain('Vous avez reçu un lien\u00a0?');
       expect(host.textContent).toContain('La surprise reste une surprise.');
       expect(host.textContent).not.toMatch(/Sign in|Welcome|New in the family/);
     } finally { await setLocale('en'); }
@@ -158,6 +172,8 @@ describe('where someone stands: /welcome?s= (ADR 0020)', () => {
     // the sign-in stays, for once they are in: waiting, it is not the first thing to do
     expect(signInLink()!.textContent).toBe('Sign in with your Hearth account');
     expect(signInLink()!.classList.contains('btn-primary')).toBe(primary);
+    // waiting, an outline (keepsake.css), not a smaller copy of the filled button
+    expect(signInLink()!.classList.contains('ks-btn-outline')).toBe(!primary);
   });
 
   it('any other ?s= shows the plain welcome', async () => {

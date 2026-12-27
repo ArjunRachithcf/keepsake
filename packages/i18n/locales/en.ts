@@ -381,13 +381,16 @@ const messages = {
   // the doors under the button, named as a group for a screen reader
   'welcome.doors': 'Other ways in',
   'welcome.newTitle': 'New in the family?',
-  'welcome.newText': 'Make an account and someone in the family lets you in. You get an email once you’re in.',
+  // no word of an email: the edge mails someone let in only from homelab 8.2 on, which adds that sentence back
+  'welcome.newText': 'Make an account and someone in the family lets you in.',
   // the same door when the edge gives no address to ask from
   'welcome.newAsk': 'Ask someone in the family to invite you.',
   'welcome.join': 'Ask to join',
   'welcome.linkTitle': 'Got a link from someone?',
   'welcome.linkText': 'Open it from the message it came in. It shows the wishes it was made for, with no account.',
-  // where someone stands, reached only from the edge's own pages and mails (`/welcome?s=waiting|approved|invited`)
+  // where someone stands, reached only from the edge's own pages and mails (`/welcome?s=waiting|approved|invited`):
+  // waiting's link comes with the approval mail (homelab 8.1 and 8.2), so its email sentence is true once anyone sees it;
+  // invited is where the invitation flow lands once the account exists, never the invitation message itself
   'welcome.waitingTitle': 'Thanks for asking to join',
   'welcome.waitingText': 'Someone in the family has been told and will let you in. You’ll get an email once you’re in; then sign in here.',
   'welcome.approvedTitle': 'You’re in',

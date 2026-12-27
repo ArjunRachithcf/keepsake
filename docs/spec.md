@@ -72,7 +72,8 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   `KEEPSAKE_EDGE_NAME`, Homeward by default, and back home; the only place the welcome names the edge), "New in the
   family?" ("Ask to join", the edge's sign-up at `KEEPSAKE_JOIN_URL`; someone in the family lets them in) and "Got a
   link from someone?" (open it from the message it came in). `/welcome?s=waiting`, `?s=approved` and `?s=invited`
-  explain where someone stands after asking to join or being invited, reached only from the edge's own links. Links
+  explain where someone stands after asking to join or once an invitation has made their account, reached only from
+  the edge's own links. Links
   deeper in still go straight to the sign-in and back to where they pointed. ADR 0014, 0020.
 
 Look: iOS 26 on phones: ground `#F2F2F7`, inset grouped lists, large titles 34 px, rows 17 px, secondary 15/13 px,

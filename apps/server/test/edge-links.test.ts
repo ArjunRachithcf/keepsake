@@ -70,21 +70,21 @@ describe('config: the name of what signs people in (KEEPSAKE_EDGE_NAME)', () => 
 
   it('a name people read: letters, digits, spaces and . - \' up to 40, trimmed', () => {
     for (const [v, want] of [
-      ['Rachith', 'Rachith'], ['  Rachith  ', 'Rachith'], ['The Rachiths\' Home', 'The Rachiths\' Home'], ['Zoë-Müller 2', 'Zoë-Müller 2'],
+      ['Hearth', 'Hearth'], ['  Hearth  ', 'Hearth'], ['The Hearths\' Home', 'The Hearths\' Home'], ['Zoë-Müller 2', 'Zoë-Müller 2'],
       ['St. Gallen', 'St. Gallen'], ['Zoe\u0308', 'Zoë'], ['a'.repeat(40), 'a'.repeat(40)], ['7', '7'],
     ] as const) expect(loadConfig({ ...HL, KEEPSAKE_EDGE_NAME: v }).edgeName, v).toBe(want);
   });
 
   it('anything else is refused at start', () => {
     const bad = [
-      'a'.repeat(41), '<b>Home</b>', 'Home&Co', 'Home"', 'Rachith’s', 'Home/Lab', 'Home\\Lab', 'Home\tLab', 'Home\nLab',
+      'a'.repeat(41), '<b>Home</b>', 'Home&Co', 'Home"', 'Hearth’s', 'Home/Lab', 'Home\\Lab', 'Home\tLab', 'Home\nLab',
       'Home\u0000', 'Home\u200bLab', 'Home\u202eLab', 'Home\u00a0Lab', 'Home_Lab', 'Home!', 'https://home.example', '...', "'-'",
     ];
     for (const v of bad) expect(() => loadConfig({ ...HL, KEEPSAKE_EDGE_NAME: v }), JSON.stringify(v)).toThrow(/KEEPSAKE_EDGE_NAME must be 1 to 40/);
   });
 
   it('homerslab only; standalone refuses to start with it', () => {
-    expect(() => standalone({ KEEPSAKE_EDGE_NAME: 'Rachith' })).toThrow(/KEEPSAKE_EDGE_NAME is for homerslab mode only/);
+    expect(() => standalone({ KEEPSAKE_EDGE_NAME: 'Hearth' })).toThrow(/KEEPSAKE_EDGE_NAME is for homerslab mode only/);
     expect(() => standalone({ KEEPSAKE_EDGE_NAME: '' })).not.toThrow();
   });
 
@@ -167,14 +167,14 @@ describe('GET /household: who sees which address', () => {
 
   it('the household\'s name for what signs people in reaches everyone signed in, and the edge\'s no-role session', async () => {
     const db2 = household();
-    const b = await buildApp(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Rachith' }), db2);
+    const b = await buildApp(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Hearth' }), db2);
     await b.app.ready();
     for (const h of [hl('hl-alex', 'Alex', 'admin'), hl('hl-mia', 'Mia', 'kid')]) {
       const r = await b.app.inject({ url: '/api/household', headers: h, remoteAddress: PROXY });
-      expect(r.json(), r.body).toMatchObject({ edgeName: 'Rachith' });
+      expect(r.json(), r.body).toMatchObject({ edgeName: 'Hearth' });
     }
     const s = await b.app.inject({ url: '/api/auth/session', headers: { 'x-homerslab-person': 'hl-new', 'x-homerslab-name': 'New' }, remoteAddress: PROXY });
-    expect(s.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Rachith' });
+    expect(s.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Hearth' });
     await b.app.close();
   });
 
