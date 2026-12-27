@@ -130,7 +130,8 @@ export async function answers(db: Db): Promise<Record<string, unknown>> {
  * (`revokedBy`, null for every seeded link); a share link's end lists the person's celebrations in the next 30 days
  * (`soon`). Slice 1.12: an admin reads when each person last opened Keepsake (`opened`, after the person's other
  * fields), judged as of the start of the week: a visit this week, Alex's own included, shows from next Monday, so to
- * Alex nobody has opened it yet.
+ * Alex nobody has opened it yet. Slice 1.10: a guest's page names the days they may give on (`occasions`, last): for
+ * Sam's guest, Sam's celebrations at their next day, Sam's own birthday (one with Mia's) marked.
  */
 /** Who made each of `seeded`'s links (slice 1.5's `GuestLink.madeBy`). */
 const MADE_BY: Record<string, { id: string; name: string }> = { l_robin: { id: 'p_sam', name: 'Sam' }, l_sam: { id: 'p_alex', name: 'Alex' }, l_leo: { id: 'p_alex', name: 'Alex' } };
@@ -139,6 +140,12 @@ const COUSINS = [{ name: 'Cousins\' exchange', day: '2026-12-20' }, { name: 'Chr
 const SOON: Record<string, { name: string; day: string }[]> = { p_alex: COUSINS, p_sam: COUSINS, p_robin: COUSINS, p_mia: [COUSINS[1]!], p_leo: [COUSINS[1]!], p_gone: [] };
 /** The amounts Alex sees in `seeded` (slice 1.4's `Household.amounts`): six wish prices, two group gifts, one budget. */
 const ALEX_AMOUNTS = 9;
+/** The days Sam's guest may give on, as of 10 December 2026 (slice 1.10's `GuestPage.occasions`). */
+const SAM_OCCASIONS = [
+  { id: 'c_cousins', name: 'Cousins\' exchange', date: '2026-12-20', birthday: false },
+  { id: 'c_xmas', name: 'Christmas', date: '2026-12-24', birthday: false },
+  { id: 'c_b3', name: 'p_sam’s birthday', date: '2027-12-02', birthday: true },
+];
 export function sinceSnapshot(snapshot: string): string {
   const walk = (v: unknown): void => {
     if (Array.isArray(v)) return v.forEach(walk);
@@ -160,6 +167,7 @@ export function sinceSnapshot(snapshot: string): string {
       const person = (o.person as { id?: string } | null | undefined)?.id;
       if (until && typeof until === 'object' && !('soon' in until) && person) until.soon = SOON[person] ?? [];
     }
+    if ('opensLeft' in o && 'sharedBy' in o && 'reissued' in o && !('occasions' in o)) o.occasions = SAM_OCCASIONS;
     if ('addFromLink' in o && 'currency' in o && !('amounts' in o)) {
       const after = Object.keys(o).slice(Object.keys(o).indexOf('currency') + 1);
       const moved = after.map((k) => [k, o[k]] as const);

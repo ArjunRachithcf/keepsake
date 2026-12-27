@@ -532,6 +532,20 @@ const messages = {
   'draw.tapToSee': 'Tap to see who you drew',
   'draw.hiddenTitle': 'Hidden again',
   'draw.hiddenSub': 'Only you know.',
+  // a guest's "I'll get it" (when.tsx GiveDaySheet, slice 1.10): taken on the tap, said in a sentence, then the day as
+  // chips (the celebration's own name and day, then these two). {name} is whose wish it is, {wish} its name, {day} a
+  // day written large ("24 December"). Only the guest sees the day; the day after it, the person sees the gift received
+  'claim.taken': 'Noted: you’re giving {name} “{wish}”.',
+  'claim.when': 'When will you give it?',
+  'claim.unknown': 'I don’t know yet',
+  'claim.other': 'Another day',
+  'claim.foot': 'Only you see the day. From the day after, {name} sees it as received.',
+  'claim.notMe': 'Not me after all',
+  'claim.dayToast': 'Saved: you give it on {day}.',
+  'claim.laterToast': 'Fine. Say the day when you know it, here on the list.',
+  'claim.letGoToast': 'Done: the others giving may get it now.',
+  // a wish someone else is giving, on the guest page: in words, never struck through
+  'guest.taken': 'Already taken',
   // guest links on the household's side (links.tsx, slice 1.5): who a link's row is about and who made it, a link
   // someone stopped (no actions any more), and the end a new link gets on the make-link sheet. {name} is a person's or
   // a celebration's name, {when} "today", "yesterday" or "on 26 Nov" (never last in a sentence: a short month may end

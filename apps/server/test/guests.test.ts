@@ -16,6 +16,7 @@ import { ORIGIN, hl, homerslab, household, inDays, sessionCookie, standalone, wi
 import { as, makeHome, ok, pin, reads, setNow, tokenOf, type Home } from './m4';
 import { openLink } from '../src/guests/guests';
 import { refusal } from '../src/errors';
+import { birthdayName } from '../src/words';
 
 const apps: BuiltApp[] = [];
 const homes: Home[] = [];
@@ -431,6 +432,25 @@ describe('share links', () => {
       for (const k of Object.keys(x)) expect(x[k], `${v} ${k}`).toBe(y[k]);
     }
   }, 30_000);
+  it('a share guest is told the days they may give on: their person\'s celebrations, named in the link\'s language, their own birthday marked (slice 1.10)', async () => {
+    const h = await home();
+    // Mia's birthday, named by Keepsake; and a celebration of Alex's alone, which no guest of Mia's or Robin's hears of.
+    h.db.update(t.celebration).set({ birthdayOf: 'p_mia', birthYear: 2019, name: birthdayName('en', ['Mia']) }).where(eq(t.celebration.id, 'c_mia')).run();
+    const page = (await as(h, 'gM').get('/api/guest')).json();
+    const now = new Date().toISOString().slice(0, 10);
+    const next = (mmdd: string) => (`${now.slice(0, 4)}-${mmdd}` >= now ? `${now.slice(0, 4)}-${mmdd}` : `${Number(now.slice(0, 4)) + 1}-${mmdd}`);
+    const days = [{ id: 'c_xmas', name: 'Christmas', date: next('12-24'), birthday: false }, { id: 'c_mia', name: birthdayName('en', ['Mia']), date: next('03-14'), birthday: true }]
+      .sort((a, b) => a.date.localeCompare(b.date));
+    expect(page.occasions).toEqual(days);
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions).toEqual([{ id: 'c_xmas', name: 'Christmas', date: next('12-24'), birthday: false }]);
+    // In the link's language where Keepsake gives the name.
+    h.db.update(t.guestLink).set({ language: 'fr' }).where(eq(t.guestLink.id, 'l_gM')).run();
+    expect((await as(h, 'gM').get('/api/guest')).json().occasions.find((o: { id: string }) => o.id === 'c_mia').name).toBe(birthdayName('fr', ['Mia']));
+    // A one-off that is over is no day to give on.
+    h.db.update(t.celebration).set({ date: inDays(-3), recurrence: 'none' }).where(eq(t.celebration.id, 'c_xmas')).run();
+    expect((await as(h, 'gR').get('/api/guest')).json().occasions).toEqual([]);
+  });
+
   it('a share guest sees their person\'s sizes, likes and "please no", read-only', async () => {
     const h = await home();
     await ok(as(h, 'robin').send('PUT', '/api/people/p_robin/profile', { sizes: [{ label: 'Jumper', value: 'M' }], likes: ['Kites'], pleaseNo: ['Glitter'] }));
@@ -525,11 +545,15 @@ describe('personal draw links', () => {
     const g = s.guest(await s.exchange(made.json().url));
     const before = (await g.get('/api/guest')).json();
     expect(before).toMatchObject({ kind: 'draw', name: 'Cousin Ada', person: null, wishes: [], draw: { drawn: false, opened: false, total: 5 } });
+    // No day to name before their person is known (slice 1.10).
+    expect(before.occasions).toEqual([]);
     expect((await g.send('POST', '/api/guest/draw/open')).statusCode).toBe(409);
     expect((await g.send('POST', '/api/guest/questions', { text: 'x?' })).json().error).toBe('open your draw first: then you can ask your person');
     expect((await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/draw/run')).statusCode).toBe(200);
     const opened = (await ok(g.send('POST', '/api/guest/draw/open'))).json();
     expect(opened.draw).toMatchObject({ drawn: true, opened: true, openedCount: 1 });
+    // The one day their list is for: the draw's, never their person's birthday or other celebrations (slice 1.10).
+    expect(opened.occasions).toEqual([{ id: 'c_xmas', name: 'Christmas', date: draw.on, birthday: false }]);
     // Their person is one of the four (a guest never draws themselves); their list for Christmas, nothing else.
     expect(['p_alex', 'p_sam', 'p_robin', 'p_mia']).toContain(opened.person.id);
     const theirs = db.select().from(t.wish).all().filter((w) => w.personId === opened.person.id && w.state === 'listed' && (w.celebrationId === null || w.celebrationId === 'c_xmas'))

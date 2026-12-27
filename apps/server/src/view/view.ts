@@ -26,7 +26,7 @@ import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, opti
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
-import { NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
@@ -909,6 +909,21 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     if (!found) throw new Refused(404, 'no_such_question');
     return found;
   };
+  /**
+   * The days a guest may give on, named (slice 1.10: the chips after "I'll get it"; ADR 0020 groups the page by them
+   * later). A share guest: their person's celebrations as that person sees them (a day kept from a birthday's own person
+   * stays kept), each at its next day within the year a day may be said for, soonest first. A draw guest: the draw's
+   * own celebration, the only one their list is for.
+   */
+  const occasions = (reach: ReturnType<typeof reachNow>, place: ReturnType<typeof guestPlace> | null): api.GuestOccasion[] => {
+    if (!reach) return [];
+    if (place) return [{ id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), birthday: false }];
+    const last = addDays(now, GIVE_AHEAD_DAYS);
+    return calendarOf(db, (c) => asSeenBy(db, c, reach.personId)).ofPerson(reach.personId)
+      .map((c) => ({ id: c.id, name: shownName(db, c, lang), date: nextDay(c, now), birthday: birthdaysIn(db, c).some((b) => b.birthdayOf === reach.personId) }))
+      .filter((o) => o.date >= now && o.date <= last)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  };
 
   return {
     page: (): Viewed<api.GuestPage> => {
@@ -940,6 +955,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by
         // whoever held it in between shows to the guest.
         reissued: l.reissuedAt ? { on: dayOfInstant(cfg.timezone, l.reissuedAt), count: l.reissueCount, earlierLastUsedOn: l.earlierLastUsedAt ? dayOfInstant(cfg.timezone, l.earlierLastUsedAt) : null } : null,
+        occasions: occasions(reach, place),
       });
     },
     /** One wish the guest reaches (404 otherwise). */

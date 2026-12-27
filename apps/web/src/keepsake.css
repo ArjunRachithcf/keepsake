@@ -426,6 +426,20 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-cta:active { transform: scale(0.98); transition-duration: var(--dur-press); }
 .ks-cta[disabled] { background: rgba(255, 255, 255, 0.16); box-shadow: none; color: #FFFFFF; cursor: default; transform: none; }
 .ks-level-text { min-height: 48px; border: 0; border-radius: 24px; background: none; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer; }
+/* the other way on, as large as the first (slice 1.10: "I don't know the day yet" beside "Give it on …"): a white ring */
+.ks-cta.is-second { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); color: #FFFFFF; }
+
+/* a guest's day after "I'll get it" (when.tsx GiveDaySheet, slice 1.10): the question, then the days as chips that wrap,
+   each its celebration's name over its day, as large as a finger at any text size */
+.ks-give-ask { margin-top: 4px; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; }
+.ks-give-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 16px; }
+.ks-give-days button { display: grid; gap: 2px; max-width: 100%; min-height: 52px; padding: 8px 20px; border: 0; border-radius: 26px; background: var(--k-key); color: inherit; font: inherit; font-size: 1.0625rem; line-height: 1.2942; text-align: start; overflow-wrap: break-word; hyphens: auto; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
+.ks-give-days button:active { transform: scale(0.97); transition-duration: var(--dur-press); }
+.ks-give-days button b { font-weight: 600; }
+.ks-give-days small { font-size: 0.9375rem; line-height: 1.3334; color: var(--k-mute); }
+.ks-give-days button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; --k-mute: #FFFFFF; }
+.ks-give-days button:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+.ks-give-days button[disabled] { cursor: default; }
 
 /* when will you give it? the day is teal, every day after it is theirs */
 .ks-day { margin-inline-start: -0.04em; font-size: min(4.5rem, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
@@ -1490,6 +1504,9 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-step-main > span,
   .is-switch .hint,
   .ks-pick button,
+  .ks-give-ask,
+  .ks-give-days button,
+  .ks-give-days small,
   .ks-cta,
   .ks-cal-key,
   .ks-block-title,
