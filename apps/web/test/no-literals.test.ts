@@ -3,11 +3,14 @@
 // far fails on such a literal: text between tags; a string or template in a place that is shown (a tag's child, an
 // attribute such as aria-label, title, label or placeholder, a sheet's or a toast's title, body, confirm or dismiss);
 // and anywhere else a string that reads as words (a capitalised word, two words, or typographic punctuation). Class
-// names, styles, ids, keys, imports, comparisons with a code and types are never text. The few exceptions are listed
-// below, each with its reason. Each part of the sweep adds its files to SWEPT.
+// names, styles, ids, keys, imports, comparisons with a code, types and the catalogue's own keys kept for later (a page's
+// list of { label: 'tab.wishes' }) are never text; a key put straight on the page is, since the reader would see it, and
+// so is one in a shown property of an object handed straight to a call (toast({ text: 'tab.wishes' })). The few
+// exceptions are listed below, each with its reason. Each part of the sweep adds its files to SWEPT.
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { en } from '@keepsake/i18n';
 
 const SRC = new URL('../src/', import.meta.url);
 
@@ -15,12 +18,18 @@ const SRC = new URL('../src/', import.meta.url);
 const SWEPT: Record<string, string[]> = {
   // the guest journey, with what it shows of the shared pieces (the sheet's buttons are ui.tsx's, the rest of ui.tsx is 2.3's)
   '2.1': ['pages/Guest.tsx', 'when.tsx', 'gift.tsx', 'questions.tsx', 'calendar.tsx', 'picture.tsx', 'hold.tsx', 'logo.tsx', 'icons.tsx'],
+  // the pages before an account (the welcome, signing in, the one-time links, the text size at their foot), the birthday
+  // asked before anything else with its boxes, the browser's passkey failures, and the error screen (App.tsx)
+  '2.2': ['pages/SignIn.tsx', 'text-size.tsx', 'passkeys.ts', 'birthday.tsx', 'App.tsx'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */
 const ALLOWED: { file: string; text: string; why: string }[] = [
   { file: 'pages/Guest.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md); the page title of a screen with nothing else to call it' },
   { file: 'logo.tsx', text: 'Keepsake', why: 'the name, never translated: the logo\'s accessible name' },
+  { file: 'pages/SignIn.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md): the page title of the welcome and the sign-in' },
+  { file: 'App.tsx', text: 'Keepsake', why: 'the name, never translated: the tab bar\'s accessible name' },
+  { file: 'pages/SignIn.tsx', text: 'keepsake recover', why: 'a command whoever runs Keepsake types as it is, shown in <code> inside the sentence' },
 ];
 
 /** Attributes whose value is never shown: classes, styles, ids, links, the kind of an input. */
@@ -40,24 +49,47 @@ function literals(source: string, name = 'x.tsx'): Found[] {
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const out: Found[] = [];
   const add = (n: ts.Node, text: string) => out.push({ line: file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1, text: text.trim() });
-  /** Whether a value at `n` ends up in a place that is shown: walks up through ternaries, `&&`, `??` and parentheses. */
-  const shown = (n: ts.Node): boolean => {
+  /**
+   * Where a value at `n` ends up shown, walking up through ternaries, `&&`, `??` and parentheses: on the page itself
+   * (`jsx`: a tag's child or a shown attribute), in a shown property of an object (`prop`), or nowhere shown (null).
+   */
+  const place = (n: ts.Node): 'jsx' | 'prop' | null => {
     let at: ts.Node = n;
     for (;;) {
       const p = at.parent;
-      if (!p) return false;
+      if (!p) return null;
       if (ts.isParenthesizedExpression(p) || (ts.isConditionalExpression(p) && p.condition !== at)
         || (ts.isBinaryExpression(p) && p.right === at && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind))) { at = p; continue; }
       if (ts.isJsxExpression(p)) {
         const q = p.parent;
-        if (ts.isJsxElement(q) || ts.isJsxFragment(q)) return true;
-        if (ts.isJsxAttribute(q)) return SHOWN.has(q.name.getText(file));
-        return false;
+        if (ts.isJsxElement(q) || ts.isJsxFragment(q)) return 'jsx';
+        if (ts.isJsxAttribute(q)) return SHOWN.has(q.name.getText(file)) ? 'jsx' : null;
+        return null;
       }
-      if (ts.isJsxAttribute(p)) return SHOWN.has(p.name.getText(file));
-      if (ts.isPropertyAssignment(p) && p.initializer === at) return SHOWN.has(p.name.getText(file).replace(/['"]/g, ''));
-      return false;
+      if (ts.isJsxAttribute(p)) return SHOWN.has(p.name.getText(file)) ? 'jsx' : null;
+      if (ts.isPropertyAssignment(p) && p.initializer === at) return SHOWN.has(p.name.getText(file).replace(/['"]/g, '')) ? 'prop' : null;
+      return null;
     }
+  };
+  const shown = (n: ts.Node) => place(n) !== null;
+  /**
+   * A catalogue key kept for later (a page's list of { label: 'tab.wishes' }, written with t() where it is drawn), never
+   * one put straight on the page, where the reader would see the key itself: in a tag, or in a shown property of an
+   * object handed straight to a call (toast({ text: 'tab.wishes' }), ask({ title: … })), which shows it as it is.
+   */
+  const keptKey = (n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral) => {
+    if (!Object.hasOwn(en.messages, n.text)) return false;
+    const where = place(n);
+    if (where === 'jsx') return false;
+    if (where === 'prop') {
+      let o: ts.Node = n;
+      while (!ts.isObjectLiteralExpression(o)) o = o.parent;
+      let at: ts.Node = o;
+      while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+      const p = at.parent;
+      if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.arguments?.includes(at as ts.Expression)) return false;
+    }
+    return true;
   };
   /** Never text: types, imports, a class name or style, a comparison with a code, a key in an object or an index. */
   const skip = (n: ts.Node): boolean => {
@@ -83,7 +115,7 @@ function literals(source: string, name = 'x.tsx'): Found[] {
       return;
     }
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) {
-      if (!codeLike(n) && (wordy(n.text) || (shown(n) && /\p{L}/u.test(n.text)))) add(n, n.text);
+      if (!codeLike(n) && !keptKey(n) && (wordy(n.text) || (shown(n) && /\p{L}/u.test(n.text)))) add(n, n.text);
       return;
     }
     if (ts.isTemplateExpression(n)) {
@@ -112,9 +144,14 @@ describe('no sentence is written in a swept screen (slices 2.1–2.4)', () => {
       const h = <span className={\`row ks-wish\${mine ? ' is-mine' : ''}\`}>: {name}</span>;
       const i = new Error('This photo could not be opened.');
       const j = 'someone';
+      const k = [{ to: '/', label: 'tab.wishes' }, { label: 'tab.wishez' }];
+      const l = <p aria-label="tab.wishes">{'tab.family'}{on ? 'tab.wishes' : null}</p>;
+      const m = toast({ text: 'tab.year' });
+      const n = ask(({ title: ok ? 'tab.family' : t('x.y') }));
+      const o = setTabs([{ label: 'tab.year' }]);
     `);
     // a lowercase word kept in a variable is not caught ('someone' above): the walk sees where text goes, not every word
-    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.']);
+    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.', 'tab.wishez', 'tab.wishes', 'tab.family', 'tab.wishes', 'tab.year', 'tab.family']);
   });
 
   for (const [slice, files] of Object.entries(SWEPT)) {

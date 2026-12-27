@@ -1,13 +1,22 @@
 // The browser's half of a passkey (WebAuthn) with @simplewebauthn/browser.
-import { startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser';
-import { api, type AuthSession, type EnrolStart, type SignInStart } from './api';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration, WebAuthnError } from '@simplewebauthn/browser';
+import { api, Worded, type AuthSession, type EnrolStart, type SignInStart } from './api';
 
 /** The browser made or used no passkey: closed, refused, or (signing in) none for Keepsake on this device. */
-export class PasskeyNotUsed extends Error {}
+export class PasskeyNotUsed extends Worded {
+  constructor(options?: { cause?: unknown }) { super('passkey.notUsed', options); }
+}
 
+/**
+ * The browser's failure as a catalogue sentence, written in the page's language when it is shown: it made or used no
+ * passkey, or it cannot use one at all. Anything else the library throws is in English, so it reads as "Something went
+ * wrong."; the failure itself is kept as the cause and written to the console, for whoever runs Keepsake to read.
+ */
 const friendly = (e: unknown): Error => {
-  if (e instanceof WebAuthnError || (e instanceof Error && e.name === 'NotAllowedError')) return new PasskeyNotUsed('The passkey was not used. Try again when you are ready.');
-  return e instanceof Error ? e : new Error('Something went wrong.');
+  if (e instanceof WebAuthnError || (e instanceof Error && e.name === 'NotAllowedError')) return new PasskeyNotUsed({ cause: e });
+  if (!browserSupportsWebAuthn()) return new Worded('passkey.unsupported', { cause: e });
+  console.warn(e);
+  return new Worded('error.wrong', { cause: e });
 };
 
 export const enrolOptions = (token: string, name?: string) =>

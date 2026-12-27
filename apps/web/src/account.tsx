@@ -5,7 +5,7 @@
 // HomersLab signing out at the edge, when it gives its address. The passkeys and signing out show on Family too (the
 // design's board 5a).
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, DEFAULT_EDGE_NAME, message, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
+import { api, DEFAULT_EDGE_NAME, message, Unreachable, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
 import { currentZone, LANGUAGES } from '@keepsake/contracts';
 import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
 import { day, deviceZone, weekdayDate, zoneName } from './format';
@@ -91,8 +91,8 @@ export function currencyOptions(keep: string | null, lang: string = locale(), al
   }).sort((a, b) => a.label.localeCompare(b.label, lang));
 }
 
-/** A failure in words: the network's own ("Failed to fetch") is the catalogue's sentence, in the page's language. */
-const failure = (e: unknown) => (e instanceof TypeError ? t('shell.noAnswer') : message(e));
+/** A failure in words: Keepsake out of reach is the catalogue's sentence, in the page's language. */
+const failure = (e: unknown) => (e instanceof Unreachable ? t('shell.noAnswer') : message(e));
 
 const REGIONS = {
   Africa: 'zone.Africa', America: 'zone.America', Antarctica: 'zone.Antarctica', Arctic: 'zone.Arctic', Asia: 'zone.Asia',
