@@ -47,7 +47,13 @@ screens Keepsake does not draw.
   - **Slice 2.5 as built.** Signed out (the welcome, sign-in, enrol, the error screen) a choice is the device's and is
     saved to the person at their next sign-in; the birthday gate is signed in, so it saves to the person first. A
     guest's choice is the device's (never saved to an account) and, with a page open, kept on the link
-    (`PATCH /api/guest { language, currency }`), so the server's words follow on both its devices. The guest footer's
+    (`PATCH /api/guest { language, currency }`), so both its devices open in it. The words the server writes on the
+    guest page (a birthday's name, an unnamed celebration's, "Someone") are in the language the page is shown in: every
+    guest request says it (`X-Keepsake-Language`, the device's choice, then the link's, then the browser's), and the
+    server writes in it, else in the link's language, else English. So a choice made before "Open", a link left on "the
+    language of their device" (none) or a device with an earlier choice never mixes two languages on one page, and the
+    link a maker left on none stays on none. Where the page turns to the link's language after an answer (an older
+    address without one), it asks for the page again in it. The guest footer's
     "Show prices in" shows once a page is open (an ended link or the page before "Open" has no session to keep it on,
     and no prices); until slice 3.2 it is kept and read back only. A kept kid's language is set on the kid's page.
 - **A guest link carries its language.** Its maker picks it (default: the maker's own); the address becomes

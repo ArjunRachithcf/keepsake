@@ -26,15 +26,15 @@ const TOKEN = 'T'.repeat(43);
 
 let root: Root;
 let sent: { method: string; url: string; body: unknown }[];
-let answer: (method: string, url: string, body: unknown) => { status: number; body?: unknown } | 'offline';
+let answer: (method: string, url: string, body: unknown, headers: Record<string, string>) => { status: number; body?: unknown } | 'offline';
 beforeEach(() => {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   sent = [];
   answer = () => ({ status: 200 });
-  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}) => {
     const body = init.body ? JSON.parse(init.body) : undefined;
     sent.push({ method: init.method ?? 'GET', url, body });
-    const a = answer(init.method ?? 'GET', url, body);
+    const a = answer(init.method ?? 'GET', url, body, init.headers ?? {});
     if (a === 'offline') throw new TypeError('Failed to fetch');
     return { status: a.status, ok: a.status < 300, type: 'basic', json: async () => a.body ?? {} };
   });
@@ -195,6 +195,76 @@ describe('the guest page (slice 2.5)', () => {
     expect(pricesBox()!.value).toBe('EUR');
     await choose(pricesBox()!, '');
     expect(sent.filter((x) => x.method === 'PATCH').at(-1)!.body).toEqual({ currency: null });
+  });
+
+  // slice 2.5 final review: the words the server writes (a birthday's name, "Someone") are in the page's language, not
+  // only the link's. A fake server writes them as the real one does: in the language the request says, else the link's.
+  describe('the server\'s words are in the language the page is shown in', () => {
+    const SOMEONE: Record<string, string> = { en: 'Someone', fr: 'Quelqu’un' };
+    /** A link in `link`'s language whose person nobody named: "Someone" in the language the request says, else the link's. */
+    const server = (link: 'fr' | null) => {
+      const heard: string[] = [];
+      answer = (_method, _url, _body, headers) => {
+        const said = headers['x-keepsake-language'];
+        heard.push(said ?? '');
+        const lang = said ?? link ?? 'en';
+        return { status: 200, body: page({ language: link, person: { id: 'p_x', name: SOMEONE[lang] ?? lang } }) };
+      };
+      return heard;
+    };
+    const openButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === en.messages['guest.open'] || b.textContent === fr.messages['guest.open'])!;
+    const tap = async (b: HTMLButtonElement) => { await act(async () => { b.click(); }); await wait(40); };
+
+    it('a choice made before Open on a link made in French: the page and the server\'s words are in English', async () => {
+      history.replaceState(null, '', `/guest#${TOKEN}.fr`);
+      const heard = server('fr');
+      await start();
+      await choose(languageBox(), 'en');
+      // nothing is open yet: the choice stays on this device
+      expect(sent).toEqual([]);
+      await tap(openButton());
+      expect(language()).toBe('en');
+      expect(heard).toEqual(['en']);
+      expect(text()).toContain('Someone');
+      expect(text()).not.toContain('Quelqu’un');
+      // the link keeps its maker's language: the choice was this device's
+      expect(sent.some((x) => x.method === 'PATCH')).toBe(false);
+    });
+
+    it('a link left on "the language of their device" on a device that chose French: French words, and the link is left as it was', async () => {
+      localStorage.setItem('keepsake-language', 'fr');
+      history.replaceState(null, '', '/guest?link=l1');
+      const heard = server(null);
+      await start();
+      expect(language()).toBe('fr');
+      expect(heard).toEqual(['fr']);
+      expect(text()).toContain('Quelqu’un');
+      expect(text()).not.toContain('Someone');
+      expect(sent.some((x) => x.method === 'PATCH')).toBe(false);
+    });
+
+    it('an older address on a link made in French: the page turns to French and asks for the server\'s words again in it', async () => {
+      history.replaceState(null, '', `/guest#${TOKEN}`);
+      const heard = server('fr');
+      await start();
+      expect(language()).toBe('en');
+      await tap(openButton());
+      expect(language()).toBe('fr');
+      expect(heard).toEqual(['en', 'fr']);
+      expect(text()).toContain('Quelqu’un');
+      expect(text()).not.toContain('Someone');
+    });
+
+    it('a choice once open is sent with the change, so its answer is in it', async () => {
+      history.replaceState(null, '', '/guest?link=l1#.fr');
+      const heard = server('fr');
+      await start();
+      expect(text()).toContain('Quelqu’un');
+      await choose(languageBox(), 'en');
+      expect(heard).toEqual(['fr', 'en']);
+      expect(text()).toContain('Someone');
+      expect(text()).not.toContain('Quelqu’un');
+    });
   });
 
   it('a link that has ended still has the switch, without a currency', async () => {

@@ -3,7 +3,7 @@
 // shown until then. The browser adds the Origin header every change needs.
 export type * from '@keepsake/contracts';
 import { en } from '@keepsake/i18n';
-import { t, type MessageKey } from './i18n';
+import { language, t, type MessageKey } from './i18n';
 
 /** What signs people in under HomersLab when the household names nothing else (KEEPSAKE_EDGE_NAME; Homeward ADR 0022). */
 export const DEFAULT_EDGE_NAME = 'Homeward';
@@ -77,9 +77,21 @@ export class EdgeRedirect extends ApiError {
 let guestLink: string | null = null;
 export const setGuestLink = (id: string | null) => { guestLink = id; };
 
+/**
+ * What every guest request carries: the link it is for (once known), and the language the page is shown in (ADR 0015),
+ * so the words the server writes on it (a birthday's name, "Someone") are in the page's language, not only the link's.
+ */
+function guestHeaders(path: string): Record<string, string> {
+  if (!path.startsWith('/guest')) return {};
+  const shown = language();
+  // the dev-only pseudo-locale is none of the five: the server writes in the link's language then
+  const h: Record<string, string> = shown === 'pseudo' ? {} : { 'x-keepsake-language': shown };
+  if (guestLink && path !== '/guest/session') h['x-keepsake-link'] = guestLink;
+  return h;
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = init.body === undefined ? {} : { 'content-type': 'application/json' };
-  if (guestLink && path.startsWith('/guest') && path !== '/guest/session') headers['x-keepsake-link'] = guestLink;
+  const headers: Record<string, string> = { ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...guestHeaders(path) };
   const method = (init.method ?? 'GET').toUpperCase();
   let res: Response;
   try {
@@ -105,7 +117,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 /** A guest's file: fetched, since a guest's request names their link, then handed to the device. */
 export async function saveGuestFile(path: string, name: string): Promise<void> {
   let res: Response;
-  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} }); }
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestHeaders(path) }); }
   catch { throw new Unreachable(); }
   // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
   if (!res.ok) throw refusal(res.status, await res.json().catch(() => ({})));

@@ -1343,7 +1343,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** The guest's language and the currency they read prices in (slice 2.5), kept on the link, so the words the server writes for them (a birthday's name, "Someone") follow, on both its devices; only the fields given. The page itself is in the language chosen on the device */
+        /** The guest's language and the currency they read prices in (slice 2.5), kept on the link, so both its devices open in them; only the fields given. The page itself is in the language chosen on the device, and each guest request says it (X-Keepsake-Language), so the words the server writes (a birthday's name, "Someone") are in it */
         patch: operations["editGuestReading"];
         trace?: never;
     };
@@ -2929,6 +2929,8 @@ export interface components {
     parameters: {
         /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
         guestLink: components["schemas"]["Id"];
+        /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+        guestLanguage: components["schemas"]["Language"];
         personId: components["schemas"]["Id"];
         wishId: components["schemas"]["Id"];
         celebrationId: components["schemas"]["Id"];
@@ -5336,7 +5338,10 @@ export interface operations {
     startGuest: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5387,6 +5392,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;
@@ -5405,6 +5412,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;
@@ -5428,6 +5437,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;
@@ -5455,6 +5466,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;
@@ -5479,6 +5492,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;
@@ -5526,6 +5541,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path: {
                 wishId: components["parameters"]["wishId"];
@@ -5583,6 +5600,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path: {
                 wishId: components["parameters"]["wishId"];
@@ -5611,6 +5630,8 @@ export interface operations {
             header: {
                 /** @description The link a guest request is for (its id, from the guest page): the device's session of that link counts */
                 "X-Keepsake-Link": components["parameters"]["guestLink"];
+                /** @description The language the guest page is shown in (ADR 0015: the device's choice, then the link's, then the browser's): the words the server writes in the answer (a birthday's name, an unnamed celebration's, "Someone") are in it, so one page is in one language. Without one of the five, the link's language; without that, English */
+                "X-Keepsake-Language"?: components["parameters"]["guestLanguage"];
             };
             path?: never;
             cookie?: never;

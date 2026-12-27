@@ -50,8 +50,9 @@ function Frame({ children }: { children: ReactNode }) {
 
 /**
  * The foot of the guest page, in every state (slice 2.5): the language (this device's; with a page open, kept on the
- * link too, so the names the server writes follow), the currency prices are read in (with a page open), and the text
- * size on this device (0.7b).
+ * link too, so its other device opens in it; the names the server writes follow the page's language, which every guest
+ * request says, so one chosen before Open is the one they come in), the currency prices are read in (with a page open),
+ * and the text size on this device (0.7b).
  */
 function GuestFoot({ page, onPage }: { page: GuestPage | null; onPage?: (p: GuestPage) => void }) {
   const choose = async (code: Language) => {
@@ -82,13 +83,6 @@ export function Guest() {
   const [page, setPage] = useState<GuestPage | null>(null);
   // the household's days and times, before anything on the page writes one
   if (page) setTimeZone(page.timeZone, page.placeName);
-  // The link's language (slice 2.5), where this device chose none: the page is in it, and the address keeps it.
-  const linkLanguage = page?.language ?? null;
-  useEffect(() => {
-    if (!page) return;
-    keepLanguageInAddress(linkLanguage);
-    if (linkLanguage && !deviceLanguage() && language() !== 'pseudo' && language() !== linkLanguage) void setLocale(linkLanguage);
-  }, [page !== null, linkLanguage]);
   const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
@@ -112,6 +106,15 @@ export function Guest() {
       if (link && e instanceof ApiError && e.status === 401) setPage(null); else failed(e);
     }
   }, []);
+  // The link's language (slice 2.5), where this device chose none: the page is in it, and the address keeps it. Every
+  // guest request says the page's language (api.ts), so the server's words came in the one the page was in; when the
+  // page turns to the link's (an address without the language, say), they are asked for again in it.
+  const linkLanguage = page?.language ?? null;
+  useEffect(() => {
+    if (!page) return;
+    keepLanguageInAddress(linkLanguage);
+    if (linkLanguage && !deviceLanguage() && language() !== 'pseudo' && language() !== linkLanguage) void setLocale(linkLanguage).then(load);
+  }, [page !== null, linkLanguage]);
   // An address that names its link (opened here before): its page. One with a token waits for Open.
   useEffect(() => {
     const link = linkInAddress();

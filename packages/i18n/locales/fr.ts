@@ -772,7 +772,7 @@ export const fr: Catalogue<Messages> = {
     'links.language': 'Sa page s’ouvre en',
     'links.languageNone': 'La langue de son appareil',
     'links.languageHint': 'La personne peut la changer sur la page.',
-    'links.readingSaved': 'Enregistré pour le lien {label, de}.',
+    'links.readingSaved': 'Enregistré pour le lien «\u00a0{label}\u00a0».',
     'notice.remind': '{celebration} {past, select, yes {était} other {est}} {when}',
     'notice.remindFor': '{celebration} {past, select, yes {était} other {est}} {when} : les souhaits {name, de}',
     'notice.remindAny': 'Une fête approche',

@@ -879,7 +879,7 @@ const linkLanguage = (l: GuestLink): api.Language | null => (LANGUAGES as readon
  * days their wishes are for and that person's own birthday (`occasions`, slice 1.10), no ideas, nothing else of the
  * household.
  */
-export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, l: GuestLink, owner: object) {
+export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, l: GuestLink, owner: object, shown?: unknown) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -887,8 +887,12 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   let cal: ReturnType<typeof calendarOf> | undefined;
   const calendar = () => (cal ??= calendarOf(db));
   const reachNow = () => reachOf(db, l, ring);
-  /** The link's language (ADR 0015; null: English, since the server cannot know the device's): the names Keepsake gives. */
-  const lang = languageOf(l.language);
+  /**
+   * The names Keepsake gives, in the language the page is shown in (`shown`, the X-Keepsake-Language header): the
+   * device's choice or the browser's can differ from the link's, and one page is in one language (ADR 0015). Without
+   * one of the five, the link's language; without that, English.
+   */
+  const lang = languageOf((LANGUAGES as readonly unknown[]).includes(shown) ? shown as api.Language : l.language);
 
   const gift = (w: Wish, g: Gifts): api.Gift => {
     const byTime = <T extends { createdAt: string; id: string }>(xs: T[]) => [...xs].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

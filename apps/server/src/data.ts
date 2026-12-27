@@ -43,7 +43,7 @@ import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQues
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
 import {
   askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
-  setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
+  LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, unrevealedDraws } from './draws/draws';
 import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
@@ -534,7 +534,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What a guest does (ADR 0009), as the request's guest: only on what their link reaches. */
     guest: {
       /** Read again: a change in this request (their name) shows in its answer. */
-      view: (r: Req) => guestViewFor(db, cfg, getLink(db, guestOf(r).id) ?? guestOf(r), fastifyRequestOf(r)),
+      view: (r: Req) => { const req = fastifyRequestOf(r); return guestViewFor(db, cfg, getLink(db, guestOf(r).id) ?? guestOf(r), req, req.headers[LANGUAGE_HEADER]); },
       /**
        * A link's token for a session, on up to two devices (review N2): the cookie's token, its age, and the page for that
        * guest. The browser's own guest session of that link goes on; another exchange of an opened link is refused.
@@ -544,7 +544,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const now = new Date();
         const s = startGuestSession(db, key, day(), now, by, req.cookies?.[GUEST_COOKIE]);
         // The device cookie outlives any one session: it is how this browser opens its links again (review M-a).
-        return { cookie: s.device, maxAge: GUEST_DAYS * 86_400, page: guestViewFor(db, cfg, s.link, req).page() };
+        return { cookie: s.device, maxAge: GUEST_DAYS * 86_400, page: guestViewFor(db, cfg, s.link, req, req.headers[LANGUAGE_HEADER]).page() };
       },
       /** "Ask for a new link": whoever may give one is told; the guest hears the same whatever became of it. */
       askForLink: (r: Req, key: unknown) => {

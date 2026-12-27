@@ -19,6 +19,8 @@ const by = (who: string) => ({
 const savedLanguage = (id: string, language: string | null) => h.db.update(t.person).set({ language }).where(eq(t.person.id, id)).run();
 const row = (id: string) => h.db.select().from(t.guestLink).where(eq(t.guestLink.id, id)).get()!;
 type Made = { link: { id: string; language: string | null; currency: string | null }; url: string };
+/** Mia's birthday, named by Keepsake, and a wish of hers for it: a day her guests are told, with a name the server writes. */
+const miaBirthday = () => h.db.update(t.celebration).set({ birthdayOf: 'p_mia', birthYear: 2019, name: 'Mia’s birthday' }).where(eq(t.celebration.id, 'c_mia')).run();
 const share = async (who: string, body: object = {}) => {
   const r = await by(who).send('POST', '/people/p_robin/links', { label: 'Godmother', ...body });
   expect(r.statusCode, r.body).toBe(201);
@@ -120,16 +122,17 @@ describe('changing a link\'s language and currency', () => {
 
 describe('the guest\'s own language and currency', () => {
   it('is kept on the link and the page answers in it: the names the server gives follow', async () => {
-    const before = await as(h, 'gR').get('/api/guest');
+    miaBirthday();
+    const before = await as(h, 'gM').get('/api/guest');
     expect(before.json()).toMatchObject({ language: null, pricesIn: null });
-    const r = await as(h, 'gR').send('PATCH', '/api/guest', { language: 'fr', currency: 'EUR' });
+    const r = await as(h, 'gM').send('PATCH', '/api/guest', { language: 'fr', currency: 'EUR' });
     expect(r.statusCode, r.body).toBe(200);
     const page = r.json() as { language: string; pricesIn: string; occasions: { name: string; birthday: boolean }[] };
     expect(page).toMatchObject({ language: 'fr', pricesIn: 'EUR' });
-    for (const o of page.occasions.filter((x) => x.birthday)) expect(o.name).toMatch(/^L’anniversaire d/);
-    expect(row('l_gR')).toMatchObject({ language: 'fr', currency: 'EUR' });
+    expect(page.occasions.filter((x) => x.birthday).map((o) => o.name)).toEqual(['L’anniversaire de Mia']);
+    expect(row('l_gM')).toMatchObject({ language: 'fr', currency: 'EUR' });
     // its maker sees what the guest chose
-    const listed = ((await by('alex').send('GET', '/links')).json().links as { id: string; language: string | null }[]).find((l) => l.id === 'l_gR');
+    const listed = ((await by('sam').send('GET', '/links')).json().links as { id: string; language: string | null }[]).find((l) => l.id === 'l_gM');
     expect(listed).toMatchObject({ language: 'fr', currency: 'EUR' });
   });
 
@@ -137,6 +140,44 @@ describe('the guest\'s own language and currency', () => {
     expect((await as(h, 'gR').send('PATCH', '/api/guest', { language: 'xx' })).statusCode).toBe(400);
     expect((await as(h, 'gR').send('PATCH', '/api/guest', { name: 'Bea' })).statusCode).toBe(400);
     expect(row('l_gR').language).toBeNull();
+  });
+
+  it('the words the server writes are in the language the page is shown in (X-Keepsake-Language), whatever the link\'s', async () => {
+    miaBirthday();
+    const read = (language?: string) => h.built.app.inject({ url: '/api/guest', headers: { cookie: h.cookies.gM!, 'x-keepsake-link': 'l_gM', ...(language ? { 'x-keepsake-language': language } : {}) } });
+    const birthdays = async (language?: string) => {
+      const r = await read(language);
+      expect(r.statusCode, r.body).toBe(200);
+      const names = (r.json().occasions as { name: string; birthday: boolean }[]).filter((o) => o.birthday).map((o) => o.name);
+      expect(names.length).toBeGreaterThan(0);
+      return names;
+    };
+    const setLink = (language: string | null) => h.db.update(t.guestLink).set({ language }).where(eq(t.guestLink.id, 'l_gM')).run();
+    // a .fr link on a device that chose English: English words, and the link keeps French
+    setLink('fr');
+    for (const n of await birthdays('en')) expect(n).toMatch(/’s birthday$/);
+    expect((await read('en')).json().language).toBe('fr');
+    // a request that says none (an older page), or a code that is none of the five: the link's
+    for (const n of [...await birthdays(), ...await birthdays('xx'), ...await birthdays('pseudo')]) expect(n).toMatch(/^L’anniversaire d/);
+    // a link left on "the language of their device" (none) read on a German device: German, and the link stays on none
+    setLink(null);
+    for (const n of await birthdays('de')) expect(n).toMatch(/^Geburtstag von /);
+    for (const n of await birthdays()) expect(n).toMatch(/’s birthday$/);
+    expect(row('l_gM').language).toBeNull();
+  });
+
+  it('the page Open answers is in the language the page is shown in, before the link has one', async () => {
+    miaBirthday();
+    const r = await by('sam').send('POST', '/people/p_mia/links', { label: 'Neighbours' });
+    expect(r.statusCode, r.body).toBe(201);
+    const made = r.json() as Made;
+    expect(made.link.language).toBeNull();
+    const [token] = made.url.split('#')[1]!.split('.');
+    const s = await h.built.app.inject({ method: 'POST', url: '/api/guest/session', payload: { token }, headers: { origin: ORIGIN, 'x-keepsake-language': 'fr' } });
+    expect(s.statusCode, s.body).toBe(200);
+    const page = s.json() as { language: string | null; occasions: { name: string; birthday: boolean }[] };
+    expect(page.language).toBeNull();
+    expect(page.occasions.filter((o) => o.birthday).map((o) => o.name)).toEqual(['L’anniversaire de Mia']);
   });
 
   it('takes only the guest\'s session: no household member, and no stranger', async () => {

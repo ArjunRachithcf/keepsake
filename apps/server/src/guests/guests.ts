@@ -55,6 +55,12 @@ export const GUEST_IDLE_DAYS = 30;
 export const VISIT_HOURS = 12;
 /** The request header naming the link a guest route is for (one device holds the sessions of several links). */
 export const LINK_HEADER = 'x-keepsake-link';
+/**
+ * The request header saying which language the guest page is shown in (ADR 0015: the device's choice, then the link's,
+ * then the browser's), so the words the server writes on it (a birthday's name, "Someone") are in the same language as
+ * the page; without one of the five, the link's language.
+ */
+export const LANGUAGE_HEADER = 'x-keepsake-language';
 /** Open share links one person may have. */
 export const MAX_SHARE_LINKS = 20; // the message says it
 const DAY = 86_400_000;
