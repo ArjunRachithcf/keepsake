@@ -252,6 +252,11 @@ describe('the docs', () => {
     promise(read('docs/spec.md'), "question arrives at the asked person's 08:00", /rule zone/, /less than a day/, /kid's question/);
   });
 
+  it("record in ADR 0009 what a guest on a kid's list learns of who answers for the kid", () => {
+    // GuestPage.answeredBy (slice 2.1) widens "no household or other people": kind and number only, never a name
+    promise(adrs.get('0009')!, '**What a guest sees**', /`GuestPage\.answeredBy`/, /kind and number only/, /never a name/, /no Ask/);
+  });
+
   it('read the welcome\'s `?l=` on its first part, as ADR 0015 does', () => {
     const edge = read('contracts/edge-paths-v1.md').replace(/\s+/g, ' ');
     expect(edge).toMatch(/matched on its first part \("fr-CA" is `fr`/);

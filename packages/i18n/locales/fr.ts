@@ -767,7 +767,7 @@ export const fr: Catalogue<Messages> = {
     'calendar.appleSub': 'Ouvre Calendrier, puis touchez S’abonner',
     'calendar.googleFollowSub': 'Ouvre Google, puis touchez Ajouter',
     'calendar.copy': 'Copier<sr> le lien</sr>',
-    'calendar.copied': '<sr>Lien </sr>copié',
+    'calendar.copied': 'Copié<sr>, le lien</sr>',
     'calendar.secret': 'Pour Outlook et les autres. Il n’est montré que maintenant. Qui a ce lien peut voir ces dates\u00a0: gardez-le pour vous.',
     'calendar.moves': 'Quand un jour change ici, il change aussi dans votre agenda. Le délai dépend de votre agenda\u00a0: Google peut mettre un jour.',
     'calendar.done': 'Terminé',
