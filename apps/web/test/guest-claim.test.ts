@@ -9,11 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuestOccasion, Wish } from '../src/api';
 import { addDays, longDay, today } from '../src/format';
 import { GiftLine } from '../src/gift';
-import { Guest, takenByOthers } from '../src/pages/Guest';
+import { claimable, Guest, takenByOthers } from '../src/pages/Guest';
 import { currentToast, dismissToast } from '../src/toast';
 import { giveChips, WhenSheet } from '../src/when';
 import { en } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
+import { all } from './css-rules';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -78,7 +79,10 @@ describe('a guest\'s "I\'ll get it"', () => {
     expect(dialog.querySelector('.sheet-title')?.textContent).toBe('When will you give it?');
     expect(dialog.querySelector('.sheet-head')?.textContent).not.toContain('A kite');
     const said = dialog.querySelector('.sheet-body .ks-give-ask')!;
-    expect([said.textContent, said.getAttribute('role')]).toEqual(['Noted: you’re giving Ada “A kite”.', 'status']);
+    expect(said.textContent).toBe('Noted: you’re giving Ada “A kite”.');
+    // Read with the title as the sheet opens: the dialog's description, not a live region inserted already filled in.
+    expect(dialog.getAttribute('aria-describedby')).toBe(said.id);
+    expect(said.getAttribute('role')).toBeNull();
     const chips = [...dialog.querySelectorAll('.ks-give-days button')].map((b) => b.textContent);
     expect(chips).toEqual([`Christmas${longDay(xmas.date)}`, `Ada’s birthday${longDay(bday.date)}`, 'I don’t know yet', 'Another day']);
     expect([...dialog.querySelectorAll('button')].filter((b) => b.disabled)).toEqual([]);
@@ -154,6 +158,7 @@ describe('a guest\'s "I\'ll get it"', () => {
     const dialog = document.querySelector('dialog')!;
     expect(dialog.querySelector('.sheet-title')?.textContent).toBe('When will you give it?');
     expect(dialog.querySelector('.sheet-body .ks-give-ask')?.textContent).toBe('A kite');
+    expect(document.getElementById(dialog.getAttribute('aria-describedby')!)?.textContent).toBe('A kite');
     expect(dialog.textContent).not.toContain('Not me after all');
     expect(button(/^Ada’s birthday/).getAttribute('aria-pressed')).toBe('true');
     // "Another day" opens the calendar: no toggle, so no pressed state.
@@ -239,6 +244,44 @@ describe('the guest page', () => {
     expect(field.id).toBe('guest-name');
     expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain('Until you give your name, you can look but not claim.');
     expect(calls.filter((c) => c.url.includes('/claim'))).toEqual([]);
+  });
+
+  // Review of 1.10 (second round): the server sends `left: 0` for a group gift, and a guest never chips in (ADR 0009),
+  // so "I'll get it" there would lead to the name field and then vanish. Named or not, the row shows the group's state.
+  const pooling = { claimed: 0, left: 0, group: { organizer: null, targetMinor: 20000, enough: false, state: 'open', givers: [{ giver: null, mine: false }], myShareMinor: null, canManage: false } };
+  for (const name of [null, 'Sam']) {
+    it(`an open group gift offers no "I'll get it" ${name ? 'once named' : 'before the guest gives a name'}: only its state`, async () => {
+      await open([wish({ id: 'w_group', name: 'A big kite', gift: pooling }), wish({ id: 'w_free', name: 'A free kite' })], name);
+      const row = document.querySelector('[data-row="w_group"]')!;
+      expect(row.textContent).toContain('Not enough yet');
+      expect(row.textContent).not.toContain('Already taken');
+      expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual([]);
+      expect(document.querySelector('[data-row="w_free"] button')?.textContent).toMatch(/^I’ll get it/);
+    });
+  }
+
+  it('"I\'ll get it" before a name only for what the guest could take once named', () => {
+    expect(claimable(wish())).toBe(true);
+    expect(claimable(wish({ gift: { claimed: 1, left: 1 }, quantity: 2 }))).toBe(true);
+    expect(claimable(wish({ gift: pooling }))).toBe(false);
+    expect(claimable(wish({ gift: { ...pooling, left: 1 } }))).toBe(false);
+    expect(claimable(wish({ gift: { claimed: 1, left: 0 } }))).toBe(false);
+    expect(claimable(wish({ state: 'suggested' }))).toBe(false);
+  });
+});
+
+// The plan asks for 360 px at 200%; with no e2e harness yet, the rules that keep a long name and the chips inside the
+// sheet are held here (review of 1.10, second round): the chips wrap, and any word breaks rather than overflow.
+describe('the chips at 360 px and 200%', () => {
+  const body = (sel: string) => all.filter((r) => r.at.length === 0 && r.sel === sel).map((r) => r.body).join(';');
+  it('wrap onto more lines, each no wider than the sheet, and a long name or word breaks', () => {
+    expect(body('.ks-give-days')).toMatch(/flex-wrap:\s*wrap/);
+    expect(body('.ks-give-days button')).toMatch(/max-width:\s*100%/);
+    expect(body('.ks-give-days button')).toMatch(/overflow-wrap:\s*break-word/);
+    expect(body('.ks-give-ask')).toMatch(/overflow-wrap:\s*break-word/);
+    // sizes in rem, so they grow with the text size, never a fixed height that would clip at 200%
+    expect(body('.ks-give-days button')).toMatch(/font-size:\s*[\d.]+rem/);
+    expect(body('.ks-give-days button')).not.toMatch(/(^|;)\s*height:/);
   });
 });
 

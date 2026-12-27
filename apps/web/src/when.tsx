@@ -125,6 +125,7 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
   onDone: (kept: boolean) => void;
 }) {
   const [busy, guard] = useBusy();
+  const ask = useId();
   const [error, setError] = useState<string | null>(null);
   // The sheet stays with its row: what went wrong the last time it was open is not news the next.
   useEffect(() => { if (open) setError(null); }, [open]);
@@ -142,8 +143,9 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
   };
   const other = said !== null && !chips.some((c) => c.date === said);
   return (
-    <Sheet title={t('claim.when')} open={open} onClose={onClose}>
-      <p className="ks-give-ask" role={taken ? 'status' : undefined}>{taken ? t('claim.taken', { name: to, wish: wish.name }) : wish.name}</p>
+    <Sheet title={t('claim.when')} open={open} onClose={onClose} describedBy={ask}>
+      {/* The dialog's description, not a live region: one inserted already filled in is often not announced. */}
+      <p className="ks-give-ask" id={ask}>{taken ? t('claim.taken', { name: to, wish: wish.name }) : wish.name}</p>
       <div className="ks-give-days" role="group" aria-label={t('claim.when')}>
         {chips.map((c) => (
           <button key={c.id} type="button" disabled={busy} aria-pressed={said === c.date} onClick={() => give(c.date)}>

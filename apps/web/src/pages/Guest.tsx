@@ -290,6 +290,12 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
 export const takenByOthers = (g: Wish['gift']): boolean =>
   Boolean(g && !g.claims.some((c) => c.mine) && (g.group ? g.group.state !== 'open' : g.left === 0));
 
+/**
+ * Whether a guest could take this wish once named: listed, not a group gift (guests do not chip in, ADR 0009) and some
+ * still left. Only then does an unnamed guest see "I'll get it"; otherwise they see what a named guest sees.
+ */
+export const claimable = (w: Pick<Wish, 'state' | 'gift'>): boolean => Boolean(w.gift && w.state === 'listed' && !w.gift.group && w.gift.left > 0);
+
 /** "I'll get it" before the guest has a name: to the name field, which says why (never a button that does nothing). */
 const toName = () => {
   const field = document.getElementById(NAME_FIELD);
@@ -310,7 +316,7 @@ function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }
         {wish.note && <span className="row-note">{wish.note}</span>}
         {wish.gift && (taken
           ? <span className="ks-taken is-other">{t('guest.taken')}</span>
-          : named
+          : named || !claimable(wish)
             ? <GiftLine wish={wish} onChanged={onChanged} guest currency={currency} to={to} occasion={occasion} chips={giveChips(wish, occasions)} />
             : <span className="ks-wish-do"><button type="button" className="btn btn-sm btn-primary" aria-describedby="name-first" onClick={toName}>I’ll get it<span className="sr-only">: {wish.name}</span></button></span>)}
         {wish.link && <span className="ks-wish-actions"><a className="btn btn-sm btn-plain" href={wish.link} target="_blank" rel="noopener noreferrer nofollow"><span className="sr-only">Open {wish.name} at </span>{host(wish.link)}</a></span>}
