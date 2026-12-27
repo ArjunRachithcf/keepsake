@@ -5,6 +5,7 @@ import { closeSync, constants, fchmodSync, fstatSync, mkdirSync, openSync, readS
 import { join } from 'node:path';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { ulid } from 'ulid';
+import { LANGUAGES } from '@keepsake/contracts';
 import { isInside, type Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -17,7 +18,11 @@ const HOUR = 3_600_000;
 export const SETUP_FILE = 'setup-link.txt';
 const HOURS: Record<InviteKind, number> = { setup: 24, admin: 7 * 24, self: 24, recovery: 24 };
 
-export function createInvite(db: Db, cfg: Pick<Config, 'origin'>, o: { kind: InviteKind; personId?: string; createdBy?: string; invitedBy?: string | null; now?: Date }) {
+/**
+ * A one-time link. `language` (slice 2.5, ADR 0015): the page it opens is in that language before anyone signs in, as
+ * `?l=` on its address (the page keeps the query when it takes the token out); none for a link without one.
+ */
+export function createInvite(db: Db, cfg: Pick<Config, 'origin'>, o: { kind: InviteKind; personId?: string; createdBy?: string; invitedBy?: string | null; language?: string | null; now?: Date }) {
   const now = o.now ?? new Date();
   const token = newToken();
   const expiresAt = new Date(now.getTime() + HOURS[o.kind] * HOUR);
@@ -25,7 +30,8 @@ export function createInvite(db: Db, cfg: Pick<Config, 'origin'>, o: { kind: Inv
     id: ulid(), kind: o.kind, personId: o.personId ?? null, tokenHash: hashToken(token),
     createdBy: o.createdBy ?? null, invitedBy: o.invitedBy ?? null, createdAt: now.toISOString(), expiresAt: expiresAt.toISOString(),
   }).run();
-  return { url: `${cfg.origin}/${o.kind === 'setup' ? 'setup' : 'enrol'}#${token}`, token, expiresAt };
+  const l = o.language && (LANGUAGES as readonly string[]).includes(o.language) ? `?l=${o.language}` : '';
+  return { url: `${cfg.origin}/${o.kind === 'setup' ? 'setup' : 'enrol'}${l}#${token}`, token, expiresAt };
 }
 
 /** The open link a token belongs to (unused, unexpired), or null. */

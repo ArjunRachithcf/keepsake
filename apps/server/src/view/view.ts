@@ -12,6 +12,7 @@
 // hand in a row, a ready object or somebody else to view as. The seam (src/seam.ts) then checks that the bytes sent are
 // exactly an answer built here, and test/architecture.test.ts keeps routes away from the database.
 import type * as api from '@keepsake/contracts';
+import { LANGUAGES } from '@keepsake/contracts';
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialDescriptorJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/server';
 import { DEFAULT_EDGE_NAME, type Config } from '../config';
 import type { Db } from '../db/open';
@@ -424,6 +425,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     holds: l.personId && sealedFor(l.personId) ? 0 : takenBy(db, l.id),
     // Its maker and who stopped it (slice 1.5): the caller manages the link, so may know who else does.
     madeBy: ref(l.createdBy), revokedBy: ref(revokedBy(db, l)),
+    // How its page reads (slice 2.5): the language it opens in and the currency its prices are read in.
+    language: linkLanguage(l), currency: l.currency,
   });
   const mustLink = (id: string) => {
     const l = getLink(db, id);
@@ -866,6 +869,9 @@ function answeredBy(db: Db, p: Person): api.GuestPage['answeredBy'] {
   return set.length ? (ids.length === 1 ? 'parent' : 'parents') : ids.length === 1 ? 'admin' : 'admins';
 }
 
+/** A link's language when it is one of the five (a code from before a language was dropped reads as none). */
+const linkLanguage = (l: GuestLink): api.Language | null => (LANGUAGES as readonly string[]).includes(l.language ?? '') ? l.language as api.Language : null;
+
 /**
  * What a guest sees (ADR 0009): only what their link reaches (one person's listed wishes; a draw guest's own person's
  * list for the celebration, once opened), as a giver sees it but with nobody's name on a gift (their own claims marked
@@ -988,6 +994,9 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         occasions: occasions(reach, place, rows.map(({ w }) => w)),
         // A kid's list: who answers for the kid, so the page says so and not that the kid does (never their names).
         answeredBy: person ? answeredBy(db, person) : null,
+        // How the page reads (slice 2.5): the link's language (the page's when this device chose none) and the
+        // currency the guest reads prices in (null: the household's, `currency`).
+        language: linkLanguage(l), pricesIn: l.currency,
       });
     },
     /** One wish the guest reaches (404 otherwise). */

@@ -32,11 +32,16 @@ const ENGLISH = (() => {
   const french = new Set(words(messagesText(fr.messages)));
   return new Set(words(messagesText(en.messages)).filter((w) => w.length > 2 && !french.has(w)));
 })();
-/** The words of what a page shows and says, dialogs and toasts included. */
+/**
+ * The words of what a page shows and says, dialogs and toasts included. The currency list at the foot (slice 2.5) is
+ * left out: its names are Intl's, in French already, and its codes ("ALL", "TRY") are codes, not English words.
+ */
 function pageWords(): string[] {
   const said = [...document.querySelectorAll('[aria-label], [title], [placeholder], [alt]')]
     .flatMap((e) => ['aria-label', 'title', 'placeholder', 'alt'].map((a) => e.getAttribute(a) ?? ''));
-  return words([document.body.textContent ?? '', ...said, currentToast()?.text ?? ''].join(' '));
+  const body = document.body.cloneNode(true) as HTMLElement;
+  for (const o of body.querySelectorAll('.ks-prices-foot option')) o.remove();
+  return words([body.textContent ?? '', ...said, currentToast()?.text ?? ''].join(' '));
 }
 const english = () => [...new Set(pageWords().filter((w) => ENGLISH.has(w)))];
 

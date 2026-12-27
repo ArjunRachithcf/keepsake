@@ -30,7 +30,7 @@ const usual = (over: Partial<ShareUntil> = {}): ShareUntil => ({ day: addDays(to
 const link = (over: Partial<GuestLink> = {}): GuestLink => ({
   id: 'l_1', kind: 'share', label: 'Godmother', guestName: null, person: { id: 'p_ada', name: 'Ada' }, celebration: null, lastDay: null,
   createdAt: NOW, openedAt: null, secondOpenedAt: null, revokedAt: null, reissuedAt: null, reissueCount: 0, endsAt: null, maxOpens: 20,
-  opensUsed: 0, ended: null, askedOn: null, until: usual(), holds: 0, madeBy: { id: 'p_leo', name: 'Léo' }, revokedBy: null, ...over,
+  opensUsed: 0, ended: null, askedOn: null, until: usual(), holds: 0, madeBy: { id: 'p_leo', name: 'Léo' }, revokedBy: null, language: null, currency: null, ...over,
 });
 
 let root: Root;
@@ -238,7 +238,8 @@ describe('the end a new link gets', () => {
     await wait();
     const post = sent.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/api/people/p_ada/links');
-    expect(post.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 20 });
+    // its page opens in the maker's own language, its prices in the household's currency, unless the maker says (slice 2.5)
+    expect(post.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 20, language: 'en', currency: null });
   });
 
   it('30 days from a link of your own keeps the number of opens chosen', async () => {
@@ -253,7 +254,7 @@ describe('the end a new link gets', () => {
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Neighbours'); field.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { field.closest('form')!.requestSubmit(); });
     await wait();
-    expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 1 });
+    expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ label: 'Neighbours', lasts: '30d', opens: 1, language: 'en', currency: null });
   });
 
   it('says nothing when no celebration comes after the end, nor for a quick look', async () => {
@@ -273,5 +274,53 @@ describe('the end a new link gets', () => {
     await choose('Your own');
     expect(page()).toContain('This ends before Christmas');
     expect(page()).toMatch(/It works until \d+ \w+\./);
+  });
+});
+
+describe('a link\'s language and currency (slice 2.5)', () => {
+  const pick = async (s: HTMLSelectElement, value: string) => {
+    await act(async () => { s.value = value; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await wait();
+  };
+  const box = (label: string, within: ParentNode = document) => {
+    const l = [...within.querySelectorAll('label')].find((x) => x.textContent === label)!;
+    return document.getElementById(l.htmlFor) as HTMLSelectElement;
+  };
+
+  it('is chosen when it is made: by default the maker\'s own language and the household\'s currency', async () => {
+    await render(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: usual() }));
+    const make = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Make a link'))!;
+    await act(async () => { make.click(); });
+    await wait();
+    expect(box('Its page opens in').value).toBe('en');
+    expect(box('Show prices in').value).toBe('');
+    expect(box('Show prices in').options[0]!.textContent).toBe('The family’s currency (CHF)');
+    await pick(box('Its page opens in'), 'fr');
+    await pick(box('Show prices in'), 'EUR');
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="Godmother, the neighbours"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Neighbours'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { field.closest('form')!.requestSubmit(); });
+    await wait();
+    expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ label: 'Neighbours', lasts: 'celebration', opens: 20, language: 'fr', currency: 'EUR' });
+  });
+
+  it('is changed on its row, saved as soon as it is chosen', async () => {
+    links = [link({ id: 'l_1', language: 'fr', currency: null })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    const row = document.querySelector('li[data-row="l_1"]')!;
+    await act(async () => { row.querySelector<HTMLButtonElement>('.ks-link-row')!.click(); });
+    expect(box('Its page opens in', row).value).toBe('fr');
+    await pick(box('Its page opens in', row), 'de');
+    expect(sent.filter((c) => c.method === 'PATCH')).toEqual([{ url: '/api/links/l_1', method: 'PATCH', body: { language: 'de' } }]);
+    await pick(box('Show prices in', row), 'INR');
+    expect(sent.filter((c) => c.method === 'PATCH').at(-1)).toEqual({ url: '/api/links/l_1', method: 'PATCH', body: { currency: 'INR' } });
+  });
+
+  it('a stopped link has no boxes', async () => {
+    links = [link({ id: 'l_1', revokedAt: NOW })];
+    await render(h(LinksList, { plain: true, title: 'Guest links' }));
+    const row = document.querySelector('li[data-row="l_1"]')!;
+    await act(async () => { row.querySelector<HTMLButtonElement>('.ks-link-row')!.click(); });
+    expect(row.querySelector('select')).toBeNull();
   });
 });

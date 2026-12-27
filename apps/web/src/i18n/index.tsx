@@ -7,6 +7,7 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import { en, pseudo, READY, resolveLanguage, translator, type BaseKey, type Catalogue, type Key, type Params, type Situation, type TagFn } from '@keepsake/i18n';
 import { LANGUAGES, type Language } from '@keepsake/contracts';
 import { parse } from '../router';
+import { guestFragment } from '../guest-address';
 
 /** A language the page can be in: one of the five, or the development pseudo-locale. */
 export type Lang = Language | 'pseudo';
@@ -70,6 +71,16 @@ export function chooseLanguage(code: Language, signedIn: boolean): Promise<void>
 }
 
 /**
+ * A language a guest chose on their page (slice 2.5): this device's, as ADR 0015 orders a guest's (the device's choice,
+ * then the link's). It is not marked to be saved to a person: a guest is nobody's account, and someone who signs in on
+ * this device later keeps their own saved language.
+ */
+export function chooseGuestLanguage(code: Language): Promise<void> {
+  store.set(DEVICE, code);
+  return setLocale(code);
+}
+
+/**
  * A language chosen signed in (the account sheet): saved to the person first, so a failed save changes nothing; then
  * the page is in it at once (whatever reads `useLocale()` draws again) and the next start of this device begins in it
  * while they are signed in. It is theirs, not this device's (ADR 0015): the device's own choice stays as it was, so the
@@ -85,18 +96,19 @@ export async function choosePersonLanguage(code: Language, save: (l: Language) =
 
 // ---------- which language, and switching ----------
 /**
- * The language a page starts in, before anything is drawn (ADR 0015): a guest's page by the guest's order; the welcome
+ * The language a page starts in, before anything is drawn (ADR 0015): a guest's page by the guest's order (the device's
+ * choice, then the link's language from the address, then the browser's); the welcome
  * as signed out; any other page in the language of the person last signed in here, if any (the page is theirs until
  * /auth/session says otherwise), else as signed out. `signed: false` asks for the signed-out order on any page.
  */
-export function startingLanguage(loc: Pick<Location, 'pathname' | 'search'>, browser: readonly string[], dev = import.meta.env.DEV, signed = true): Lang {
+export function startingLanguage(loc: Pick<Location, 'pathname' | 'search'> & { hash?: string }, browser: readonly string[], dev = import.meta.env.DEV, signed = true): Lang {
   const query = new URLSearchParams(loc.search).get('l');
   if (dev && query === 'pseudo') return 'pseudo';
   const tab = parse(loc.pathname).tab;
   const person = store.get(PERSON);
   if (signed && tab !== 'guest' && tab !== 'welcome' && isLanguage(person)) return person;
-  // a guest link's own language arrives with slice 2.5 (`/guest#<token>.<lang>`); until then a guest's is the device's
-  const situation: Situation = tab === 'guest' ? { as: 'guest', link: null } : { as: 'signed-out', query };
+  // a guest link's language is in its fragment (`/guest#<token>.<lang>`, slice 2.5), after the device's choice
+  const situation: Situation = tab === 'guest' ? { as: 'guest', link: guestFragment(loc.hash ?? '').language } : { as: 'signed-out', query };
   return resolveLanguage(situation, { device: deviceLanguage(), browser, ready: READY });
 }
 
@@ -140,7 +152,7 @@ export async function applyPersonLanguage(me: { language?: Language | null; role
  * Nobody is signed in (after a sign-out, or a session that ended): the person's language and the kid register are
  * forgotten, and the page is in the signed-out order again (the device's choice, `?l=`, the browser, English).
  */
-export async function signedOutLanguage(loc: Pick<Location, 'pathname' | 'search'> = location, browser: readonly string[] = navigator.languages ?? []): Promise<void> {
+export async function signedOutLanguage(loc: Pick<Location, 'pathname' | 'search' | 'hash'> = location, browser: readonly string[] = navigator.languages ?? []): Promise<void> {
   store.set(PERSON, null);
   setReader({ kid: false });
   if (language() === 'pseudo') return;

@@ -21,7 +21,8 @@ import { unsubscribeThisDevice, useKeepSubscription } from './notify';
 import { AccountContext, AccountSheet } from './account';
 import { useTilt } from './tilt';
 import { Toasts } from './toast';
-import { applyPersonLanguage, LocaleProvider, signedOutLanguage, t, useLocale, type MessageKey } from './i18n';
+import { applyPersonLanguage, chooseLanguage, LocaleProvider, signedOutLanguage, t, useLocale, type MessageKey } from './i18n';
+import { AuthFoot } from './language-pick';
 
 const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: MessageKey }[] = [
   { to: '/', tab: 'wishes', label: 'tab.wishes' },
@@ -85,7 +86,8 @@ function Keepsake() {
   if (route.tab === 'guest') return <Guest />;
   // Someone the edge sent here before signing in (ADR 0014): Keepsake's face and the edge's Sign in, nothing more.
   if (route.tab === 'welcome') return <Welcome />;
-  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title={t('shell.noAnswer')}>{message(error.e)}</Notice></div></main>;
+  // nobody known to be signed in: a language chosen here is this device's, saved to the person at their next sign-in
+  if (error) return <main className="ks-auth tone-deep has-orbs" id="main"><Balls n={2} /><div className="ks-auth-inner"><Logo size="sm" /><Notice kind="error" title={t('shell.noAnswer')}>{message(error.e)}</Notice><AuthFoot choose={(code) => chooseLanguage(code, false)} /></div></main>;
   if (!session) return <main className="ks-auth" id="main"><Loading /></main>;
   if (route.tab === 'setup' || route.tab === 'enrol') return <Nav.Provider value={go}><Enrol kind={route.tab} token={token} onSignedIn={signedIn} /></Nav.Provider>;
   if (!session.signedIn) return <Nav.Provider value={go}><SignIn session={session} onSignedIn={signedIn} /></Nav.Provider>;

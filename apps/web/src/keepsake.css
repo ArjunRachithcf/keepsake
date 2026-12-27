@@ -837,6 +837,24 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .ks-text-size .segmented button { color: #FFFFFF; }
 .ks-auth .ks-text-size .segmented button[aria-checked="true"] { color: #1D1D1F; }
 .ks-auth .ks-text-size .segmented-thumb { background: #FFFFFF; }
+/* the foot of a page without an account sheet (slice 2.5): the language (on the guest page also the currency prices are
+   read in), then the text size, each a small labelled box */
+.ks-page-foot { display: grid; gap: 16px; justify-items: start; margin-block: 24px 8px; }
+.ks-page-foot .ks-text-size { margin-block: 0; }
+.ks-foot-pick { display: grid; gap: 8px; justify-items: start; max-width: 100%; }
+.ks-foot-pick h2 { font-size: 0.9375rem; line-height: 1.3334; font-weight: 600; color: var(--text-2); }
+.ks-foot-pick .select { min-height: 44px; min-width: min(16rem, 100%); font-size: 1rem; }
+.ks-foot-error { font-size: 1rem; line-height: 1.375; color: var(--red-text); }
+.ks-foot-note { font-size: 0.9375rem; line-height: 1.3334; color: var(--text-2); max-width: 32rem; }
+.ks-auth .ks-page-foot { justify-self: center; justify-items: center; text-align: center; }
+@media (max-width: 640px) { .ks-auth .ks-page-foot { justify-self: start; justify-items: start; text-align: start; } } /* a phone's words and card are start-aligned */
+.ks-auth .ks-foot-pick { justify-items: inherit; }
+.ks-auth .ks-foot-pick h2, .ks-auth .ks-foot-note { color: var(--k-soft-on-deep); }
+.ks-auth .ks-foot-error { color: #FFFFFF; font-weight: 600; }
+/* a guest link's language and currency, on making it and on its row (links.tsx) */
+.ks-link-reading { display: grid; gap: 12px; }
+.ks-link .ks-link-reading { margin-block: 8px; }
+.ks-kid-language .select { width: 100%; }
 
 /* sign-in and setup: flat, like every other page */
 .ks-auth .ks-auth-card { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 0; }
@@ -908,6 +926,7 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-auth .field-label { font-size: 1rem; }
 .ks-auth :is(.input, .select) { height: 48px; min-height: 48px; font-size: 1.0625rem; }
 .ks-auth .select, .ks-auth .select option { color: #1D1D1F; } /* its box is white here, where the text around it is too */
+.ks-auth .select { background-color: #FFFFFF; color-scheme: light; } /* at night too: the kit's dark box left its dark words unreadable (slice 2.5) */
 .ks-auth .notice { font-size: 1rem; line-height: 1.375; }
 .ks-auth .notice:not(.notice-error) { background: rgba(255, 255, 255, 0.14); }
 .ks-auth .notice-error { background: #FFFFFF; color: #A3150F; }
@@ -1562,6 +1581,9 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-name-first h2,
   .ks-page.is-guest .group-head,
   .ks-text-size h2,
+  .ks-foot-pick h2,
+  .ks-foot-error,
+  .ks-foot-note,
   .ks-text-size .segmented button,
   .ks-text-size-pick .segmented button,
   .ks-auth .ks-auth-card .btn,

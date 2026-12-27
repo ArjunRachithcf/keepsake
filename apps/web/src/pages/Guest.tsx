@@ -6,7 +6,7 @@
 // guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
 // (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestOccasion, type GuestPage, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
@@ -17,13 +17,20 @@ import { AskSheet, knownQuestions, type KidAnswers } from '../questions';
 import { giveChips, type Occasion } from '../when';
 import { Field, Notice, PageHead, tabTitle, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { DrawStage, HoldToOpen } from '../hold';
-import { rich, t } from '../i18n';
+import { chooseGuestLanguage, deviceLanguage, language, rich, setLocale, t, useLocale } from '../i18n';
 import { Loading, Mark } from '../logo';
 import { knownWishes } from '../wish';
 import { TextSizePick } from '../text-size';
+import { LanguagePick, PricesPick } from '../language-pick';
+import { guestFragment, languageFragment } from '../guest-address';
+import { toast } from '../toast';
 
-/** The link's token, still in the fragment until Open; null without one. */
-const tokenInAddress = () => { const t = location.hash.slice(1); return /^[A-Za-z0-9_-]{43}$/.test(t) ? t : null; };
+/** The link's token, still in the fragment until Open (`#<token>.<lang>`: the language split off first); null without one. */
+const tokenInAddress = () => guestFragment(location.hash).token;
+/** Once opened, the address keeps the link's language in its fragment (`?link=<id>#.fr`), so a reload starts in it. */
+const keepLanguageInAddress = (l: string | null) => {
+  if (!tokenInAddress()) history.replaceState(null, '', location.pathname + location.search + languageFragment(l));
+};
 /** The link this address names once opened. */
 const linkInAddress = () => new URLSearchParams(location.search).get('link');
 /** The one exchange of this page load: a link opens on two devices, so it is never sent twice at once. */
@@ -36,17 +43,52 @@ export const GUESTS_OFF = 'guests_off';
 const guestsOff = (e: unknown) => refused(e, 409, GUESTS_OFF);
 const exchange = (key: Key) => (exchanged ??= api<GuestPage>('/guest/session', { method: 'POST', body: key }).finally(() => { exchanged = undefined; }));
 
-/** The guest's frame before there is a list to show, with the text size on this device at its foot (slice 0.7b). */
+/** The guest's frame before there is a list to show, with the language and the text size on this device at its foot (slices 2.5, 0.7b). */
 function Frame({ children }: { children: ReactNode }) {
-  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}<TextSizePick /></main>;
+  return <main className="ks-page is-plain is-guest" id="main" data-arrive="first"><span className="ks-mark"><Mark /></span>{children}<GuestFoot page={null} /></main>;
+}
+
+/**
+ * The foot of the guest page, in every state (slice 2.5): the language (this device's; with a page open, kept on the
+ * link too, so the names the server writes follow), the currency prices are read in (with a page open), and the text
+ * size on this device (0.7b).
+ */
+function GuestFoot({ page, onPage }: { page: GuestPage | null; onPage?: (p: GuestPage) => void }) {
+  const choose = async (code: Language) => {
+    await chooseGuestLanguage(code);
+    if (!page || !onPage) return;
+    const p = await api<GuestPage>('/guest', { method: 'PATCH', body: { language: code } });
+    onPage(p);
+    keepLanguageInAddress(p.language);
+  };
+  const prices = async (currency: string | null) => {
+    onPage!(await api<GuestPage>('/guest', { method: 'PATCH', body: { currency } }));
+    toast({ text: currency ? t('toast.pricesInSaved', { currency }) : t('toast.pricesInFamily') });
+  };
+  return (
+    <div className="ks-page-foot">
+      <LanguagePick choose={choose} />
+      {page && onPage && <PricesPick value={page.pricesIn ?? null} family={page.currency} choose={prices} />}
+      <TextSizePick />
+    </div>
+  );
 }
 
 export function Guest() {
+  // drawn again when the language changes, in every state (the switch at its foot, slice 2.5)
+  useLocale();
   const ask = useConfirm();
   const [token] = useState(tokenInAddress);
   const [page, setPage] = useState<GuestPage | null>(null);
   // the household's days and times, before anything on the page writes one
   if (page) setTimeZone(page.timeZone, page.placeName);
+  // The link's language (slice 2.5), where this device chose none: the page is in it, and the address keeps it.
+  const linkLanguage = page?.language ?? null;
+  useEffect(() => {
+    if (!page) return;
+    keepLanguageInAddress(linkLanguage);
+    if (linkLanguage && !deviceLanguage() && language() !== 'pseudo' && language() !== linkLanguage) void setLocale(linkLanguage);
+  }, [page !== null, linkLanguage]);
   const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
@@ -82,7 +124,7 @@ export function Guest() {
     try {
       const p = await exchange(key!);
       setGuestLink(p.link);
-      history.replaceState(null, '', `${location.pathname}?link=${encodeURIComponent(p.link)}`);
+      history.replaceState(null, '', `${location.pathname}?link=${encodeURIComponent(p.link)}${languageFragment(p.language)}`);
       setKey({ link: p.link });
       setPage(p);
     } catch (e) {
@@ -198,7 +240,7 @@ export function Guest() {
             {page.person && <GuestProfile page={page} name={who!} />}
             {showQuestions && <GuestQuestions questions={page.questions} name={who!} kid={kid} onAsk={canAsk ? () => setAsking(true) : undefined} />}
             <p><button type="button" className="ks-text" onClick={() => void forget()}>{t('guest.forget')}</button></p>
-            <TextSizePick />
+            <GuestFoot page={page} onPage={setPage} />
           </div>
         </div>
       </div>

@@ -5,7 +5,7 @@
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { claimPatch, int, object, plainText, text } from '../validate';
+import { claimPatch, int, linkReading, object, plainText, text } from '../validate';
 
 const required = <T>(v: T | undefined, field: Field): T => {
   if (v === undefined) throw Refused.field(field, 'required');
@@ -32,6 +32,12 @@ export function guestRoutes(api: Router, data: Data) {
   api.get('/guest', { guest: true }, (r) => data.guest.view(r).page());
 
   api.get('/guest/event.ics', { guest: true, calendar: true }, (r) => data.guest.view(r).celebrationFile());
+
+  // The guest's language and currency (slice 2.5): kept on the link, so the server's own words follow them.
+  api.patch('/guest', { guest: true }, (r) => {
+    data.guest.setReading(r, linkReading(object(r.body, ['language', 'currency'])));
+    return data.guest.view(r).page();
+  });
 
   api.put('/guest/name', { guest: true }, (r) => {
     data.guest.setName(r, plainText(object(r.body, ['name']), 'name', 60, { required: true })!);

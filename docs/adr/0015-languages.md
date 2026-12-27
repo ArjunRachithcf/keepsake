@@ -44,10 +44,22 @@ screens Keepsake does not draw.
   (`<html lang dir>` set before React starts), so nothing flashes in English.
 - **A switch on every interface**: the account sheet; the guest page's footer, in every state; the welcome, sign-in,
   enrol, birthday gate and error screens (`AuthFrame`).
+  - **Slice 2.5 as built.** Signed out (the welcome, sign-in, enrol, the error screen) a choice is the device's and is
+    saved to the person at their next sign-in; the birthday gate is signed in, so it saves to the person first. A
+    guest's choice is the device's (never saved to an account) and, with a page open, kept on the link
+    (`PATCH /api/guest { language, currency }`), so the server's words follow on both its devices. The guest footer's
+    "Show prices in" shows once a page is open (an ended link or the page before "Open" has no session to keep it on,
+    and no prices); until slice 3.2 it is kept and read back only. A kept kid's language is set on the kid's page.
 - **A guest link carries its language.** Its maker picks it (default: the maker's own); the address becomes
   `/guest#<token>.<lang>`. The page splits the fragment on `.` before it checks the 43-character token, so older
   addresses still work, and the language stays in the fragment: never in a request line, a log or the server's
   answer to a peek beyond what the link already holds (ADR 0020).
+  - **Slice 2.5 as built.** Made without one, a link takes its maker's saved language (none if they saved none); the
+    maker changes it on the link's row (`PATCH /api/links/:id`), and a new address keeps it. Once opened, the page keeps
+    the language in its fragment (`/guest?link=<id>#.fr`) and follows the link's while the device chose none. A
+    one-time link (another device, an invite) carries the language of whoever signs in with it as `?l=`. Under
+    HomersLab, the welcome adds `?locale=` only to an Authentik flow page (`/if/flow/…`); the outpost's start of
+    sign-in is left alone until `tests/authentik/run.sh` shows a locale survives it.
 - **The server sends codes, the page writes words.** Refusals carry `code` (and `params`) beside the English text,
   which stays for logs and old shells; the page shows the catalogue's sentence for the code. A birthday's name is made
   when it is read, in the reader's language ("Anne's birthday", "L'anniversaire d'Anne"), never stored; a renamed one

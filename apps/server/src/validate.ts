@@ -283,6 +283,18 @@ export function linkLimits(b: Body): Limits {
   return { lasts: oneOf(b, 'lasts', LASTS) ?? USUAL.lasts, opens: b.opens === undefined ? USUAL.opens : (b.opens as number | null) };
 }
 
+/**
+ * The language a guest link's page opens in and the currency its prices are read in (slice 2.5, ADR 0015 and 0016), as
+ * its maker sets them (on making it or later) or its guest does (`PATCH /api/guest`): only the fields given; null
+ * clears one (the device's language, the household's currency).
+ */
+export function linkReading(b: Body): { language?: Language | null; currency?: string | null } {
+  const out: ReturnType<typeof linkReading> = {};
+  if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one_of_or_null', LANGUAGES);
+  if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'currency_or_null');
+  return out;
+}
+
 /** A person's settings to change (SettingsPatch, slice 0.2): only the fields given. */
 export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean } {
   const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices']);

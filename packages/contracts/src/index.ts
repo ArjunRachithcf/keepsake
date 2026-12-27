@@ -99,6 +99,7 @@ export type GuestLink = S['GuestLink'];
 export type GuestLinks = S['GuestLinks'];
 export type GuestLinkMade = S['GuestLinkMade'];
 export type LinkLimitsInput = S['LinkLimitsInput'];
+export type LinkReadingInput = S['LinkReadingInput'];
 export type ShareUntil = S['ShareUntil'];
 export type SameDay = S['SameDay'];
 export type Picture = S['Picture'];
