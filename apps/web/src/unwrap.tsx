@@ -74,8 +74,9 @@ export function Unwrap({ gifts, current, onOpen, onNext, onAll, onChanged }: { g
           {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => tap.current?.focus({ preventScroll: true })); }}>{t('unwrap.next')}</button>}
         </div>
       ) : <>
-        {/* named for what it does, not for a touch screen: the caption is what a sighted reader sees (review) */}
-        <button key={x.wish.id} ref={tap} type="button" className="ks-gift-tap" onClick={open} aria-label={t('unwrap.label', { n: gifts.length })}>
+        {/* its name begins with the caption a sighted reader sees, so a voice command of those words finds it (WCAG
+            2.5.3), and goes on with how many are still wrapped (PR #58 review) */}
+        <button key={x.wish.id} ref={tap} type="button" className="ks-gift-tap" onClick={open} aria-label={t('unwrap.label', { n: gifts.length, tap: t('unwrap.tap') })}>
           <span ref={box} className={`ks-gift is-${gifts.length % 3}`} aria-hidden="true"><i className="is-down" /><i className="is-across" /></span>
           <span className="ks-block-title" aria-hidden="true">{opening ? '\u00a0' : t('unwrap.tap')}</span>
         </button>

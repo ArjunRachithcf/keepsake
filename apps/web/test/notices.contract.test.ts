@@ -148,6 +148,18 @@ describe('following a notice marks it read', () => {
     expect(account).toHaveBeenCalledTimes(1);
     expect(calls.filter((c) => c.url === '/api/notices/read').map((c) => c.body)).toEqual([{ id: 'n_thanks' }, { id: 'n_out' }]);
   });
+  it('one that leads to My wishes, where the group is, is no longer new there at once (PR #58 review)', async () => {
+    answers['/notices'] = { notices: [n('birthday_asked', { id: 'n_asked', person: { id: 'p_leo', name: 'Léo' } }), n('say_thanks', { id: 'n_thanks', celebration: xmas })], unread: 2 };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    expect(document.body.textContent).toContain('New · 2');
+    const home = document.querySelector<HTMLAnchorElement>('a[href="/"]')!;
+    await act(async () => home.click());
+    expect(calls.filter((c) => c.url === '/api/notices/read').map((c) => c.body)).toEqual([{ id: 'n_asked' }]);
+    expect(document.querySelector('a[href="/"]')).toBeNull();
+    expect(document.body.textContent).toContain('New · 1');
+    expect(document.querySelector('a[href="/wishes/received"]')).not.toBeNull();
+  });
 });
 
 describe('"Remind me" says when, and how it comes', () => {
@@ -243,23 +255,33 @@ describe('"Remind me" says when, and how it comes', () => {
   });
 });
 
-describe('the wrapped gift is named for what it does (review)', () => {
+describe('the wrapped gift\'s name holds the words it shows (PR #58 review: WCAG 2.5.3 Label in Name)', () => {
   const gift = (id: string) => ({ wish: { id, name: 'A kite', personId: 'p_anne' }, from: [], on: '2026-11-26', sent: null }) as never;
   const unwrap = (gifts: never[]) => show(h(Unwrap, { gifts, current: null, onOpen: () => undefined, onNext: () => undefined, onAll: () => undefined, onChanged: () => undefined }));
-  it('one: "Unwrap the gift"; more: how many are still wrapped; the touch caption is only what is seen', async () => {
-    unwrap([gift('w1')]);
+  /** The button's visible words and its accessible name: the name must begin with the words, so "tap Tap to unwrap" finds it. */
+  const tap = () => {
     const b = document.querySelector<HTMLButtonElement>('.ks-gift-tap')!;
-    expect(b.getAttribute('aria-label')).toBe('Unwrap the gift');
-    expect(b.querySelector('.ks-block-title')!.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('Tap to unwrap');
+    const name = b.getAttribute('aria-label')!;
+    expect(name.startsWith(b.textContent!), `"${name}" begins with "${b.textContent}"`).toBe(true);
+    return name;
+  };
+  it('one: the caption; more: and how many are still wrapped', async () => {
+    unwrap([gift('w1')]);
+    expect(document.querySelector('.ks-gift-tap')!.textContent).toBe('Tap to unwrap');
+    expect(tap()).toBe('Tap to unwrap');
     unwrap([gift('w1'), gift('w2'), gift('w3')]);
-    expect(document.querySelector('.ks-gift-tap')!.getAttribute('aria-label')).toBe('Unwrap a gift, 3 still wrapped');
+    expect(tap()).toBe('Tap to unwrap, 3 still wrapped');
     expect(document.querySelector('section')!.getAttribute('aria-label')).toBe('Gifts to unwrap');
   });
-  it('in French', async () => {
+  it('in French, and in the familiar form a kid reads', async () => {
     await setLocale('fr');
     unwrap([gift('w1'), gift('w2')]);
-    expect(document.querySelector('.ks-gift-tap')!.getAttribute('aria-label')).toBe('Ouvrir un cadeau, 2 encore emballés');
+    expect(tap()).toBe('Touchez pour ouvrir, 2 encore emballés');
     expect(document.body.textContent).toContain('Tout ouvrir');
+    setReader({ kid: true });
+    unwrap([gift('w1')]);
+    expect(tap()).toBe('Touche pour ouvrir');
+    unwrap([gift('w1'), gift('w2')]);
+    expect(tap()).toBe('Touche pour ouvrir, 2 encore emballés');
   });
 });

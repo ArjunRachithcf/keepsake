@@ -120,8 +120,13 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
     <Group title={all ? t('notice.news') : t('notice.new', { n: unread })} lead="sm"
       head={unread ? <button type="button" className="btn btn-plain" onClick={(e) => void seen(e)}>{t('notice.markSeen')}</button> : undefined}>
       {shown.map(({ n, said }) => {
-        // Followed (or acted on): this one is read; the page it leads to comes at once, the mark goes on its own.
-        const follow = () => { if (!n.read) void api('/notices/read', { method: 'POST', body: { id: n.id } }).catch(() => undefined); };
+        // Followed (or acted on): this one is read; the page it leads to comes at once, the mark goes on its own. It is
+        // read here at once too: a notice that leads to My wishes keeps this group on screen (PR #58 review).
+        const follow = () => {
+          if (n.read) return;
+          setData((d) => d && { ...d, notices: d.notices.map((x) => (x.id === n.id ? { ...x, read: true } : x)) });
+          void api('/notices/read', { method: 'POST', body: { id: n.id } }).catch(() => undefined);
+        };
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
         const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />

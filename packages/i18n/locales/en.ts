@@ -559,10 +559,11 @@ const messages = {
   'remind.nextSoon': 'The next reminder comes shortly, for {celebration} on {date}.',
   'remind.none': '{name} has no celebration coming, so no reminder is due yet.',
   'remind.toCalendar': 'To my calendar',
-  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button, which a screen reader names by what it
-  // does ({n} how many are still wrapped, this one included); the area's name; after one, the next; all at once
+  // the wrapped gift on Received (unwrap.tsx): its caption is part of the button; the button's name for a screen reader
+  // or voice control begins with that caption ({tap}, word for word) and says how many are still wrapped ({n}, this one
+  // included); the area's name; after one, the next; all at once
   'unwrap.tap': 'Tap to unwrap',
-  'unwrap.label': '{n, plural, one {Unwrap the gift} other {Unwrap a gift, # still wrapped}}',
+  'unwrap.label': '{n, plural, one {{tap}} other {{tap}, # still wrapped}}',
   'unwrap.region': 'Gifts to unwrap',
   'unwrap.next': 'Next gift',
   'unwrap.all': 'Unwrap them all',
