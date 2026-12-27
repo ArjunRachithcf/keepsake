@@ -31,8 +31,6 @@ export function deviceKind(ua: string): DeviceKind {
   if (/Linux/.test(ua)) return 'linux';
   return 'other';
 }
-/** What this device is, in a word or two of the page's language ("iPhone", "Android phone"). */
-export const deviceWord = (ua: string) => t('passkey.device', { device: deviceKind(ua) });
 /**
  * A sensible name for the passkey made now, in the page's language: the person's and the device's ("Inês’s iPhone",
  * "iPhone d’Inês"), or the device's alone ("This iPhone"). It is only filled in: the person may change it.

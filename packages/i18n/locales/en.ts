@@ -357,6 +357,10 @@ const messages = {
   // the birthday asked first, as the server checks it again
   'refusal.birthday_whole_date': 'Choose the day and the month, and write the year.',
   'refusal.birthday_has_come': 'That day has not come yet: check the year.',
+  // a session that ended under a page (standalone: the server's signed_out; under HomersLab: the edge's redirect on a
+  // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
+  'refusal.signed_out': 'You’ve been signed out. Sign in again in a new tab, then try this again.',
+  'refusal.no_such_person': 'This person is not here any more.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
@@ -496,7 +500,6 @@ const messages = {
   // device's ("Inês’s iPhone"), or the device's alone ("This iPhone"). {device} is iPhone, iPad, mac, androidPhone,
   // androidTablet, chromebook, windows, linux, or anything else for a device it cannot tell; iPhone, iPad, Mac and
   // Chromebook are names, never translated
-  'passkey.device': '{device, select, iPhone {iPhone} iPad {iPad} mac {Mac} androidPhone {Android phone} androidTablet {Android tablet} chromebook {Chromebook} windows {Windows PC} linux {Linux PC} other {device}}',
   'passkey.nameOf': '{name}’s {device, select, iPhone {iPhone} iPad {iPad} mac {Mac} androidPhone {Android phone} androidTablet {Android tablet} chromebook {Chromebook} windows {Windows PC} linux {Linux PC} other {device}}',
   'passkey.nameThis': '{device, select, iPhone {This iPhone} iPad {This iPad} mac {This Mac} androidPhone {This Android phone} androidTablet {This Android tablet} chromebook {This Chromebook} windows {This Windows PC} linux {This Linux PC} other {This device}}',
   // the name a passkey gets when the person empties the box

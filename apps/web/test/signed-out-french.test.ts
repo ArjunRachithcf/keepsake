@@ -43,7 +43,7 @@ function pageWords(): string[] {
 const english = () => [...new Set(pageWords().filter((w) => ENGLISH.has(w)))];
 
 let root: Root;
-let answer: (method: string, url: string) => { status: number; body?: unknown } | 'offline';
+let answer: (method: string, url: string) => { status: number; body?: unknown } | 'offline' | 'redirect';
 beforeAll(async () => { await setLocale('fr'); });
 afterAll(async () => { await setLocale('en'); setReader({ kid: false }); });
 beforeEach(() => {
@@ -52,6 +52,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: { method?: string } = {}) => {
     const a = answer(init.method ?? 'GET', url);
     if (a === 'offline') throw new TypeError('Failed to fetch');
+    // the edge sending an expired session to its sign-in (EdgeRedirect): a redirect the page cannot follow
+    if (a === 'redirect') return { status: 0, ok: false, type: 'opaqueredirect', json: async () => ({}) };
     return { status: a.status, ok: a.status < 300, type: 'basic', json: async () => a.body ?? {} };
   });
 });
@@ -208,6 +210,13 @@ describe('the pages before an account in French (slice 2.2)', () => {
       ['offline', fr.messages['error.unreachable']],
       [{ status: 400, body: { error: 'birthday: a day that has come', code: 'birthday_has_come' } }, fr.messages['refusal.birthday_has_come']],
       [{ status: 400, body: { error: 'birthday: a whole date, YYYY-MM-DD', code: 'birthday_whole_date' } }, fr.messages['refusal.birthday_whole_date']],
+      // the session ended meanwhile, standalone (the server's signed_out) and under HomersLab (the edge's redirect), and
+      // the person was removed meanwhile (second review of slice 2.2)
+      [{ status: 401, body: { error: 'sign in required', code: 'signed_out' } }, fr.messages['refusal.signed_out']],
+      ['redirect', fr.messages['refusal.signed_out']],
+      [{ status: 404, body: { error: 'no such person', code: 'no_such_person' } }, fr.messages['refusal.no_such_person']],
+      // a proxy's page instead of Keepsake's answer: no code, no words of the server's
+      [{ status: 502 }, fr.messages['error.wrong']],
     ];
     for (const [a, said] of cases) {
       answer = () => a;
@@ -253,6 +262,35 @@ describe('the pages before an account in French (slice 2.2)', () => {
       expect(document.querySelector('.notice-error')?.textContent).toBe('February 1985 has only 28 days.');
       await act(async () => { await setLocale('fr'); });
       expect(document.querySelector('.notice-error')?.textContent).toBe('Il n’y a que 28 jours en février 1985.');
+    } finally { await setLocale('fr'); }
+  });
+
+  it('a failure with no code of the server\'s is written when it shows too: a proxy\'s page, too many tries, the edge (second review of slice 2.2)', async () => {
+    const inLocale = (page: ReturnType<typeof h>) => h(LocaleProvider, null, page);
+    const cases: [ReturnType<typeof answer>, 'error.wrong' | 'error.tooMany' | 'error.noAnswer'][] = [
+      // what Caddy sends when Keepsake is down: an HTML page, so no JSON, no code and no English of Keepsake's
+      [{ status: 502 }, 'error.wrong'],
+      [{ status: 429 }, 'error.tooMany'],
+    ];
+    try {
+      for (const [a, key] of cases) {
+        await setLocale('en');
+        answer = () => a;
+        await act(async () => { root.render(inLocale(h(SignIn, { session: { ...(standalone as object), setupNeeded: false } as never, onSignedIn: () => undefined }))); });
+        await click(/^Sign in with a passkey/);
+        expect(document.querySelector('.notice-error')?.textContent, key).toBe(en.messages[key]);
+        await act(async () => { await setLocale('fr'); });
+        expect(document.querySelector('.notice-error')?.textContent, key).toBe(fr.messages[key]);
+        expect(english(), key).toEqual([]);
+        again();
+      }
+      // the edge answering a public page's request (the welcome) instead of Keepsake, and a write on an expired session
+      await setLocale('en');
+      const { EdgeRedirect, message } = await import('../src/api');
+      const [publicRead, write] = [new EdgeRedirect('/welcome'), new EdgeRedirect('/people/p_ada/birthday', 'PUT')];
+      expect([message(publicRead), message(write)]).toEqual([en.messages['error.noAnswer'], en.messages['refusal.signed_out']]);
+      await setLocale('fr');
+      expect([message(publicRead), message(write)]).toEqual([fr.messages['error.noAnswer'], fr.messages['refusal.signed_out']]);
     } finally { await setLocale('fr'); }
   });
 

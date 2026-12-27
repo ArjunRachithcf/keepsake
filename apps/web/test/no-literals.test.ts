@@ -4,8 +4,9 @@
 // attribute such as aria-label, title, label or placeholder, a sheet's or a toast's title, body, confirm or dismiss);
 // and anywhere else a string that reads as words (a capitalised word, two words, or typographic punctuation). Class
 // names, styles, ids, keys, imports, comparisons with a code, types and the catalogue's own keys kept for later (a page's
-// list of { label: 'tab.wishes' }) are never text; a key put straight on the page is, since the reader would see it. The few exceptions are listed
-// below, each with its reason. Each part of the sweep adds its files to SWEPT.
+// list of { label: 'tab.wishes' }) are never text; a key put straight on the page is, since the reader would see it, and
+// so is one in a shown property of an object handed straight to a call (toast({ text: 'tab.wishes' })). The few
+// exceptions are listed below, each with its reason. Each part of the sweep adds its files to SWEPT.
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -73,9 +74,23 @@ function literals(source: string, name = 'x.tsx'): Found[] {
   const shown = (n: ts.Node) => place(n) !== null;
   /**
    * A catalogue key kept for later (a page's list of { label: 'tab.wishes' }, written with t() where it is drawn), never
-   * one put straight on the page, where the reader would see the key itself.
+   * one put straight on the page, where the reader would see the key itself: in a tag, or in a shown property of an
+   * object handed straight to a call (toast({ text: 'tab.wishes' }), ask({ title: … })), which shows it as it is.
    */
-  const keptKey = (n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral) => Object.hasOwn(en.messages, n.text) && place(n) !== 'jsx';
+  const keptKey = (n: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral) => {
+    if (!Object.hasOwn(en.messages, n.text)) return false;
+    const where = place(n);
+    if (where === 'jsx') return false;
+    if (where === 'prop') {
+      let o: ts.Node = n;
+      while (!ts.isObjectLiteralExpression(o)) o = o.parent;
+      let at: ts.Node = o;
+      while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+      const p = at.parent;
+      if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.arguments?.includes(at as ts.Expression)) return false;
+    }
+    return true;
+  };
   /** Never text: types, imports, a class name or style, a comparison with a code, a key in an object or an index. */
   const skip = (n: ts.Node): boolean => {
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n) || ts.isTypeNode(n) || ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) return true;
@@ -131,9 +146,12 @@ describe('no sentence is written in a swept screen (slices 2.1–2.4)', () => {
       const j = 'someone';
       const k = [{ to: '/', label: 'tab.wishes' }, { label: 'tab.wishez' }];
       const l = <p aria-label="tab.wishes">{'tab.family'}{on ? 'tab.wishes' : null}</p>;
+      const m = toast({ text: 'tab.year' });
+      const n = ask(({ title: ok ? 'tab.family' : t('x.y') }));
+      const o = setTabs([{ label: 'tab.year' }]);
     `);
     // a lowercase word kept in a variable is not caught ('someone' above): the walk sees where text goes, not every word
-    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.', 'tab.wishez', 'tab.wishes', 'tab.family', 'tab.wishes']);
+    expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.', 'tab.wishez', 'tab.wishes', 'tab.family', 'tab.wishes', 'tab.year', 'tab.family']);
   });
 
   for (const [slice, files] of Object.entries(SWEPT)) {

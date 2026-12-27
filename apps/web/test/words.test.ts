@@ -8,7 +8,7 @@ import { groupWords } from '../src/gift';
 import { count, rowsLeftOut } from '../src/import';
 import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
-import { deviceWord, linkWords, passkeyName, signInWords } from '../src/pages/SignIn';
+import { linkWords, passkeyName, signInWords } from '../src/pages/SignIn';
 import { api, ApiError, message, Unreachable } from '../src/api';
 import { FIELD_PROBLEMS, REFUSALS } from '../../server/src/errors';
 import { en } from '@keepsake/i18n';
@@ -76,9 +76,11 @@ describe('a new passkey\'s name', () => {
     expect(passkeyName('', 'curl/8')).toBe('This device');
   });
   it('knows the usual devices', () => {
-    expect(deviceWord('Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari')).toBe('Android phone');
-    expect(deviceWord('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Windows PC');
-    expect(deviceWord('Mozilla/5.0 (X11; Linux x86_64)')).toBe('Linux PC');
+    expect(passkeyName('', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari')).toBe('This Android phone');
+    expect(passkeyName('Ada', 'Mozilla/5.0 (Linux; Android 15; SM-X710)')).toBe('Ada’s Android tablet');
+    expect(passkeyName('', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('This Windows PC');
+    expect(passkeyName('', 'Mozilla/5.0 (X11; Linux x86_64)')).toBe('This Linux PC');
+    expect(passkeyName('', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)')).toBe('This Chromebook');
   });
 });
 

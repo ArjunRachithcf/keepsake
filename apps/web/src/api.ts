@@ -12,8 +12,20 @@ export const DEFAULT_EDGE_NAME = 'Homeward';
 export type RefusalParams = Record<string, string | number | string[]>;
 
 export class ApiError extends Error {
-  /** The refusal's code (apps/server/src/errors.ts); null when Keepsake did not answer with one (the edge, the network). */
-  constructor(readonly status: number, message: string, readonly code: string | null = null, readonly params: RefusalParams | null = null) { super(message); }
+  /**
+   * The refusal's code (apps/server/src/errors.ts); null when Keepsake did not answer with one (the edge, the network).
+   * `key` is the catalogue's sentence for a failure that has neither a code nor the server's words (a proxy's page, the
+   * edge's redirect): `message` writes it when it is shown, so it follows a change of language; its message is the English.
+   */
+  constructor(readonly status: number, message: string, readonly code: string | null = null, readonly params: RefusalParams | null = null,
+    readonly key: MessageKey | null = null) { super(message); }
+}
+
+/** A refusal read from Keepsake's answer: its code and English, or, with neither, the catalogue's sentence for its status. */
+function refusal(status: number, data: unknown): ApiError {
+  const { error: msg, code, params } = (data ?? {}) as { error?: string; code?: string; params?: RefusalParams };
+  const key: MessageKey = status === 429 ? 'error.tooMany' : 'error.wrong';
+  return new ApiError(status, msg ?? en.messages[key], typeof code === 'string' ? code : null, params ?? null, msg ? null : key);
 }
 
 /**
@@ -21,7 +33,8 @@ export class ApiError extends Error {
  * moment: Keepsake out of reach, the browser's passkey failures (passkeys.ts). Its own message is the English, for logs.
  */
 export class Worded extends Error {
-  constructor(readonly key: MessageKey) { super(en.messages[key]); }
+  /** `cause` keeps what was replaced (the library's own failure), for whoever runs Keepsake to read. */
+  constructor(readonly key: MessageKey, options?: { cause?: unknown }) { super(en.messages[key], options); }
 }
 
 /**
@@ -38,16 +51,13 @@ export const refused = (e: unknown, status: number, code: string): e is ApiError
 /** The pages anyone may open under HomersLab (the manifest's guest paths): the edge never asks them for a session. */
 const publicPath = (path: string) => path === '/welcome' || path === '/guest' || path.startsWith('/guest/');
 
-/** What a write says when the edge signed the person out under it: the page and their input stay. */
-export const SIGNED_OUT = 'You’ve been signed out. Sign in again in a new tab, then try this again.';
-
 /**
  * The edge answered instead of Keepsake (ADR 0014): Keepsake's API never redirects (apps/server/src/seam.ts), so under
  * HomersLab a redirect is the edge sending an expired session to its sign-in, on another origin a fetch cannot follow.
  * It is thrown like any failure, so whatever must go on (ending this device's notifications on the way to the edge's
  * sign-out) goes on. A read that fails this way leaves for the front door (`toFrontDoor`, acted on by `message`): there
  * is nothing on the page to lose. A write never does: the screen keeps what the person typed and says they were signed
- * out (`signedOut`). On a public path neither: it is only a failure, since the front door would take a guest away, or
+ * out (`signedOut`, the words of the server's own `signed_out`). On a public path neither: it is only a failure, since the front door would take a guest away, or
  * bring the welcome back to itself.
  */
 export class EdgeRedirect extends ApiError {
@@ -56,7 +66,8 @@ export class EdgeRedirect extends ApiError {
   constructor(path: string, method = 'GET') {
     const member = !publicPath(path);
     const read = method === 'GET' || method === 'HEAD';
-    super(401, member && !read ? SIGNED_OUT : t('error.noAnswer'));
+    const key: MessageKey = member && !read ? 'refusal.signed_out' : 'error.noAnswer';
+    super(401, en.messages[key], null, null, key);
     this.toFrontDoor = member && read;
     this.signedOut = member && !read;
   }
@@ -87,10 +98,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (res.type === 'opaqueredirect') throw new EdgeRedirect(path, method);
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const { error: msg, code, params } = data as { error?: string; code?: string; params?: RefusalParams };
-    throw new ApiError(res.status, msg ?? (res.status === 429 ? t('error.tooMany') : t('error.wrong')), typeof code === 'string' ? code : null, params ?? null);
-  }
+  if (!res.ok) throw refusal(res.status, data);
   return data as T;
 }
 
@@ -99,11 +107,8 @@ export async function saveGuestFile(path: string, name: string): Promise<void> {
   let res: Response;
   try { res = await fetch(`/api${path}`, { credentials: 'same-origin', headers: guestLink ? { 'x-keepsake-link': guestLink } : {} }); }
   catch { throw new Unreachable(); }
-  if (!res.ok) {
-    // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
-    const { error: msg, code, params } = await res.json().catch(() => ({})) as { error?: string; code?: string; params?: RefusalParams };
-    throw new ApiError(res.status, msg ?? (res.status === 429 ? t('error.tooMany') : t('error.wrong')), typeof code === 'string' ? code : null, params ?? null);
-  }
+  // a refusal as `api` reads it, so its code gets the page's words (a link that stopped working, slice 2.1)
+  if (!res.ok) throw refusal(res.status, await res.json().catch(() => ({})));
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
@@ -124,6 +129,7 @@ export const message = (e: unknown) => {
   if (e instanceof Worded) return t(e.key);
   const words = e instanceof ApiError && e.code ? refusalWords(e.code, e.params) : undefined;
   if (words) return words;
+  if (e instanceof ApiError && e.key) return t(e.key);
   const m = e instanceof Error && e.message ? e.message : t('error.wrong');
   return m.charAt(0).toUpperCase() + m.slice(1);
 };
