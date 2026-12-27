@@ -5,7 +5,7 @@
 // A member's "I'll get it" opens the calendar at the occasion's day, with "I don't know the day yet" as a button as large
 // as "Give it on …"; a guest's takes the gift on the tap and then offers the day as a few chips (slice 1.10): one job per
 // screen, and never a button that is there but does nothing.
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api, message, type GuestOccasion, type Wish } from './api';
 import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
 import { t } from './i18n';
@@ -109,9 +109,11 @@ export function giveChips(wish: Pick<Wish, 'celebrationId'>, occasions: readonly
 }
 
 /**
- * A guest's day, as chips (slice 1.10). `taken`: right after the tap that took the gift, the sheet's title says so in
- * a sentence and "Not me after all" takes it back; otherwise it is the guest's "Say when you give it" or "Change the
- * day". A chip says the day at once; "I don't know yet" leaves it unsaid (or unsays it); "Another day" opens the calendar.
+ * A guest's day, as chips (slice 1.10), under the short title "When will you give it?". `taken`: right after the tap
+ * that took the gift, a sentence in the body says so and "Not me after all" takes it back; otherwise it is the guest's
+ * "Say when you give it" or "Change the day", the wish's name first in the body. Anything as long as a wish's name
+ * stays in the body, which scrolls, so at 200% on a phone a long one never pushes the chips out of the sheet. A chip
+ * says the day at once; "I don't know yet" leaves it unsaid (or unsays it); "Another day" opens the calendar.
  */
 export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, onDone }: {
   open: boolean; taken: boolean; wish: Wish; to: string; chips: readonly GuestOccasion[];
@@ -124,6 +126,8 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
 }) {
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
+  // The sheet stays with its row: what went wrong the last time it was open is not news the next.
+  useEffect(() => { if (open) setError(null); }, [open]);
   const said = taken ? null : wish.gift?.mine?.giveOn ?? null;
   const url = `/guest/wishes/${wish.id}/claim`;
   const run = async (f: () => Promise<unknown>, done: string, kept = true) => {
@@ -138,8 +142,8 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
   };
   const other = said !== null && !chips.some((c) => c.date === said);
   return (
-    <Sheet title={taken ? t('claim.taken', { name: to, wish: wish.name }) : t('claim.when')} sub={taken ? undefined : wish.name} open={open} onClose={onClose}>
-      {taken && <p className="ks-give-ask">{t('claim.when')}</p>}
+    <Sheet title={t('claim.when')} open={open} onClose={onClose}>
+      <p className="ks-give-ask" role={taken ? 'status' : undefined}>{taken ? t('claim.taken', { name: to, wish: wish.name }) : wish.name}</p>
       <div className="ks-give-days" role="group" aria-label={t('claim.when')}>
         {chips.map((c) => (
           <button key={c.id} type="button" disabled={busy} aria-pressed={said === c.date} onClick={() => give(c.date)}>
@@ -147,7 +151,8 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
           </button>
         ))}
         <button type="button" disabled={busy} aria-pressed={!taken && said === null} onClick={() => give(null)}><b>{t('claim.unknown')}</b></button>
-        <button type="button" disabled={busy} aria-pressed={other} onClick={onOther}><b>{t('claim.other')}</b>{other && <small>{longDay(said!)}</small>}</button>
+        {/* Opens the calendar: no toggle, so no pressed state; a day said there shows under it, in its name too. */}
+        <button type="button" className={other ? 'is-said' : undefined} disabled={busy} onClick={onOther}><b>{t('claim.other')}</b>{other && <small>{longDay(said!)}</small>}</button>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       <p className="ks-step-sub">{t('claim.foot', { name: to })}</p>

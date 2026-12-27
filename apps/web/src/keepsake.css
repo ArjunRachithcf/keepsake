@@ -429,15 +429,16 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 /* the other way on, as large as the first (slice 1.10: "I don't know the day yet" beside "Give it on …"): a white ring */
 .ks-cta.is-second { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85); color: #FFFFFF; }
 
-/* a guest's day after "I'll get it" (when.tsx GiveDaySheet, slice 1.10): the question, then the days as chips that wrap,
-   each its celebration's name over its day, as large as a finger at any text size */
-.ks-give-ask { margin-top: 4px; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; }
+/* a guest's day after "I'll get it" (when.tsx GiveDaySheet, slice 1.10): under the question in the title, the sentence
+   that says the gift is theirs (or the wish's name), then the days as chips that wrap, each its celebration's name over
+   its day, as large as a finger at any text size */
+.ks-give-ask { margin-top: 4px; overflow-wrap: break-word; font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; }
 .ks-give-days { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 16px; }
 .ks-give-days button { display: grid; gap: 2px; max-width: 100%; min-height: 52px; padding: 8px 20px; border: 0; border-radius: 26px; background: var(--k-key); color: inherit; font: inherit; font-size: 1.0625rem; line-height: 1.2942; text-align: start; overflow-wrap: break-word; hyphens: auto; cursor: pointer; transition: transform var(--dur-spring) var(--spring); }
 .ks-give-days button:active { transform: scale(0.97); transition-duration: var(--dur-press); }
 .ks-give-days button b { font-weight: 600; }
 .ks-give-days small { font-size: 0.9375rem; line-height: 1.3334; color: var(--k-mute); }
-.ks-give-days button[aria-pressed="true"] { background: var(--k-deep); color: #FFFFFF; --k-mute: #FFFFFF; }
+.ks-give-days button[aria-pressed="true"], .ks-give-days button.is-said { background: var(--k-deep); color: #FFFFFF; --k-mute: #FFFFFF; }
 .ks-give-days button:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
 .ks-give-days button[disabled] { cursor: default; }
 

@@ -435,8 +435,9 @@ that end.
   leads to the name field). A sentence says so ("Noted: you're giving Ada “A kite”."), then the day comes as chips:
   the celebration the wish is for (an any-time wish: the person's next), the person's birthday, "I don't know yet" and
   "Another day" (the calendar); "Not me after all" takes it back there. No button waits disabled. For that the page
-  names the person's celebrations at their next day within a year, as the person sees them (a draw link: its own
-  celebration), never a year of birth or an age. A wish someone else gives reads "Already taken", never struck
+  names, at their next day within a year and as the person sees them, only the celebrations a listed wish counts for
+  and the person's own birthday, named for them alone (a draw link: its own celebration); never another person, a
+  year of birth or an age. A wish someone else gives reads "Already taken", never struck
   through. A member's "I'll get it" keeps the calendar, at the occasion's day, with "I don't know the day yet" as a
   button as large as "Give it on …".
 - Guest paths do not change.

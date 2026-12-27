@@ -74,8 +74,11 @@ describe('a guest\'s "I\'ll get it"', () => {
     act(() => button(/^I’ll get it/).click()); await wait(30);
     expect(calls).toEqual([{ method: 'PUT', url: '/api/guest/wishes/w_kite/claim', body: { quantity: 1 } }]);
     const dialog = document.querySelector('dialog')!;
-    expect(dialog.querySelector('.sheet-title')?.textContent).toBe('Noted: you’re giving Ada “A kite”.');
-    expect(dialog.textContent).toContain('When will you give it?');
+    // A short title; the sentence, which holds the wish's name, in the body that scrolls (review of 1.10, finding 2).
+    expect(dialog.querySelector('.sheet-title')?.textContent).toBe('When will you give it?');
+    expect(dialog.querySelector('.sheet-head')?.textContent).not.toContain('A kite');
+    const said = dialog.querySelector('.sheet-body .ks-give-ask')!;
+    expect([said.textContent, said.getAttribute('role')]).toEqual(['Noted: you’re giving Ada “A kite”.', 'status']);
     const chips = [...dialog.querySelectorAll('.ks-give-days button')].map((b) => b.textContent);
     expect(chips).toEqual([`Christmas${longDay(xmas.date)}`, `Ada’s birthday${longDay(bday.date)}`, 'I don’t know yet', 'Another day']);
     expect([...dialog.querySelectorAll('button')].filter((b) => b.disabled)).toEqual([]);
@@ -121,12 +124,27 @@ describe('a guest\'s "I\'ll get it"', () => {
     expect(changed).toHaveBeenCalled();
   });
 
-  it('someone faster: says why on the row and opens no sheet', async () => {
+  it('someone faster: says why on the row and in a toast, reloads the list, and opens no sheet', async () => {
     answer = () => ({ status: 409, body: { error: 'someone is getting it already' } });
     line(); await wait(10);
     act(() => button(/^I’ll get it/).click()); await wait(30);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('Someone is getting it already');
+    expect(currentToast()?.text).toContain('Someone is getting it already');
+    expect(changed).toHaveBeenCalled();
     expect(document.querySelector('dialog')).toBeNull();
+  });
+
+  it('what went wrong in the chips is gone when they open again (review of 1.10, finding 3)', async () => {
+    const theirs = wish({ gift: { claimed: 1, left: 0, claims: [{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true }], mine: { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: xmas.date, giveOn: null } } });
+    line(theirs); await wait(10);
+    answer = (method) => (method === 'PATCH' ? { status: 409, body: { error: 'that day is too far away' } } : { status: 200 });
+    act(() => button(/^Say when you give it/).click()); await wait(30);
+    act(() => button(/^Christmas/).click()); await wait(30);
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toContain('That day is too far away');
+    act(() => document.querySelector<HTMLButtonElement>('dialog .sheet-close')!.click()); await wait(30);
+    line(theirs); await wait(10);
+    act(() => button(/^Say when you give it/).click()); await wait(30);
+    expect(document.querySelector('dialog [role="alert"]')).toBeNull();
   });
 
   it('"Say when you give it" on a gift already theirs: the chips, the day said marked, without taking it again', async () => {
@@ -135,8 +153,11 @@ describe('a guest\'s "I\'ll get it"', () => {
     act(() => button(/^Change the day/).click()); await wait(30);
     const dialog = document.querySelector('dialog')!;
     expect(dialog.querySelector('.sheet-title')?.textContent).toBe('When will you give it?');
+    expect(dialog.querySelector('.sheet-body .ks-give-ask')?.textContent).toBe('A kite');
     expect(dialog.textContent).not.toContain('Not me after all');
     expect(button(/^Ada’s birthday/).getAttribute('aria-pressed')).toBe('true');
+    // "Another day" opens the calendar: no toggle, so no pressed state.
+    expect(button(/^Another day/).hasAttribute('aria-pressed')).toBe(false);
     act(() => button(/^I don’t know yet/).click()); await wait(30);
     expect(calls).toEqual([{ method: 'PATCH', url: '/api/guest/wishes/w_kite/claim', body: { giveOn: null } }]);
   });
@@ -184,6 +205,20 @@ describe('the guest page', () => {
     expect(row.querySelector('.is-done')).toBeNull();
     expect(row.querySelector('button')).toBeNull();
     expect(document.querySelector('[data-row="w_free"]')!.textContent).not.toContain('Already taken');
+  });
+
+  it('someone faster on the page: the row then reads "Already taken" and the reason stays, as a toast (review of 1.10, finding 4)', async () => {
+    const free = wish({ id: 'w_free', name: 'A free kite' });
+    await open([free]);
+    let faster = false;
+    answer = (method, url) => {
+      if (method === 'PUT') { faster = true; return { status: 409, body: { error: 'someone is getting it already' } }; }
+      return { status: 200, body: url.endsWith('/guest') ? page([faster ? wish({ id: 'w_free', name: 'A free kite', gift: taken }) : free]) : {} };
+    };
+    act(() => button(/^I’ll get it/).click()); await wait(60);
+    expect(document.querySelector('[data-row="w_free"]')!.textContent).toContain('Already taken');
+    expect(currentToast()?.text).toContain('Someone is getting it already');
+    expect(document.querySelector('dialog')).toBeNull();
   });
 
   it('"Already taken" for a bought group gift and for every one wanted taken; never for the guest\'s own, nor while some are left', () => {

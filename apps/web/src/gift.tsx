@@ -89,7 +89,11 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const take = async () => {
     if (!guest) { setWhen(true); return; }
     if (!guard.start()) return; setError(null);
-    try { await api(`/guest/wishes/${wish.id}/claim`, { method: 'PUT', body: { quantity: 1 } }); setDays('taken'); } catch (e) { setError(message(e)); onChanged(); } finally { guard.end(); }
+    try { await api(`/guest/wishes/${wish.id}/claim`, { method: 'PUT', body: { quantity: 1 } }); setDays('taken'); } catch (e) {
+      // Someone was faster: the list reloads and the row may become "Already taken" (and this line go), so the reason
+      // comes as a toast as well as on the row.
+      setError(message(e)); toast({ text: message(e) }); onChanged();
+    } finally { guard.end(); }
   };
   const sayDay = () => (guest ? setDays('later') : setWhen(true));
   useSwipe(act, free && !busy, () => void take());
