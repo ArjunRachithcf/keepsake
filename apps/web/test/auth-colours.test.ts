@@ -28,4 +28,16 @@ describe('text on a page before an account', () => {
     expect(colours.some((c) => c.includes('.ks-auth-intro') && c.includes('var(--k-soft-on-deep)'))).toBe(true);
     expect(colours.filter((c) => /var\(--k-(soft|on-soft|ink|bg)\)/.test(c))).toEqual([]);
   });
+
+  it('the outline button (the welcome\'s sign-in while someone waits) is white words on the deep teal, its edge at least 3:1', () => {
+    const body = css.match(/\.ks-auth \.ks-auth-card \.btn\.ks-btn-outline\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(body).toMatch(/background:\s*transparent/);
+    expect(body).toMatch(/(?:^|;)\s*color:\s*#FFFFFF/);
+    const edge = body.match(/border:\s*[\d.]+px solid rgba\(255, 255, 255, ([\d.]+)\)/);
+    expect(edge, body).not.toBeNull();
+    const [deep] = token('--k-deep');
+    const a = Number(edge![1]);
+    const mix = '#' + [1, 3, 5].map((i) => Math.round(255 * a + parseInt(deep!.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+    expect(contrast(mix, deep!)).toBeGreaterThanOrEqual(3);
+  });
 });

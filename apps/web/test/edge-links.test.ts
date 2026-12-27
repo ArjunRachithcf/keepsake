@@ -69,10 +69,10 @@ describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'
   };
 
   it('Family settings names it: people, leaving and inviting', async () => {
-    const text = await page('Rachith');
-    expect(text).toContain('People and roles come from Rachith.');
-    expect(text).toContain('Someone leaves the family in Rachith.');
-    expect(text).toContain('In Rachith, in a new tab.');
+    const text = await page('Hearth');
+    expect(text).toContain('People and roles come from Hearth.');
+    expect(text).toContain('Someone leaves the family in Hearth.');
+    expect(text).toContain('In Hearth, in a new tab.');
     expect(text).not.toContain('HomersLab');
     expect(text).not.toContain('Homeward');
   });
@@ -87,18 +87,18 @@ describe('the name of what signs people in (KEEPSAKE_EDGE_NAME): the household\'
   it('the list of guest links says the household\'s edge lets guests in, and names no product', async () => {
     vi.stubGlobal('fetch', async () => ({ status: 200, ok: true, type: 'basic', json: async () => ({ links: [] }) }));
     const make = { label: 'Who it is for', field: 'label' as const, url: '/people/p_sam/links', button: 'Make a link' };
-    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: { ...household('Rachith'), guestLinks: false }, reload: async () => undefined } }, h(LinksList, { title: 'Shared by link', make }))); });
+    await act(async () => { root.render(h(HouseholdContext.Provider, { value: { household: { ...household('Hearth'), guestLinks: false }, reload: async () => undefined } }, h(LinksList, { title: 'Shared by link', make }))); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const text = host.textContent ?? '';
-    expect(text).toContain('Rachith lets guests in');
+    expect(text).toContain('Hearth lets guests in');
     expect(text).not.toContain('HomersLab');
     expect(text).not.toContain('Homeward');
   });
 
   it('the card for someone the edge signed in without a role names it too', () => {
-    act(() => root.render(h(SignIn, { session: { mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Rachith' }, onSignedIn: () => undefined })));
-    expect(host.textContent).toContain('Open Keepsake from Rachith');
-    expect(host.textContent).toContain('Rachith signs you in; Keepsake has no sign-in of its own here.');
+    act(() => root.render(h(SignIn, { session: { mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Hearth' }, onSignedIn: () => undefined })));
+    expect(host.textContent).toContain('Open Keepsake from Hearth');
+    expect(host.textContent).toContain('Hearth signs you in; Keepsake has no sign-in of its own here.');
     act(() => root.render(h(SignIn, { session: { mode: 'homerslab', signedIn: false, setupNeeded: false }, onSignedIn: () => undefined })));
     expect(host.textContent).toContain('Homeward signs you in');
     expect(host.textContent).not.toContain('HomersLab');

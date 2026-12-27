@@ -1,7 +1,7 @@
-// The edge's addresses under HomersLab (KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL, KEEPSAKE_SIGN_IN_URL): homerslab
-// only, a path on this origin or an https address and nothing else, refused at start; signing out reaches everyone,
-// inviting admins only, signing in anyone at the public welcome (ADR 0014); and a device leaving for the edge's
-// sign-out can end its push subscription as the person it was for.
+// The edge's addresses under HomersLab (KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL, KEEPSAKE_SIGN_IN_URL,
+// KEEPSAKE_JOIN_URL): homerslab only, a path on this origin or an https address and nothing else, refused at start;
+// signing out reaches everyone, inviting admins only, signing in and asking to join anyone at the public welcome
+// (ADR 0014, 0020); and a device leaving for the edge's sign-out can end its push subscription as the person it was for.
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,12 +12,13 @@ import type { Db } from '../src/db/open';
 import { ORIGIN, TEST_P256DH, hl, homerslab, household, sessionCookie, standalone } from './helpers';
 
 const HL = { KEEPSAKE_MODE: 'homerslab', KEEPSAKE_ORIGIN: ORIGIN, KEEPSAKE_EDGE_IDENTITY: 'homerslab-v1', KEEPSAKE_TRUSTED_PROXY: '10.0.0.1' };
-const KEYS = ['KEEPSAKE_SIGN_OUT_URL', 'KEEPSAKE_INVITE_URL', 'KEEPSAKE_SIGN_IN_URL'] as const;
+const KEYS = ['KEEPSAKE_SIGN_OUT_URL', 'KEEPSAKE_INVITE_URL', 'KEEPSAKE_SIGN_IN_URL', 'KEEPSAKE_JOIN_URL'] as const;
 
 describe('config: the edge\'s addresses', () => {
   it('unset or empty: none', () => {
-    expect(loadConfig(HL)).toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null });
-    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '', KEEPSAKE_INVITE_URL: '', KEEPSAKE_SIGN_IN_URL: '' })).toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null });
+    expect(loadConfig(HL)).toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null, joinUrl: null });
+    expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '', KEEPSAKE_INVITE_URL: '', KEEPSAKE_SIGN_IN_URL: '', KEEPSAKE_JOIN_URL: '' }))
+      .toMatchObject({ signOutUrl: null, inviteUrl: null, signInUrl: null, joinUrl: null });
   });
 
   it('a path on this origin, or an https address', () => {
@@ -28,6 +29,8 @@ describe('config: the edge\'s addresses', () => {
       .toBe('https://auth.example:9443/if/flow/default-invalidation-flow/');
     expect(loadConfig({ ...HL, KEEPSAKE_SIGN_OUT_URL: '/' }).signOutUrl).toBe('/');
     expect(loadConfig({ ...HL, KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }).signInUrl).toBe('/outpost.goauthentik.io/start?rd=/');
+    expect(loadConfig({ ...HL, KEEPSAKE_JOIN_URL: 'https://auth.example/source/oauth/login/google/' }).joinUrl).toBe('https://auth.example/source/oauth/login/google/');
+    expect(loadConfig({ ...HL, KEEPSAKE_JOIN_URL: '/join' }).joinUrl).toBe('/join');
   });
 
   it.each(KEYS)('%s: anything else is refused at start', (key) => {
@@ -67,21 +70,21 @@ describe('config: the name of what signs people in (KEEPSAKE_EDGE_NAME)', () => 
 
   it('a name people read: letters, digits, spaces and . - \' up to 40, trimmed', () => {
     for (const [v, want] of [
-      ['Rachith', 'Rachith'], ['  Rachith  ', 'Rachith'], ['The Rachiths\' Home', 'The Rachiths\' Home'], ['Zoë-Müller 2', 'Zoë-Müller 2'],
+      ['Hearth', 'Hearth'], ['  Hearth  ', 'Hearth'], ['The Hearths\' Home', 'The Hearths\' Home'], ['Zoë-Müller 2', 'Zoë-Müller 2'],
       ['St. Gallen', 'St. Gallen'], ['Zoe\u0308', 'Zoë'], ['a'.repeat(40), 'a'.repeat(40)], ['7', '7'],
     ] as const) expect(loadConfig({ ...HL, KEEPSAKE_EDGE_NAME: v }).edgeName, v).toBe(want);
   });
 
   it('anything else is refused at start', () => {
     const bad = [
-      'a'.repeat(41), '<b>Home</b>', 'Home&Co', 'Home"', 'Rachith’s', 'Home/Lab', 'Home\\Lab', 'Home\tLab', 'Home\nLab',
+      'a'.repeat(41), '<b>Home</b>', 'Home&Co', 'Home"', 'Hearth’s', 'Home/Lab', 'Home\\Lab', 'Home\tLab', 'Home\nLab',
       'Home\u0000', 'Home\u200bLab', 'Home\u202eLab', 'Home\u00a0Lab', 'Home_Lab', 'Home!', 'https://home.example', '...', "'-'",
     ];
     for (const v of bad) expect(() => loadConfig({ ...HL, KEEPSAKE_EDGE_NAME: v }), JSON.stringify(v)).toThrow(/KEEPSAKE_EDGE_NAME must be 1 to 40/);
   });
 
   it('homerslab only; standalone refuses to start with it', () => {
-    expect(() => standalone({ KEEPSAKE_EDGE_NAME: 'Rachith' })).toThrow(/KEEPSAKE_EDGE_NAME is for homerslab mode only/);
+    expect(() => standalone({ KEEPSAKE_EDGE_NAME: 'Hearth' })).toThrow(/KEEPSAKE_EDGE_NAME is for homerslab mode only/);
     expect(() => standalone({ KEEPSAKE_EDGE_NAME: '' })).not.toThrow();
   });
 
@@ -92,7 +95,7 @@ describe('config: the name of what signs people in (KEEPSAKE_EDGE_NAME)', () => 
   });
 });
 
-describe('GET /welcome: the sign-in address, for anyone (ADR 0014)', () => {
+describe('GET /welcome: the sign-in and join addresses, for anyone (ADR 0014, 0020)', () => {
   const PROXY = '127.0.0.1';
   const welcome = async (cfg: ReturnType<typeof standalone>) => {
     const b = await buildApp(cfg, household());
@@ -104,16 +107,21 @@ describe('GET /welcome: the sign-in address, for anyone (ADR 0014)', () => {
   };
 
   it('under HomersLab: the address set, from the edge with no identity', async () => {
-    expect(await welcome(homerslab(PROXY, { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }))).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/', edgeName: 'Homeward' });
+    expect(await welcome(homerslab(PROXY, { KEEPSAKE_SIGN_IN_URL: '/outpost.goauthentik.io/start?rd=/' }))).toEqual({ mode: 'homerslab', signInUrl: '/outpost.goauthentik.io/start?rd=/', joinUrl: null, edgeName: 'Homeward' });
+  });
+
+  it('under HomersLab: where someone new asks to join, as set (KEEPSAKE_JOIN_URL)', async () => {
+    expect(await welcome(homerslab(PROXY, { KEEPSAKE_JOIN_URL: 'https://auth.example/source/oauth/login/google/' })))
+      .toEqual({ mode: 'homerslab', signInUrl: null, joinUrl: 'https://auth.example/source/oauth/login/google/', edgeName: 'Homeward' });
   });
 
   it('under HomersLab: the name of what signs people in, the household\'s if set (KEEPSAKE_EDGE_NAME)', async () => {
-    expect(await welcome(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Rachith' }))).toEqual({ mode: 'homerslab', signInUrl: null, edgeName: 'Rachith' });
+    expect(await welcome(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Hearth' }))).toEqual({ mode: 'homerslab', signInUrl: null, joinUrl: null, edgeName: 'Hearth' });
   });
 
   it('unset under HomersLab, and always standalone: none', async () => {
-    expect(await welcome(homerslab(PROXY))).toEqual({ mode: 'homerslab', signInUrl: null, edgeName: 'Homeward' });
-    expect(await welcome(standalone())).toEqual({ mode: 'standalone', signInUrl: null, edgeName: null });
+    expect(await welcome(homerslab(PROXY))).toEqual({ mode: 'homerslab', signInUrl: null, joinUrl: null, edgeName: 'Homeward' });
+    expect(await welcome(standalone())).toEqual({ mode: 'standalone', signInUrl: null, joinUrl: null, edgeName: null });
   });
 });
 
@@ -159,14 +167,14 @@ describe('GET /household: who sees which address', () => {
 
   it('the household\'s name for what signs people in reaches everyone signed in, and the edge\'s no-role session', async () => {
     const db2 = household();
-    const b = await buildApp(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Rachith' }), db2);
+    const b = await buildApp(homerslab(PROXY, { KEEPSAKE_EDGE_NAME: 'Hearth' }), db2);
     await b.app.ready();
     for (const h of [hl('hl-alex', 'Alex', 'admin'), hl('hl-mia', 'Mia', 'kid')]) {
       const r = await b.app.inject({ url: '/api/household', headers: h, remoteAddress: PROXY });
-      expect(r.json(), r.body).toMatchObject({ edgeName: 'Rachith' });
+      expect(r.json(), r.body).toMatchObject({ edgeName: 'Hearth' });
     }
     const s = await b.app.inject({ url: '/api/auth/session', headers: { 'x-homerslab-person': 'hl-new', 'x-homerslab-name': 'New' }, remoteAddress: PROXY });
-    expect(s.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Rachith' });
+    expect(s.json()).toEqual({ mode: 'homerslab', signedIn: false, setupNeeded: false, edgeName: 'Hearth' });
     await b.app.close();
   });
 

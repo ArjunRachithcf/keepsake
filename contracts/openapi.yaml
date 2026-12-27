@@ -45,7 +45,7 @@ paths:
     get:
       tags: [system]
       operationId: welcome
-      summary: 'The public welcome''s settings: the mode (as /health says it) and the edge''s sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone) and the edge''s name people read for it (KEEPSAKE_EDGE_NAME, Homeward by default; null standalone). Operator settings only, never anything of the household'
+      summary: 'The public welcome''s settings: the mode (as /health says it), the edge''s sign-in address (HomersLab only, ADR 0014; null: none, and always null standalone), the edge''s way to ask to join (KEEPSAKE_JOIN_URL, the "New in the family?" door, ADR 0020; null likewise) and the edge''s name people read for it (KEEPSAKE_EDGE_NAME, Homeward by default; null standalone). Operator settings only, never anything of the household; the page''s own ?s= and ?l= are never sent here'
       security: []
       responses:
         '200':
@@ -2119,11 +2119,14 @@ components:
     Welcome:
       type: object
       additionalProperties: false
-      required: [mode, signInUrl, edgeName]
+      required: [mode, signInUrl, joinUrl, edgeName]
       properties:
         mode: { $ref: '#/components/schemas/Mode' }
         signInUrl:
           description: 'KEEPSAKE_SIGN_IN_URL: a path on this origin or an https:// address; null standalone or when unset'
+          type: [string, 'null']
+        joinUrl:
+          description: 'KEEPSAKE_JOIN_URL: where someone new asks to join, at the edge (a path on this origin or an https:// address); null standalone or when unset'
           type: [string, 'null']
         edgeName:
           description: 'KEEPSAKE_EDGE_NAME: the name people read for what signs them in (default Homeward); null standalone'

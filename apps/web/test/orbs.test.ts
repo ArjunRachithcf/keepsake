@@ -220,6 +220,19 @@ describe('the orbs in the stylesheet', () => {
     }
     expect(touches / 4 / 4).toBeGreaterThanOrEqual(2); // two touches or more every 30 s, on average
   });
+  it('keeps the wide welcome\'s card, tall with its three doors, from rising into the cluster: its words start below 252 px (slice 1.11)', () => {
+    // where the split starts: the page's top padding, the bar, the inner gap and the split's own padding (keepsake.css)
+    const px = (sel: string, prop: string, at?: RegExp) => {
+      const r = all.filter((x) => x.sel === sel && (at ? x.at.some((a) => at.test(a)) : !x.at.length) && new RegExp(`(?:^|;|\\s)${prop}:`).test(x.body)).pop()!;
+      return parseFloat(new RegExp(`(?:^|;|\\s)${prop}:\\s*(?:calc\\()?(-?[\\d.]+)px`).exec(r.body)![1]!);
+    };
+    const top = px('.ks-auth', 'padding') + px('.ks-auth-bar', 'min-height') + px('.ks-auth-inner', 'gap') + px('.ks-auth-split', 'padding-top');
+    const card = all.filter((x) => x.sel === '.ks-auth .ks-auth-card.ks-welcome' && x.at.some((a) => /min-width:\s*901px/.test(a))).pop()!;
+    expect(card.body).toMatch(/align-self:\s*start/);
+    const pad = px('.ks-auth-card', 'padding');
+    expect(top + px('.ks-auth .ks-auth-card.ks-welcome', 'margin-top', /min-width:\s*901px/) + pad).toBeGreaterThanOrEqual(252 + 26);
+  });
+
   it('rests the wide welcome page\'s cluster against the big circle, as on a phone, so its balls bounce off it there too', () => {
     for (const W of [901, 1024, 1280, 1440, 1920]) {
       const { circle, orb, b1, b2 } = wide(W);

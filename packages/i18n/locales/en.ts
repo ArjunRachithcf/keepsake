@@ -368,6 +368,38 @@ const messages = {
   'textSize.larger': 'Larger',
   'textSize.foot': 'How large the words are on this device. Your browser’s own text size applies too.',
 
+  // the public welcome (pages/SignIn.tsx, ADR 0014 and 0020, slice 1.11): what Keepsake is, then three doors (sign in,
+  // new in the family, got a link). The edge is named only in the sign-in button: {edge} is what signs people in
+  // (KEEPSAKE_EDGE_NAME, "Homeward" by default). "Keepsake" stays in Latin letters in every language. <soft> is the
+  // lighter end of the headline beside the card on a wide screen; welcome.display is the large title on a phone
+  'welcome.introTitle': 'Wishes and celebrations for the family. <soft>The surprise stays a surprise.</soft>',
+  'welcome.introText': 'Every wish for a birthday, for Christmas or for any time; names drawn so only you know yours; questions asked anonymously. What others get you, Keepsake never tells you.',
+  'welcome.display': 'Wishes and celebrations for the family',
+  'welcome.title': 'Welcome to Keepsake',
+  'welcome.lede': 'What others get you stays a surprise.',
+  'welcome.signIn': 'Sign in with your {edge} account',
+  // the doors under the button, named as a group for a screen reader
+  'welcome.doors': 'Other ways in',
+  'welcome.newTitle': 'New in the family?',
+  // no word of an email: the edge mails someone let in only from homelab 8.2 on, which adds that sentence back
+  'welcome.newText': 'Make an account and someone in the family lets you in.',
+  // the same door when the edge gives no address to ask from
+  'welcome.newAsk': 'Ask someone in the family to invite you.',
+  'welcome.join': 'Ask to join',
+  'welcome.linkTitle': 'Got a link from someone?',
+  'welcome.linkText': 'Open it from the message it came in. It shows the wishes it was made for, with no account.',
+  // where someone stands, reached only from the edge's own pages and mails (`/welcome?s=waiting|approved|invited`):
+  // waiting's link comes with the approval mail (homelab 8.1 and 8.2), so its email sentence is true once anyone sees it;
+  // invited is where the invitation flow lands once the account exists, never the invitation message itself
+  'welcome.waitingTitle': 'Thanks for asking to join',
+  'welcome.waitingText': 'Someone in the family has been told and will let you in. You’ll get an email once you’re in; then sign in here.',
+  'welcome.approvedTitle': 'You’re in',
+  'welcome.approvedText': 'Someone in the family let you in. Sign in to see the family’s wishes.',
+  'welcome.invitedTitle': 'Your account is ready',
+  'welcome.invitedText': 'Your account comes from an invitation by someone in the family. Sign in to see the family’s wishes.',
+  // offline (the service worker serves the kept page) or Keepsake not answering: no button then
+  'welcome.offline': 'Keepsake can’t be reached right now. Check you’re online, then try again.',
+
   // people as the reader reads them (household.tsx)
   'person.you': 'You',
   'person.someone': 'Someone',

@@ -40,6 +40,8 @@ whose first part is none of the five is ignored, and so is any other value of `s
 only: no request carries them to Keepsake's API, and `/api/welcome` stays the same bytes for everyone. The promise
 above already lets a query through on a guest path, so nothing changes at the edge. The edge's own pages and mails
 link to `/welcome?s=…` directly; the edge's redirect of a signed-out `/` to `/welcome` drops the query, on purpose.
+`invited` is where the edge's invitation flow lands once the account exists, never the invitation message itself (the
+invitation's token cannot pass through `/welcome`).
 
 ## The roster, `/api/edge/*` (ADR 0020)
 
