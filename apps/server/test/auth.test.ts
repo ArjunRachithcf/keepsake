@@ -486,6 +486,13 @@ describe('invites', () => {
     expect(readFileSync(file, 'utf8')).toMatch(/\/enrol#/);
   });
 
+  // slice 2.5 review, finding 8: the page it opens is in the admin's saved language before they sign in, as every
+  // other one-time link for someone is
+  it('a recovery link opens in the admin\'s saved language (?l=)', () => {
+    hh.update(t.person).set({ language: 'fr' }).where(eq(t.person.id, 'p_alex')).run();
+    expect(readFileSync(createRecoveryLink(hh, cfg, 'p_alex'), 'utf8')).toMatch(/\/enrol\?l=fr#[A-Za-z0-9_-]{43}\n$/);
+  });
+
   it('neither the setup link nor a recovery link is ever in the data folder (its backup), only in the keys folder (Gate routes L2)', () => {
     const empty = openDb(':memory:');
     const inData = () => readdirSync(cfg.dataDir).filter((f) => f.includes('link'));

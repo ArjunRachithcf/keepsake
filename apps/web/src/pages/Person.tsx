@@ -225,10 +225,6 @@ function RemovedGroup({ kid, self, removed, onChanged }: { kid: string; self: bo
 }
 
 /**
- * Whether a kid adds photos of their own: their parents decide. The shop's pictures come either way. Only a kid's
- * keepers see it; each wish still waits for one of them, so the line names the others beside "you" (slice 1.3).
- */
-/**
  * A kid's language, set by whoever keeps the kid (slice 2.5, ADR 0015: a parent sets a kept child's language), saved as
  * soon as it is chosen; the kid reads Keepsake in it on every device they sign in on.
  */
@@ -258,6 +254,10 @@ function KidLanguage({ kid, onChanged }: { kid: PersonInfo; onChanged: () => voi
   );
 }
 
+/**
+ * Whether a kid adds photos of their own: their parents decide. The shop's pictures come either way. Only a kid's
+ * keepers see it; each wish still waits for one of them, so the line names the others beside "you" (slice 1.3).
+ */
 function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: () => Promise<unknown> }) {
   const { me, household, who } = useHousehold();
   const others = decidersOf(kid, household.people).ids.filter((x) => x !== me.id).map((x) => who(x).name);

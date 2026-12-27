@@ -6,7 +6,7 @@
 // guest request carries it. A visit ends when it is not used for a while; Open starts another, one of the link's opens
 // (looking at this page or reloading it is none). One that ended says so and offers to ask for a new one. Claims wait for the guest's name; a guest sees nobody's name on a gift, only their own.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, EdgeRedirect, message, refused, setGuestLink, type AskedQuestion, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
+import { api, ApiError, EdgeRedirect, keepFailure, message, refused, setGuestLink, type AskedQuestion, type Failure, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
 import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
@@ -92,16 +92,17 @@ export function Guest() {
   const [ended, setEnded] = useState<'gone' | 'ended' | 'elsewhere' | 'off' | null>(null);
   /** What Open sends: the token, or, on a device whose visit is over, the link it holds. */
   const [key, setKey] = useState<Key | null>(token ? { token } : null);
-  const [error, setError] = useState<string | null>(null);
+  // the failure, written when shown (keepFailure): the switch at the foot rewrites it in the language chosen
+  const [error, setError] = useState<Failure | null>(null);
   const [asking, setAsking] = useState(false);
   const failed = (e: unknown) => {
     // The edge's redirect on a guest path is a failure of the edge, not of the link (ADR 0014).
-    if (e instanceof EdgeRedirect) setError(message(e));
+    if (e instanceof EdgeRedirect) setError(keepFailure(e));
     else if (e instanceof ApiError && e.status === 401) setEnded('gone');
     else if (e instanceof ApiError && e.status === 410) setEnded('ended');
     else if (guestsOff(e)) setEnded('off');
     else if (e instanceof ApiError && e.status === 409) setEnded('elsewhere');
-    else setError(message(e));
+    else setError(keepFailure(e));
   };
   const load = useCallback(async () => {
     try { setPage(await api<GuestPage>('/guest')); setError(null); } catch (e) {
@@ -129,8 +130,11 @@ export function Guest() {
       setPage(p);
     } catch (e) {
       // Only the link's own refusals take it out of the address: the edge's redirect (a 401 too) and guests being off are
-      // not the link's fault, and it is tried again later.
-      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !(e instanceof EdgeRedirect) && !guestsOff(e)) history.replaceState(null, '', location.pathname);
+      // not the link's fault, and it is tried again later. The link's language stays, so a reload of what it says next
+      // is in it.
+      if (e instanceof ApiError && [401, 409, 410].includes(e.status) && !(e instanceof EdgeRedirect) && !guestsOff(e)) {
+        history.replaceState(null, '', location.pathname + languageFragment(guestFragment(location.hash).language));
+      }
       failed(e);
     }
   };
@@ -162,7 +166,7 @@ export function Guest() {
       </Frame>
     );
   }
-  if (error) return <Frame><PageHead title="Keepsake" /><Notice kind="error">{error}</Notice></Frame>;
+  if (error) return <Frame><PageHead title="Keepsake" /><Notice kind="error">{message(error.e)}</Notice></Frame>;
   if (!page && key) {
     return (
       <Frame>
@@ -252,20 +256,20 @@ export function Guest() {
 /** "Ask for a new link": whoever sent it is told; the answer is the same whatever became of it. */
 function AskForLink({ link }: { link: Key | null }) {
   const [asked, setAsked] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [busy, guard] = useBusy();
   if (!link) return null;
   if (asked) return <p role="status"><b>{t('guest.asked')}</b></p>;
   const ask = async () => {
     if (!guard.start()) return;
     setError(null);
-    try { await api('/guest/ask', { method: 'POST', body: link }); setAsked(true); } catch (e) { setError(message(e)); } finally { guard.end(); }
+    try { await api('/guest/ask', { method: 'POST', body: link }); setAsked(true); } catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   return (
     <>
       <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void ask()}>{t('guest.askNew')}</button>
       <p className="ks-guest-small">{t('guest.askNewHint')}</p>
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{message(error.e)}</Notice>}
     </>
   );
 }
@@ -282,30 +286,30 @@ const NAME_FIELD = 'guest-name';
 function NameCard({ onDone }: { onDone: (p: GuestPage) => void }) {
   const id = useId();
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { onDone(await api<GuestPage>('/guest/name', { method: 'PUT', body: { name: name.trim() } })); } catch (err) { setError(message(err)); }
+    try { onDone(await api<GuestPage>('/guest/name', { method: 'PUT', body: { name: name.trim() } })); } catch (err) { setError(keepFailure(err)); }
   };
   return (
     <form className="ks-name-first" onSubmit={save} noValidate aria-labelledby={`${id}-h`}>
       <h2 className="headline" id={`${id}-h`}>{t('guest.nameTitle')}</h2>
       <p id="name-first" style={{ color: 'var(--text-2)' }}>{t('guest.nameAbout')}</p>
       <Field label={t('guest.nameLabel')} id={NAME_FIELD}><input className="input" id={NAME_FIELD} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-describedby="name-first" /></Field>
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{message(error.e)}</Notice>}
       <button type="submit" className="btn btn-primary btn-block" disabled={!name.trim()}>{t('guest.nameSave')}</button>
     </form>
   );
 }
 
 function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestPage) => void }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [revealing, setRevealing] = useState(false);
   useEffect(() => { if (!revealing) return; const t = setTimeout(() => setRevealing(false), 900); return () => clearTimeout(t); }, [revealing]);
   const c = page.celebration;
   const d = page.draw;
   if (!c || !d) return null;
-  const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(message(e)); } };
+  const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(keepFailure(e)); } };
   const budget = d.budgetMinor !== null && page.currency ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, page.currency) }) : null;
   const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
   /** The line under the draw: its sentences one after another. */
@@ -326,7 +330,7 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
           </p>
           {d.drawn && d.canOpen && <HoldToOpen onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>}
         </>}
-        {error && <Notice kind="error">{error}</Notice>}
+        {error && <Notice kind="error">{message(error.e)}</Notice>}
       </div>
     </DrawStage>
   );

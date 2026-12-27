@@ -3071,7 +3071,7 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
-        currency: { type: [string, 'null'], description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
 
     DrawLinkInput:
       type: object
@@ -3084,7 +3084,7 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
-        currency: { type: [string, 'null'], description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null (not said: the household''s)' }
 
     LinkReadingInput:
       description: 'How a guest link''s page reads (slice 2.5): only the fields given change; null clears one'
@@ -3096,7 +3096,7 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
-        currency: { type: [string, 'null'], description: 'An ISO 4217 code the server knows (Intl), or null: the household''s' }
+        currency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'An ISO 4217 code the server knows (Intl), or null: the household''s' }
 
     GuestTokenInput:
       type: object

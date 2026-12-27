@@ -145,12 +145,15 @@ function keptSetupLink(db: Db, cfg: Pick<Config, 'origin' | 'keysDir'>, now: Dat
   }
 }
 
-/** `keepsake recover <admin id>`: a one-time link (24 hours) for an admin who lost every passkey, into the same file. */
+/**
+ * `keepsake recover <admin id>`: a one-time link (24 hours) for an admin who lost every passkey, into the same file, in
+ * their saved language (`?l=`, slice 2.5).
+ */
 export function createRecoveryLink(db: Db, cfg: Pick<Config, 'mode' | 'origin' | 'dataDir' | 'keysDir'>, personId: string): string {
   if (cfg.mode !== 'standalone') throw new Error('under homerslab mode the edge signs people in');
   const p = db.select().from(t.person).where(eq(t.person.id, personId)).get();
   if (!p || p.role !== 'admin') throw new Error(`no admin with the id ${personId}`);
-  const { url } = createInvite(db, cfg, { kind: 'recovery', personId: p.id });
+  const { url } = createInvite(db, cfg, { kind: 'recovery', personId: p.id, language: p.language });
   return writeLinkFile(cfg, url);
 }
 

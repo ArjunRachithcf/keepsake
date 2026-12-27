@@ -72,11 +72,13 @@ export function chooseLanguage(code: Language, signedIn: boolean): Promise<void>
 
 /**
  * A language a guest chose on their page (slice 2.5): this device's, as ADR 0015 orders a guest's (the device's choice,
- * then the link's). It is not marked to be saved to a person: a guest is nobody's account, and someone who signs in on
- * this device later keeps their own saved language.
+ * then the link's). It is not to be saved to a person: a guest is nobody's account, and someone who signs in on this
+ * device later keeps their own saved language. A choice made signed out earlier and not yet saved is replaced by this
+ * one, so its mark goes too: the guest's language is never saved to whoever signs in next.
  */
 export function chooseGuestLanguage(code: Language): Promise<void> {
   store.set(DEVICE, code);
+  store.set(UNSAVED, null);
   return setLocale(code);
 }
 

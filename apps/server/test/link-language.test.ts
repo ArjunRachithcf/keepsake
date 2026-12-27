@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as t from '../src/db/schema';
-import { ORIGIN, sessionCookie, withDraws } from './helpers';
+import { ORIGIN, sessionCookie, spec, withDraws } from './helpers';
 import { as, makeHome, type Home } from './m4';
 
 let h: Home;
@@ -52,6 +52,15 @@ describe('a link made in a language', () => {
     const cur = await by('alex').send('POST', '/people/p_robin/links', { label: 'Godmother', currency: 'ABC' });
     expect(cur.statusCode).toBe(400);
     expect(cur.json()).toMatchObject({ code: 'field_currency_or_null', params: { field: 'currency' } });
+  });
+
+  // slice 2.5 review, finding 8: a code in lower case is refused, and the contract says so for every input taking one
+  it('refuses a currency in lower case, as the contract\'s inputs describe', async () => {
+    expect((await by('alex').send('POST', '/people/p_robin/links', { label: 'Godmother', currency: 'eur' })).statusCode).toBe(400);
+    const schemas = spec.components.schemas as Record<string, { properties: Record<string, { pattern?: string }> }>;
+    for (const [name, field] of [['ShareLinkInput', 'currency'], ['DrawLinkInput', 'currency'], ['LinkReadingInput', 'currency'], ['GuestLink', 'currency'], ['GuestPage', 'pricesIn']] as const) {
+      expect([name, schemas[name]!.properties[field]!.pattern]).toEqual([name, '^[A-Z]{3}$']);
+    }
   });
 
   it('a draw link carries its language too', async () => {

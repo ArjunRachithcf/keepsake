@@ -9,6 +9,7 @@ import { enrolOptions, finishEnrol, PasskeyNotUsed, signIn } from '../passkeys';
 import { Field, Notice, tabTitle, useBusy, Balls } from '../ui';
 import { Logo } from '../logo';
 import { AuthFoot } from '../language-pick';
+import { withEdgeLanguage } from '../edge-language';
 import { chooseLanguage, language, rich, t, useLocale, type MessageKey } from '../i18n';
 
 /** The one-time link's token, taken out of the address at once; the query stays (`?l=fr`: the page's language, which
@@ -112,20 +113,6 @@ const STATE_WORDS: Record<WelcomeState, { title: MessageKey; text: MessageKey }>
   approved: { title: 'welcome.approvedTitle', text: 'welcome.approvedText' },
   invited: { title: 'welcome.invitedTitle', text: 'welcome.invitedText' },
 };
-
-/**
- * An edge address carrying the page's language where the edge honours it (slice 2.5, ADR 0015): Authentik's flow pages
- * (`/if/flow/…`) read `?locale=` and draw their own screens in it when Authentik ships that language (French and
- * German; Hindi and Malayalam readers get English). Any other address is left as it is: whether a locale survives the
- * outpost's start of sign-in is not verified (ADR 0015), and an address Keepsake cannot read is never changed.
- */
-export function withEdgeLanguage(url: string, lang: string, origin: string = location.origin): string {
-  let u: URL;
-  try { u = new URL(url, origin); } catch { return url; }
-  if (!/\/if\/flow\//.test(u.pathname) || lang === 'pseudo') return url;
-  u.searchParams.set('locale', lang);
-  return u.origin === new URL(origin).origin && url.startsWith('/') ? u.pathname + u.search + u.hash : u.href;
-}
 
 /** What Keepsake is, beside the welcome's and the sign-in's card on a wide screen, in the page's language. */
 const WelcomeIntro = () => (

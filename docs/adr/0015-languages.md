@@ -54,12 +54,17 @@ screens Keepsake does not draw.
   `/guest#<token>.<lang>`. The page splits the fragment on `.` before it checks the 43-character token, so older
   addresses still work, and the language stays in the fragment: never in a request line, a log or the server's
   answer to a peek beyond what the link already holds (ADR 0020).
-  - **Slice 2.5 as built.** Made without one, a link takes its maker's saved language (none if they saved none); the
-    maker changes it on the link's row (`PATCH /api/links/:id`), and a new address keeps it. Once opened, the page keeps
-    the language in its fragment (`/guest?link=<id>#.fr`) and follows the link's while the device chose none. A
-    one-time link (another device, an invite) carries the language of whoever signs in with it as `?l=`. Under
-    HomersLab, the welcome adds `?locale=` only to an Authentik flow page (`/if/flow/…`); the outpost's start of
-    sign-in is left alone until `tests/authentik/run.sh` shows a locale survives it.
+  - **Slice 2.5 as built.** The page makes a share link and a draw invite in its maker's own language (the page's)
+    unless they pick another; made through the API without one, a link takes its maker's saved language (none if they
+    saved none). The maker changes it on the link's row (`PATCH /api/links/:id`), and a new address keeps it. Once
+    opened, the page keeps the language in its fragment (`/guest?link=<id>#.fr`), also when Open is refused, and follows
+    the link's while the device chose none. A one-time link (another device, an invite, a recovery link) carries the
+    language of whoever signs in with it as `?l=`. An edge address gets `?locale=` only when it is an Authentik flow
+    page (`/if/flow/…`): under HomersLab today that is the invitation an admin opens from Family settings
+    (`KEEPSAKE_INVITE_URL`). The sign-in (the outpost's start, `/outpost.goauthentik.io/start`) and the way to ask to
+    join (Google's sign-in) are not flow pages, so they carry no language: a limit until `tests/authentik/run.sh` shows
+    a locale survives the outpost's start. Whether Authentik 2026.8.3 reads `?locale=` on its flow pages is not verified
+    either.
 - **The server sends codes, the page writes words.** Refusals carry `code` (and `params`) beside the English text,
   which stays for logs and old shells; the page shows the catalogue's sentence for the code. A birthday's name is made
   when it is read, in the reader's language ("Anne's birthday", "L'anniversaire d'Anne"), never stored; a renamed one

@@ -311,7 +311,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
         {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">
-            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
+            <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim(), language: ownLanguage() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
               <label className="sr-only" htmlFor={`${id}-l`}>{make.label}</label>
               <input className="input" id={`${id}-l`} maxLength={60} placeholder={make.label} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
               <button type="submit" className="btn btn-primary btn-sm" disabled={!text.trim()}>{make.button}</button>

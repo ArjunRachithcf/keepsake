@@ -11,7 +11,7 @@ import { addDays, today } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { HouseholdPage } from '../src/pages/HouseholdPage';
 import { setLocale } from '../src/i18n';
-import { LinksList, ShareLinks } from '../src/links';
+import { DrawGuests, LinksList, ShareLinks } from '../src/links';
 import { ConfirmHost } from '../src/ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -314,6 +314,18 @@ describe('a link\'s language and currency (slice 2.5)', () => {
     expect(sent.filter((c) => c.method === 'PATCH')).toEqual([{ url: '/api/links/l_1', method: 'PATCH', body: { language: 'de' } }]);
     await pick(box('Show prices in', row), 'INR');
     expect(sent.filter((c) => c.method === 'PATCH').at(-1)).toEqual({ url: '/api/links/l_1', method: 'PATCH', body: { currency: 'INR' } });
+  });
+
+  // slice 2.5 review, finding 6: a draw invite opens in its maker's own language too, as a share link does, not only
+  // in a language the maker saved
+  it('a draw invite is made in the maker\'s own language', async () => {
+    await setLocale('fr');
+    await render(h(DrawGuests, { celebrationId: 'c_xmas' }));
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="The guest’s name"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Bea'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { field.closest('form')!.requestSubmit(); });
+    await wait();
+    expect(sent.find((c) => c.method === 'POST')).toEqual({ url: '/api/celebrations/c_xmas/guests', method: 'POST', body: { name: 'Bea', language: 'fr' } });
   });
 
   it('a stopped link has no boxes', async () => {

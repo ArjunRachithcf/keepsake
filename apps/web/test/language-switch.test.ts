@@ -7,15 +7,17 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { en } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import type { GuestPage, Household, Person } from '../src/api';
 import { App } from '../src/App';
 import { AskBirthday } from '../src/birthday';
 import { guestFragment, languageFragment } from '../src/guest-address';
 import { HouseholdContext } from '../src/household';
-import { applyPersonLanguage, deviceLanguage, language, LocaleProvider, setLocale, setReader, startingLanguage } from '../src/i18n';
+import { applyPersonLanguage, chooseGuestLanguage, chooseLanguage, deviceLanguage, language, LocaleProvider, setLocale, setReader, startingLanguage } from '../src/i18n';
 import { Guest } from '../src/pages/Guest';
-import { SignIn, Welcome, withEdgeLanguage } from '../src/pages/SignIn';
+import { SignIn, Welcome } from '../src/pages/SignIn';
+import { withEdgeLanguage } from '../src/edge-language';
 import { ConfirmHost } from '../src/ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -143,6 +145,43 @@ describe('the guest page (slice 2.5)', () => {
     expect(localStorage.getItem('keepsake-language-unsaved')).toBeNull();
     expect(sent.filter((x) => x.method === 'PATCH')).toEqual([{ method: 'PATCH', url: '/api/guest', body: { language: 'de' } }]);
     expect(location.hash).toBe('#.de');
+  });
+
+  // slice 2.5 review, finding 2: a choice made signed out and not yet saved is replaced by the guest's, mark and all
+  it('the guest\'s choice is never saved to whoever signs in next, even after a choice made signed out', async () => {
+    await chooseLanguage('de', false);
+    expect(localStorage.getItem('keepsake-language-unsaved')).toBe('1');
+    await chooseGuestLanguage('fr');
+    expect(localStorage.getItem('keepsake-language-unsaved')).toBeNull();
+    const save = vi.fn(async () => undefined);
+    await applyPersonLanguage({ language: 'en', role: 'adult' }, save, []);
+    expect(save).not.toHaveBeenCalled();
+    expect(language()).toBe('en');
+  });
+
+  // slice 2.5 review, finding 4: a failure showing is written when drawn, so the switch rewrites it
+  it('a failure showing follows a change of language', async () => {
+    history.replaceState(null, '', '/guest?link=l1');
+    answer = () => 'offline';
+    await start();
+    expect(text()).toContain(en.messages['error.unreachable']);
+    await choose(languageBox(), 'fr');
+    expect(text()).toContain(fr.messages['error.unreachable']);
+    expect(text()).not.toContain(en.messages['error.unreachable']);
+  });
+
+  // slice 2.5 review, finding 7: the token leaves the address, the language stays
+  it('a link refused at Open leaves the address without its token, keeping its language', async () => {
+    history.replaceState(null, '', `/guest#${TOKEN}.fr`);
+    answer = (method) => (method === 'POST' ? { status: 410, body: { error: 'link ended', code: 'link_ended' } } : { status: 200 });
+    await start();
+    const open = [...document.querySelectorAll('button')].find((b) => b.textContent === fr.messages['guest.open'])!;
+    await act(async () => { open.click(); });
+    await wait(30);
+    expect(text()).toContain(fr.messages['guest.endedTitle']);
+    expect(location.hash).toBe('#.fr');
+    expect(location.hash).not.toContain(TOKEN);
+    expect(startingLanguage(location, ['en'])).toBe('fr');
   });
 
   it('the currency prices are read in is kept on the link', async () => {
