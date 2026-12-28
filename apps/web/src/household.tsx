@@ -48,7 +48,7 @@ export const roleLabel = (p: Pick<Person, 'role'>) => t(`role.${p.role}`);
  * Who says yes for a kid: how many, and whether they are the kid's parents or, while the kid has none, the admins;
  * `anyone` when nobody can be named (a household with no admin, or only kids chosen as parents).
  */
-export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' | 'anyone'; unnamed?: true };
+export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'keeper' | 'keepers' | 'admin' | 'admins' | 'anyone'; unnamed?: true };
 /**
  * Who settles what is for a kid (slice 1.3): a suggestion for them, a question to them and its answer. Their parents,
  * or the admins while they have none, as the server's `managesKid` has it; never the kid alone (a kid's own yes to a
@@ -62,16 +62,29 @@ export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'a
  * then says nobody: `who` is `anyone` (the sentences that name no one) and `unnamed` is set, so a page still offers
  * what it offers when someone answers (Ask) and says nothing about who keeps the list. Admins see everyone, so to them
  * an empty list is no parent chosen.
+ *
+ * A kept grown-up (slice 4.5, `kept`) is decided for the same way, by their keepers: `who` is then `keeper` or
+ * `keepers` where a kid's would be `parent` or `parents`, so no sentence calls them anyone's parents.
  */
-export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[], viewer?: Pick<Person, 'role'>): Deciders {
+export function decidersOf(kid: Pick<Person, 'managers'> & Partial<Pick<Person, 'role' | 'kept'>>, people: Pick<Person, 'id' | 'role'>[], viewer?: Pick<Person, 'role'>): Deciders {
   const admins = kid.managers.length === 0;
   if (admins && viewer && viewer.role !== 'admin') return { ids: [], who: 'anyone', unnamed: true };
   const roleOf = (id: string) => people.find((p) => p.id === id)?.role;
   const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
     : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');
   if (!ids.length) return { ids, who: 'anyone' };
-  return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? 'parent' : 'parents' };
+  // a kept grown-up's (slice 4.5) are their keepers, never their parents
+  const keepers = kidIsKeptGrownUp(kid);
+  return { ids, who: admins ? (ids.length === 1 ? 'admin' : 'admins') : ids.length === 1 ? (keepers ? 'keeper' : 'parent') : keepers ? 'keepers' : 'parents' };
 }
+
+/**
+ * Someone others keep (slice 4.5, ADR 0018), as the server's `isKeptOrKid` has it: a kid, or a grown-up without an
+ * account. Their keepers (the admins while none is set) decide for them; the person never does.
+ */
+export const keptOrKid = <P extends Partial<Pick<Person, 'role' | 'kept'>>>(p: P | undefined): p is P => p?.role === 'kid' || p?.kept === true;
+/** A kept grown-up: their deciders are keepers, not parents. */
+const kidIsKeptGrownUp = (p: Partial<Pick<Person, 'role' | 'kept'>>): boolean => p.kept === true && p.role !== 'kid';
 
 /** "Anne and Robin", "You and Robin": a kid's parents by name, the reader first as "you". */
 export function parentNames(ids: string[], meId: string, h: Pick<Household, 'me' | 'people'>, you: string): string {

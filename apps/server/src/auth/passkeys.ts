@@ -71,6 +71,15 @@ export function enrol(db: Db, cfg: Pick<Config, 'dataDir' | 'keysDir'>, o: { inv
           : invite.kind === 'self' && invite.invitedBy && tx.select({ id: t.person.id }).from(t.person).where(eq(t.person.id, invite.invitedBy)).get() ? invite.invitedBy : null,
       }).run();
       spendInvites(asDb(tx), personId);
+      // someone kept who signs in with their link has an account now (slice 4.5): a grown-up keeps no keepers from then
+      // on (nobody keeps a grown-up who has an account), so a later change to a kid finds no stale parents. This is their
+      // first visit (`last_seen_at`, as markSeen sets it): they were never a new account, so their first request asks
+      // nobody "the same person?" about another kept person with a name like theirs (auth/hook.ts, review of 4.5)
+      const wasKept = tx.select({ kept: t.person.kept }).from(t.person).where(eq(t.person.id, personId)).get()?.kept === 1;
+      tx.update(t.person).set(wasKept ? { kept: 0, lastSeenAt: now } : { kept: 0 }).where(eq(t.person.id, personId)).run();
+      // and an account asked whether it was them is someone else: its question goes (a mark names only someone kept)
+      tx.update(t.person).set({ joinCandidateOf: null }).where(eq(t.person.joinCandidateOf, personId)).run();
+      if (tx.select({ role: t.person.role }).from(t.person).where(eq(t.person.id, personId)).get()?.role !== 'kid') tx.delete(t.manager).where(eq(t.manager.kidId, personId)).run();
       if (recovery) {
         tx.delete(t.session).where(eq(t.session.personId, personId)).run();
         tx.delete(t.passkey).where(and(eq(t.passkey.personId, personId), ne(t.passkey.id, cred.id))).run();

@@ -29,9 +29,10 @@ const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(myToday()))
 /**
  * A notice's sentence and where it leads: every kind leads somewhere (slice 1.6), a page or the account sheet (`ACCOUNT`).
  * `isKid`: whether someone is a kid, whose questions their parents answer (slice 1.3): a question for a kid reaches the
- * parent, not the kid, and an answer to one is the parent's.
+ * parent, not the kid, and an answer to one is the parent's. `isKeptGrownUp`: whether someone is a grown-up without an
+ * account (slice 4.5), whom one keeps rather than is a parent of.
  */
-export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false): { text: string; to: string } | null {
+export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean, isKid: (id: string) => boolean = () => false, isKeptGrownUp: (id: string) => boolean = () => false): { text: string; to: string } | null {
   const c = n.celebration;
   // who did it: an admin, unnamed, when the server names nobody
   const by = { by: n.by?.name ?? '', known: n.by ? 'yes' : 'no' };
@@ -84,8 +85,12 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     }
     case 'birthday_joined': return { text: c ? t('notice.birthdayJoined', { celebration: c.name }) : t('notice.birthdayJoinedAny'), to: toCelebration(c) };
     // slice 1.4: an admin ticked the reader as a kid's parent (or added the child with them as one)
-    case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
+    // slice 4.5: or as one of the keepers of a grown-up without an account (who is no kid, and has no parents)
+    case 'parent_made': return { text: n.person && isKeptGrownUp(n.person.id) ? t('notice.keeperMade', { by: n.by?.name ?? t('person.someone'), name: n.person.name })
+      : t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
     case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 4.5: someone signed up with a kept person's name; the kept person's page asks whether they are the same
+    case 'same_person': return { text: t('notice.samePerson', { account: n.by?.name ?? t('person.someone'), name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
   }
 }
@@ -103,7 +108,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
-  const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid'); return said ? [{ n, said }] : []; });
+  const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid', (id) => { const p = person(id); return p?.kept === true && p.role !== 'kid'; }); return said ? [{ n, said }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
   if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>{t('notice.earlier')}</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);

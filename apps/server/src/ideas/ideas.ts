@@ -7,13 +7,14 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { randomId } from '../auth/tokens';
 import { Refused } from '../errors';
-import { mustGetPerson, type Person } from '../household/people';
+import { asThePerson, mustGetPerson, type Person } from '../household/people';
 
 export type Idea = typeof t.idea.$inferSelect;
 export const MAX_IDEAS = 50; // the message says it
 
-/** Who sees ideas for a person: grown-ups other than the person. */
-export const seesIdeas = (me: Pick<Person, 'id' | 'role'>, personId: string) => me.role !== 'kid' && me.id !== personId;
+/** Who sees ideas for a person: grown-ups other than the person (an account still asked whether it is them counts as them). */
+export const seesIdeas = (me: Pick<Person, 'id' | 'role'> & { joinCandidateOf?: string | null }, personId: string) =>
+  me.role !== 'kid' && !asThePerson(me, personId);
 
 export function ideasFor(db: Db, personIds: string[]): Idea[] {
   return personIds.length ? db.select().from(t.idea).where(inArray(t.idea.personId, personIds)).all() : [];
@@ -21,7 +22,7 @@ export function ideasFor(db: Db, personIds: string[]): Idea[] {
 
 export function addIdea(db: Db, me: Person, personId: string, text: string): string {
   const p = mustGetPerson(db, personId);
-  if (me.id === p.id) throw new Refused(403, 'ideas_for_others');
+  if (asThePerson(me, p.id)) throw new Refused(403, 'ideas_for_others');
   if (me.role === 'kid') throw new Refused(403, 'ideas_grown_up');
   if ((db.select({ n: count() }).from(t.idea).where(eq(t.idea.personId, p.id)).get()?.n ?? 0) >= MAX_IDEAS) {
     throw new Refused(409, 'ideas_full');

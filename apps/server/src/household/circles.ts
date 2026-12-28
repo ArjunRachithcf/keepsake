@@ -101,13 +101,13 @@ export function stewards(db: Db, me: Viewer, circleId: string): boolean {
  * (the view layer from 4.1b, the rest from 4.1c): Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
  * celebration or a draw, suggesting, claiming, asking and reminders.
  */
-export function sees(db: Db, viewer: Viewer, p: Pick<Person, 'id' | 'role'>): boolean {
+export function sees(db: Db, viewer: Viewer, p: Pick<Person, 'id' | 'role' | 'kept'>): boolean {
   return viewer.id === p.id || viewer.role === 'admin' || shareACircle(db, viewer.id, p.id) || keeps(db, viewer, p);
 }
 
 /** The ids of everyone `viewer` sees: exactly the people `sees` is true for, at once. */
 export function seenBy(db: Db, viewer: Viewer): Set<string> {
-  const everyone = db.select({ id: t.person.id, role: t.person.role }).from(t.person).all();
+  const everyone = db.select({ id: t.person.id, role: t.person.role, kept: t.person.kept }).from(t.person).all();
   if (viewer.role === 'admin') return new Set(everyone.map((p) => p.id));
   const out = new Set<string>([viewer.id]);
   const together = db.selectDistinct({ id: other.personId }).from(t.circleMember).innerJoin(other, eq(other.circleId, t.circleMember.circleId))
@@ -175,7 +175,7 @@ export const livesIn = (db: Db, personId: string): string | null => homeOf(db, p
  */
 export function parcelFor(db: Db, viewer: Viewer, personId: string): { circleId: string; place: string | null; note: string } | null {
   if (viewer.role === 'kid') return null;
-  const p = db.select({ id: t.person.id, role: t.person.role }).from(t.person).where(eq(t.person.id, personId)).get();
+  const p = db.select({ id: t.person.id, role: t.person.role, kept: t.person.kept }).from(t.person).where(eq(t.person.id, personId)).get();
   if (!p || !sees(db, viewer, p)) return null;
   const home = homeOf(db, personId);
   if (!home?.parcelNote) return null;
@@ -311,7 +311,7 @@ export function setMembers(db: Db, me: Viewer, id: string, members: Member[]): v
   const wanted = new Map<string, boolean>();
   for (const m of members) wanted.set(m.personId, (wanted.get(m.personId) ?? false) || m.steward);
   const ids = [...wanted.keys()];
-  const found = ids.length ? db.select({ id: t.person.id, role: t.person.role }).from(t.person).where(inArray(t.person.id, ids)).all() : [];
+  const found = ids.length ? db.select({ id: t.person.id, role: t.person.role, kept: t.person.kept }).from(t.person).where(inArray(t.person.id, ids)).all() : [];
   if (found.length !== ids.length) throw new Refused(400, 'people_not_in_household');
   if (!admin) {
     if (found.some((p) => !sees(db, me, p))) throw new Refused(400, 'people_not_in_household');

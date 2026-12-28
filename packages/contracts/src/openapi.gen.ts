@@ -361,6 +361,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/kept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds someone without an account, kept by the caller and the keepers named (any grown-up, both modes; slice 4.5) */
+        post: operations["addKept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{personId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "The same person?" Yes: the account joins this kept person, one row staying with its birthday, parents, wishes and circles (an admin, by hand too; one of their keepers once asked; slice 4.5) */
+        post: operations["joinPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{personId}/join/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+                accountId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** "The same person?" No: the account is someone else; the question goes (an admin or one of the kept person's keepers; slice 4.5) */
+        delete: operations["notSamePerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}": {
         parameters: {
             query?: never;
@@ -374,11 +430,11 @@ export interface paths {
         get: operations["getPerson"];
         put?: never;
         post?: never;
-        /** Removes someone and everything theirs (admins, standalone; 409 under HomersLab) */
+        /** Removes someone and everything theirs (admins, standalone; under HomersLab only someone Keepsake keeps, 409 for anyone else) */
         delete: operations["removePerson"];
         options?: never;
         head?: never;
-        /** A person's name or role (admins, standalone; 409 under HomersLab) */
+        /** A person's name or role (admins, standalone; under HomersLab only someone Keepsake keeps, 409 for anyone else) */
         patch: operations["editPerson"];
         trace?: never;
     };
@@ -392,7 +448,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Who manages a kid (admins, both modes); none set means the admins */
+        /** Who manages a kid, or keeps a kept person (admins, both modes); none set means the admins */
         put: operations["setManagers"];
         post?: never;
         delete?: never;
@@ -1784,7 +1840,14 @@ export interface components {
             circles: components["schemas"]["Id"][];
             /** @description Where they live: their home's place (a circle of kind home). null when they have no home, it names no place, or for a co-celebrant on a celebration's page */
             livesIn: string | null;
-            /** @description A kid's managers as set (empty for a grown-up, or when the admins manage the kid) */
+            /** @description Someone without an account, kept by family members (slice 4.5): their keepers are `managers` (the admins while none is set); no notices, no sign-in of their own */
+            kept: boolean;
+            /**
+             * @description Only on the caller's own Person, and only while it is true: their name matched a kept person's, and the keepers have not said yet whether they are the same person (the birthday gate waits); absent otherwise
+             * @constant
+             */
+            joining?: true;
+            /** @description A kid's managers, or a kept person's keepers, as set and as the caller sees them (empty for a grown-up with an account, or when the admins keep them) */
             managers: components["schemas"]["Id"][];
             /** @description Standalone: whether they have a passkey; null under HomersLab */
             signsIn: boolean | null;
@@ -2049,6 +2112,22 @@ export interface components {
             /** @description true: the name is like someone else's (409 without it), and that is meant */
             confirmName?: boolean;
         };
+        /** @description Someone without an account (slice 4.5, ADR 0018): an older relative, say */
+        KeptInput: {
+            name: string;
+            /** @description YYYY-MM-DD, a day that has come; or MM-DD without the year */
+            birthday: string;
+            /** @description Other grown-ups who keep them too, people the caller sees (the caller always does) */
+            keeperIds?: components["schemas"]["Id"][];
+            /** @description Circles they are in besides those that take new people: an admin any, anyone else circles they steward (a circle they are not in is 404, one they are in but do not steward 403); one home at most */
+            circleIds?: components["schemas"]["Id"][];
+            /** @description true: the name is like someone else's (409 without it), and that is meant */
+            confirmName?: boolean;
+        };
+        JoinInput: {
+            /** @description The account that is this kept person: someone who has an account (not kept) */
+            accountId: components["schemas"]["Id"];
+        };
         PersonPatch: {
             name?: string;
             role?: components["schemas"]["Role"];
@@ -2228,10 +2307,10 @@ export interface components {
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
-             * @description link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person` (while they still are)
+             * @description same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are)
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person";
             /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
             /** @description Marked seen, followed, or told 7 days ago or more */
@@ -3029,6 +3108,8 @@ export interface components {
             keeps: boolean;
             /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
+            /** @description "The same person?" (slice 4.5): the accounts whose name matched this kept person's, waiting for a yes or a no, named as they signed up. Only for an admin or one of their keepers, and only when there is one; absent otherwise */
+            samePerson?: components["schemas"]["PersonRef"][];
             /** @description What was said no to on this kid's list (suggestions, and the kid's own wishes), the 100 most recently declined first, kept 30 days, to bring back: only for whoever could have said yes or no to each (a kid's parents; never the suggester), and only when there is one; absent otherwise, and always on one's own page (home has it) */
             saidNo?: components["schemas"]["DeclinedWish"][];
         };
@@ -3773,6 +3854,89 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addKept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeptInput"];
+            };
+        };
+        responses: {
+            /** @description Added as a kept grown-up (`kept`), with their birthday, in the circles named and the circles that take new people (but a second home); the caller is one of their keepers */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    joinPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinInput"];
+            };
+        };
+        responses: {
+            /** @description Joined: one person now, with the kept person's id, signed in as the account was. Nothing is sent back: a keeper of a grown-up keeps them no longer, and may not see them any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    notSamePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+                accountId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
     };

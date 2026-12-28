@@ -18,7 +18,7 @@ import * as t from '../db/schema';
 import { randomId } from '../auth/tokens';
 import { addDays, atHour, today } from '../celebrations/dates';
 import { Refused } from '../errors';
-import { getPerson, managesKid, mustGetPerson, type Person } from '../household/people';
+import { getPerson, isKeptOrKid, keepsFor, mustGetPerson, type Person } from '../household/people';
 import { addWish, type WishInput } from '../wishes/wishes';
 
 export type Question = typeof t.question.$inferSelect;
@@ -40,9 +40,9 @@ export const isDelivered = (q: Pick<Question, 'deliverAt'>, now: Date) => q.deli
 export const isAsker = (q: Pick<Question, 'askerId' | 'askerGuestId'>, who: Asker) =>
   'personId' in who ? q.askerId !== null && q.askerId === who.personId : q.askerGuestId !== null && q.askerGuestId === who.guestId;
 
-/** Who answers a person's questions: the person (a grown-up), or a kid's parents. */
-export function answersFor(db: Db, me: Pick<Person, 'id' | 'role'>, person: Pick<Person, 'id' | 'role'>): boolean {
-  return person.role === 'kid' ? managesKid(db, me, person) : me.id === person.id;
+/** Who answers a person's questions: the person (a grown-up), a kid's parents, or a kept person's keepers (slice 4.5). */
+export function answersFor(db: Db, me: Pick<Person, 'id' | 'role'>, person: Pick<Person, 'id' | 'role' | 'kept'>): boolean {
+  return isKeptOrKid(person) ? keepsFor(db, me, person) : me.id === person.id;
 }
 /** Who sees a person's delivered questions as a giver: grown-ups other than the person. */
 export const givesTo = (me: Pick<Person, 'id' | 'role'>, personId: string) => me.role !== 'kid' && me.id !== personId;
@@ -70,7 +70,7 @@ export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role
   if ('personId' in who) {
     if (who.role === 'kid') throw new Refused(403, 'asks_grown_up');
     if (who.personId === p.id) throw new Refused(403, 'own_wish_ask');
-    if (managesKid(db, { id: who.personId, role: who.role ?? 'adult' }, p)) throw new Refused(403, 'keeper_knows');
+    if (keepsFor(db, { id: who.personId, role: who.role ?? 'adult' }, p)) throw new Refused(403, 'keeper_knows');
   }
   const open = and(eq(t.question.personId, p.id), eq(t.question.state, 'open'));
   const mine = 'personId' in who ? eq(t.question.askerId, who.personId) : eq(t.question.askerGuestId, who.guestId);

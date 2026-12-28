@@ -30,24 +30,50 @@ export function mustGetPerson(db: Db, id: string): Person {
   return p;
 }
 
-/** The kid's managers as set; empty when none are set (then the admins act as managers: managesKid). */
+/** The kid's managers, or a kept person's keepers, as set; empty when none are set (then the admins keep them: keepsFor). */
 export function managersOf(db: Db, kidId: string): string[] {
   return db.select({ id: t.manager.managerId }).from(t.manager).where(eq(t.manager.kidId, kidId)).all().map((r) => r.id);
 }
 
+/** Someone others keep (ADR 0018): a kid, or a kept person (no account, slice 4.5). */
+export const isKeptOrKid = (p: Pick<Person, 'role' | 'kept'>) => p.role === 'kid' || p.kept === 1;
+
 /**
- * Whether `me` manages the kid `kidId`: a manager set for the kid, or, while the kid has none, any admin (so a kid's
- * wish never waits for nobody). False for anyone who is not a kid.
+ * Whether `me` is, for the surprise, the person `personId`: that person, or an account still asked whether it is them
+ * ("the same person?", slice 4.5: `join_candidate_of`, which only ever names someone still kept). Until a yes or a no,
+ * the account sees no gifts or ideas for them and gives nothing to them, as the person would.
  */
-export function managesKid(db: Db, me: Pick<Person, 'id' | 'role'>, kid: Pick<Person, 'id' | 'role'>): boolean {
-  if (kid.role !== 'kid' || me.id === kid.id || me.role === 'kid') return false;
-  const set = managersOf(db, kid.id);
+export const asThePerson = (me: Pick<Person, 'id'> & { joinCandidateOf?: string | null }, personId: string): boolean =>
+  me.id === personId || (me.joinCandidateOf != null && me.joinCandidateOf === personId);
+
+/**
+ * Whether `me` keeps `p` for them (`manager` generalised, slice 4.5): a kid's parent or a kept person's keeper as set,
+ * or, while none is set, any admin (so a kid's wish never waits for nobody, and a kept person is never nobody's). Never
+ * themselves, never a kid, and nobody keeps a grown-up who has an account.
+ */
+export function keepsFor(db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'kept'>): boolean {
+  if (!isKeptOrKid(p) || me.id === p.id || me.role === 'kid') return false;
+  const set = managersOf(db, p.id);
   return set.length ? set.includes(me.id) : me.role === 'admin';
 }
 
-/** Who keeps a person's list and profile: the person, and a kid's managers. */
-export function keeps(db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role'>): boolean {
-  return me.id === p.id || managesKid(db, me, p);
+/**
+ * Whether `me` manages the kid `kidId`: `keepsFor`, for a kid only (approving a kid's wishes, a kid's photos and sign-in
+ * link stay a parent's). False for anyone who is not a kid.
+ */
+export function managesKid(db: Db, me: Pick<Person, 'id' | 'role'>, kid: Pick<Person, 'id' | 'role'>): boolean {
+  return kid.role === 'kid' && keepsFor(db, me, { id: kid.id, role: kid.role, kept: 0 });
+}
+
+/** Who keeps a person's list and profile: the person, a kid's managers and a kept person's keepers. */
+export function keeps(db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'kept'>): boolean {
+  return me.id === p.id || keepsFor(db, me, p);
+}
+
+/** Who keeps someone kept or a kid: their keepers as set, else the admins. */
+export function keepersOf(db: Db, p: Pick<Person, 'id'>): string[] {
+  const set = managersOf(db, p.id);
+  return set.length ? set : db.select({ id: t.person.id }).from(t.person).where(eq(t.person.role, 'admin')).all().map((r) => r.id);
 }
 
 export function hasPasskey(db: Db, personId: string): boolean {
@@ -70,13 +96,14 @@ function adminsWithPasskey(db: Db, except: string): number {
 export interface PersonInput { name: string; role: Role }
 
 /**
- * Someone new, in the circles that take new people. `home`, when given, is the home they live in from the start (a
+ * Someone new, in the circles that take new people. `kept`: someone without an account (slice 4.5): a child a parent
+ * adds, or a kept grown-up. `home`, when given, is the home they live in from the start (a
  * child joins the home of whoever adds them, slice 4.4): they are placed in it first, so a home that takes new people
  * does not take them as well (a person is in at most one home, ADR 0018).
  */
-export function addPerson(db: Db, i: PersonInput, home?: string): Person {
+export function addPerson(db: Db, i: PersonInput & { kept?: boolean }, home?: string): Person {
   const at = new Date().toISOString();
-  const p = { id: ulid(), name: i.name.trim(), role: i.role, createdAt: at, adminSince: i.role === 'admin' ? at : null };
+  const p = { id: ulid(), name: i.name.trim(), role: i.role, createdAt: at, adminSince: i.role === 'admin' ? at : null, kept: i.kept ? 1 : 0 };
   db.transaction((tx) => {
     tx.insert(t.person).values(p).run();
     if (home) tx.insert(t.circleMember).values({ circleId: home, personId: p.id, steward: 0 }).run();
@@ -86,8 +113,11 @@ export function addPerson(db: Db, i: PersonInput, home?: string): Person {
   return getPerson(db, p.id)!;
 }
 
-/** A kid Keepsake itself keeps, not HomersLab: added here by a parent, so removed here too. */
-export const keptHere = (p: Pick<Person, 'role' | 'externalId'>) => p.role === 'kid' && !p.externalId;
+/**
+ * Someone Keepsake itself keeps, not HomersLab: a kid a parent added here, or a kept person (slice 4.5), so changed and
+ * removed here too. One joined with an account carries its edge id and is HomersLab's from then on.
+ */
+export const keptHere = (p: Pick<Person, 'role' | 'externalId' | 'kept'>) => !p.externalId && (p.role === 'kid' || p.kept === 1);
 
 export function editPerson(db: Db, id: string, patch: Partial<PersonInput>): Person {
   const p = mustGetPerson(db, id);
@@ -111,8 +141,8 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
     // Since when they are an admin (Gate re-attack B1): a second admin's yes to a reset counts after a week only.
     if (role === 'admin' && p.role !== 'admin') tx.update(t.person).set({ adminSince: new Date().toISOString() }).where(eq(t.person.id, id)).run();
     if (role !== 'admin') tx.update(t.person).set({ adminSince: null }).where(eq(t.person.id, id)).run();
-    // Someone who stops being a kid has no managers; a kid manages nobody.
-    if (role !== 'kid') tx.delete(t.manager).where(eq(t.manager.kidId, id)).run();
+    // Someone who stops being a kid has no managers, unless kept (their keepers stay, slice 4.5); a kid manages nobody.
+    if (role !== 'kid' && p.kept !== 1) tx.delete(t.manager).where(eq(t.manager.kidId, id)).run();
     if (role === 'kid') tx.delete(t.manager).where(eq(t.manager.managerId, id)).run();
     // A circle's stewards are grown-ups (ADR 0018).
     if (role === 'kid') noKidStewards(asDb(tx), id);
@@ -132,7 +162,7 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
  * A former kid's waiting wishes are theirs to keep now: listed. So is one removed while it waited (slice 1.13): its
  * givers see it again, as they would have had it not been removed, to give or release what they promised.
  */
-function settleKidWishes(db: Db, personId: string): void {
+export function settleKidWishes(db: Db, personId: string): void {
   db.update(t.wish).set({ state: 'listed' }).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'awaiting_parent'))).run();
   db.update(t.wish).set({ removedFrom: 'listed' })
     .where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'), eq(t.wish.removedFrom, 'awaiting_parent'))).run();
@@ -156,14 +186,18 @@ export function removePerson(db: Db, id: string, by: string): void {
   });
 }
 
-/** Sets a kid's managers (adults or admins of the household). */
+/**
+ * Sets a kid's managers, or a kept person's keepers (slice 4.5): grown-ups of the household who sign in, never someone
+ * kept themselves (they could not act for anyone).
+ */
 export function setManagers(db: Db, kidId: string, managerIds: string[]): void {
   const kid = mustGetPerson(db, kidId);
-  if (kid.role !== 'kid') throw new Refused(409, 'managers_for_kids');
+  if (!isKeptOrKid(kid)) throw new Refused(409, 'managers_for_kids');
   const ids = [...new Set(managerIds)];
   const found = ids.length ? db.select().from(t.person).where(inArray(t.person.id, ids)).all() : [];
   if (found.length !== ids.length) throw new Refused(400, 'manager_not_in_household');
   if (found.some((m) => m.role === 'kid')) throw new Refused(400, 'kid_manages_kid');
+  if (found.some((m) => m.kept === 1 || m.id === kid.id)) throw new Refused(400, 'keeper_kept');
   db.transaction((tx) => {
     tx.delete(t.manager).where(eq(t.manager.kidId, kidId)).run();
     for (const m of ids) tx.insert(t.manager).values({ kidId, managerId: m }).run();
@@ -209,7 +243,8 @@ export function openedOf(p: Pick<Person, 'lastSeenAt' | 'seenWeekBefore'>, now =
   if (!before) return 'never';
   return before >= weekOf(now.getTime() - OPENED_LATELY_WEEKS * 7 * DAY_MS) ? 'recently' : 'longAgo';
 }
-export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now = new Date()): Person {
+/** `onNew`: called with someone the edge brings for the first time, once they are in (kept.ts `askSamePerson`). */
+export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now = new Date(), onNew?: (p: Person) => void): Person {
   const existing = db.select().from(t.person).where(eq(t.person.externalId, id.externalId)).get();
   if (!existing) {
     // A name nobody gave is empty: it reads "Someone" in each reader's language (view.ts, words.ts; ADR 0015).
@@ -218,7 +253,9 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
       tx.insert(t.person).values(p).run();
       joinAutoCircles(asDb(tx), p.id);
     });
-    return getPerson(db, p.id)!;
+    const made = getPerson(db, p.id)!;
+    onNew?.(made);
+    return made;
   }
   // A request through the edge is the only sign Keepsake has that someone is still in the household (Gate surprise L5).
   markSeen(db, existing, now);

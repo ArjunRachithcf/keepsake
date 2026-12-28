@@ -49,6 +49,17 @@ export const REFUSALS = {
   not_yourself: 'you cannot remove yourself',
   kid_manages_kid: 'managerIds: a kid cannot manage a kid',
   manager_not_in_household: 'managerIds: someone is not in the household',
+  // kept people and "the same person?" (slice 4.5, ADR 0018)
+  keeper_kept: 'managerIds: someone without an account keeps nobody',
+  kept_by_grown_up: 'only a grown-up adds someone without an account',
+  kept_not_admin: 'someone without an account cannot be an admin',
+  join_not_kept: 'only someone without an account is joined with an account',
+  join_account: 'accountId: someone who has an account, and not the person joined',
+  join_admins_keepers: 'an admin, or their keeper once asked, only',
+  join_not_asked: 'nobody asked whether they are the same person',
+  join_yourself: 'you cannot join your own account with someone',
+  join_own_gift: 'the account has a gift on a wish of the person it would be: release it first',
+  join_same_draw: 'both are in one draw: take one of them out of it first',
   currency_code: 'currency: three capital letters (ISO 4217), or null',
   sizes_shape: 'sizes: up to 30 { label, value } of 1 to 40 characters',
   profile_not_yours: 'only the person (or a kid\'s manager) keeps their profile',
@@ -260,6 +271,7 @@ export const FIELDS = [
   'hidden', 'kids',
   'kind', 'autoJoin', 'parcelNote', 'members',
   'word',
+  'keeperIds', 'circleIds', 'accountId',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 

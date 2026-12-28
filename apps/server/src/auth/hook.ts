@@ -9,6 +9,7 @@ import type { Db } from '../db/open';
 import { refusal } from '../errors';
 import { getPerson, markSeen, syncHomersLabPerson, type Person } from '../household/people';
 import { resolveIdentity } from '../identity';
+import { askSamePerson } from '../household/kept';
 import { SESSION_COOKIE, liveSession, type Session } from './sessions';
 import { GUEST_COOKIE, LINK_HEADER, endGuestSession, endedOn, liveGuest, mayOpenAsGuest, type GuestLink } from '../guests/guests';
 import type { Budget } from '../router';
@@ -31,13 +32,18 @@ export function callerOf(cfg: Config, db: Db, req: FastifyRequest): Caller | 'no
     const identity = resolveIdentity(cfg, req.socket.remoteAddress, req.headers);
     if (!identity) return null;
     if (!identity.role) return 'no-role';
-    return { person: syncHomersLabPerson(db, { ...identity, role: identity.role }), via: 'homerslab' };
+    // a new account whose name is a kept person's: "the same person?" (slice 4.5)
+    const asked = (p: Person) => askSamePerson(db, p, today(cfg.timezone));
+    return { person: syncHomersLabPerson(db, { ...identity, role: identity.role }, undefined, asked), via: 'homerslab' };
   }
   const s = liveSession(db, req.cookies?.[SESSION_COOKIE]);
   const p = s ? getPerson(db, s.personId) : undefined;
   if (!s || !p) return null;
+  // Their first request ever (slice 4.5): a new account whose name is a kept person's, "the same person?".
+  const first = p.lastSeenAt === null;
   // When they last opened Keepsake, for the admins (slice 1.12); their sessions still decide who is pushed.
   markSeen(db, p);
+  if (first) askSamePerson(db, p, today(cfg.timezone));
   return { person: p, via: 'session', session: s };
 }
 

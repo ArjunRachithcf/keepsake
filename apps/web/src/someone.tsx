@@ -3,10 +3,11 @@
 // grown-up who signs in. Standalone an admin adds the grown-up and makes their one-time sign-in link at once; under
 // HomersLab grown-ups join at the edge, through its invitation when Family settings has one. Where the reader cannot
 // add a grown-up, the choice says why and whom to ask instead of leading nowhere. Someone without an account (kept
-// people, slice 4.5) joins the chooser with its slice.
+// people, slice 4.5): any grown-up, in both modes, who keeps them then (kept.tsx).
 import { useId, useState } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, refused, type OneTimeLink, type Person } from './api';
 import { AddChild } from './child';
+import { AddKept } from './kept';
 import { withEdgeLanguage } from './edge-language';
 import { useFreshSignIn } from './fresh';
 import { eitherOf, weekdayDate } from './format';
@@ -15,7 +16,7 @@ import { language, t } from './i18n';
 import { Icon } from './icons';
 import { Level, MadeLink, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
 
-type Step = 'choose' | 'child' | 'grownUp';
+type Step = 'choose' | 'child' | 'grownUp' | 'kept';
 
 /**
  * What "A grown-up who signs in" does for this reader: a form (standalone, an admin), the edge's invitation (under
@@ -55,9 +56,11 @@ export function AddSomeone({ open, onClose, onAdded }: { open: boolean; onClose:
             </a>
           )}
           {'why' in way && <div className="is-grown is-off"><Icon name="info" /><span><b>{t('someone.grownUp')}</b>{way.why}</span></div>}
+          <button type="button" className="is-kept" onClick={() => setStep('kept')}><Icon name="plus" /><span><b>{t('someone.kept')}</b>{t('someone.keptSub')}</span></button>
         </div>
       </Sheet>
       <AddChild open={open && step === 'child'} onClose={onClose} onAdded={done} />
+      <AddKept open={open && step === 'kept'} onClose={onClose} onAdded={done} />
       {'form' in way && (
         <Sheet full title={t('someone.grownUp')} open={open && step === 'grownUp'} onClose={onClose}>
           {open && step === 'grownUp' && <GrownUpForm onAdded={done} />}

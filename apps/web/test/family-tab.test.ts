@@ -131,7 +131,7 @@ describe('"You" and "Manage"', () => {
     expect(headings()).toEqual(['You', 'Manage']);
     expect(rows('You')).toEqual([{ title: 'About you', sub: 'Sizes, likes and birthday', href: '/family/p_anne', tag: 'A' }]);
     expect(rows('Manage')).toEqual([
-      { title: 'Add someone', sub: 'A child, or a grown-up who signs in', href: null, tag: 'BUTTON' },
+      { title: 'Add someone', sub: 'A child, a grown-up who signs in, or someone without an account', href: null, tag: 'BUTTON' },
       { title: 'Family settings', sub: 'People, circles, parents, guest links and currency', href: '/household', tag: 'A' },
     ]);
     // after the people, not among them: the blocks' list holds people only
@@ -145,7 +145,7 @@ describe('"You" and "Manage"', () => {
     expect(headings()).toEqual(['You', 'Manage']);
     expect(rows('Manage').map((r) => r.title)).toEqual(['Add someone']);
     await show(robin, [anne, robin], h(Family), { mode: 'standalone' });
-    expect(rows('Manage')[0]!.sub).toBe('A child, or a grown-up who signs in');
+    expect(rows('Manage')[0]!.sub).toBe('A child, a grown-up who signs in, or someone without an account');
     await show(ada, [anne, robin, ada]);
     expect(headings()).toEqual(['You']);
     expect(document.body.textContent).not.toContain('Add someone');

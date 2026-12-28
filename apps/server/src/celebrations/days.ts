@@ -14,7 +14,7 @@ import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
+import { household, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
 import { birthdaysIn } from './birthdays';
 import { canChange, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { addDays, daysBetween, occurrence } from './dates';
@@ -209,10 +209,10 @@ export function dropDay(db: Db, me: Person, id: string, planId: string, today: s
   });
 }
 
-/** Someone's answers; a kid's parent answers for the kid too. */
+/** Someone's answers; a kid's parent answers for the kid too, and a keeper for whom they keep (slice 4.5). */
 export function answerDays(db: Db, me: Person, id: string, planId: string, personId: string, answers: { option: string; answer: DayAnswer }[], today: string): void {
   const { c, p } = planned(db, me, id, planId, today);
-  if (personId !== me.id && !managesKid(db, me, mustGetPerson(db, personId))) throw new Refused(403, 'answer_yourself');
+  if (personId !== me.id && !keepsFor(db, me, mustGetPerson(db, personId))) throw new Refused(403, 'answer_yourself');
   if (!askedOf(db, c, p).includes(personId)) throw new Refused(403, 'not_asked');
   if (!p.open) throw new Refused(409, 'day_chosen');
   const known = new Set(optionsOf(db, p.id).map((o) => o.id));

@@ -114,7 +114,8 @@ export function BirthdayForm({ person, onDone, save: saveWord }: { person: Perso
 }
 
 /** A birthday still to be set: one without its year is a birthday (the year is optional, slice 4.3). */
-export const needsBirthday = (p: Person) => !p.birthday;
+/** No birthday yet, and not waiting for "the same person?" (slice 4.5: the kept one's birthday may become theirs). */
+export const needsBirthday = (p: Person) => !p.birthday && !p.joining;
 
 /** Before anything else, once: the last step of signing up, and for someone who was here before it was asked. */
 export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {

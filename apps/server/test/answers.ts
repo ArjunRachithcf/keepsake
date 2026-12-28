@@ -103,8 +103,8 @@ export const PEOPLE = ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone']
 export const SINCE_0017: Record<string, string[]> = {
   // kid_removal (0018); suggestions (0024): who said yes or no, when, the word and the state it was declined from
   wish: ['removed_at', 'removed_by', 'removed_from', 'decided_at', 'decided_by', 'decline_word', 'declined_from'],
-  // opened_week (0019)
-  person: ['seen_week_before'],
+  // opened_week (0019); kept_people (0025): nobody kept (everyone has an edge id), nobody asked about
+  person: ['seen_week_before', 'kept', 'join_candidate_of'],
   // circles (0020): the circle holding everyone, and everyone in it (test/circles.contract.test.ts)
   circle: ['*'], circle_member: ['*'],
   // celebration_zone (0023): each celebration's own zone, null (the household's) for every one made before it
@@ -230,6 +230,9 @@ export function sinceSnapshot(snapshot: string): string {
       }];
       o.parcels = [];
     }
+    // Slice 4.5: a person says whether they are kept (after `role`): everyone in `seeded` has an edge id, so
+    // kept_people (0025) keeps nobody.
+    if ('setsBirthday' in o && 'managers' in o && 'role' in o && !('kept' in o)) after(o, 'role', 'kept', false);
     // Slice 3.1: a wish names its price's currency (after `priceMinor`) and a group gift its own (after `targetMinor`),
     // francs everywhere in `seeded`; the household's answer says, after `amounts`, how many prices "Prices that look
     // like another currency" lists: for Alex, its one admin, Robin's scarf of 999,999.99 francs; null for everyone else.

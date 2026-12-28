@@ -22,7 +22,7 @@ import { addDays, atHour, daysBetween, nextDay, today } from '../celebrations/da
 import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { revealed } from '../gifts/gifts';
-import { getPerson, household, managesKid, type Person } from '../household/people';
+import { getPerson, household, isKeptOrKid, keepsFor, type Person } from '../household/people';
 import { seenBy } from '../household/circles';
 import { seesCelebration } from '../celebrations/seen';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
@@ -126,12 +126,13 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
       add(tell(db, [...ps, ...(c.hostId ? [c.hostId] : [])].filter((id) => byId.has(id)), 'reveal', c.id, d.revealOn));
     }
 
-    // Gifts that reached their person: the person (and a kid's parents) can say thank you. One notice a celebration.
+    // Gifts that reached their person: the person (and a kid's parents, a kept person's keepers) can say thank you. One
+    // notice a celebration; someone kept is told nothing (notices.ts `tell`).
     for (const o of revealed(db, day).over) {
       if (o.on > day || o.on < since) continue;
       const p = byId.get(o.personId);
       if (!p) continue;
-      const to = p.role === 'kid' ? [p.id, ...people.filter((m) => managesKid(db, m, p)).map((m) => m.id)] : [p.id];
+      const to = isKeptOrKid(p) ? [p.id, ...people.filter((m) => keepsFor(db, m, p)).map((m) => m.id)] : [p.id];
       add(tell(db, to, 'say_thanks', o.celebrationId ?? 'any', o.on));
     }
 
