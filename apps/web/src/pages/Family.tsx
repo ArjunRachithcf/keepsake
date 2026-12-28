@@ -81,7 +81,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
       c ? comingLine(c, p.id) : null,
       // the same words as the header of the page it opens (slice 1.8)
       n === undefined ? null : t('person.count', { n }),
-      waiting[p.id] ? `${waiting[p.id]} waiting for your yes` : null,
+      waiting[p.id] ? t('family.waiting', { n: waiting[p.id]! }) : null,
       p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');
   };
@@ -96,8 +96,8 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
         {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', { how: household.mode !== 'standalone' && !household.inviteUrl ? 'edge' : 'other', edge: household.edgeName ?? DEFAULT_EDGE_NAME }, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
         {askAdmin && <Notice>{t('family.onlyAdmins', { who: admins.length ? 'some' : 'none', names: eitherOf(admins) })}</Notice>}
       </header>
-      {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label="The family">
-        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % TONES.length]!} large={p.name} sub={sub(p) || (p.role === 'kid' ? 'Kid' : 'Grown-up')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
+      {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label={t('family.blocks')}>
+        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % TONES.length]!} large={p.name} sub={sub(p) || t(p.role === 'kid' ? 'role.kid' : 'role.adult')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
       </nav>}
       {/* after a gap, under headings of their own, so "You" no longer reads as one more person, and clear of the tab bar */}
       {upcoming && <div className="ks-family-more">

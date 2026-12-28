@@ -11,7 +11,7 @@ import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
 import { day, deviceZone, weekdayDate, zoneName } from './format';
 import { useFreshSignIn } from './fresh';
 import { HouseholdContext, roleLabel, useHousehold } from './household';
-import { choosePersonLanguage, language, locale, t, useLocale } from './i18n';
+import { choosePersonLanguage, language, locale, rich, t, useLocale } from './i18n';
 import { Icon } from './icons';
 import { currentMotion, GLASS_LEVELS, MOTION_LEVELS, savedGlass, setGlass, setMotion, type GlassLevel, type MotionLevel } from './motion';
 import { PushSwitch, unsubscribeThisDevice } from './notify';
@@ -254,7 +254,7 @@ function Setting({ className, title, foot, error, children }: { className: strin
   return (
     <section className={`ks-section ks-setting ${className}`} aria-labelledby={`${id}-h`}>
       <div className="group-head"><h2 id={`${id}-h`}><label htmlFor={id}>{title}</label></h2></div>
-      {children(id, error ? `${id}-e ${id}-f` : `${id}-f`)}
+      {children(id, [error && `${id}-e`, `${id}-f`].filter(Boolean).join(' '))}
       {error && <p className="row-error ks-setting-error" id={`${id}-e`} role="alert">{error}</p>}
       <p className="group-foot" id={`${id}-f`}>{foot}</p>
     </section>
@@ -303,7 +303,7 @@ export function EdgeSignOut({ url }: { url: string }) {
   const [leaving, setLeaving] = useState(false);
   const sure = useKidSignOut();
   return (
-    <section className="ks-buttons" aria-label="Signing out">
+    <section className="ks-buttons" aria-label={t('account.signingOut')}>
       <a className="btn btn-block" href={url} aria-disabled={leaving || undefined} onClick={(e) => {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -313,7 +313,7 @@ export function EdgeSignOut({ url }: { url: string }) {
           setLeaving(true);
           void leaveForSignOut(url);
         });
-      }}>{leaving ? 'Signing out…' : 'Sign out'}</a>
+      }}>{leaving ? t('account.leaving') : t('account.signOut')}</a>
     </section>
   );
 }
@@ -370,40 +370,40 @@ export function You({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => { void load(); }, []);
   const run = async (f: () => Promise<unknown>) => { setError(null); try { await f(); } catch (e) { setError(message(e)); } };
   const remove = async (k: Passkeys['passkeys'][number]) => {
-    if (!(await ask({ title: `Remove the passkey “${k.label}”?`, body: 'The devices it signed in are signed out. You keep your other passkeys.', confirm: 'Remove', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: t('account.passkeyRemoveTitle', { label: k.label }), body: t('account.passkeyRemoveBody'), confirm: t('account.passkeyRemoveYes'), dismiss: t('account.passkeyRemoveNo'), destructive: true }))) return;
     void run(async () => { await api(`/me/passkeys/${encodeURIComponent(k.id)}`, { method: 'DELETE' }); await load(); });
   };
   const everywhere = async () => {
-    if (!(await ask({ title: 'Sign out everywhere?', body: 'Every device you are signed in on, this one too. Your passkeys stay: sign in again with one.', confirm: 'Sign out everywhere', dismiss: 'Stay signed in', destructive: true }))) return;
+    if (!(await ask({ title: t('account.everywhereTitle'), body: t('account.everywhereBody'), confirm: t('account.everywhere'), dismiss: t('account.everywhereNo'), destructive: true }))) return;
     void run(async () => { await api('/me/sessions/end', { method: 'POST' }); onSignOut(); });
   };
   return (
     <>
-      <Group title="Your passkeys" footer="Removing one signs out the devices it signed in. Your last one stays.">
+      <Group title={t('account.passkeys')} footer={t('account.passkeysFoot')}>
         {keys.map((k) => (
           <li className="row" key={k.id} data-row={k.id}>
             <span className="row-main">
               <span className="row-title">{k.label}</span>
-              <span className="row-sub">{[k.lastUsedAt ? `Used ${day(k.lastUsedAt)}` : 'Not used yet', k.invitedBy ? `from ${k.invitedBy}’s invite` : null].filter(Boolean).join(' · ')}</span>
+              <span className="row-sub">{[k.lastUsedAt ? t('account.passkeyUsed', { date: day(k.lastUsedAt) }) : t('account.passkeyUnused'), k.invitedBy ? t('account.passkeyInvite', { name: k.invitedBy }) : null].filter(Boolean).join(' · ')}</span>
             </span>
             {keys.length > 1 && (
-              <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void remove(k)}>Remove<span className="sr-only"> {k.label}</span></button></span>
+              <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => void remove(k)}>{rich('account.passkeyRemove', { label: k.label }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button></span>
             )}
           </li>
         ))}
       </Group>
-      <section className="ks-buttons" aria-label="Your devices">
-        <button type="button" className="btn btn-block" onClick={() => void run(async () => setLink(await freshly(() => api<OneTimeLink>('/me/passkeys/invite', { method: 'POST' })) ?? null))}>Sign in on another device</button>
+      <section className="ks-buttons" aria-label={t('account.devices')}>
+        <button type="button" className="btn btn-block" onClick={() => void run(async () => setLink(await freshly(() => api<OneTimeLink>('/me/passkeys/invite', { method: 'POST' })) ?? null))}>{t('account.another')}</button>
         {link && (
           <ul className="group glass">
-            <MadeLink title="A one-time link for your other device" url={link.url}>
-              <p>Open it there, until {weekdayDate(link.expiresAt)}. It works once.</p>
+            <MadeLink title={t('account.anotherTitle')} url={link.url}>
+              <p>{t('account.anotherUntil', { date: weekdayDate(link.expiresAt) })}</p>
             </MadeLink>
           </ul>
         )}
         {error && <Notice kind="error">{error}</Notice>}
-        <button type="button" className="btn btn-block" onClick={() => void sure().then((yes) => { if (yes) onSignOut(); })}>Sign out</button>
-        <button type="button" className="btn btn-destructive btn-block" onClick={() => void everywhere()}>Sign out everywhere</button>
+        <button type="button" className="btn btn-block" onClick={() => void sure().then((yes) => { if (yes) onSignOut(); })}>{t('account.signOut')}</button>
+        <button type="button" className="btn btn-destructive btn-block" onClick={() => void everywhere()}>{t('account.everywhere')}</button>
       </section>
     </>
   );

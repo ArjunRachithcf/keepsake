@@ -90,7 +90,7 @@ describe('a decline asks first', () => {
     await setLocale('fr');
     try {
       row(wish());
-      await press(/^Decline/);
+      await press(/^Refuser/);
       expect(page()).toContain('Refuser « A paint set » ?');
       expect(page()).toContain('Suggestion de Robin. Elle est supprimée pour de bon, et personne n’est prévenu.');
     } finally { await setLocale('en'); }
@@ -361,6 +361,6 @@ describe('the notice to someone made a parent', () => {
   it('says who did it, for which kid, and leads to the kid\'s page', async () => {
     expect(noticeText(n, () => false)).toEqual({ text: 'Anne made you a parent of Ada: you say yes before a wish joins Ada’s list', to: '/family/p_ada' });
     await setLocale('fr');
-    try { expect(noticeText(n, () => false)?.text).toBe('Anne a fait de vous un parent d’Ada : vous dites oui avant qu’un souhait rejoigne sa liste'); } finally { await setLocale('en'); }
+    try { expect(noticeText(n, () => false)?.text).toBe('Anne a fait de vous un parent d’Ada\u00a0: vous dites oui avant qu’un souhait rejoigne sa liste'); } finally { await setLocale('en'); }
   });
 });

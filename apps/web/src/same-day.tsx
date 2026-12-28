@@ -22,13 +22,17 @@ export function otherDay(s: SameDay, here: string, meId: string, nameOf: (id: st
 
 /** One other birthday on the same day: ask, take it back, or answer. */
 export function SameDayCard({ s, onChanged, go, other }: { s: SameDay; onChanged: () => void | Promise<void>; go?: (id: string) => void; other?: { yours: boolean; name: string } | null }) {
-  const { me, name, person } = useHousehold();
+  const { me, who, person } = useHousehold();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
-  const them = listOf(s.theirs.map(name));
+  const name = (id: string) => who(id).name;
+  // {names} (and {name}, where French puts "de" before it): the other birthday's people, {n} how many (their verb
+  // agrees), {others}: whom the reader speaks for
+  const names = listOf(s.theirs.map(name));
+  const them = { names, name: names, n: s.theirs.length, others: listOf(s.ours.map(name)) };
   const mine = s.ours.includes(me.id);
   const kids = s.theirs.every((id) => person(id)?.role === 'kid');
-  const yes = kids ? `A parent of ${them} has to say yes` : `${them} ${s.theirs.length > 1 ? 'have' : 'has'} to say yes`;
+  const yes = t(kids ? 'sameDay.yesKids' : 'sameDay.yes', them);
   const run = async (f: () => Promise<unknown>) => {
     if (!guard.start()) return;
     setError(null);
@@ -39,25 +43,24 @@ export function SameDayCard({ s, onChanged, go, other }: { s: SameDay; onChanged
     if (s.ask === 'received') go?.(c.id);
   });
   const drop = () => void run(() => api(`/celebrations/${s.mine}/merge/${s.id}`, { method: 'DELETE' }));
-  const with_ = mine ? '' : ` with ${listOf(s.ours.map(name))}`;
   // on a birthday's page, the other one; on the front page (no page to be about), the one that asked
   const o = other === undefined ? { yours: false, name: s.name } : other;
   const heading = !o ? t('sameDay.headingOther') : o.yours ? t('sameDay.headingYours') : t('sameDay.heading', { name: o.name });
   return (
     <section className="ks-days-card" aria-label={heading}>
       {s.ask === 'received' && !s.both ? <>
-        <h2>{them} would like to celebrate together{with_}</h2>
-        <p>One celebration on {longDay(s.date)}, with both {mine ? 'your ' : ''}lists. You can split it again any time.</p>
-        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>Yes, together</button>
-        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>Not this time</button>
+        <h2>{t(mine ? 'sameDay.asks' : 'sameDay.asksWith', them)}</h2>
+        <p>{t(mine ? 'sameDay.oneOnYours' : 'sameDay.oneOn', { date: longDay(s.date) })}</p>
+        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>{t('sameDay.yesTogether')}</button>
+        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>{t('sameDay.notNow')}</button>
       </> : s.ask === 'sent' && !s.both ? <>
-        <h2>{mine ? `You asked ${them} to celebrate together` : `${them} was asked to celebrate together${with_}`}</h2>
-        <p>Nothing changes until {kids ? `a parent of ${them}` : them} {!kids && s.theirs.length > 1 ? 'say' : 'says'} yes.</p>
-        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>Take it back</button>
+        <h2>{t(mine ? 'sameDay.youAsked' : 'sameDay.wasAsked', them)}</h2>
+        <p>{t(kids ? 'sameDay.untilKids' : 'sameDay.until', them)}</p>
+        <button type="button" className="ks-days-more" disabled={busy} onClick={drop}>{t('sameDay.takeBack')}</button>
       </> : <>
         <h2>{heading}</h2>
-        <p>One celebration for both? {s.both ? 'You can split it again any time.' : `${yes}.`}</p>
-        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>{s.both ? 'Celebrate together' : kids ? `Ask ${them}’s parents` : `Ask ${them}`}</button>
+        <p>{s.both ? t('sameDay.bothAgain') : t('sameDay.both', { yes })}</p>
+        <button type="button" className="ks-days-go" disabled={busy} onClick={together}>{s.both ? t('sameDay.together') : t(kids ? 'sameDay.askParents' : 'sameDay.ask', them)}</button>
       </>}
       {error && <Notice kind="error">{error}</Notice>}
     </section>
@@ -83,14 +86,14 @@ export function SplitDay({ c, onChanged }: { c: Celebration; onChanged: () => Pr
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const split = async () => {
-    if (!(await ask({ title: 'Split into separate birthdays?', body: 'Each person gets their own again, with their wishes.', confirm: 'Split it', dismiss: 'Keep it together' })) || !guard.start()) return;
+    if (!(await ask({ title: t('sameDay.splitTitle'), body: t('sameDay.splitBody'), confirm: t('sameDay.splitYes'), dismiss: t('sameDay.splitNo') })) || !guard.start()) return;
     setError(null);
     try { await api(`/celebrations/${c.id}/merge`, { method: 'DELETE' }); await onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   return (
-    <section className="ks-stack" aria-label="Split the birthday">
+    <section className="ks-stack" aria-label={t('sameDay.splitLabel')}>
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="button" className="btn btn-block" disabled={busy} onClick={() => void split()}>Split into separate birthdays</button>
+      <button type="button" className="btn btn-block" disabled={busy} onClick={() => void split()}>{t('sameDay.split')}</button>
     </section>
   );
 }

@@ -21,6 +21,10 @@ const SWEPT: Record<string, string[]> = {
   // the pages before an account (the welcome, signing in, the one-time links, the text size at their foot), the birthday
   // asked before anything else with its boxes, the browser's passkey failures, and the error screen (App.tsx)
   '2.2': ['pages/SignIn.tsx', 'text-size.tsx', 'passkeys.ts', 'birthday.tsx', 'App.tsx'],
+  // daily use: the plus, My wishes, a wish and its form, notices and thank-yous, the blocks and the countdown, Family, a
+  // person's page, the year and a celebration's page, two birthdays on one day, unwrapping, the account sheet, and the
+  // rest of ui.tsx
+  '2.3': ['adding.tsx', 'pages/MyWishes.tsx', 'wish.tsx', 'wish-form.tsx', 'notify.tsx', 'blocks.tsx', 'countdown.tsx', 'pages/Family.tsx', 'pages/Person.tsx', 'pages/Celebrations.tsx', 'same-day.tsx', 'unwrap.tsx', 'account.tsx', 'ui.tsx'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */
@@ -30,6 +34,8 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
   { file: 'pages/SignIn.tsx', text: 'Keepsake', why: 'the name, never translated (docs/i18n.md): the page title of the welcome and the sign-in' },
   { file: 'App.tsx', text: 'Keepsake', why: 'the name, never translated: the tab bar\'s accessible name' },
   { file: 'pages/SignIn.tsx', text: 'keepsake recover', why: 'a command whoever runs Keepsake types as it is, shown in <code> inside the sentence' },
+  { file: 'ui.tsx', text: 'Keepsake', why: 'the name, never translated: the browser tab\'s title on Keepsake\'s own pages, which have no other' },
+  { file: 'wish-form.tsx', text: 'https://', why: 'the start of a shop\'s address, the placeholder of the box it is typed in: the same in every language' },
 ];
 
 /** Attributes whose value is never shown: classes, styles, ids, links, the kind of an input. */
@@ -101,6 +107,8 @@ function literals(source: string, name = 'x.tsx'): Found[] {
     const p = n.parent;
     if (!p) return false;
     if (ts.isBinaryExpression(p) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(p.operatorToken.kind)) return true;
+    // a property a browser may have ('PushManager' in window)
+    if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.InKeyword && p.left === n) return true;
     if (ts.isPropertyAssignment(p) && p.name === n) return true;
     if (ts.isElementAccessExpression(p) && p.argumentExpression === n) return true;
     if (ts.isCaseClause(p) && p.expression === n) return true;
@@ -149,6 +157,7 @@ describe('no sentence is written in a swept screen (slices 2.1–2.4)', () => {
       const m = toast({ text: 'tab.year' });
       const n = ask(({ title: ok ? 'tab.family' : t('x.y') }));
       const o = setTabs([{ label: 'tab.year' }]);
+      const p = 'PushManager' in window && 'Not text' in x;
     `);
     // a lowercase word kept in a variable is not caught ('someone' above): the walk sees where text goes, not every word
     expect(found.map((x) => x.text)).toEqual(['Close', 'Hello there', 'Looking', 'Sure?', 'yes', '{} wanted', 'Open {}', 'This photo could not be opened.', 'tab.wishez', 'tab.wishes', 'tab.family', 'tab.wishes', 'tab.year', 'tab.family']);

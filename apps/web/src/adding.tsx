@@ -8,6 +8,7 @@ import { useHousehold } from './household';
 import { Icon } from './icons';
 import { useGo } from './router';
 import { Sheet } from './ui';
+import { t, useLocale } from './i18n';
 import { WishForm } from './wish-form';
 
 /** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px (1200 px
@@ -42,6 +43,7 @@ export function PlusButton({ plus }: { plus: Plus }) {
 
 export function AddingProvider({ children }: { children: ReactNode }) {
   const { me } = useHousehold();
+  const { language } = useLocale();
   const go = useGo();
   const [plus, own] = useState<Plus | null>(null);
   const [sheet, setSheet] = useState<{ celebrations: Celebration[]; for: string | null } | null>(null);
@@ -62,20 +64,22 @@ export function AddingProvider({ children }: { children: ReactNode }) {
       setSheet({ celebrations: mine, for: forId !== undefined ? forId : mine[0]?.id ?? null });
     });
   }, [me.id]);
-  const value = useMemo(() => ({ plus: plus ?? (kid ? { label: 'Add a wish', run: () => add() } : { label: 'Add', run: () => setAsking(true) }), own, add, added, celebrate, made, landed }), [plus, kid, add, added, celebrate, made, landed]);
+  const value = useMemo(() => ({ plus: plus ?? (kid ? { label: t('plus.wish'), run: () => add() } : { label: t('adding.plus'), run: () => setAsking(true) }), own, add, added, celebrate, made, landed }),
+    // the language is a dependency: the plus's words are written here
+    [plus, kid, add, added, celebrate, made, landed, language]);
   return (
     <AddingContext.Provider value={value}>
       {children}
-      <Sheet title="Add" open={asking} onClose={() => setAsking(false)}>
+      <Sheet title={t('adding.title')} open={asking} onClose={() => setAsking(false)}>
         <div className="ks-ask">
-          <button type="button" onClick={() => { setAsking(false); add(); }}><Icon name="plus" /><span><b>A wish</b>Something you would like</span></button>
-          <button type="button" className="is-day" onClick={() => { setAsking(false); celebrate(); }}><Icon name="plus" /><span><b>A celebration</b>A day for the family, with or without drawing names</span></button>
+          <button type="button" onClick={() => { setAsking(false); add(); }}><Icon name="plus" /><span><b>{t('adding.wish')}</b>{t('adding.wishSub')}</span></button>
+          <button type="button" className="is-day" onClick={() => { setAsking(false); celebrate(); }}><Icon name="plus" /><span><b>{t('adding.celebration')}</b>{t('adding.celebrationSub')}</span></button>
         </div>
       </Sheet>
-      <Sheet title="New celebration" open={celebrating} onClose={() => setCelebrating(false)}>
+      <Sheet title={t('adding.newCelebration')} open={celebrating} onClose={() => setCelebrating(false)}>
         {celebrating && <CelebrationForm onDone={(c) => { setCelebrating(false); if (c) { setMade(c.id); go(`/celebrations/${c.id}`); } }} />}
       </Sheet>
-      <Sheet full title="New wish" open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full title={t('adding.newWish')} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet && <WishForm personId={me.id} celebrations={sheet.celebrations} initialFor={sheet.for}
           onDone={() => { setSheet(null); setAdded((n) => n + 1); if (!shows(location.pathname)) go('/'); }} />}
       </Sheet>

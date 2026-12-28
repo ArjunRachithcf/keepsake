@@ -8,10 +8,10 @@ import { Icon, type IconName } from './icons';
 import { still } from './motion';
 import { takeMoved, useGo } from './router';
 import { layer } from './toast';
-import { t } from './i18n';
+import { rich, t } from './i18n';
 
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
-export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : `${title} · Keepsake`);
+export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : t('shell.tabTitle', { page: title }));
 
 /**
  * A page's heading: names the browser tab, and after a move to this page takes the focus, so a screen reader says
@@ -388,11 +388,11 @@ export function MadeLink({ title, url, children, indented, share }: { title: str
         <code>{url}</code>
         {canCopy && (
           <button type="button" className={`btn btn-sm ks-copy${copied ? ' is-copied' : ''}`} onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}>
-            <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}<span className="sr-only"> the address</span>
+            <Icon name={copied ? 'check' : 'copy'} />{rich(copied ? 'made.copied' : 'made.copy', {}, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}
           </button>
         )}
       </div>
-      {canShare && <button type="button" className="btn btn-primary btn-block" onClick={() => void navigator.share({ url }).catch(() => undefined)}>Share</button>}
+      {canShare && <button type="button" className="btn btn-primary btn-block" onClick={() => void navigator.share({ url }).catch(() => undefined)}>{t('made.share')}</button>}
     </li>
   );
 }

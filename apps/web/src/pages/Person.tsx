@@ -24,7 +24,7 @@ import { AskSheet, IdeasGroup, knownQuestions, QuestionsGroup } from '../questio
 import { RemindMe } from '../notify';
 import { ShareLinks } from '../links';
 import { toast } from '../toast';
-import { t } from '../i18n';
+import { rich, t } from '../i18n';
 import { SavingSelect } from '../account';
 import { languageOptions } from '../language-pick';
 
@@ -43,7 +43,7 @@ export function Person({ id }: { id: string }) {
   const body = useRef<HTMLDivElement>(null);
   const loaded = page !== null;
   useLayoutEffect(() => { if (loaded) rise(body.current); }, [loaded]);
-  usePageTitle(page?.person.name ?? 'Family', h1);
+  usePageTitle(page?.person.name ?? t('tab.family'), h1);
   const load = useCallback(async () => {
     try {
       const [p, c] = await Promise.all([
@@ -63,15 +63,15 @@ export function Person({ id }: { id: string }) {
   usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, plusFor,
     page?.keeps ? t('plus.wish') : t('plus.suggest'));
 
-  const back = { to: '/family', label: 'Family' };
-  if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title="Family" /><Notice kind="error">{error}</Notice></div></>;
+  const back = { to: '/family', label: t('tab.family') };
+  if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title={t('tab.family')} /><Notice kind="error">{error}</Notice></div></>;
   // Opened from the family's page, who they are is known already: their header is there while the list still loads.
   const early = familySeen(me.id);
   const known = person(id);
   if (!page && early?.upcoming && known) {
     const next = nextOf(id, early.upcoming), n = early.wishes[id];
     const line = [next ? comingLine(next, id, id === me.id) : null, n ? countText(n) : null].filter(Boolean).join('. ');
-    return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? `You. ${line}` : line} /><div className="ks-body"><Loading /></div></>;
+    return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? t('person.heroSelf', { line }) : line} /><div className="ks-body"><Loading /></div></>;
   }
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
@@ -101,11 +101,11 @@ export function Person({ id }: { id: string }) {
   const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
-    if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
+    if (!(await ask({ title: t('person.signOutTitle', { name: p.name }), body: t('person.signOutBody'), confirm: t('person.signOutYes'), dismiss: t('person.signOutNo') }))) return;
     api(`/people/${p.id}/sessions/end`, { method: 'POST' }).catch((e) => setError(message(e)));
   };
   const remove = async () => {
-    if (!(await ask({ title: `Remove ${p.name}?`, body: `${p.name} and all their wishes leave the household, and their devices are signed out. This cannot be undone.`, confirm: `Remove ${p.name}`, dismiss: 'Keep them', destructive: true }))) return;
+    if (!(await ask({ title: t('person.removeTitle', { name: p.name }), body: t('person.removeBody', { name: p.name }), confirm: t('person.removeYes', { name: p.name }), dismiss: t('person.removeNo'), destructive: true }))) return;
     try { await api(`/people/${p.id}`, { method: 'DELETE' }); await reload(); go('/family'); } catch (e) { setError(message(e)); }
   };
 
@@ -124,7 +124,7 @@ export function Person({ id }: { id: string }) {
   return (
     <>
       <TopLine back={back} />
-      <Hero h1={h1} name={p.name} tone={toneOf(p.id, me.id, household.people, all)} line={self ? `You. ${line}` : line} />
+      <Hero h1={h1} name={p.name} tone={toneOf(p.id, me.id, household.people, all)} line={self ? t('person.heroSelf', { line }) : line} />
       <div className="ks-body" ref={body}>
       {error && <Notice kind="error">{error}</Notice>}
       {/* Asking is in the Questions group and sizes and likes have their own, so the one button left here is the birthday's (slice 1.8). */}
@@ -151,14 +151,14 @@ export function Person({ id }: { id: string }) {
         <div>
           {p.role === 'kid' && <ParentsGroup kid={p} />}
           {hasProfile ? (
-            <Group title="Sizes and likes" head={page.keeps ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => setSheet('profile')}>Change</button> : undefined}>
+            <Group title={t('profile.title')} head={page.keeps ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => setSheet('profile')}>{t('person.profileChange')}</button> : undefined}>
               {pr.sizes.map((s) => <li key={`s-${s.label}`} className="row"><span className="row-main"><span className="row-label">{s.label}</span></span><span className="row-value">{s.value}</span></li>)}
-              {pr.likes.length > 0 && <li className="row"><span className="row-main"><span className="row-label">Likes</span><span className="row-foot">{since(pr.likesUpdatedAt)}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.likes.join(', ')}</span></li>}
-              {pr.pleaseNo.length > 0 && <li className="row"><span className="row-main"><span className="row-label">Please no</span><span className="row-foot">{since(pr.pleaseNoUpdatedAt)}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.pleaseNo.join(', ')}</span></li>}
-              {pr.sizes.length > 0 && pr.sizesUpdatedAt && <li className="row"><span className="row-foot">Sizes {since(pr.sizesUpdatedAt)}</span></li>}
+              {pr.likes.length > 0 && <li className="row"><span className="row-main"><span className="row-label">{t('profile.likes')}</span><span className="row-foot">{since(pr.likesUpdatedAt)}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.likes.join(', ')}</span></li>}
+              {pr.pleaseNo.length > 0 && <li className="row"><span className="row-main"><span className="row-label">{t('profile.pleaseNo')}</span><span className="row-foot">{since(pr.pleaseNoUpdatedAt)}</span></span><span className="row-value" style={{ whiteSpace: 'normal' }}>{pr.pleaseNo.join(', ')}</span></li>}
+              {pr.sizes.length > 0 && pr.sizesUpdatedAt && <li className="row"><span className="row-foot">{t('person.sizesSince', { since: since(pr.sizesUpdatedAt) })}</span></li>}
             </Group>
           ) : page.keeps && (
-            <Group title="Sizes and likes"><AddRow label="Add sizes and likes" onClick={() => setSheet('profile')} /></Group>
+            <Group title={t('profile.title')}><AddRow label={t('person.profileAdd')} onClick={() => setSheet('profile')} /></Group>
           )}
           {page.ideas && <IdeasGroup personId={p.id} name={p.name} ideas={page.ideas} onChanged={load} />}
           {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />}
@@ -169,8 +169,8 @@ export function Person({ id }: { id: string }) {
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
-              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>Sign {p.name} out on every device</button>}
-              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>Remove {p.name}<span className="sr-only"> from the household</span></button>}
+              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name: p.name })}</button>}
+              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name: p.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
             </div>
           )}
         </div>
@@ -178,7 +178,7 @@ export function Person({ id }: { id: string }) {
 
       </div>
       {canAsk && <AskSheet name={p.name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? 'Your birthday' : `${p.name}’s birthday`) : sheet === 'profile' ? 'Sizes and likes' : sheet && typeof sheet === 'object' && sheet.wish ? 'Change the wish' : page.keeps ? `A wish for ${p.name}` : `Suggest a wish for ${p.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? t('birthday.yours') : t('person.birthdayOf', { name: p.name })) : sheet === 'profile' ? t('profile.title') : sheet && typeof sheet === 'object' && sheet.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name: p.name }) : t('plus.suggestFor', { name: p.name })} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
         {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
@@ -333,7 +333,7 @@ function Hero({ h1, name, tone, line }: { h1: React.RefObject<HTMLHeadingElement
     <header className={`ks-hero tone-${tone}${tone === 'soft' ? '' : ' has-orbs'} is-closing`} onClick={close}>
       {tone !== 'soft' && <Balls />}
       <div className="ks-inner">
-        <h1 ref={h1} tabIndex={-1}><button type="button" className="ks-hero-name"><Large max={88} wide={136}>{name}</Large><span className="sr-only">, back to the family</span></button></h1>
+        <h1 ref={h1} tabIndex={-1}><button type="button" className="ks-hero-name">{rich('person.heroName', { name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span>, big: (c) => <Large key="name" max={88} wide={136}>{c.join('')}</Large> })}</button></h1>
         <p className="ks-block-title">{line}</p>
       </div>
     </header>
@@ -354,7 +354,7 @@ function ProfileForm({ personId, profile, onDone }: { personId: string; profile:
     const parsed: Size[] = [];
     for (const l of lines(sizes)) {
       const m = /^([^:]{1,40}):\s*(.{1,40})$/.exec(l);
-      if (!m) return setError(`Sizes: one per line, like “Shoes: EU 38” (not “${l}”).`);
+      if (!m) return setError(t('person.sizesBad', { line: l }));
       parsed.push({ label: m[1]!.trim(), value: m[2]!.trim() });
     }
     if (!guard.start()) return;
@@ -362,17 +362,17 @@ function ProfileForm({ personId, profile, onDone }: { personId: string; profile:
   };
   return (
     <form onSubmit={save} noValidate>
-      <Field label="Sizes" id={`${id}-s`} hint="One per line, like “Shoes: EU 38”. Each part shows the month it changed.">
+      <Field label={t('person.sizes')} id={`${id}-s`} hint={t('person.sizesHint')}>
         <textarea className="textarea" id={`${id}-s`} rows={4} value={sizes} onChange={(e) => setSizes(e.target.value)} aria-describedby={`${id}-s-hint`} />
       </Field>
-      <Field label="Likes" id={`${id}-l`} hint="One per line.">
+      <Field label={t('profile.likes')} id={`${id}-l`} hint={t('person.likesHint')}>
         <textarea className="textarea" id={`${id}-l`} rows={4} value={likes} onChange={(e) => setLikes(e.target.value)} aria-describedby={`${id}-l-hint`} />
       </Field>
-      <Field label="Please no" id={`${id}-n`} hint="One per line: what not to give.">
+      <Field label={t('profile.pleaseNo')} id={`${id}-n`} hint={t('person.pleaseNoHint')}>
         <textarea className="textarea" id={`${id}-n`} rows={3} value={pleaseNo} onChange={(e) => setPleaseNo(e.target.value)} aria-describedby={`${id}-n-hint`} />
       </Field>
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>Save</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>{t('person.profileSave')}</button>
     </form>
   );
 }

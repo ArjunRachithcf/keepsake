@@ -12,7 +12,7 @@ import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
 import { Icon } from './icons';
 import { play } from './motion';
-import { t, useLocale } from './i18n';
+import { rich, t, useLocale } from './i18n';
 
 /** A kind this release does not know yet renders nothing (slice 0.8): a newer server may send one to a shell the service
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
@@ -296,8 +296,11 @@ export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () 
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
-  if (thanks.sent) return <p className="row-note">You said: “{thanks.sent.text}” ({day(thanks.sent.on)}{thanks.sent.by ? `, written by ${thanks.sent.by.name}` : ''})</p>;
-  if (!open) return <span className="ks-wish-actions"><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>Say thank you<span className="sr-only"> for {thanks.wish.name}</span></button></span>;
+  if (thanks.sent) {
+    const said = { text: thanks.sent.text, date: day(thanks.sent.on) };
+    return <p className="row-note">{thanks.sent.by ? t('thanks.saidBy', { ...said, name: thanks.sent.by.name }) : t('thanks.said', said)}</p>;
+  }
+  if (!open) return <span className="ks-wish-actions"><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>{rich('thanks.say', { wish: thanks.wish.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button></span>;
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guard.start()) return; setError(null);
@@ -305,11 +308,11 @@ export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () 
   };
   return (
     <form className="ks-stack" onSubmit={send} style={{ marginTop: 10 }}>
-      <label className="field-label" htmlFor={id}>Your thank-you</label>
+      <label className="field-label" htmlFor={id}>{t('thanks.label')}</label>
       <textarea className="textarea" id={id} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-hint`} />
-      <p className="hint" id={`${id}-hint`}>It goes to everyone who gave it, also those who kept it a surprise. You will not learn who they are. Once sent, it stays.</p>
+      <p className="hint" id={`${id}-hint`}>{t('thanks.hint')}</p>
       {error && <Notice kind="error">{error}</Notice>}
-      <div className="btn-row"><button type="submit" className="btn btn-primary" disabled={busy || !text.trim()} aria-busy={busy}>Send</button></div>
+      <div className="btn-row"><button type="submit" className="btn btn-primary" disabled={busy || !text.trim()} aria-busy={busy}>{t('thanks.send')}</button></div>
     </form>
   );
 }

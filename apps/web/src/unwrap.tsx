@@ -3,7 +3,7 @@
 // gift thanked for, and one from more than two weeks ago, is simply there.
 import { useEffect, useRef, useState } from 'react';
 import type { Home } from './api';
-import { today } from './format';
+import { listOf, today } from './format';
 import { useHousehold } from './household';
 import { play, SPRING, still } from './motion';
 import { ThankYou } from './notify';
@@ -27,8 +27,13 @@ export const isWrapped = (x: Pick<Thanks, 'on' | 'sent'> & { wish: { id: string 
 
 /** Whom a gift is from, as far as they said, and for whom when it is not yours. */
 export function useFrom() {
-  const { me, name } = useHousehold();
-  return (x: Thanks) => `${x.from.length ? `From ${x.from.map((p) => p.name).join(', ')}` : 'The giver stays a surprise'}${x.wish.personId === me.id ? '' : `, for ${name(x.wish.personId)}`}`;
+  const { me, who } = useHousehold();
+  return (x: Thanks) => {
+    const names = listOf(x.from.map((p) => p.name));
+    if (x.wish.personId === me.id) return x.from.length ? t('unwrap.from', { names }) : t('unwrap.surprise');
+    const name = who(x.wish.personId).name;
+    return x.from.length ? t('unwrap.fromFor', { names, name }) : t('unwrap.surpriseFor', { name });
+  };
 }
 
 /** The gifts still wrapped, one at a time. `current` is the one just opened, which stays until the next. */

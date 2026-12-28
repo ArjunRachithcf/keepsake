@@ -86,7 +86,7 @@ describe('a same-day label names the other birthday', () => {
     const leos = birthday('c_leo', 'p_leo', 'L’anniversaire de Léo', { sameDay: [together('c_anne', ['p_anne'], 'c_leo', ['p_leo'], 'L’anniversaire de Léo')] });
     expect(sameDayLine(leos, 'p_anne', nameOf)).toBe('Le même jour que votre anniversaire');
     const annes = birthday('c_anne', 'p_anne', 'L’anniversaire d’Anne', { sameDay: [together('c_anne', ['p_anne'], 'c_leo', ['p_leo'], 'L’anniversaire de Léo')] });
-    expect(sameDayLine(annes, 'p_anne', nameOf)).toBe('Même jour : L’anniversaire de Léo');
+    expect(sameDayLine(annes, 'p_anne', nameOf)).toBe('Même jour\u00a0: L’anniversaire de Léo');
   });
   it('the card on the other one\'s page says it is your birthday, not the page\'s own', async () => {
     const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { sameDay: [together('c_anne', ['p_anne'], 'c_leo', ['p_leo'], 'Léo’s birthday')] });

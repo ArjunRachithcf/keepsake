@@ -234,7 +234,8 @@ describe('a kid is asked before signing out', () => {
   it('in French, in the kid register', async () => {
     await setLocale('fr');
     await show(household(ada, [anne, ada], { mode: 'standalone' }), h(You, { onSignOut: () => undefined }));
-    await press('Sign out');
+    // the button too speaks to the kid (slice 2.3)
+    await press('Me déconnecter');
     expect(dialog()).toContain('Te déconnecter de Keepsake ?');
     expect(dialog()).toContain('Pour revenir, il te faudra ta clé d’accès. Un parent peut t’aider à te reconnecter.');
   });
