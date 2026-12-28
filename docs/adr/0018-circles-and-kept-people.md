@@ -203,13 +203,55 @@ kid may do to their own list, and that a kid can record a gift of their own with
   differs from the twin's); each slice removes what it closes, and the test fails on a new leak, a new kind of leak in
   a listed operation, and a closed one still listed. The parcel note fails wherever it appears, listed or not.
 - The tests' households (`test/helpers.ts`) insert people directly, so they are in no circle; 4.1b, the first slice to
-  read circles, puts them in.
+  read circles, puts them in (below).
 - **Open for later slices.** New people join every circle that takes them, whoever adds them, so two later slices must
   choose instead: 4.4 (a child joins the adder's home) has to place a child added through `addPerson` in the adder's
   home and not in another home that takes new people, which the one-home rule would otherwise stop; and 8.3 (a host
   chooses circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
-  group gift's givers and raised sum count a share by someone the viewer does not see is 4.1b's to settle; the sweep
-  lists that leak (`givers`) for it.
+  group gift's givers and raised sum count a share by someone the viewer does not see was 4.1b's to settle (below).
+
+## As built in 4.1b
+
+- **The view layer reads circles.** For a viewer, the household is the people they see (`view.ts` `people()`, from
+  `seenBy`): `ref()` names nobody else (a claim, an idea, a host, a plan's asker by someone unseen reads as no one), the
+  household's list holds only them, and a kid's `managers` only the parents the viewer sees. Every entry that takes a
+  person id looks it up with `mustSee` (person, person page, profile, settings, "Remind me", ordering, a passkey reset):
+  someone unseen gets the 404 of someone who does not exist; `test/architecture.test.ts` holds every such entry to it.
+  A question or an idea about someone unseen is a 404 too, its asker or author included.
+- **Celebrations follow their people.** A viewer sees a celebration when they are an admin, its host, or see someone of
+  its people (themselves included); one with nobody in it, when they see its host (anyone, when it has none). Any other
+  is a 404 of a missing celebration for its page, its draw and its calendar file, is left out of every list, names
+  nothing in a notice, a link or a thank-you, and a list `for` it is refused as for one that does not exist. Inside one
+  they see, its people, birthdays, plans (asked, waiting, answers) and draw (`total`, `opened`, its people) count only
+  the people they see and the draw's guests; a birthday Keepsake names (two made one before circles parted them) names
+  only them, and another birthday on the same day is offered to celebrate together only when they see whose it is.
+  The calendar feed is 4.1c's, and the sweep still lists it.
+- **`canSee` asks whose a wish is first**, then its state as before: someone who `sees` its person; whoever has a gift
+  on it (a promise never vanishes: their claim, their share or the group gift they started, now for a listed wish of
+  someone they do not see too, so a giver whose circles part from the person keeps the wish they promised, its picture
+  and their gift on it); and, on a celebration's page, its co-celebrants. Suggesting for someone unseen is refused as
+  for someone not in the household (`addWish`); claiming and the rest go through `seeWish`, so they refuse an unseen
+  wish as a missing one. Asking, reminders and who can be added to a celebration or draw are 4.1c's.
+- **The co-celebrant grant is on the celebration's page only** (`celebrationPage`): inside the window, its people the
+  viewer does not see are on it (`celebration.people`, and a list each), with their listed wishes for that celebration
+  and nothing else of theirs (no any-time wish), and their `birthday` null (no age). Outside the window, or anywhere
+  else (a person page, the Year, the Family block), they are not there. A one-off with people of two circles (the
+  sweep's book swap) grants the same as a yearly one.
+- **A group gift's givers** (settled here, as 4.1a left it): `givers` lists only the givers the viewer sees (and someone
+  who left, a share with no giver, as before); `enough` still counts every share, so nobody gives twice, and says no
+  sum. A guest reads the givers the list's person sees (the guest gives to them). A claim by someone unseen stays in
+  `claimed` and `left` (nobody buys twice) and in `claims`, naming nobody, as a claim hidden by a live draw does.
+- **Kept as before, on purpose:** the notice that someone became an admin names them to everyone, seen or not: an admin
+  sees everyone, so everyone may know who does (Gate re-attack 2, C1). The other notices name only the people the
+  viewer sees: a passkey reset of someone unseen (a draw mate in another circle) is not told to them.
+- **No answer changes while everyone is in one circle**: `test/circles.contract.test.ts` still compares every answer
+  after the migration with the release before's, byte for byte; for other shapes (nobody in any circle, two homes, each
+  alone) each viewer's household is exactly `seenBy`, everyone else a 404, and the parcel note in no answer. The tests'
+  households join the circle holding everyone as their people are inserted (`test/helpers.ts` `joinsCircles`, a
+  temporary trigger on the test connection only, as `joinAutoCircles` has new people join).
+- **The leak sweep** allows what the rules grant, read from the household: on a celebration's page inside its window,
+  its co-celebrants and their wishes for it; and a wish of the other side the viewer has a gift on (Uma's share of Sam's
+  pan, its picture). What still leaks is the calendar feed (`readCalendar`), for 4.1c.
 
 ## Consequences
 

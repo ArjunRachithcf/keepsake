@@ -1,44 +1,26 @@
 // The leak sweep (test/leak-sweep.ts; ADR 0018): two circles that share nobody, every GET as each member of one and as a
 // guest of each, inside and outside the window of the one yearly celebration two of them share; each answer to circle A
-// also against a twin household where circle B never was, which catches counts and sums. From slice 4.1a it runs on
-// every change, before anything reads a circle: what still leaks is held to KNOWN, a list that 4.1b (the view layer and
-// `canSee`) and 4.1c (celebrations, the calendar feed, draws, reminders, guest names, the import) shorten, each removing
-// what it closes, until it is empty. A new leak fails, also a new kind of leak in an operation already listed, and so
-// does a closed one still listed. The parcel note fails wherever it appears, whatever the list says.
+// also against a twin household where circle B never was, which catches counts and sums. It runs on every change: what
+// still leaks is held to KNOWN, a list that 4.1b (the view layer and `canSee`) shortened and 4.1c (the calendar feed,
+// with celebrations, draws, reminders, guest names and the import behind it) empties. A new leak fails, also a new kind
+// of leak in an operation already listed, and so does a closed one still listed. The parcel note fails wherever it
+// appears, whatever the list says.
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { PARCEL_NOTE, sweep, twoCircles, type Leak } from './leak-sweep';
+import { buildApp } from '../src/app';
+import { differences, LANTERN, PARCEL_NOTE, SWAP, sweep, twoCircles, type Leak } from './leak-sweep';
+import { ORIGIN, sessionCookie, standalone } from './helpers';
 
 /**
- * What leaks today (4.1a: no route reads a circle yet), by operation and what: `names: <kind>` (an id or name of a
- * person, wish, celebration, link, question, idea or circle of the other side), `answers unlike a made-up id` (a URL
- * naming something of the other side's), or `differs at <path>` (an answer to circle A that is not the twin's, without
- * circle B: a count, a sum, a list one longer). The guest page and its other routes, notices, links, the viewer's own
- * settings and passkeys, and the public routes leak nothing.
+ * What leaks after 4.1b, by operation and what: `names: <kind>` (an id or name of a person, wish, celebration, link,
+ * question, idea or circle of the other side), `answers unlike a made-up id` (a URL naming something of the other
+ * side's), or `differs at <path>` (an answer to circle A that is not the twin's, without circle B: a count, a sum, a
+ * list one longer). Everything the view layer answers leaks nothing (4.1b: the people the viewer sees, `ref()` null for
+ * anyone else, `mustSee` before a person page, `canSee`, a celebration seen through its people; the people of a
+ * celebration, its plans, its draw and a group gift's givers counted after leaving out whom the viewer does not see).
  */
 const KNOWN: Record<string, string[]> = {
-  // 4.1b: `people()` becomes the seen set, `ref()` null for someone unseen, `mustSee` before a person page, `canSee`;
-  // the people of a celebration, its plans and a group gift's givers counted after removing whom the viewer does not see.
-  getHousehold: ['differs at .people[] (length)', 'names: person'],
-  getPerson: [
-    'answers unlike a made-up id', 'differs at .celebrations[].draw.total', 'differs at .celebrations[].people[] (length)',
-    'differs at .celebrations[].plans[].asked[] (length)', 'differs at .celebrations[].plans[].waiting[] (length)',
-    'differs at .wishes[].gift.group.givers[] (length)',
-    'names: celebration', 'names: idea', 'names: person', 'names: question', 'names: wish',
-  ],
-  getPicture: ['answers unlike a made-up id'],
-  getHome: ['answers unlike a made-up id', 'differs at .celebrations[].draw.total', 'differs at .celebrations[].people[] (length)', 'names: person'],
-  getCelebration: [
-    'answers unlike a made-up id', 'differs at .celebration.draw.total', 'differs at .celebration.people[] (length)',
-    'differs at .celebration.plans[].asked[] (length)', 'differs at .celebration.plans[].waiting[] (length)',
-    'differs at .lists[] (length)', 'differs at .lists[].wishes[].gift.group.givers[] (length)',
-    'names: celebration', 'names: person', 'names: wish',
-  ],
-  getGuestPage: ['differs at .wishes[].gift.group.givers[] (length)'],
-  // 4.1c: celebrations of people one sees (with the co-celebrant grant), the calendar feed, draw membership
-  listCelebrations: ['differs at .upcoming[] (length)', 'names: celebration', 'names: person'],
-  celebrationFile: ['answers unlike a made-up id', 'names: celebration', 'names: person'],
+  // 4.1c: the calendar feed reads every celebration and birthday (celebrations/calendar.ts `feedEvents`).
   readCalendar: ['differs at (body)', 'names: celebration', 'names: person'],
-  getDraw: ['answers unlike a made-up id', 'differs at .people[] (length)', 'differs at .total', 'names: celebration', 'names: person'],
 };
 
 /** 20 days before the lantern festival (30 December): inside its window. */
@@ -64,17 +46,52 @@ describe('the leak sweep', () => {
       // Where parcels go reaches nobody, listed or not.
       expect(leaks.filter((l) => l.detail === PARCEL_NOTE)).toEqual([]);
       expect(unlisted(leaks)).toEqual([]);
-      // The co-celebrant grant: on the lantern festival's page Robin may read Quinn's wish for it inside its window,
-      // and only there; his any-time drum is never hers to read, and outside the window neither is.
-      const onPage = leaks.filter((l) => l.viewer === 'p_robin' && l.url === '/api/celebrations/c_lantern').map((l) => l.detail);
-      expect(onPage.includes('w_quinn_lantern')).toBe(!inside);
-      expect(leaks.some((l) => l.viewer === 'p_robin' && l.detail === 'w_quinn_drum')).toBe(true);
-      // Counts too: the book swap's draw counts Uma for Sam and Robin.
-      expect(leaks.some((l) => l.op === 'getDraw' && l.viewer === 'p_sam' && l.url === '/api/celebrations/c_swap/draw' && l.what === 'differs at .total')).toBe(true);
+      // The co-celebrant grant names nobody outside its page and window (the sweep allows it only there): Quinn's
+      // any-time drum is never Robin's to read, and neither is anything of Quinn's outside the window.
+      expect(leaks.filter((l) => l.viewer === 'p_robin' && /quinn/i.test(l.detail))).toEqual([]);
     }, 120_000);
   }
 
   it('every leak listed is still found (a closed one comes off the list)', () => {
     expect([...listed].filter((k) => !seen.has(k))).toEqual([]);
+  });
+
+  it('a celebration\'s page lets its co-celebrants read each other and their wishes for it inside its window only, with no age', async () => {
+    const db = twoCircles();
+    const built = await buildApp(standalone(), db, {});
+    await built.app.ready();
+    type Page = { celebration: { people: string[] }; lists: { person: { id: string; birthday: string | null }; wishes: { id: string }[] }[] };
+    const page = async (who: string, c: string, at: Date): Promise<Page> => {
+      vi.useFakeTimers({ toFake: ['Date'], now: at });
+      const r = await built.app.inject({ method: 'GET', url: `/api/celebrations/${c}`, headers: { origin: ORIGIN, cookie: sessionCookie(db, who) } });
+      expect(r.statusCode).toBe(200);
+      return r.json() as Page;
+    };
+    const lists = (p: Page) => p.lists.map((l) => [l.person.id, l.wishes.map((w) => w.id)]);
+    try {
+      // Robin reads Quinn's lantern wish on the lantern festival's page, never his any-time drum; Quinn hers.
+      const of = (p: Page, id: string) => lists(p).find(([who]) => who === id)?.[1];
+      const robins = await page('p_robin', LANTERN, INSIDE);
+      expect(robins.celebration.people.sort()).toEqual(['p_quinn', 'p_robin']);
+      expect(of(robins, 'p_quinn')).toEqual(['w_quinn_lantern']);
+      expect(of(await page('p_quinn', LANTERN, INSIDE), 'p_robin')).toEqual(['w_robin_lantern']);
+      // Sam reads Uma on the book swap's page, with no birthday (no age): hers is a birthday he does not see.
+      const swap = await page('p_sam', SWAP, INSIDE);
+      expect(swap.celebration.people.sort()).toEqual(['p_robin', 'p_sam', 'p_uma']);
+      expect(swap.lists.find((l) => l.person.id === 'p_uma')?.person.birthday).toBeNull();
+      expect((await page('p_uma', SWAP, INSIDE)).lists.find((l) => l.person.id === 'p_uma')?.person.birthday).toBe('1990-05-20');
+      // Outside the window, neither page has anyone of the other circle.
+      const outside = await page('p_robin', LANTERN, OUTSIDE);
+      expect([outside.celebration.people, lists(outside).map(([who]) => who)]).toEqual([['p_robin'], ['p_robin']]);
+      expect((await page('p_sam', SWAP, OUTSIDE)).celebration.people.sort()).toEqual(['p_robin', 'p_sam']);
+    } finally {
+      vi.useRealTimers();
+      await built.app.close();
+    }
+  }, 60_000);
+
+  it('a count or a list one longer is told apart from the twin\'s, by where it is', () => {
+    expect(differences({ total: 3, people: ['a', 'b'] }, { total: 2, people: ['a'] }).sort()).toEqual(['.people[] (length)', '.total']);
+    expect(differences({ x: [{ n: 1 }, { n: 2 }] }, { x: [{ n: 1 }, { n: 3 }] })).toEqual(['.x[].n']);
   });
 });

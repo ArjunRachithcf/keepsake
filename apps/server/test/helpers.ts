@@ -198,13 +198,26 @@ export function expectValid(o: SpecOp, status: number, body: unknown) {
 const NOW = '2026-11-01T10:00:00.000Z';
 
 /**
+ * The tests insert people directly, not through `addPerson`: on this connection only (a temporary trigger, never in the
+ * database's schema), each joins the circles that take new people as they arrive, as `joinAutoCircles` has them join
+ * (ADR 0018). In a new database that is the one circle holding everyone, so circles hide nobody until a test shapes them.
+ */
+export function joinsCircles(db: Db): Db {
+  db.$client.exec(`CREATE TEMP TRIGGER joins_circles AFTER INSERT ON main.person BEGIN
+    INSERT OR IGNORE INTO circle_member (circle_id, person_id, steward) SELECT id, NEW.id, 0 FROM circle WHERE auto_join = 1;
+  END`);
+  return db;
+}
+
+/**
  * Alex (admin, two passkeys), Sam and Robin (adults), Mia (kid; Sam manages her), Leo (kid; nobody set, so the admins),
  * Pat (to be removed). Celebrations: Christmas (yearly; everyone), Mia's birthday (yearly; Mia), an old one-off.
  * Wishes in every state; Robin's scarf given by Alex last Christmas (over), Sam's pan a group gift Alex started.
+ * Each joins the circle holding everyone (`joinsCircles`), unless `joinsCircles: false`: then they are in no circle.
  * All invented.
  */
-export function household(): Db {
-  const db = openDb(':memory:');
+export function household(o: { joinsCircles?: boolean } = {}): Db {
+  const db = o.joinsCircles === false ? openDb(':memory:') : joinsCircles(openDb(':memory:'));
   db.insert(t.person).values([
     { id: 'p_alex', externalId: 'hl-alex', name: 'Alex', role: 'admin', createdAt: NOW, adminSince: NOW },
     { id: 'p_sam', externalId: 'hl-sam', name: 'Sam', role: 'adult', createdAt: NOW },

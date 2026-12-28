@@ -106,6 +106,34 @@ describe('routes never touch rows, Fastify or the reply (ADR 0003)', () => {
   });
 });
 
+describe('no view entry takes a person id without `mustSee` (ADR 0018, slice 4.1b)', () => {
+  const src = read(join(root, 'apps/server/src/view/view.ts'));
+  const viewFor = src.slice(src.indexOf('export function viewFor('), src.indexOf('export type View ='));
+  // The entries: the object viewFor returns, one per line at four spaces (`name: (params) =>`).
+  const returned = viewFor.slice(viewFor.lastIndexOf('\n  return {\n'));
+  const entries = [...returned.matchAll(/^ {4}(\w+): \(([^)]*)\)/gm)].map((m, i, all) => ({
+    name: m[1]!, params: m[2]!, body: returned.slice(m.index, all[i + 1]?.index ?? returned.length),
+  }));
+
+  it('finds the entries', () => {
+    expect(entries.map((e) => e.name)).toEqual(expect.arrayContaining(['person', 'personPage', 'profile', 'settings', 'reminder', 'household', 'celebrationPage']));
+  });
+
+  it('each entry that takes a person id looks it up with `mustSee` (someone unseen is someone who does not exist)', () => {
+    const takes = entries.filter((e) => /\bpersonId\b/.test(e.params));
+    expect(takes.map((e) => e.name)).toEqual(expect.arrayContaining(['person', 'personPage', 'profile', 'settings', 'reminder', 'orderable', 'passkeyReset']));
+    expect(takes.filter((e) => !e.body.includes('mustSee(personId)')).map((e) => e.name)).toEqual([]);
+  });
+
+  it('the viewer\'s view never looks a person up around the people they see', () => {
+    expect(viewFor.includes('mustGetPerson(')).toBe(false);
+    // The household is read once, for `people()`, and only the people the viewer sees are kept.
+    expect(viewFor.split('\n').filter((l) => l.includes('household(db)')).map((l) => l.includes('seenIds().has('))).toEqual([true]);
+    // An entry takes a person id by that name only, so the rule above sees it.
+    expect(entries.filter((e) => /\b(?:id|who|of)\b/.test(e.params) && /people\(\)\.get\(id\)|getPerson\(db, id\)/.test(e.body)).map((e) => e.name)).toEqual([]);
+  });
+});
+
 describe('the seam at run time', () => {
   let app: FastifyInstance;
   const db = household();

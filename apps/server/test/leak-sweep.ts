@@ -3,15 +3,17 @@
 // any id or name of the other. A URL that names something of the other circle (a person, a celebration, a wish) must
 // answer exactly as for one that does not exist. Two people who share only a yearly celebration (the lantern festival,
 // not a birthday) may read each other's wishes for it on its page, inside its window (60 days before to 7 after), and
-// nothing else of each other, inside or outside it (the co-celebrant grant). A home's parcel note reaches nobody here.
+// nothing else of each other, inside or outside it (the co-celebrant grant; so may the book swap's people, a one-off).
+// Whoever has a gift on a wish of the other side keeps seeing that wish (a promise never vanishes: Uma's share of Sam's
+// pan). A home's parcel note reaches nobody here.
 //
 // Names are not all: a count or a sum can tell of someone too (a draw's total, what a group gift has raised). So each
 // answer to a viewer of circle A is also compared with the same answer in a twin household where circle B never was
 // (`twoCircles('A')`): any difference, outside the co-celebrant grant, is a leak, reported by where in the answer it is.
 // A draw and a group gift that people of both circles are in make sure there is something to count.
 //
-// The sweep runs from 4.1a on, before anything reads a circle: `sweep` reports what leaks, and the test holds that to a
-// list that only 4.1b and 4.1c shorten, until it is empty (test/leak-sweep.test.ts). Fictional names only.
+// The sweep runs from 4.1a on: `sweep` reports what leaks, and the test holds that to a list that only 4.1b and 4.1c
+// shorten, until it is empty (test/leak-sweep.test.ts). From 4.1b the view layer reads circles. Fictional names only.
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app';
 import { hashToken } from '../src/auth/tokens';
@@ -106,6 +108,8 @@ export function twoCircles(only?: 'A'): Db {
   // came before it; these people came after).
   db.insert(t.circle).values({ id: CIRCLE_B, name: 'Relatives abroad', kind: 'kin', createdAt: NOW }).run();
   db.insert(t.circleMember).values(B.map((personId) => ({ circleId: CIRCLE_B, personId }))).run();
+  // The tests' households have new people join the circle that takes them (helpers.ts `joinsCircles`): not here.
+  db.delete(t.circleMember).where(eq(t.circleMember.circleId, t.FAMILY_CIRCLE)).run();
   return db;
 }
 
@@ -146,14 +150,35 @@ function found(body: string, other: Side): string[] {
 }
 
 /**
- * What a viewer of one side may read of the other in one answer: the co-celebrant grant, inside the lantern festival's
- * window, on its page, for Robin and Quinn: each other, and each other's wish for it (not an any-time wish).
+ * What a viewer of one side may read of the other in one answer (ADR 0018), from the household itself:
+ * - the co-celebrant grant: on the page of a celebration that is not a birthday, inside its window (the lantern
+ *   festival's and the book swap's: the clock is inside both or neither), its people of the other side, and their
+ *   wishes for it (not an any-time wish): Robin and Quinn each other and each other's lantern wish, Sam and Robin Uma,
+ *   and Uma them;
+ * - a promise never vanishes: a wish of the other side the viewer has a gift on, wherever they read it (Uma's share
+ *   of Sam's pan: its picture), which is no "made-up id" either (`promised`).
  */
-function allowed(viewer: string, url: string, inside: boolean): Set<string> {
-  if (!inside || url !== `/api/celebrations/${LANTERN}`) return new Set();
-  if (viewer === 'p_robin') return new Set(['p_quinn', 'Quinn', 'w_quinn_lantern', 'A paper lantern']);
-  if (viewer === 'p_quinn') return new Set(['p_robin', 'Robin', 'w_robin_lantern', 'A lantern kit']);
-  return new Set();
+function allowed(db: Db, viewer: string, url: string, inside: boolean, other: Side): { ok: Set<string>; co: boolean } {
+  const ok = new Set<string>();
+  for (const w of promised(db, viewer)) if (other.ids.has(w.id)) { ok.add(w.id); ok.add(w.name); }
+  const m = /^\/api\/celebrations\/([^/?]+)$/.exec(url);
+  const c = inside && m ? db.select().from(t.celebration).where(eq(t.celebration.id, m[1]!)).get() : undefined;
+  const its = c && !c.birthdayOf ? db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, c.id)).all().map((r) => r.personId) : [];
+  const co = its.includes(viewer) && its.some((p) => other.ids.has(p));
+  if (!co) return { ok, co };
+  for (const p of db.select().from(t.person).all()) if (its.includes(p.id) && other.ids.has(p.id)) { ok.add(p.id); ok.add(p.name); }
+  for (const w of db.select().from(t.wish).where(eq(t.wish.celebrationId, c!.id)).all()) if (other.ids.has(w.personId) && w.state === 'listed') { ok.add(w.id); ok.add(w.name); }
+  return { ok, co };
+}
+
+/** The wishes a viewer has a gift on: their claim, their share, or the group gift they started. */
+function promised(db: Db, viewer: string): { id: string; name: string }[] {
+  const ids = new Set([
+    ...db.select({ id: t.claim.wishId }).from(t.claim).where(eq(t.claim.giverId, viewer)).all(),
+    ...db.select({ id: t.share.wishId }).from(t.share).where(eq(t.share.giverId, viewer)).all(),
+    ...db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(eq(t.groupGift.organizerId, viewer)).all(),
+  ].map((r) => r.id));
+  return db.select({ id: t.wish.id, name: t.wish.name }).from(t.wish).all().filter((w) => ids.has(w.id));
 }
 
 /**
@@ -170,7 +195,7 @@ const NOBODY: Record<string, string> = { personId: 'p_nobody', celebrationId: 'c
 /** Ids made at random as the app runs (notices, sessions): the same in an answer and its twin's once written so. */
 const ULIDS = /\b[0-9A-HJKMNP-TV-Z]{26}\b/g;
 /** Where two JSON values differ: a path per difference, `[]` for any array position; an array of another length, once. */
-function differences(a: unknown, b: unknown, at = ''): string[] {
+export function differences(a: unknown, b: unknown, at = ''): string[] {
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return [`${at}[] (length)`];
     return [...new Set(a.flatMap((x, i) => differences(x, b[i], `${at}[]`)))];
@@ -254,15 +279,15 @@ export async function sweep(db: Db, inside: boolean, twin: Db): Promise<Leak[]> 
         if (o.params.some((p) => p.name === 'for')) urls = urls.flatMap((u) => [u, ...(u.names ? [] : fors).map((c) => ({ ...u, url: `${u.url}?for=${c}`, names: other.ids.has(c) ? c : null, nobody: other.ids.has(c) ? `${u.url}?for=c_nobody` : null }))]);
         for (const u of urls) {
           const r = await get(u.url);
-          const ok = allowed(v.who, u.url, inside);
+          const { ok, co } = allowed(db, v.who, u.url, inside, other);
           const leak = (what: string, detail = '') => leaks.push({ op: o.op.operationId, viewer: v.who, url: u.url, what, detail });
           for (const x of found(r.body, other)) if (!ok.has(x)) leak(`names: ${x === PARCEL_NOTE ? 'parcel note' : other.of.get(x)}`, x);
-          if (u.names && u.nobody) {
+          if (u.names && u.nobody && !ok.has(u.names)) {
             const missing = await get(u.nobody);
             if (r.statusCode !== missing.statusCode || r.body !== missing.body) leak('answers unlike a made-up id');
           }
           // The twin where B never was: the same answer, but where the co-celebrant grant lets B in.
-          if (twinHeaders && !u.names && !ok.size) {
+          if (twinHeaders && !u.names && !co) {
             const t2 = await builtTwin.app.inject({ method: 'GET', url: u.url, headers: { origin: ORIGIN, ...twinHeaders } });
             for (const where of unlike(r, t2)) leak(`differs at ${where}`);
           }

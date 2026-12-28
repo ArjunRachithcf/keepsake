@@ -4,9 +4,10 @@
 // wishes of each other in its window (`coCelebrant`), and a giver keeps seeing the wish they promised (wishes.ts
 // `giverSees`). A home also says where its people live and where parcels go (`homeOf`, `parcelFor`).
 //
-// Slice 4.1a adds this module and no caller: no answer reads a circle yet (test/circles.contract.test.ts proves every
-// answer is byte for byte the same whatever the circles hold). 4.1b puts `sees` behind the view layer and `canSee`;
-// 4.1c behind celebrations, the calendar feed, draws, reminders, guest names and the import, with the circles API.
+// Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
+// `seenBy`) and wishes.ts `canSee` (with `coCelebrant` on a celebration's page); 4.1c behind celebrations, the calendar
+// feed, draws, reminders, guest names and the import, with the circles API. With everyone in the one circle the
+// migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
@@ -86,7 +87,7 @@ export function stewards(db: Db, me: Viewer, circleId: string): boolean {
 /**
  * The one rule (ADR 0018): `viewer` sees `p` when it is the same person, the viewer is an admin, they share a circle, or
  * the viewer keeps `p` (a kid's parent; for kept people, slice 4.5). Everything that shows a person goes through it
- * (from 4.1b): Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
+ * (the view layer from 4.1b, the rest from 4.1c): Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
  * celebration or a draw, suggesting, claiming, asking and reminders.
  */
 export function sees(db: Db, viewer: Viewer, p: Pick<Person, 'id' | 'role'>): boolean {
