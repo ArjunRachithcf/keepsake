@@ -7,13 +7,12 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
-import { feedEvents } from '../src/celebrations/calendar';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { openAll } from '../src/draws/draws';
 import { keyring } from '../src/draws/sealed';
 import { refusal } from '../src/errors';
-import { getPerson } from '../src/household/people';
+import { birthdayName } from '../src/words';
 import { morning, nextReminder } from '../src/jobs/morning';
 import { A, CIRCLE_A, CIRCLE_B, KAI_BIRTHDAY, PARCEL_NOTE, SWAP, twoCircles } from './leak-sweep';
 import { askedOf, concerned, waitingOn } from '../src/celebrations/days';
@@ -228,14 +227,44 @@ describe('who is drawn together', () => {
 });
 
 describe('the calendar feed and reminders follow the circles', () => {
-  it('a calendar shows only the celebrations its reader sees: no birthday of someone in another circle, even one they are in', () => {
+  /** Each event of a calendar's text as `[uid without its year, summary]`. */
+  const eventsOf = (ics: string) => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').slice(1)
+    .map((e) => [/UID:([^@\r]*)/.exec(e)![1]!.replace(/-(\d{4}|file)$/, ''), /SUMMARY:(.*)\r/.exec(e)![1]!] as const);
+
+  it('a calendar shows only the celebrations its reader sees: no birthday of someone in another circle, even one they are in', async () => {
     const db = twoCircles();
-    db.insert(t.calendarFeed).values({ personId: 'p_robin', tokenHash: 'x'.repeat(64), celebrations: 1, birthdays: 1, giftDays: 0, createdAt: NOW }).run();
-    const uids = feedEvents(db, getPerson(db, 'p_robin')!, '2026-12-10', 'https://keepsake.test').map((e) => e.uid.replace(/-\d{4}$/, ''));
+    const as = await start(db);
+    const made = await as('p_robin').send('POST', '/api/calendar', { celebrations: true, birthdays: true, giftDays: false });
+    expect(made.statusCode, made.body).toBe(201);
+    const feed = await built!.app.inject({ url: (made.json().url as string).replace(/^https?:\/\/[^/]+/, '') });
+    expect(feed.statusCode).toBe(200);
+    const uids = eventsOf(feed.body).map(([uid]) => uid);
     expect(uids).toContain('c_lantern');
     expect(uids).toContain(SWAP);
     expect(uids).not.toContain('c_bk');
     expect(uids).not.toContain('c_bu');
+  });
+
+  it('two birthdays made one before circles parted them are named in the feed and the file only with the people its reader sees', async () => {
+    const db = twoCircles();
+    // Robin's birthday, with Uma's made one with it while everyone shared a circle: Keepsake names it after both.
+    db.update(t.celebration).set({ name: birthdayName('en', ['Robin', 'Uma']) }).where(eq(t.celebration.id, 'c_b1')).run();
+    db.update(t.celebration).set({ mergedInto: 'c_b1' }).where(eq(t.celebration.id, 'c_bu')).run();
+    const as = await start(db);
+    const made = await as('p_sam').send('POST', '/api/calendar', { celebrations: true, birthdays: true, giftDays: false });
+    const feed = await built!.app.inject({ url: (made.json().url as string).replace(/^https?:\/\/[^/]+/, '') });
+    const file = await as('p_sam').get('/api/celebrations/c_b1/event.ics');
+    expect([feed.statusCode, file.statusCode]).toEqual([200, 200]);
+    for (const ics of [feed.body, file.body]) {
+      const names = eventsOf(ics).filter(([uid]) => uid === 'c_b1').map(([, name]) => name);
+      expect([names.length > 0, new Set(names)]).toEqual([true, new Set([birthdayName('en', ['Robin'])])]);
+      expect(ics).not.toContain('Uma');
+    }
+    // Uma sees it through her own birthday, and shares no circle with Robin: hers names only her.
+    const umas = await as('p_uma').get('/api/celebrations/c_b1/event.ics');
+    expect(umas.statusCode).toBe(200);
+    expect(eventsOf(umas.body).map(([, name]) => name)).toEqual([birthdayName('en', ['Uma'])]);
+    expect(umas.body).not.toContain('Robin');
   });
 
   it('a celebration reminds only whoever sees it, and "Remind me" only while its owner sees whom it is about', () => {

@@ -23,7 +23,7 @@ import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
 import { stampCurrency, getPerson, type Person } from '../household/people';
-import { keepUnseen, seeEachOther, seenBy } from '../household/circles';
+import { keepUnseen, seenBy } from '../household/circles';
 import { today as dayIn } from '../celebrations/dates';
 import { keyId, openRow, sealReceiver, type Keyring } from './sealed';
 
@@ -160,8 +160,8 @@ function managing(db: Db, me: Person, celebrationId: string): Celebration {
  * slice 4.1c): what the form showed the host is checked, and what it kept without showing them (the people of the draw
  * and their exclusions the host does not see, `editDraw`) is taken as it was, so nobody is refused over something they
  * could not see. Whoever joins the draw now is someone the host sees, and someone who sees, and is seen by, everyone
- * else in it the host sees (`seeEachOther`): no giver draws someone they do not see. Whom the host does not see, and
- * people whose circles part them later, are kept apart when the names are drawn (`apart`, in `prepare`).
+ * else in it the host sees (both ways, as `apart` reads it): no giver draws someone they do not see. Whom the host does
+ * not see, and people whose circles part them later, are kept apart when the names are drawn (`apart`, in `prepare`).
  */
 function checked(db: Db, me: Pick<Person, 'id' | 'role'>, c: Celebration, i: DrawInput, d: Pick<Draw, 'year' | 'occasionOn'> & { id?: string; drawnAt?: string | null }): DrawInput {
   const inCelebration = new Set(peopleOf(db, c.id));
@@ -181,9 +181,13 @@ function checked(db: Db, me: Pick<Person, 'id' | 'role'>, c: Celebration, i: Dra
     persons.set(id, p);
   }
   // Who joins now, against everyone else in it the host sees: a refusal names nobody, and nothing of whom they do not see.
+  // `seenBy` once for each of them, as `apart` does, not `sees` for every pair: a draw holds up to 100 people.
   const shown = people.filter((id) => seen.has(id));
-  for (const id of shown.filter((x) => !was.has(x))) {
-    if (shown.some((o) => o !== id && !seeEachOther(db, persons.get(id)!, persons.get(o)!))) throw new Refused(400, 'draw_people_apart');
+  const joining = shown.filter((x) => !was.has(x));
+  if (joining.length) {
+    const sight = new Map(shown.map((id) => [id, seenBy(db, persons.get(id)!)]));
+    const together = (a: string, b: string) => sight.get(a)!.has(b) && sight.get(b)!.has(a);
+    for (const id of joining) if (shown.some((o) => o !== id && !together(id, o))) throw new Refused(400, 'draw_people_apart');
   }
   const pairs = new Set<string>();
   const exclusions: [string, string][] = [];
@@ -405,7 +409,7 @@ function prepare(db: Db, d: Draw, ring: Keyring): { pairs: Map<string, string> }
  * draw (a personal link) is no one's to see: no pair with them is kept apart.
  */
 function apart(db: Db, ps: Participant[]): (readonly [string, string])[] {
-  // `seenBy` once each (the same rule as `seeEachOther`), not `sees` for every pair: a draw holds up to 100 people.
+  // `seenBy` once each (exactly the people `sees` is true for), not `sees` for every pair: a draw holds up to 100 people.
   const people = ps.filter((p) => p.kind === 'person' && p.personId).flatMap((p) => {
     const who = getPerson(db, p.personId!);
     return who ? [{ id: p.id, personId: who.id, seen: seenBy(db, who) }] : [];

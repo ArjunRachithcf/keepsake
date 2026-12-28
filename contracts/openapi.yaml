@@ -2536,7 +2536,9 @@ components:
       additionalProperties: false
       required: [circle, place, note, people]
       properties:
-        circle: { $ref: '#/components/schemas/Id' }
+        circle:
+          $ref: '#/components/schemas/Id'
+          description: 'The home''s id. It need not be among `Household.circles`: a grown-up who shares another circle with someone of the home, and is not in it, reads where its parcels go but not the home. Name a parcel by its `place` and `people`, never by looking this id up.'
         place: { type: [string, 'null'] }
         note: { type: string }
         people: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'The people of that home the caller sees' }

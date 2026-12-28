@@ -300,19 +300,28 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - **Who joins a celebration.** A host adds only people they see (`celebrations.ts` `checkPeople`): someone unseen is
   refused as someone not in the household (400 `people_not_in_household`), on making and on changing it; whoever is in
   it already stays, seen or not (`keepUnseen`, 4.1b).
-- **Who is drawn together: people who see each other**, both ways (`circles.ts` `seeEachOther`), the plan's
-  recommended answer. A giver reads whom they drew, and after the reveal both read the pair, so each must see the other;
-  an admin sees everyone, but a giver who shares no circle with the admin does not see them. The draw's form
-  (`draws.ts` `checked`) takes as new people only people the host sees (anyone else: `draw_people_in_celebration`, as
-  for someone not in the celebration) and refuses one who does not see, and is not seen by, someone else in it the host
-  sees (400 `draw_people_apart`, naming nobody). People the host does not see, and people whose circles part them after
-  they joined, are kept apart when the names are drawn (`apart`): each such pair is an exclusion the drawing obeys but
-  nothing stores or shows. A draw those pairs make impossible (or guessable) while the host's own rules allow it is
-  refused with `draw_people_apart` (409), never with a rule of the host's that would not explain it. While everyone is in
-  one circle there are no such pairs. What this still tells a host: on the form, that the person they add shares no
-  circle with someone of the draw they see (the 400; adding and taking out people one by one, a host can find which two
-  of the people they see share no circle, a fact about people they see); when drawing, that some people of the draw do
-  not see each other, never who, nor how many (the 409).
+- **Who is drawn together: people who see each other**, both ways. This is not the plan's: the plan recommends only
+  that a host adds people they already see (its open question 1). It is the first of the two ways 4.1b left
+  open (above: a draw's people all see each other, or a narrow, documented grant), chosen here as the default because
+  it grants nothing beside `sees`, and it stands until the owner decides. A giver reads whom they drew, and after the
+  reveal both read the pair, so each must see the other; an admin sees everyone, but a giver who shares no circle with
+  the admin does not see them. **For the owner, before 4.2 lets circles be split:** with this default a family-wide
+  draw across two circles is refused on the form (400 `draw_people_apart`), on making it or adding to it, and a draw
+  made while everyone shared a circle is drawn as one draw per circle (each pair kept within a circle, `apart` below),
+  or refused (409) when a side is too small to draw on its own (or so small that each would know whom the others
+  drew). The alternative the owner may choose instead is the narrow grant: a giver reads the name of whom they drew
+  (nothing else of theirs: no person page, no list, no question form), so a draw may hold people of several circles.
+  Choosing it changes this ADR, `checked` and `apart`, and the receiver a giver reads (`receiver` null for someone
+  unseen, 4.1b above). The draw's form (`draws.ts` `checked`) takes as new people only people the host sees (anyone
+  else: `draw_people_in_celebration`, as for someone not in the celebration) and refuses one who does not see, and is
+  not seen by, someone else in it the host sees (400 `draw_people_apart`, naming nobody). People the host does not
+  see, and people whose circles part them after they joined, are kept apart when the names are drawn (`apart`): each
+  such pair is an exclusion the drawing obeys but nothing stores or shows. A draw those pairs make impossible (or
+  guessable) while the host's own rules allow it is refused with `draw_people_apart` (409), never with a rule of the
+  host's that would not explain it. While everyone is in one circle there are no such pairs. What this still tells a
+  host: on the form, that the person they add shares no circle with someone of the draw they see (the 400; adding and
+  taking out people one by one, a host can find which two of the people they see share no circle, a fact about people
+  they see); when drawing, that some people of the draw do not see each other, never who, nor how many (the 409).
 - **The form is checked as it was shown** (4.1b's open point). A kid of the draw the host does not see stays when "Kids
   draw too" goes off, on the form and when drawing (as someone who became a kid after the draw stays), and the most
   exclusions a draw takes (200) counts those the host sees; the ones kept unseen were counted when they were made, and a
@@ -351,7 +360,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   characters, a parcel note up to 300; the refusals have catalogue keys in English and French. The unnamed circle the
   migration made stays unnamed when its form sends back "Family" in any language. `Household.circles`, and
   `Household.parcels`: each home's note, its place and the people of it the caller sees, for a grown-up who shares a
-  circle with someone of it (being an admin is not enough; never a kid), the only answer that carries a note.
+  circle with someone of it (being an admin is not enough; never a kid), the only answer that carries a note. Its
+  `circle` is the home's id, which need not be among `Household.circles`: a grown-up who shares a kin circle with
+  someone of the home, and is not in it, reads where its parcels go but not the home, so a screen names a parcel by its
+  `place` and `people`, never by looking the id up.
   `Person.circles` (their circles the caller reads) and `Person.livesIn` (their home's place); a co-celebrant on a
   celebration's page has neither. No circle answer carries a parcel note.
 - **Answers.** With everyone in the one circle, every answer of the release before is the same but for the fields

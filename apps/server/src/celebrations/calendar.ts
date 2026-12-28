@@ -19,11 +19,8 @@ import { Refused } from '../errors';
 import { getPerson, type Person } from '../household/people';
 import { allCelebrations, peopleByCelebration, type Celebration } from './celebrations';
 import { languageOf, WORDS } from '../words';
-import { shownName } from './birthdays';
 import { addDays, atHour, occurrence, onYear } from './dates';
 import { asSeenBy, timeOn } from './days';
-import { seesCelebration } from './seen';
-import { seenBy } from '../household/circles';
 
 export interface FeedInput { celebrations: boolean; birthdays: boolean; giftDays: boolean }
 export interface CalendarEvent { uid: string; name: string; day: string; time: { from: string; to: string } | null; place: string | null; url: string | null; yearly?: boolean }
@@ -68,13 +65,10 @@ const addressOf = (origin: string, c: Celebration) => `${origin}/celebrations/${
 /**
  * What the view layer says of a celebration to the person whose link or file it is (ADR 0018, slice 4.1c): whether they
  * see it (celebrations/seen.ts), and its name as they read it (a birthday Keepsake names, only the people of it they
- * see). Left out, the same rule asked here, with the name as stored.
+ * see; view.ts `namingOf`). Always given, never worked out here: the name as stored (`shownName`) of two birthdays made
+ * one before circles parted them names people the reader may not see (review of 4.1c).
  */
 export interface Shown { sees: (c: Celebration) => boolean; name: (c: Celebration) => string }
-const asStored = (db: Db, me: Person): Shown => {
-  const seen = seenBy(db, me);
-  return { sees: (c) => seesCelebration(db, me, c, { seen }), name: (c) => shownName(db, c, languageOf(me.language)) };
-};
 /** Each time a celebration comes in the window, as this person knows it: the last year's, the next, and two after. */
 function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: string, shown: Shown): CalendarEvent[] {
   const seen = asSeenBy(db, c, me.id);
@@ -90,7 +84,7 @@ function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: stri
  * What a person's link shows now: of the celebrations they see (circles, ADR 0018), the birthdays and the ones they are
  * part of or host, each named as they read it.
  */
-export function feedEvents(db: Db, me: Person, today: string, origin: string, view: Shown = asStored(db, me)): CalendarEvent[] {
+export function feedEvents(db: Db, me: Person, today: string, origin: string, view: Shown): CalendarEvent[] {
   const f = feedOf(db, me.id);
   if (!f) return [];
   const people = peopleByCelebration(db);
@@ -104,7 +98,7 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string, vi
 }
 
 /** One celebration for a file: the next time it comes, or (one that comes every year) its own day, every year. */
-export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean, view: Shown = asStored(db, me)): CalendarEvent {
+export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean, view: Shown): CalendarEvent {
   const { on, day } = occurrence(asSeenBy(db, c, me.id), today);
   const every = yearly && c.recurrence === 'yearly';
   return { uid: `${c.id}-file`, name: view.name(c), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };

@@ -7,10 +7,10 @@
 // Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
 // `seenBy`; a receiver the giver does not see reads as someone who left), wishes.ts `canSee` (with `coCelebrant` given
 // the day), asking, ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c
-// behind who joins a celebration or a draw, who is drawn together (`seeEachOther`), the calendar feed, the morning's
-// reminders, member and guest names, the import's buyers, share links and a child's parents, with the circles API
-// (routes/circles.ts; `circlesSeenBy`, `parcelsFor`). With everyone in the one circle the migration made, every answer
-// is what it was, with the circles added (test/circles.contract.test.ts).
+// behind who joins a celebration or a draw, who is drawn together (draws.ts `checked`, `apart`), the calendar feed, the
+// morning's reminders, member and guest names, the import's buyers, share links and a child's parents, with the circles
+// API (routes/circles.ts; `circlesSeenBy`, `parcelsFor`). With everyone in the one circle the migration made, every
+// answer is what it was, with the circles added (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
@@ -118,14 +118,6 @@ export function seenBy(db: Db, viewer: Viewer): Set<string> {
 }
 
 /**
- * Whether two people see each other, both ways (slice 4.1c): who may be drawn together. A draw's pairs are read by the
- * giver and, once revealed, by both, so each must see the other (an admin sees everyone, but a giver must see the admin).
- */
-export function seeEachOther(db: Db, a: Pick<Person, 'id' | 'role'>, b: Pick<Person, 'id' | 'role'>): boolean {
-  return sees(db, a, b) && sees(db, b, a);
-}
-
-/**
  * A full list of people sent back by someone who was shown only the people they see (view.ts `people()`): the list as
  * sent, and the ones of `existing` they do not see, kept (review of 4.1b, 1). A celebration's or a draw's form sends its
  * people whole, so leaving out whom the viewer could not see would remove them. Adding someone unseen is refused where
@@ -205,12 +197,13 @@ export function parcelsFor(db: Db, viewer: Viewer): { circleId: string; place: s
   const together = new Set(db.selectDistinct({ id: other.personId }).from(t.circleMember).innerJoin(other, eq(other.circleId, t.circleMember.circleId))
     .where(eq(t.circleMember.personId, viewer.id)).all().map((r) => r.id));
   const out: { circleId: string; place: string | null; note: string; people: string[] }[] = [];
+  let seen: Set<string> | undefined;
   for (const home of allCircles(db).filter((c) => c.kind === 'home' && c.parcelNote)) {
     const members = membersOf(db, home.id).map((m) => m.personId);
     // Someone of the home shares a circle with the viewer: everyone the viewer shares a circle with, they see.
     if (!members.some((id) => together.has(id))) continue;
-    const seen = seenBy(db, viewer);
-    out.push({ circleId: home.id, place: home.place, note: home.parcelNote!, people: members.filter((id) => seen.has(id)) });
+    const sight = (seen ??= seenBy(db, viewer));
+    out.push({ circleId: home.id, place: home.place, note: home.parcelNote!, people: members.filter((id) => sight.has(id)) });
   }
   return out;
 }

@@ -1916,6 +1916,7 @@ export interface components {
         };
         /** @description A home's "Where parcels go", for a grown-up who may read it (ADR 0018) */
         Parcel: {
+            /** @description The home's id. It need not be among `Household.circles`: a grown-up who shares another circle with someone of the home, and is not in it, reads where its parcels go but not the home. Name a parcel by its `place` and `people`, never by looking this id up. */
             circle: components["schemas"]["Id"];
             place: string | null;
             note: string;
