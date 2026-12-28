@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { dateTime, day, dayMonthShort, mediumDate, money, setTimeZone, since, weekdayDate } from '../src/format';
 import { kidsDrawWords } from '../src/draw';
 import { groupWords } from '../src/gift';
-import { count, rowsLeftOut } from '../src/import';
+import { count, counted, rowsLeftOut } from '../src/import';
 import { move } from '../src/router';
 import { tabTitle } from '../src/ui';
 import { linkWords, passkeyName, signInWords } from '../src/pages/SignIn';
@@ -89,6 +89,12 @@ describe('the words that follow a state', () => {
     expect(kidsDrawWords(true, ['Mia'])).toBe('On: Mia draws a name as well.');
     expect(kidsDrawWords(true, ['Mia', 'Leo'])).toBe('On: Mia and Leo draw a name as well.');
     expect(kidsDrawWords(false, ['Mia'])).toBe('Off: only grown-ups draw names.');
+  });
+  it('says why rows were left out, or what an imported row lost, as a phrase after its count', () => {
+    expect(counted(['bought', 'bought', 'person_skipped', 'person_unmapped'], { bought: 'import.bought', person_skipped: 'import.personSkipped', person_unmapped: 'import.personUnmapped' }))
+      .toEqual(['2 already bought', '1 whose person is skipped', '1 whose name is not matched yet']);
+    expect(counted(['buyer_unknown'], { buyer_unknown: 'import.buyerUnknown' })).toEqual(['1 whose “Bought by” is nobody who could claim it (no claim made)']);
+    for (const k of Object.keys(en.messages).filter((x) => x.startsWith('import.'))) expect(en.messages[k as keyof typeof en.messages], k).not.toMatch(/\} with (already|their|whose|“)/);
   });
   it('counts rows, wishes and claims in the singular and the plural', () => {
     expect(rowsLeftOut(1)).toBe('1 row left out');

@@ -17,7 +17,7 @@ import { DaySection } from '../src/days';
 import { DrawCard, DrawForm, DrawRest } from '../src/draw';
 import { addDays, setDeviceZone, setTimeZone, today } from '../src/format';
 import { HouseholdContext } from '../src/household';
-import { setLocale, setReader } from '../src/i18n';
+import { LocaleProvider, setLocale, setReader } from '../src/i18n';
 import { LinksList, ShareLinks } from '../src/links';
 import { SHEET } from '../src/import';
 import { LANGUAGES } from '@keepsake/contracts';
@@ -122,9 +122,9 @@ const text = () => (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, 
  * A day asked about with one day to answer for: who said yes to it and who has not answered yet. The reader says yes or
  * is still to answer alongside two others, so the answers list them and "you" in one list.
  */
-const asked = (askedIds: string[], yes: string[], waiting: string[], canManage = false) => {
+const asked = (askedIds: string[], yes: string[], waiting: string[], canManage = false, maybe: string[] = []) => {
   const day = { id: 'd1', hidden: false, kids: true, open: true, askedBy: { id: 'p_robin', name: 'Robin' }, canManage, chosen: null, asked: askedIds, waiting,
-    reminded: false, answersFor: [], options: [{ id: 'o1', date: addDays(today(), 10), from: null, to: null, yes, maybe: [], no: [] }] } as unknown as DayPlan;
+    reminded: false, answersFor: [], options: [{ id: 'o1', date: addDays(today(), 10), from: null, to: null, yes, maybe, no: [] }] } as unknown as DayPlan;
   return { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: canManage, birthdays: [], ownDate: addDays(today(), 12), recurrence: 'once', people: askedIds, draw: null } as unknown as Celebration;
 };
 const answers = async (c: Celebration, hh: Household, see: string) => {
@@ -158,6 +158,24 @@ describe('hosting and admin in French (slice 2.4)', () => {
     expect(text()).toContain('Arrêter le lien pour « Marraine » ?');
     expect(text()).toContain('Ce que la personne avait seulement dit offrir redevient libre pour les autres.');
     expect(english()).toEqual([]);
+  });
+
+  it('a reset asked about says so in the language the reader switches to while it shows', async () => {
+    routes['/people/p_robin/passkeys/reset'] = { state: 'asked', waitsFor: 'a_day', notBefore: null, approvedBy: null };
+    // as in the app, whatever reads useLocale() under LocaleProvider draws again when the language changes
+    await show(h(LocaleProvider, null, h(HouseholdPage)));
+    await press(/^Réinitialiser les clés/);
+    await act(async () => { document.querySelector<HTMLButtonElement>('.btn-danger')!.click(); });
+    await wait();
+    expect(text()).toContain('Demandé : appuyez de nouveau sur Réinitialiser les clés dès demain');
+    try {
+      await act(async () => { await setLocale('en'); });
+      await wait();
+      expect(text()).toContain('Asked: press Reset passkeys again from tomorrow');
+      expect(text()).not.toContain('Demandé');
+    } finally {
+      await act(async () => { await setLocale('fr'); });
+    }
   });
 
   it('Family settings under an edge: inviting there, and no sign-in links', async () => {
@@ -253,6 +271,16 @@ describe('hosting and admin in French (slice 2.4)', () => {
       await answers(asked(['p_anne', 'p_robin', 'p_sam', 'p_leo'], ['p_robin'], ['p_leo', 'p_sam', 'p_anne']), household(), 'See the answers');
       expect(text()).toContain('Léo, Sam and you have not yet.');
     } finally { await setLocale('fr'); }
+  });
+
+  it('the reader\'s own maybe reads "peut-être pour vous" ("pour toi" to a kid), never "Vous peut-être"', async () => {
+    await answers(asked(['p_anne', 'p_robin', 'p_sam'], ['p_robin'], ['p_sam'], false, ['p_anne']), household(), 'Voir les réponses');
+    expect(text()).toContain('peut-être pour vous');
+    expect(text()).not.toMatch(/vous peut-être/i);
+    await answers(asked(['p_ada', 'p_robin', 'p_sam'], ['p_robin'], ['p_sam'], false, ['p_ada']), household(ada), 'Voir les réponses');
+    expect(text()).toContain('peut-être pour toi');
+    expect(text()).not.toMatch(/toi peut-être/i);
+    expect(formal()).toEqual([]);
   });
 
   it('a link whose opens are used up: "Son unique ouverture" for a link that opened once, not "Les 1 ouvertures"', async () => {

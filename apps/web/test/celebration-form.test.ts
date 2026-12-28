@@ -20,10 +20,12 @@ describe('a name that says a birthday, which Keepsake makes by itself', () => {
     for (const n of ['Robin’s birthday', 'Geburtstag von Ada', 'अदा का जन्मदिन', 'അദയുടെ പിറന്നാൾ']) expect(namesBirthday(n, family), n).toBe(true);
     expect(namesBirthday('Wedding anniversary', family)).toBe(false);
   });
-  it('French "anniversaire" only as one\'s own or of someone in the family: a wedding or the grandparents\' is made by hand', () => {
-    for (const n of ['Anniversaire de Léo', 'L’anniversaire d’Ada', 'anniversaire  de   robin et Ada', 'Mon anniversaire', 'Anniversaire de Le\u0301o']) expect(namesBirthday(n, family), n).toBe(true);
+  it('French "anniversaire" only as one person\'s own or of someone in the family: a wedding, a couple\'s ("notre") or the grandparents\' is made by hand', () => {
+    for (const n of ['Anniversaire de Léo', 'L’anniversaire d’Ada', 'anniversaire  de   robin et Ada', 'Mon anniversaire', 'Anniversaire de Le\u0301o',
+      'Mon anniversaire des 40 ans', 'Mon anniversaire dimanche', 'Son anniversaire de 10 ans', 'Ton anniversaire', 'Notre anniversaire commun']) expect(namesBirthday(n, family), n).toBe(true);
     for (const n of ['Anniversaire de mariage', 'anniversaire  de mariage', 'Anniversaire de noces', 'Anniversaire des grands-parents', 'Notre anniversaire de mariage',
-      'Anniversaire de mariage d’Anne et Robin', 'Anniversaire', 'Anniversaire de Mamie', 'Anniversaire d’Adam']) expect(namesBirthday(n, family), n).toBe(false);
+      'Anniversaire de mariage d’Anne et Robin', 'Anniversaire', 'Anniversaire de Mamie', 'Anniversaire d’Adam',
+      'Notre anniversaire', 'Leur anniversaire', 'Votre anniversaire', 'Mon anniversaire de mariage', 'Son anniversaire de rencontre', 'Mon anniversaire d’adoption']) expect(namesBirthday(n, family), n).toBe(false);
   });
   it('a name comes back each year however its accent is typed', () => {
     for (const n of ['Noël', 'Noe\u0308l', 'Pâques', 'Pa\u0302ques', 'Père Noël secret', 'Anniversaire de noces']) expect(isYearly(n), n).toBe(true);

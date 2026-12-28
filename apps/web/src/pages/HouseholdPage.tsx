@@ -20,7 +20,6 @@ import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 
-
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
@@ -77,8 +76,11 @@ export function HouseholdPage() {
   const freshly = useFreshSignIn();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
-  /** What appears under one person's row: their new sign-in link, or what a reset is waiting for. */
-  const [under, setUnder] = useState<{ person: string; link?: OneTimeLink; text?: string } | null>(null);
+  /**
+   * What appears under one person's row: their new sign-in link, or what a reset is waiting for. The note is written
+   * when it is drawn (`say`), so it follows the reader's language if they switch while it shows.
+   */
+  const [under, setUnder] = useState<{ person: string; link?: OneTimeLink; say?: () => string } | null>(null);
   const [birthday, setBirthday] = useState<Person | null>(null);
   const [child, setChild] = useState(false);
   const [name, setName] = useState('');
@@ -157,7 +159,10 @@ export function HouseholdPage() {
       if (!link) return;
       setUnder({ person: p.id, link });
       await reload();
-    } catch (e) { setUnder({ person: p.id, text: message(e) }); }
+    } catch (e) {
+      // message() leaves for the front door when the edge's session is gone (and says nothing): only a refusal is shown.
+      if (message(e)) setUnder({ person: p.id, say: () => message(e) });
+    }
   };
   const cancelInvite = async (p: Person) => {
     if (!(await ask({ title: t('signInLink.cancelTitle', { name: p.name }), body: t('household.cancelBody', { name: p.name }), confirm: t('signInLink.cancelYes'), dismiss: t('signInLink.keepIt'), destructive: true }))) return;
@@ -177,10 +182,10 @@ export function HouseholdPage() {
       setUnder(null);
       const r = await api<PasskeyReset>(`/people/${p.id}/passkeys/reset`, { method: 'POST' });
       if (r.state === 'done') { setUnder({ person: p.id, link: await api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }) }); return; }
-      const from = { when: r.notBefore ? 'at' : 'tomorrow', from: r.notBefore ? dateTime(r.notBefore) : '', name: p.name };
-      setUnder({ person: p.id, text: r.waitsFor === 'an_hour'
-        ? t('household.resetApproved', { ...from, admin: r.approvedBy?.name ?? t('household.anotherAdmin') })
-        : t('household.resetAsked', from) });
+      const from = () => ({ when: r.notBefore ? 'at' : 'tomorrow', from: r.notBefore ? dateTime(r.notBefore) : '', name: p.name });
+      setUnder({ person: p.id, say: r.waitsFor === 'an_hour'
+        ? () => t('household.resetApproved', { ...from(), admin: r.approvedBy?.name ?? t('household.anotherAdmin') })
+        : () => t('household.resetAsked', from()) });
     });
   };
 
@@ -297,8 +302,8 @@ export function HouseholdPage() {
                   <MadeLink key={`${p.id}-link`} indented title={t('signInLink.title', { name: p.name })} url={under.link.url}>
                     <p>{t('household.linkSend', { name: p.name, date: weekdayDate(under.link.expiresAt) })}</p>
                   </MadeLink>
-                ) : under?.person === p.id && under.text ? (
-                  <li key={`${p.id}-asked`} className="ks-made is-indented" role="status"><p>{under.text}</p></li>
+                ) : under?.person === p.id && under.say ? (
+                  <li key={`${p.id}-asked`} className="ks-made is-indented" role="status"><p>{under.say()}</p></li>
                 ) : null,
               ];
             })}

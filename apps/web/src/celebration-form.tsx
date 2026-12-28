@@ -30,14 +30,19 @@ const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' 
 export const isYearly = (name: string) => YEARLY.test(plain(name));
 /** Words that only ever say "birthday". */
 const BIRTHDAY = /birthday|geburtstag|जन्मदिन|പിറന്നാൾ/u;
-/** French "mon anniversaire", "notre anniversaire": one's own, unless a "de …" says what of ("notre anniversaire de mariage"). */
-const OWN_ANNIVERSAIRE = /(?:^|[\s'’])(?:mon|ton|son|notre|votre|leur) anniversaire(?! d)/u;
+/**
+ * French "mon anniversaire", "ton", "son": one person's own, unless what follows says it is a couple's ("mon anniversaire
+ * de mariage", "de rencontre"). "Notre", "votre" and "leur anniversaire" are how a couple names its wedding anniversary,
+ * so they are made by hand, except the shared birthday's own name, "notre anniversaire commun" (the server's words.ts).
+ */
+const OWN_ANNIVERSAIRE = /(?:^|[\s'’])(?:(?:mon|ton|son) anniversaire(?! (?:de |d['’] ?|des )(?:mariage|noces|rencontre|fian[cç]ailles|pacs|couple|union|adoption))|notre anniversaire commun)/u;
 /** French "anniversaire de …", "anniversaire d’…": what follows says whose or what of. */
 const ANNIVERSAIRE_OF = /anniversaire (?:de |d['’] ?)(.+)/u;
 /**
  * A name that says it is someone's birthday, which Keepsake makes by itself. French "anniversaire" is a wedding
- * anniversary too ("anniversaire de mariage", "de noces", "des grands-parents"): it says a birthday only as one's own or
- * followed by the name of someone in the family ("Anniversaire de Léo").
+ * anniversary too ("anniversaire de mariage", "de noces", "des grands-parents", "notre anniversaire"): it says a birthday
+ * only as one person's own ("mon anniversaire", never "notre") or followed by the name of someone in the family
+ * ("Anniversaire de Léo").
  */
 export function namesBirthday(name: string, family: readonly string[]): boolean {
   const n = plain(name);
