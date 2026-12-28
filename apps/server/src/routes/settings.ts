@@ -1,6 +1,7 @@
 // A person's own settings (slice 0.2; spec §11–13): the language they read, their time zone, the currency they read
-// amounts in, night pushes and a parent's notices about their kids. Everyone reads and changes their own; whoever keeps
-// someone (a kid's parents) changes theirs. Each setting is used from the slice that needs it.
+// amounts in, night pushes, a parent's notices about their kids and whether others read their age (slice 4.3). Everyone
+// reads and changes their own; whoever keeps someone (a kid's parents) changes theirs. Each setting is used from the
+// slice that needs it.
 import type { Data } from '../data';
 import type { Router } from '../router';
 import { settingsPatch } from '../validate';

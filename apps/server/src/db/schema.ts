@@ -43,7 +43,10 @@ export const person = sqliteTable('person', {
   timeZoneAuto: integer('time_zone_auto').notNull().default(1),
   /** The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. */
   currency: text('currency'),
-  /** Whether others see their age beside their birthday (ADR 0018, slice 4.3; set on "About you", 4.8): on by default. */
+  /**
+   * Whether others read the year of their birthday, and so their age (ADR 0018, slice 4.3; set beside the birthday, on
+   * "About you" from 4.8): on by default. The person and whoever keeps them read it either way.
+   */
   showAge: integer('show_age').notNull().default(1),
   /** Whether immediate pushes reach them between 21:00 and 08:00 their time (ADR 0017, quiet nights): off by default. */
   nightPush: integer('night_push').notNull().default(0),
@@ -410,6 +413,8 @@ export const AUDIT_ACTIONS = [
   'price_relabelled', 'odd_prices_checked',
   // A celebration's own zone changed while a time was chosen or asked about (slice 3.8): the moment it names moved.
   'celebration_zone_changed',
+  // A kid changed whether others read their age (slice 4.3, ADR 0018 "parents told"): 4.6's `kid_did` points at it.
+  'show_age_kid_changed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

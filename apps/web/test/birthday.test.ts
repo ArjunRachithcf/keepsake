@@ -11,17 +11,24 @@ describe('a birthday', () => {
     expect(read('29', '2', '1984')).toEqual({ birthday: '1984-02-29' });
     expect(read('25', '12', '2026')).toEqual({ birthday: '2026-12-25' });
   });
+  it('or a day and a month alone: the year is optional (slice 4.3)', () => {
+    expect(read('9', '5', '')).toEqual({ birthday: '05-09' });
+    expect(read('9', '5', ' ')).toEqual({ birthday: '05-09' });
+    expect(read('29', '2', '')).toEqual({ birthday: '02-29' });
+    expect(read('31', '12', '')).toEqual({ birthday: '12-31' });
+  });
   it('says what is wrong in plain words', () => {
     expect(read('', '5', '2018')).toEqual({ error: 'Choose the day and the month.' });
-    expect(read('9', '5', ' ')).toEqual({ error: 'Write the year too.' });
+    expect(read('30', '2', '')).toEqual({ error: 'February has only 29 days.' });
+    expect(read('31', '4', '')).toEqual({ error: 'April has only 30 days.' });
     expect(read('9', '5', '85')).toEqual({ error: expect.stringContaining('four digits') });
     expect(read('29', '2', '1985')).toEqual({ error: 'February 1985 has only 28 days.' });
     expect(read('31', '4', '1985')).toEqual({ error: 'April 1985 has only 30 days.' });
     expect(read('26', '12', '2026')).toEqual({ error: expect.stringContaining('not come yet') });
   });
-  it('is asked for until it is whole', () => {
+  it('is asked for until it is set, with or without its year', () => {
     const of = (birthday: string | null) => needsBirthday({ birthday } as Parameters<typeof needsBirthday>[0]);
-    expect([of(null), of('03-12'), of('1985-03-12')]).toEqual([true, true, false]);
+    expect([of(null), of('03-12'), of('1985-03-12')]).toEqual([true, false, false]);
   });
   it('is written with its year only when it is known', () => {
     expect([birthdayText('1985-03-12'), birthdayText('03-12')]).toEqual(['12 March 1985', '12 March']);

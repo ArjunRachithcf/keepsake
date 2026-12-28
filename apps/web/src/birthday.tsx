@@ -1,22 +1,30 @@
-// A birthday (ADR 0007): the day, the month and the year. Saving it makes their yearly celebration.
-// Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948.
+// A birthday (ADR 0007): the day, the month and, if they like, the year (slice 4.3). Saving it makes their yearly
+// celebration. Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948. With a
+// year, a switch says whether the family reads the age they turn (`showAge`, on by default).
 import { useEffect, useId, useState } from 'react';
 import { api, keepFailure, message, type Failure, type Person } from './api';
 import { monthNames, houseToday } from './format';
 import { useHousehold } from './household';
-import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
+import { Field, Notice, Switch, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
 import { toast } from './toast';
 import { choosePersonLanguage, t, useLocale } from './i18n';
 import { AuthFoot } from './language-pick';
 
-/** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not, in the page's language. */
+/**
+ * What the three boxes say as the API's birthday (YYYY-MM-DD; MM-DD when the year is left empty, slice 4.3), or why
+ * not, in the page's language.
+ */
 export function readBirthday(day: string, month: string, year: string, now = houseToday()): { birthday: string } | { error: string } {
   if (!day || !month) return { error: t('birthdayForm.dayMonth') };
-  if (!year.trim()) return { error: t('birthdayForm.yearToo') };
   const y = year.trim();
-  if (!/^(19|20)\d{2}$/.test(y)) return { error: t('birthdayForm.fourDigits') };
   const md = `${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  if (!y) {
+    // without a year, any day a year has: 29 February too
+    const most = new Date(Date.UTC(2000, Number(month), 0)).getUTCDate();
+    return Number(day) > most ? { error: t('birthdayForm.shortMonthAny', { month: monthNames()[Number(month) - 1]!, days: most }) } : { birthday: md };
+  }
+  if (!/^(19|20)\d{2}$/.test(y)) return { error: t('birthdayForm.fourDigits') };
   const last = new Date(Date.UTC(Number(y), Number(month), 0)).getUTCDate();
   // the year as written, never a number the language would group ("1,985")
   if (Number(day) > last) return { error: t('birthdayForm.shortMonth', { month: monthNames()[Number(month) - 1]!, year: y, days: last }) };
@@ -59,7 +67,9 @@ export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChang
 }
 
 /** Theirs to set, or for a kid their parents' too, signed in or not (`setsBirthday`: the server decides). `save` is the
- *  button's words, "Save" when not given. */
+ *  button's words, "Save" when not given. With a year written, whether the family reads the age (slice 4.3): hiding it is
+ *  saved before the birthday, so a year that is to stay hidden is never shown, not even for a moment; showing it after,
+ *  so a birthday that fails to save leaves the old year hidden still. */
 export function BirthdayForm({ person, onDone, save: saveWord }: { person: Person; onDone: () => void; save?: string }) {
   useLocale();
   const { me, reload } = useHousehold();
@@ -67,15 +77,23 @@ export function BirthdayForm({ person, onDone, save: saveWord }: { person: Perso
   const [boxes, setBoxes] = useState<Boxes>({
     day: was ? String(Number(was.slice(-2))) : '', month: was ? String(Number(was.slice(-5, -3))) : '', year: was?.length === 10 ? was.slice(0, 4) : '',
   });
+  // shown unless they hid it; the server sends it to whoever may change it (the person, their keepers)
+  const shown = person.showAge ?? true;
+  const [showAge, setShowAge] = useState(shown);
   // what went wrong, written when shown so a change of language rewrites it: the boxes as they were sent, or the save's failure
   const [error, setError] = useState<{ boxes: Boxes } | Failure | null>(null);
   const [busy, guard] = useBusy();
   const self = person.id === me.id;
+  const withYear = boxes.year.trim() !== '';
   const put = async (birthday: string) => {
     if (!guard.start()) return;
     setError(null);
-    try { await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') }); }
-    catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
+    try {
+      const age = withYear && showAge !== shown ? () => api(self ? '/me/settings' : `/people/${person.id}/settings`, { method: 'PATCH', body: { showAge } }) : null;
+      // hidden before the year is saved, shown only after: whichever call fails, the year is never shown unasked
+      if (age && !showAge) await age();
+      await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); if (age && showAge) await age(); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') });
+    } catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,14 +103,18 @@ export function BirthdayForm({ person, onDone, save: saveWord }: { person: Perso
   return (
     <form className="ks-birthday-form" onSubmit={save} noValidate>
       <BirthdayBoxes value={boxes} onChange={setBoxes} hint={t(self ? 'birthdayForm.hintSelf' : 'birthdayForm.hintOther')} />
+      {withYear && (
+        <Switch label={self ? t('birthdayForm.showAgeSelf') : t('birthdayForm.showAgeOther', { name: person.name })} checked={showAge} onChange={setShowAge}
+          hint={self ? t(showAge ? 'birthdayForm.ageShownSelf' : 'birthdayForm.ageHiddenSelf') : t(showAge ? 'birthdayForm.ageShownOther' : 'birthdayForm.ageHiddenOther', { name: person.name })} />
+      )}
       {error && <Notice kind="error">{'boxes' in error ? mistake(error.boxes) : message(error.e)}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{saveWord ?? t('birthdayForm.save')}</button>
     </form>
   );
 }
 
-/** A birthday still to be set, or one from before without its year. */
-export const needsBirthday = (p: Person) => p.birthday?.length !== 10;
+/** A birthday still to be set: one without its year is a birthday (the year is optional, slice 4.3). */
+export const needsBirthday = (p: Person) => !p.birthday;
 
 /** Before anything else, once: the last step of signing up, and for someone who was here before it was asked. */
 export function AskBirthday({ onSignOut }: { onSignOut?: () => void }) {

@@ -318,13 +318,13 @@ export function nullableZone(b: Body, key: Field): string | null | undefined {
 }
 
 /** A person's settings to change (SettingsPatch, slice 0.2): only the fields given. */
-export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean } {
-  const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices']);
+export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean; showAge?: boolean } {
+  const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices', 'showAge']);
   const out: ReturnType<typeof settingsPatch> = {};
   if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one_of_or_null', LANGUAGES);
   if (b.timeZone !== undefined) out.timeZone = nullableZone(b, 'timeZone');
   if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'currency_or_null');
-  for (const k of ['timeZoneAuto', 'nightPush', 'kidNotices'] as const) {
+  for (const k of ['timeZoneAuto', 'nightPush', 'kidNotices', 'showAge'] as const) {
     const v = bool(b, k);
     if (v !== undefined) out[k] = v;
   }

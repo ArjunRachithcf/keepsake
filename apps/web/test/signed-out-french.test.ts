@@ -186,7 +186,7 @@ describe('the pages before an account in French (slice 2.2)', () => {
     expect(document.title).toBe('Votre anniversaire · Keepsake');
     expect(text()).toContain('Vous n’êtes pas Ada');
     expect(english()).toEqual([]);
-    for (const [d, m, y, said] of [['', '', '', 'Choisissez le jour et le mois.'], ['9', '5', '', 'Écrivez aussi l’année.'], ['9', '5', '85', 'Écrivez l’année en quatre chiffres, par exemple 1985.'],
+    for (const [d, m, y, said] of [['', '', '', 'Choisissez le jour et le mois.'], ['31', '4', '', 'Il n’y a que 30 jours en avril.'], ['9', '5', '85', 'Écrivez l’année en quatre chiffres, par exemple 1985.'],
       ['30', '2', '1985', 'Il n’y a que 28 jours en février 1985.'], ['9', '5', '2099', 'Ce jour n’est pas encore arrivé\u00a0: vérifiez l’année.']]) {
       await choose(d!, m!, y!);
       expect(document.querySelector('.notice-error')?.textContent).toBe(said);
@@ -200,8 +200,14 @@ describe('the pages before an account in French (slice 2.2)', () => {
     expect(document.querySelector('h1')?.textContent).toBe('Quelle est ta date de naissance, Ada\u00a0?');
     expect(text()).toContain('l’âge que tu fêtes');
     expect(text()).toContain('Tu n’es pas Ada');
+    // the year is optional (slice 4.3); with one, the switch says who sees it, to a kid as a kid
+    await choose('9', '5', '2016');
+    expect(text()).toContain('Montrer mon âge');
+    await act(async () => { document.querySelector<HTMLInputElement>('[role="switch"]')!.click(); });
+    expect(text()).toContain('L’année reste entre toi et les grands qui s’occupent de ta liste.');
+    answer = () => ({ status: 400, body: { error: 'birthday: a day, YYYY-MM-DD, or MM-DD without the year', code: 'birthday_date' } });
     await choose('9', '5', '');
-    expect(document.querySelector('.notice-error')?.textContent).toBe('Écris aussi l’année.');
+    expect(document.querySelector('.notice-error')?.textContent).toBe('Choisis le jour et le mois. L’année est facultative.');
     expect(english()).toEqual([]);
   });
 
@@ -210,6 +216,7 @@ describe('the pages before an account in French (slice 2.2)', () => {
       ['offline', fr.messages['error.unreachable']],
       [{ status: 400, body: { error: 'birthday: a day that has come', code: 'birthday_has_come' } }, fr.messages['refusal.birthday_has_come']],
       [{ status: 400, body: { error: 'birthday: a whole date, YYYY-MM-DD', code: 'birthday_whole_date' } }, fr.messages['refusal.birthday_whole_date']],
+      [{ status: 400, body: { error: 'birthday: a day, YYYY-MM-DD, or MM-DD without the year', code: 'birthday_date' } }, fr.messages['refusal.birthday_date']],
       // the session ended meanwhile, standalone (the server's signed_out) and under HomersLab (the edge's redirect), and
       // the person was removed meanwhile (second review of slice 2.2)
       [{ status: 401, body: { error: 'sign in required', code: 'signed_out' } }, fr.messages['refusal.signed_out']],

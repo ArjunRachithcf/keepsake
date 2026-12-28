@@ -81,8 +81,156 @@ describe('setting a birthday', () => {
   });
 
   it('only days that exist and have come', async () => {
-    for (const b of ['1985-02-29', '02-30', '13-01', '2026-11-27', '1850-01-01', '85-03-12', '03-12', '', 5, null, undefined]) expect((await set('p_robin', 'p_robin', b)).statusCode, String(b)).toBe(400);
+    for (const b of ['1985-02-29', '02-30', '13-01', '00-12', '04-31', '3-12', '0312', '--03-12', '2026-11-27', '1850-01-01', '85-03-12', '', 5, null, undefined]) {
+      const r = await set('p_robin', 'p_robin', b);
+      expect(r.statusCode, String(b)).toBe(400);
+      if (typeof b === 'string' && b !== '2026-11-27') expect(r.json().code, b).toBe('birthday_date');
+    }
     expect(rows('p_robin')).toEqual([]);
+  });
+});
+
+describe('the year is optional (slice 4.3)', () => {
+  it('a day and a month alone make the birthday, with no age', async () => {
+    const r = await set('p_robin', 'p_robin', '03-12');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ id: 'p_robin', birthday: '03-12' });
+    expect(rows('p_robin')).toMatchObject([{ birthYear: null, recurrence: 'yearly' }]);
+    expect(await celebration('p_robin')).toMatchObject({ name: 'Robin’s birthday', nextDate: '2027-03-12', birthdays: [{ personId: 'p_robin', turns: null }] });
+  });
+
+  it('a day without its year drops the year known before, and the whole date brings it back, on the one celebration', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    const id = rows('p_robin')[0]!.id;
+    expect((await set('p_robin', 'p_robin', '03-12')).json().birthday).toBe('03-12');
+    expect(await celebration('p_robin')).toMatchObject({ id, birthdays: [{ turns: null }] });
+    await set('p_robin', 'p_robin', '04-02');
+    expect(await celebration('p_robin')).toMatchObject({ id, nextDate: '2027-04-02', birthdays: [{ turns: null }] });
+    expect((await set('p_robin', 'p_robin', '1985-04-02')).json().birthday).toBe('1985-04-02');
+    expect(await celebration('p_robin')).toMatchObject({ id, birthdays: [{ turns: 42 }] });
+    expect(rows('p_robin').map((c) => c.id)).toEqual([id]);
+  });
+
+  it('29 February without a year is a day, and comes on the 28th in other years', async () => {
+    expect((await set('p_robin', 'p_robin', '02-29')).statusCode).toBe(200);
+    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-02-28', birthdays: [{ turns: null }] });
+    expect(await birthday('p_robin')).toBe('02-29');
+  });
+
+  it('a kid\'s parent sets one without the year, and a child is added with none', async () => {
+    expect((await set('p_sam', 'p_mia', '05-09')).json().birthday).toBe('05-09');
+    const r = await send('p_robin', 'POST', '/children', { name: 'Nora', birthday: '06-04', guardian: true });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().birthday).toBe('06-04');
+  });
+});
+
+describe('whether others read the age (slice 4.3)', () => {
+  const as = async (who: string, of: string) => {
+    const person = (await send(who, 'GET', `/people/${of}`)).json().person;
+    const id = rows(of)[0]!.id;
+    const one = (await send(who, 'GET', `/celebrations/${id}`)).json().celebration;
+    const list = (await send(who, 'GET', '/celebrations')).json() as Record<'upcoming' | 'past', { id: string; birthdays: unknown[] }[]>;
+    const listed = [...list.upcoming, ...list.past].find((c) => c.id === id);
+    const inHousehold = ((await send(who, 'GET', '/household')).json().people as { id: string; birthday: string }[]).find((p) => p.id === of);
+    // the same everywhere the person or their birthday shows
+    expect(inHousehold?.birthday, `${who} reads ${of} in the household`).toBe(person.birthday);
+    expect(listed?.birthdays, `${who} reads ${of}'s birthday in the list`).toEqual(one.birthdays);
+    return { birthday: person.birthday as string, turns: one.birthdays.find((b: { personId: string }) => b.personId === of).turns as number | null, showAge: person.showAge as boolean | undefined };
+  };
+
+  it('on by default: everyone reads the year and the age', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    for (const who of ['p_robin', 'p_sam', 'p_alex', 'p_mia']) expect(await as(who, 'p_robin'), who).toMatchObject({ birthday: '1985-03-12', turns: 42 });
+    expect((await as('p_robin', 'p_robin')).showAge).toBe(true);
+  });
+
+  it('off: the person reads the whole date and their age, everyone else (an admin too) the day alone and no age', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    expect((await send('p_robin', 'PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+    expect(await as('p_robin', 'p_robin')).toEqual({ birthday: '1985-03-12', turns: 42, showAge: false });
+    for (const who of ['p_sam', 'p_mia']) expect(await as(who, 'p_robin'), who).toEqual({ birthday: '03-12', turns: null, showAge: undefined });
+    // an admin reads whether it is shown (as the person's other settings), never the year
+    expect(await as('p_alex', 'p_robin')).toEqual({ birthday: '03-12', turns: null, showAge: false });
+    // still kept: shown again, it is all there
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: true });
+    expect(await as('p_sam', 'p_robin')).toMatchObject({ birthday: '1985-03-12', turns: 42 });
+  });
+
+  it('a kid\'s: the kid and the kid\'s parents read it whole; the admins only when they keep the kid', async () => {
+    await set('p_sam', 'p_mia', '2018-05-09');
+    await set('p_alex', 'p_leo', '2019-07-01');
+    expect((await send('p_sam', 'PATCH', '/people/p_mia/settings', { showAge: false })).statusCode).toBe(200);
+    expect((await send('p_leo', 'PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+    for (const who of ['p_mia', 'p_sam']) expect(await as(who, 'p_mia'), who).toMatchObject({ birthday: '2018-05-09', turns: 9 });
+    for (const who of ['p_alex', 'p_robin', 'p_leo']) expect(await as(who, 'p_mia'), who).toMatchObject({ birthday: '05-09', turns: null });
+    // nobody is set for Leo, so the admins keep him
+    for (const who of ['p_leo', 'p_alex']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '2019-07-01', turns: 8 });
+    for (const who of ['p_sam', 'p_robin', 'p_mia']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '07-01', turns: null });
+  });
+
+  // Review of 4.3: a birthday's first date is the birthdate when it is set within a year of it, and a celebration made by
+  // hand keeps the year typed; neither may reach anyone who does not read the year.
+  const dates = async (who: string, id: string) => {
+    const one = (await send(who, 'GET', `/celebrations/${id}`)).json().celebration as { date: string; nextDate: string };
+    const list = (await send(who, 'GET', '/celebrations')).json() as Record<'upcoming' | 'past', { id: string; date: string }[]>;
+    return { date: one.date, nextDate: one.nextDate, listed: [...list.upcoming, ...list.past].find((c) => c.id === id)?.date };
+  };
+  it('a baby\'s first date is the birthdate: hidden, the others read the last time its day came, as for anyone born on it', async () => {
+    const r = await send('p_sam', 'POST', '/children', { name: 'Nora', birthday: '2026-01-15', guardian: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const nora = r.json().id as string;
+    const id = rows(nora)[0]!.id;
+    expect(rows(nora)[0]!.date).toBe('2026-01-15');
+    expect(await dates('p_robin', id)).toEqual({ date: '2026-01-15', nextDate: '2027-01-15', listed: '2026-01-15' });
+    expect((await send('p_sam', 'PATCH', `/people/${nora}/settings`, { showAge: false })).statusCode).toBe(200);
+    // 15 January 2026 is the last time that day came for anyone born on it, in whatever year
+    for (const who of ['p_robin', 'p_alex']) expect(await dates(who, id), who).toEqual({ date: '2026-01-15', nextDate: '2027-01-15', listed: '2026-01-15' });
+    db.update(t.celebration).set({ date: '2019-01-15' }).where(eq(t.celebration.id, id)).run();
+    for (const who of ['p_robin', 'p_alex']) expect(await dates(who, id), who).toEqual({ date: '2026-01-15', nextDate: '2027-01-15', listed: '2026-01-15' });
+    expect(await dates('p_sam', id)).toMatchObject({ date: '2019-01-15' });
+  });
+
+  it('one made by hand on the birthdate keeps its year from the others once hidden, in the list too', async () => {
+    const made = await send('p_robin', 'POST', '/celebrations', { name: 'My birthday', date: '1985-03-12', poster: 'pine', recurrence: 'yearly', people: ['p_robin'] });
+    const id = made.json().id as string;
+    await set('p_robin', 'p_robin', '1985-03-12');
+    expect(rows('p_robin')[0]!.id).toBe(id);
+    expect(rows('p_robin')[0]!.date).toBe('1985-03-12');
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: false });
+    for (const who of ['p_sam', 'p_alex', 'p_mia']) {
+      expect(await dates(who, id), who).toEqual({ date: '2026-03-12', nextDate: '2027-03-12', listed: '2026-03-12' });
+      expect((await send(who, 'GET', '/celebrations')).body, who).not.toContain('1985');
+    }
+    expect(await dates('p_robin', id)).toMatchObject({ date: '1985-03-12' });
+  });
+
+  it('29 February hidden: dated by the last 29 February, which says nothing of the year either', async () => {
+    const made = await send('p_robin', 'POST', '/celebrations', { name: 'My birthday', date: '1984-02-29', poster: 'pine', recurrence: 'yearly', people: ['p_robin'] });
+    const id = made.json().id as string;
+    await set('p_robin', 'p_robin', '1984-02-29');
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: false });
+    expect(await dates('p_sam', id)).toEqual({ date: '2024-02-29', nextDate: '2027-02-28', listed: '2024-02-29' });
+  });
+
+  // Second review of 4.3: the web finds the birthday itself through the first date when it was celebrated earlier (its
+  // next own day is then already next year's), so a hidden year's stand-in must still be a first date, not the next return.
+  it('celebrated earlier, a birthday made one with someone who hides their age is still dated on or before today', async () => {
+    await set('p_robin', 'p_robin', '1985-11-26');
+    await set('p_sam', 'p_sam', '1971-11-26');
+    const id = rows('p_robin')[0]!.id;
+    const sams = rows('p_sam')[0]!.id;
+    for (const who of ['p_robin', 'p_sam']) expect((await send(who, 'POST', `/celebrations/${id}/merge`, { with: sams })).statusCode).toBe(200);
+    expect(rows('p_sam')[0]!.mergedInto).toBe(id);
+    db.update(t.celebration).set({ date: '1971-11-26', movedFor: '2026-11-26', movedTo: '2026-11-20' }).where(eq(t.celebration.id, id)).run();
+    expect((await send('p_sam', 'PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+    for (const who of ['p_robin', 'p_alex', 'p_mia']) {
+      const c = (await send(who, 'GET', `/celebrations/${id}`)).json().celebration as { date: string; ownDate: string };
+      // its next own day is a year on, and its first date is today's, as the web's `isBirthdayToday` needs it
+      expect(c, who).toMatchObject({ ownDate: '2027-11-26', date: '2026-11-26' });
+      expect(JSON.stringify(c), who).not.toContain('1971');
+    }
+    expect((await send('p_sam', 'GET', `/celebrations/${id}`)).json().celebration).toMatchObject({ ownDate: '2027-11-26', date: '1971-11-26' });
   });
 });
 

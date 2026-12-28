@@ -90,7 +90,9 @@ export const REFUSALS = {
   people_at_least_one: 'people: at least one person',
   people_not_in_household: 'people: someone is not in the household',
   birthdate_theirs: 'only they set their own birthdate',
+  // no longer sent since the year became optional (slice 4.3): kept, as a code is never reused and a cached page knows it
   birthday_whole_date: 'birthday: a whole date, YYYY-MM-DD',
+  birthday_date: 'birthday: a day, YYYY-MM-DD, or MM-DD without the year',
   birthday_has_come: 'birthday: a day that has come',
   birthday_day_theirs: 'its day is their birthdate, which only they change',
   birthday_not_removed: 'a birthday is not removed: it goes when they leave the household',
@@ -254,7 +256,7 @@ export const FIELDS = [
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url', 'id',
-  'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
+  'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'showAge', 'placeName',
   'hidden', 'kids',
   'kind', 'autoJoin', 'parcelNote', 'members',
   'word',
