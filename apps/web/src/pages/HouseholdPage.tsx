@@ -126,10 +126,16 @@ export function HouseholdPage() {
 
   /**
    * A kid's parents, one tick at a time (slice 1.4): asked first, then "Saved." (parents.tsx, which the kid's page uses
-   * too, slice 4.4).
+   * too, slice 4.4). A no leaves the page as it was: no reload, and an error already said stays said.
    */
   const tick = useParentTick();
-  const tickParent = (kid: Person, g: Person, on: boolean) => void run(() => tick(kid, g, on));
+  const tickParent = (kid: Person, g: Person, on: boolean) => void (async () => {
+    try {
+      if (!(await tick(kid, g, on))) return;
+      setError(null);
+      await reload();
+    } catch (e) { setError(message(e)); }
+  })();
 
   /** A one-time sign-in link; with one waiting, the new one ends it. */
   const invite = async (p: Person) => {

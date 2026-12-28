@@ -16,6 +16,7 @@ import { HouseholdPage, personSummary } from '../src/pages/HouseholdPage';
 import { Person } from '../src/pages/Person';
 import { grownUpWay } from '../src/someone';
 import { ConfirmHost } from '../src/ui';
+import { all } from './css-rules';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -102,6 +103,16 @@ describe('the chooser', () => {
       { tag: 'DIV', title: 'A grown-up who signs in', sub: 'Only admins add grown-ups. Ask Anne.' },
     ]);
     expect(chooser()!.querySelector('.is-off button, .is-off a')).toBeNull();
+  });
+
+  it('a choice without a press does not look like one: no key\'s fill, a hairline, the reason muted', () => {
+    const off = all.filter((r) => !r.at.length && r.sel === '.ks-ask .is-off').map((r) => r.body).join(';');
+    expect(off).toMatch(/background:\s*none/);
+    expect(off).toMatch(/border:\s*1px solid var\(--k-rule\)/);
+    expect(off).toMatch(/color:\s*var\(--k-mute\)/);
+    // the same size as the pressable choices: the hairline comes out of the padding
+    expect(off).toMatch(/padding:\s*13px 15px/);
+    expect(all.find((r) => r.sel === '.ks-ask .is-off b')?.body).toMatch(/color:\s*var\(--k-ink\)/);
   });
 
   it('under HomersLab: the edge\'s invitation in a new tab for an admin, in their language; else why, naming the edge', async () => {
@@ -276,6 +287,8 @@ describe('What {name} sees', () => {
     await show(household(anne), h(Person, { id: 'p_mia' }));
     expect(group()!.querySelector('h2')!.textContent).toBe('What Mia sees');
     expect(rowsOf()).toEqual(['Sees2 people: Anne and Léo', 'LanguageFrançais', 'Time zoneTokyo', 'Prices inJPY']);
+    // the language's own name is marked as that language, so a screen reader says it as written
+    expect([...group()!.querySelectorAll('[lang]')].map((x) => [x.getAttribute('lang'), x.textContent])).toEqual([['fr', 'Français']]);
     expect(plain(group()!.querySelector('.group-foot')!.textContent)).toBe('A summary in words, not Mia’s screen. Around a celebration they share with people outside their circles, they also read those people’s wishes for it.');
   });
 
@@ -283,6 +296,8 @@ describe('What {name} sees', () => {
     routes['/people/p_robin'] = { person: robin, shareUntil: null, reminder: null, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false };
     await show(household(anne), h(Person, { id: 'p_robin' }));
     expect(rowsOf()).toEqual(['Sees2 people: Anne and Ada', 'Lives inReykjavík', 'LanguageNot chosen yet', 'Time zoneThe family’s: Zurich', 'Prices inThe family’s: CHF']);
+    // "Not chosen yet" is the page's own language: no lang of its own
+    expect(group()!.querySelector('[lang]')).toBeNull();
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     routes['/people/p_leo'] = { person: { ...leo, role: 'admin' }, shareUntil: null, reminder: null, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false };
     await show(household(anne, everyone.map((p) => (p.id === 'p_leo' ? { ...leo, role: 'admin' } : p)), { currency: null }), h(Person, { id: 'p_leo' }));

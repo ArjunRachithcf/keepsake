@@ -412,8 +412,9 @@ export function WhatTheySee({ person }: { person: Person }) {
   // the household's copy of them, which a change of circles or parents reloads (the page's own answer waits for the page)
   const p = household.people.find((x) => x.id === person.id) ?? person;
   const seen = household.circles ? seenByPerson(p, household) : null;
-  const value = (v: string) => <span className="row-value" style={{ whiteSpace: 'normal' }}>{v}</span>;
-  const row = (key: string, label: string, v: string) => <li key={key} className="row"><span className="row-main"><span className="row-label">{label}</span></span>{value(v)}</li>;
+  // a language's own name carries its language, so a screen reader says it as written (slice 4.4 review)
+  const value = (v: string, lang?: string) => <span className="row-value" style={{ whiteSpace: 'normal' }} lang={lang}>{v}</span>;
+  const row = (key: string, label: string, v: string, lang?: string) => <li key={key} className="row"><span className="row-main"><span className="row-label">{label}</span></span>{value(v, lang)}</li>;
   const language = p.language === undefined ? null : p.language ? LANGUAGE_NAMES[p.language] : t('sees.languageUnset');
   const zone = p.timeZone === undefined ? null : p.timeZone ? zoneName(p.timeZone) : t('sees.family', { what: zoneName(household.timeZone) });
   const currency = p.currency === undefined ? null : p.currency ?? (household.currency ? t('sees.family', { what: household.currency }) : t('sees.currencyUnset'));
@@ -428,7 +429,7 @@ export function WhatTheySee({ person }: { person: Person }) {
         </li>
       )}
       {p.livesIn && row('lives', t('sees.livesIn'), p.livesIn)}
-      {language !== null && row('language', t('sees.language'), language)}
+      {language !== null && row('language', t('sees.language'), language, p.language || undefined)}
       {zone !== null && row('zone', t('sees.zone'), zone)}
       {currency !== null && row('currency', t('sees.currency'), currency)}
     </Group>

@@ -188,18 +188,18 @@ const messages = {
   'parents.line': 'Parents: {names}',
   'parents.you': 'you',
   'parents.none': 'No parents chosen yet',
-  'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents in Family settings.',
+  'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents.',
   'parents.footNone': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps {kid}’s list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
   // the same, said to the kid on their own page; {names} is "Anne and Robin"
   'parents.footOwn': '{who, select, parent {{names} keeps your list and says yes to the wishes others suggest.} other {{names} keep your list and say yes to the wishes others suggest.}}',
   'parents.footNoneOwn': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
   // the same, said to a reader who keeps the list themselves (a parent, or with none chosen an admin); {others} is none
   // or some, {names} the other keepers ("Robin", "Robin and Léo")
-  'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents in Family settings.',
+  'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents.',
   'parents.footNoneKeeper': '{others, select, none {Until parents are chosen, you keep {kid}’s list and say yes to the wishes others suggest.} other {Until parents are chosen, you and {names} keep {kid}’s list and say yes to the wishes others suggest.}}',
   // parents were chosen, but none of them is a grown-up any more: nobody keeps the list until an admin chooses again
   'parents.noneLeft': 'No parents at the moment',
-  'parents.footNoneLeft': 'Admins choose parents in Family settings.',
+  'parents.footNoneLeft': 'Admins choose parents.',
   // a kid with no parents chosen, on the kid's page to anyone but the kid (slice 4.4)
   'parents.noneFor': 'No parents chosen for {kid} yet',
   // an admin's sheet on a kid's page (slice 4.4): the same ticks as under the kid's row in Family settings

@@ -444,7 +444,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   and says why and whom to ask: standalone "Only admins add grown-ups. Ask Anne.", under HomersLab "Grown-ups join the
   family with Hearth, invited by an admin." (or, to an admin with no invitation address, that they appear once they sign in).
   Someone without an account is not offered yet: it needs kept people (4.5), which adds it to the same chooser.
-- **Parents** (Family answer 4): shown to everyone who sees the kid (as since 1.8), changed by admins only, now on the
+- **Parents** (Family answer 4): shown to everyone who sees the kid, naming only the parents they see (`managers` stays
+  filtered, 4.1b); with none seen the group is hidden to a reader who is not an admin. Changed by admins only, now on the
   kid's page too: an admin's Change or Choose opens a sheet with a tick per grown-up, the same ticks, questions and
   notice as under the kid's row in Family settings (`apps/web/src/parents.tsx`). The row names the kid when none is
   chosen ("No parents chosen for Ada yet"), with the footnote that the admins keep the list until then. No server

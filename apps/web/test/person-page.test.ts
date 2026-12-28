@@ -385,7 +385,7 @@ describe('a kid’s parents', () => {
     routes['/people/p_ada'] = page(ada);
     let text = await show(leo, h(Person, { id: 'p_ada' }));
     expect(text).toContain('ParentsAnne and Robin');
-    expect(text).toContain('They keep Ada’s list and say yes to the wishes others suggest. Admins choose parents in Family settings.');
+    expect(text).toContain('They keep Ada’s list and say yes to the wishes others suggest. Admins choose parents.');
     expect([...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Change'))).toBe(false);
     routes['/people/p_ada'] = page(ada, { keeps: true });
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -396,7 +396,7 @@ describe('a kid’s parents', () => {
   it('say “you” to a parent reading their kid’s page, alone or beside another', async () => {
     routes['/people/p_ada'] = page(ada, { keeps: true });
     let text = await show(robin, h(Person, { id: 'p_ada' }));
-    expect(text).toContain('You and Anne keep Ada’s list and say yes to the wishes others suggest. Admins choose parents in Family settings.');
+    expect(text).toContain('You and Anne keep Ada’s list and say yes to the wishes others suggest. Admins choose parents.');
     expect(text).not.toContain('They keep');
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     routes['/people/p_ada'] = page({ ...ada, managers: ['p_robin'] }, { keeps: true });
@@ -404,12 +404,12 @@ describe('a kid’s parents', () => {
     try {
       text = await show(robin, h(Person, { id: 'p_ada' }));
       expect(text).toContain('ParentsYou');
-      expect(text).toContain('You keep Ada’s list and say yes to the wishes others suggest. Admins choose parents in Family settings.');
+      expect(text).toContain('You keep Ada’s list and say yes to the wishes others suggest. Admins choose parents.');
       expect(text).not.toContain('This parent');
       act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
       await setLocale('fr');
       text = await show(robin, h(Person, { id: 'p_ada' }));
-      expect(text).toContain('Vous vous occupez de la liste d’Ada et dites oui aux souhaits que d’autres suggèrent. Les admins choisissent les parents dans les réglages de la famille.');
+      expect(text).toContain('Vous vous occupez de la liste d’Ada et dites oui aux souhaits que d’autres suggèrent. Les admins choisissent les parents.');
     } finally { people[3] = ada; }
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     routes['/people/p_ada'] = page(ada, { keeps: true });
@@ -522,7 +522,9 @@ describe('a kid’s parents', () => {
       routes['/people/p_ada'] = page(people[3]);
       let text = await show(anne, h(Person, { id: 'p_ada' }));
       expect(text).toContain('No parents at the moment');
-      expect(text).toContain('Admins choose parents in Family settings.');
+      // the admin reads it under a Change on this page, so it no longer sends them to Family settings (slice 4.4 review)
+      expect(text).toContain('Admins choose parents.');
+      expect(text).not.toContain('Family settings');
       expect(text).not.toContain('No parents chosen yet');
       expect(text).not.toContain('keep');
       expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Change')).toBe(true);
