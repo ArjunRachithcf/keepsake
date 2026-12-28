@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
-import { t } from '../i18n';
+import { rich, t } from '../i18n';
 import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
@@ -25,9 +25,9 @@ import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
 const drawLine = (c: Celebration) => {
   const d = c.draw;
   if (!d || !c.upcoming) return '';
-  if (d.mine === 'ready') return 'Your draw is ready to open';
-  if (d.drawn) return `${d.opened} of ${d.total} opened their draw`;
-  return 'Names to draw';
+  if (d.mine === 'ready') return t('year.drawReady');
+  if (d.drawn) return t('year.drawOpened', { n: d.opened, total: d.total });
+  return t('year.drawToDo');
 };
 
 /** The months to show, "2026-12" first: a year from this one, longer when something is planned later. */
@@ -53,7 +53,7 @@ function OnTheYear({ c, tone, nameOf }: { c: Celebration; tone: Tone; nameOf: (i
   const { me, who } = useHousehold();
   // On another day than their own nobody turns anything: the page's tile says it.
   const turns = c.nextDate === c.ownDate ? turnsText(c, who) : '';
-  const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? `${c.toApprove} waiting for your yes` : '', sameDayLine(c, me.id, nameOf) ?? ''].filter(Boolean);
+  const more = [c.draw && c.upcoming ? drawLine(c) : '', c.toApprove ? t('family.waiting', { n: c.toApprove }) : '', sameDayLine(c, me.id, nameOf) ?? ''].filter(Boolean);
   return (
     <Link to={`/celebrations/${c.id}`} className={`ks-date tone-${tone}`}>
       <b>{nameFor(c, me.id)}</b><span>{longDay(c.nextDate)}</span>{turns && <span>{turns}</span>}{more.map((x) => <span key={x}>{x}</span>)}
@@ -70,9 +70,9 @@ export function Celebrations() {
   const load = useCallback(() => api<List>('/celebrations').then(setList, (e) => setError(message(e))), [setList]);
   useEffect(() => { void load(); }, [load]);
   const canAdd = me.role !== 'kid';
-  usePlus(canAdd ? 'New celebration' : null, celebrate);
+  usePlus(canAdd ? t('adding.newCelebration') : null, celebrate);
   const h1 = useRef<HTMLHeadingElement>(null);
-  usePageTitle('The family’s year', h1);
+  usePageTitle(t('year.title'), h1);
   const tone = tones(list?.upcoming ?? []);
   const of = (c: Celebration): Tone => (isOwnDay(c) && c.people.includes(me.id) ? 'soft' : tone.get(c.id) ?? 'deep');
   const names = new Map((list?.upcoming ?? []).map((c) => [c.id, c.name]));
@@ -80,7 +80,7 @@ export function Celebrations() {
   return (
     <>
       <header className="ks-year-head">
-        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>The family’s year</h1>
+        <h1 className="ks-step-title" ref={h1} tabIndex={-1}>{t('year.title')}</h1>
         <div className="ks-year-acts">
           <YearInCalendar />
         </div>
@@ -89,10 +89,10 @@ export function Celebrations() {
       {!list && !error && <Loading />}
       {list && <>
         <div className="ks-year">
-          <div className="ks-year-cols" aria-hidden="true"><span /><span>Together</span><span>Own days</span></div>
+          <div className="ks-year-cols" aria-hidden="true"><span /><span>{t('year.together')}</span><span>{t('year.own')}</span></div>
           {canAdd && <div className="ks-year-add">
-            <button type="button" onClick={celebrate}><Icon name="plus" />Add a celebration</button>
-            <p>Birthdays come by themselves.</p>
+            <button type="button" onClick={celebrate}><Icon name="plus" />{t('year.add')}</button>
+            <p>{t('year.addSub')}</p>
           </div>}
           <ol>
             {monthsOf(list.upcoming).map((m, i) => {
@@ -108,8 +108,8 @@ export function Celebrations() {
             })}
           </ol>
         </div>
-        {list.upcoming.length === 0 && <p className="ks-step-sub">Nothing planned yet.</p>}
-        {list.past.length > 0 && <Group title="Past">{list.past.map((c) => (
+        {list.upcoming.length === 0 && <p className="ks-step-sub">{t('year.nothing')}</p>}
+        {list.past.length > 0 && <Group title={t('year.past')}>{list.past.map((c) => (
           <li key={c.id} data-row={c.id}><Link to={`/celebrations/${c.id}`} className="row row-link">
             <span className="row-main"><span className="row-title">{c.name}</span><span className="row-sub wrap">{celebrationLine(c)}</span></span><Icon name="chevronRight" className="icon row-chev" />
           </Link></li>
@@ -121,6 +121,21 @@ export function Celebrations() {
 
 type PageSheet = 'wish' | 'edit' | 'draw' | null;
 
+/**
+ * The line under a celebration's day: the ages turned, the place, "every year", who hosts, joined by commas. Each part
+ * comes from the catalogue as written (the place as typed): a part that can open the line has a {first} form that
+ * starts with a capital, and no letter's case is changed here, so a language whose nouns keep a capital keeps it.
+ */
+export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, turns: string, meId: string): string {
+  const parts: string[] = [];
+  const first = () => (parts.length ? 'no' : 'yes');
+  if (turns) parts.push(turns);
+  if (c.place) parts.push(c.place);
+  if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
+  if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: c.host.name }));
+  return parts.join(', ');
+}
+
 export function CelebrationView({ id }: { id: string }) {
   const { me, person } = useHousehold();
   const go = useGo();
@@ -130,7 +145,7 @@ export function CelebrationView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<PageSheet>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
-  usePageTitle(page ? nameFor(page.celebration, me.id) : 'Celebration', h1);
+  usePageTitle(page ? nameFor(page.celebration, me.id) : t('year.celebration'), h1);
   const load = useCallback(async () => {
     try {
       const [p, l] = await Promise.all([api<CelebrationPage>(`/celebrations/${id}`), api<List>('/celebrations')]);
@@ -140,13 +155,13 @@ export function CelebrationView({ id }: { id: string }) {
     } catch (e) { setError(message(e)); }
   }, [id, setPage]);
   useEffect(() => { void load(); }, [load]);
-  const back = { to: '/celebrations', label: 'The year' };
+  const back = { to: '/celebrations', label: t('year.back') };
   if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><Notice kind="error">{error}</Notice></div></>;
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   return <CelebrationBody page={page} all={all} error={error} setError={setError} load={load} sheet={sheet} setSheet={setSheet} h1={h1}
     remove={async () => {
       const c = page.celebration;
-      if (!(await ask({ title: `Remove ${c.name}?`, body: `Its wishes stay, for any time. Its draw goes with it.`, confirm: `Remove ${c.name}`, dismiss: 'Keep it', destructive: true }))) return;
+      if (!(await ask({ title: t('year.removeTitle', { name: c.name }), body: t('year.removeBody'), confirm: t('year.removeYes', { name: c.name }), dismiss: t('year.removeNo'), destructive: true }))) return;
       try { await api(`/celebrations/${c.id}`, { method: 'DELETE' }); go('/celebrations'); } catch (e) { setError(message(e)); }
     }}
     meId={me.id} known={(pid) => Boolean(person(pid))} />;
@@ -160,7 +175,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const c = page.celebration;
   // "Your birthday" as the page's title on one's own (slice 1.9); inside a sentence it keeps the celebration's name
   const title = nameFor(c, meId);
-  const { me, name, who } = useHousehold();
+  const { me, who } = useHousehold();
   // one's own birthday on the day itself: said to them, festively
   // (its own day, a shared one too; not another day chosen to celebrate it)
   const happy = isBirthdayToday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
@@ -169,14 +184,14 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   // On another day than their own nobody turns anything: the page's tile says it. On the birthday itself after an
   // earlier celebration the ages sent are next year's: under the happy birthday, this year's, as home says them.
   const turns = happy && c.ownDate !== today() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
-  const lists = listsWords(c, meId, name);
+  const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
-  const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? 'every year' : null, c.host ? (c.host.id === meId ? 'you host' : `${c.host.name} hosts`) : null].filter(Boolean).join(', ');
+  const more = moreLine(c, turns, meId);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
-  const back = { to: '/celebrations', label: 'The year' };
+  const back = { to: '/celebrations', label: t('year.back') };
   const manages = useManagesDraw(c);
   const isNew = useJustMade(c.id);
   // A day someone chose or asks about is news; that one could be asked about is not, but for a birthday away from its day.
@@ -190,10 +205,10 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         <Balls />
         <div className="ks-inner">
           <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{title}</Large></h1>
-          <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
+          <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more}</span></>}</p>
           {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
-            yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? `Repeats on ${inIt ? 'your' : `${name(c.birthdays[0]!.personId)}’s`} own day, all day` : 'Repeats on its own day, all day' } : undefined} />}
-          {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>Change<span className="sr-only">{c.birthdays.length ? '' : ' or remove'} {c.name}</span></button>}
+            yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? (inIt ? t('year.repeatsYours') : t('year.repeatsOf', { name: who(c.birthdays[0]!.personId).name })) : t('year.repeats') } : undefined} />}
+          {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>{rich(c.birthdays.length ? 'year.change' : 'year.changeOrRemove', { name: c.name }, { sr: (x) => <span key="sr" className="sr-only">{x}</span> })}</button>}
         </div>
       </header>
       {hasDraw && <DrawCard {...draw} celebration={c} onChanged={() => void load()} />}
@@ -205,16 +220,16 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       <div className={hasDraw ? 'ks-two is-wide-rail' : 'ks-stack'}>
         <div>
           <Group title={lists.title} footer={lists.footer}>
-            {page.lists.length === 0 && <li className="row"><span className="row-sub">Nobody’s list yet.</span></li>}
+            {page.lists.length === 0 && <li className="row"><span className="row-sub">{t('year.noLists')}</span></li>}
             {page.lists.map((l) => {
               const mine = l.person.id === meId;
               const ws = knownWishes(l.wishes);
               const forIt = ws.filter((w) => w.celebrationId === c.id).length;
               const any = ws.length - forIt;
-              const counts = ws.length === 0 ? 'No wishes for it yet' : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : `${forIt} for ${c.name}`) : yours ? t('birthday.nothingForYours') : `Nothing for ${c.name} yet`, any ? `${any} any time` : null].filter(Boolean).join(' · ');
+              const counts = ws.length === 0 ? t('year.noWishes') : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : t('person.countFor', { n: forIt, list: c.name })) : yours ? t('birthday.nothingForYours') : t('year.nothingFor', { name: c.name }), any ? t('person.countAnyTime', { n: any }) : null].filter(Boolean).join(' · ');
               const body = <>
                 <span className="row-main">
-                  <span className="row-title">{mine ? 'Your list' : l.person.name}</span>
+                  <span className="row-title">{mine ? t('year.yourList') : l.person.name}</span>
                   <span className="row-sub ks-narrow">{counts}</span>
                   <span className="row-sub ks-wide">{ws.length ? ws.map((w) => w.name).join(', ') : counts}</span>
                 </span>
@@ -227,7 +242,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
                 </li>
               );
             })}
-            {inIt && <AddRow label={yours ? t('birthday.addWish') : `Add a wish for ${c.name}`} onClick={() => setSheet('wish')} />}
+            {inIt && <AddRow label={yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })} onClick={() => setSheet('wish')} />}
           </Group>
         </div>
         {hasDraw && (
@@ -239,10 +254,10 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       {!dayFirst && <DaySection c={c} onChanged={load} />}
       {c.canSplit && <SplitDay c={c} onChanged={load} />}
       </div>
-      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? `Change ${c.name}` : sheet === 'draw' ? `Draw names for ${c.name}` : yours ? t('birthday.aWish') : `A wish for ${c.name}`} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={sheet === 'wish'} title={sheet === 'edit' ? t('year.changeTitle', { name: c.name }) : sheet === 'draw' ? t('year.drawTitle', { name: c.name }) : yours ? t('birthday.aWish') : t('person.aWishFor', { name: c.name })} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'edit' && <>
           <CelebrationForm celebration={c} onDone={() => { setSheet(null); void load(); }} />
-          {!c.birthdays.length && <button type="button" className="btn btn-destructive btn-block" onClick={() => { setSheet(null); void remove(); }}>Remove {c.name}</button>}
+          {!c.birthdays.length && <button type="button" className="btn btn-destructive btn-block" onClick={() => { setSheet(null); void remove(); }}>{t('year.removeYes', { name: c.name })}</button>}
         </>}
         {sheet === 'draw' && <DrawForm celebration={c} onDone={() => { setSheet(null); void draw.load(); void load(); }} />}
         {sheet === 'wish' && <WishForm personId={meId} celebrations={all.some((x) => x.id === c.id) ? all : [...all, c]} initialFor={c.id}
@@ -266,12 +281,12 @@ function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; c
   const alone = inIt && c.people.length === 1;
   return (
     <section className="ks-days-card ks-landed">
-      <h2>It is on the year</h2>
-      <p>{alone ? 'Only you are in it. Add the others, and they can put their wishes on it too.' : 'Everyone in it has a list for it now, on their Wishes page.'}</p>
+      <h2>{t('year.landed')}</h2>
+      <p>{t(alone ? 'year.landedAlone' : 'year.landedAll')}</p>
       <div>
-        {inIt && <button type="button" className="ks-days-go" onClick={() => open('wish')}>Add your wishes</button>}
-        {alone && <button type="button" className="ks-days-more" onClick={() => open('edit')}>Add the others</button>}
-        {canDraw && <button type="button" className="ks-days-more" onClick={() => open('draw')}>Draw names</button>}
+        {inIt && <button type="button" className="ks-days-go" onClick={() => open('wish')}>{t('year.addYours')}</button>}
+        {alone && <button type="button" className="ks-days-more" onClick={() => open('edit')}>{t('year.addOthers')}</button>}
+        {canDraw && <button type="button" className="ks-days-more" onClick={() => open('draw')}>{t('year.drawNames')}</button>}
       </div>
     </section>
   );

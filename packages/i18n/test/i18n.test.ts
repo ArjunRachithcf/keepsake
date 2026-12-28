@@ -192,10 +192,14 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
 
   // docs/i18n.md: a narrow screen never leaves "?" alone on a line. The keys written since the rule; the sweep (2.1–2.4)
   // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's; 2.2: the pages before an
-  // account and the birthday asked first)
+  // account and the birthday asked first; 2.3: daily use)
   const NO_BREAK_FROM = ['welcome.', 'guest.', 'claim.', 'when.', 'gift.', 'ask.', 'question.', 'idea.', 'calendar.', 'picture.', 'profile.',
     'sheet.', 'refusal.', 'error.', 'chip.', 'group.', 'amount.', 'clock.', 'format.', 'textSize.',
-    'signIn.', 'enrol.', 'passkey.', 'askBirthday.', 'birthdayForm.', 'shell.'];
+    'signIn.', 'enrol.', 'passkey.', 'askBirthday.', 'birthdayForm.', 'shell.',
+    // 2.3: daily use, with the keys of the shared pieces it shows (the plus, toasts, notices, a person's parents)
+    'tab.', 'plus.', 'toast.', 'removed.', 'suggest.', 'suggested.', 'notice.', 'received.', 'photos.', 'person.', 'parents.', 'family.',
+    'signOut.', 'wishForm.', 'wish.', 'price.', 'account.', 'glass.', 'motion.', 'zone.', 'role.', 'decline.', 'birthday.', 'wishes.', 'next.',
+    'countdown.', 'sameDay.', 'remind.', 'unwrap.', 'made.', 'adding.', 'thanks.', 'lists.', 'coming.', 'year.'];
   it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);
@@ -205,6 +209,16 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     }
     expect(fr.messages['welcome.linkTitle']).toBe('Vous avez reçu un lien\u00a0?');
     expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
+  });
+
+  // slice 2.3 final review: a kid variant is there to say "tu"; one that still says "vous" (a plural one, to twins
+  // on one birthday) fails the kid's day in French, and a screen reader hears whole French after a copy
+  it('French kid variants never say "vous", "votre" or "vos", the plural "vous" included', () => {
+    const formal = Object.entries(fr.messages).filter(([k, m]) => k.endsWith('@kid') && /(^|[^\p{L}])(vous|votre|vos|vôtre)([^\p{L}]|$)/iu.test(m ?? '')).map(([k]) => k);
+    expect(formal).toEqual([]);
+    expect(text(fr.messages['lists.whatYouAnd@kid']!, { names: 'Léo' }, 'fr')).toBe('Ce qui ferait plaisir à toi et à Léo');
+    expect(text(fr.messages['made.copied']!, {}, 'fr')).toBe('Copié, l’adresse');
+    expect(text(fr.messages['account.passkeyUsed']!, { date: '25 nov.' }, 'fr')).toBe('Utilisée le 25 nov.');
   });
 
   // slice 2.5 final review: "de" is French for before a first name; free text such as a link's label ("les voisins")

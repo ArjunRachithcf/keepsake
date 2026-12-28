@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { play, SPRING } from './motion';
 import type { Celebration } from './api';
-import { inDays, longDay, nextOn, today } from './format';
+import { inDays, listOf, longDay, nextOn, today } from './format';
 import { t } from './i18n';
 import { Link } from './ui';
 
@@ -51,21 +51,22 @@ export function turnsToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, meId: 
 export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
 /** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
 export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'> & Partial<Pick<Celebration, 'autoName'>>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
-  if (!isOwnDay(c)) return { title: 'Everyone’s lists', footer: 'Each list has their wishes for it and their any-time ones.', go: `See everyone’s lists for ${c.name}` };
+  if (!isOwnDay(c)) return { title: t('lists.everyone'), footer: t('lists.everyoneFoot'), go: t('lists.seeEveryone', { name: c.name }) };
   const mine = c.people.includes(meId);
   // the reader first, decided by id (a person named "you" is not the reader)
-  const who = [...c.people].sort((a, b) => Number(b === meId) - Number(a === meId)).map((p) => (p === meId ? 'you' : name(p))).join(' and ');
+  const names = listOf(c.people.filter((p) => p !== meId).map(name));
   return {
-    title: `What ${who} would like`,
-    footer: mine && c.people.length === 1 ? 'Your wishes for the day and your any-time ones.' : 'Wishes for the day and any-time ones.',
-    go: mine ? (c.autoName && isOwnBirthday(c, meId) ? t('birthday.see') : `See ${c.name}`) : `See what ${who} would like`,
+    title: !mine ? t('lists.what', { names }) : c.people.length === 1 ? t('lists.whatYou') : t('lists.whatYouAnd', { names }),
+    footer: t(mine && c.people.length === 1 ? 'lists.footYours' : 'lists.foot'),
+    go: mine ? (c.autoName && isOwnBirthday(c, meId) ? t('birthday.see') : t('lists.see', { name: c.name })) : t('lists.seeWhat', { names }),
   };
 }
 /** "Turns 42 in 9 days"; celebrated on another day, "Celebrating in 13 days": they turn 42 on their own day. */
 export function comingLine(c: Celebration, personId: string, self = false): string {
   const age = turning(c, personId);
-  const what = c.nextDate !== c.ownDate ? 'Celebrating' : age ? `${self ? 'Turning' : 'Turns'} ${age}` : c.name;
-  return `${what} ${c.daysUntil <= 31 ? inDays(c.daysUntil) : `on ${longDay(c.nextDate)}`}`;
+  const what = c.nextDate !== c.ownDate ? 'celebrating' : age ? (self ? 'turning' : 'turns') : 'named';
+  const params = { what, age: age ?? 0, name: c.name };
+  return c.daysUntil <= 31 ? t('coming.in', { ...params, when: inDays(c.daysUntil) }) : t('coming.on', { ...params, date: longDay(c.nextDate) });
 }
 /** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
 export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]): Map<string, Tone> {
@@ -73,7 +74,7 @@ export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]):
   return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
 }
 /** "Christmas, 24 December"; "Your birthday, 4 March" to its person, given their id */
-export const titled = (c: Celebration, meId?: string) => `${meId ? nameFor(c, meId) : c.name}, ${longDay(c.nextDate)}`;
+export const titled = (c: Celebration, meId?: string) => t('lists.titled', { name: meId ? nameFor(c, meId) : c.name, date: longDay(c.nextDate) });
 
 /** Words as large as they fit one line of the screen, at most `max` px at the browser's default text size (set in rem,
  *  so the cap follows the reader's text size; the fit to the screen's width does not). `--w` is the longest word: where

@@ -86,8 +86,8 @@ describe('every notice is in the reader\'s language (review: the catalogue, EN a
   it('every kind\'s sentence is French in French, with no English left', async () => {
     await setLocale('fr');
     const fr = (kind: Notice['kind'], over: Partial<Notice>) => noticeText(n(kind, over), isMe)!.text;
-    expect(fr('reveal', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Noël : le tirage de chacun est visible maintenant');
-    expect(fr('reset_asked', { person: anne, by })).toBe('Léo a demandé de réinitialiser votre connexion : si vous n’avez pas perdu vos appareils, annulez-la');
+    expect(fr('reveal', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Noël\u00a0: le tirage de chacun est visible maintenant');
+    expect(fr('reset_asked', { person: anne, by })).toBe('Léo a demandé de réinitialiser votre connexion\u00a0: si vous n’avez pas perdu vos appareils, annulez-la');
     expect(fr('signin_reset', { person: leo })).toBe('La connexion de Léo a été réinitialisée par un admin');
     expect(fr('sessions_ended', { person: anne, by })).toBe('Léo a fermé toutes vos connexions');
     expect(fr('link_asked', { person: anne, guest: 'Ada' })).toBe('Ada a demandé un nouveau lien vers les souhaits d’Anne');
@@ -98,7 +98,7 @@ describe('every notice is in the reader\'s language (review: the catalogue, EN a
       }
     }
     setReader({ kid: true });
-    expect(fr('day_asked', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Quel jour te convient pour Noël ?');
+    expect(fr('day_asked', { celebration: { id: 'c_x', name: 'Noël' } })).toBe('Quel jour te convient pour Noël\u00a0?');
   });
 });
 
@@ -113,8 +113,8 @@ describe('a reminder names its celebration and how far off it is', () => {
   });
   it('in French', async () => {
     await setLocale('fr');
-    expect(remind('2026-12-10', { id: 'p_leo', name: 'Léo' })!.text).toBe('Christmas est dans 14 jours : les souhaits de Léo');
-    expect(remind('2026-11-27', { id: 'p_anne', name: 'Anne' })!.text).toBe('Christmas est demain : les souhaits d’Anne');
+    expect(remind('2026-12-10', { id: 'p_leo', name: 'Léo' })!.text).toBe('Christmas est dans 14 jours\u00a0: les souhaits de Léo');
+    expect(remind('2026-11-27', { id: 'p_anne', name: 'Anne' })!.text).toBe('Christmas est demain\u00a0: les souhaits d’Anne');
     expect(remind('2026-11-25')!.text).toBe('Christmas était hier');
   });
 });
@@ -129,7 +129,7 @@ describe('a draw\'s notice says when everyone opens theirs', () => {
   it('a kid reads French in the familiar form', async () => {
     await setLocale('fr');
     setReader({ kid: true });
-    expect(noticeText(n('draw', { celebration: { id: 'c_x', name: 'Noël' } }), isMe)!.text).toBe('Les noms sont tirés pour Noël : ouvre le tien');
+    expect(noticeText(n('draw', { celebration: { id: 'c_x', name: 'Noël' } }), isMe)!.text).toBe('Les noms sont tirés pour Noël\u00a0: ouvre le tien');
   });
 });
 

@@ -86,7 +86,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   /** "Add a wish instead": the new wish answers this question. */
   answering?: string;
 }) {
-  const { household, me, person, name: nameOf, who } = useHousehold();
+  const { household, me, person, who } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const id = useId();
@@ -137,13 +137,13 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   useEffect(() => { if (allLists) picks.current?.querySelector('button')?.focus(); }, [allLists]);
   const theirs = celebrations.filter((c) => c.people.includes(personId));
   const offered = used && !allLists ? theirs.filter((c) => used.includes(c.id) || isOwnDayOf(c, personId) || c.id === forId) : theirs;
-  const forOptions = [...offered.map((c) => ({ id: c.id, label: c.name })), { id: '', label: 'Any time' }];
-  const forName = forOptions.find((o) => o.id === forId)?.label ?? 'Any time';
+  const forOptions = [...offered.map((c) => ({ id: c.id, label: c.name })), { id: '', label: t('person.anyTime') }];
+  const forName = forOptions.find((o) => o.id === forId)?.label ?? t('person.anyTime');
   const owner = person(personId);
   const mine = personId === me.id;
   const keeps = mine || (owner?.role === 'kid' && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
   const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who)
-    : !wish && mine && me.role === 'kid' ? 'A grown-up looks at it first, then everyone can see it.' : null;
+    : !wish && mine && me.role === 'kid' ? t('wishForm.kidFirst') : null;
 
   const move = (to: 1 | 2) => { stepped.current = true; setError(null); setStep(to); };
   useSheetBack(step === 2 && !wish ? () => move(1) : null);
@@ -152,7 +152,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
 
   const save = async () => {
     const typed = currency ? parseMoney(price, currency) : null;
-    if (!name.trim()) return setError('Say what it is first.');
+    if (!name.trim()) return setError(t('wishForm.nameFirst'));
     if (typed === undefined) return setError(t('price.notANumber'));
     // one currency per household until prices keep their own (slice 3.1): another is named, never saved as this one
     if (typed && namesOther(typed, currency!)) return setError(t('price.otherCurrency', { currency: currency!, typed: price.trim() }));
@@ -210,37 +210,38 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     return (
       <form onSubmit={submit} noValidate className="ks-steps">
         <div className="ks-step">
-          <h3 className="ks-step-title" ref={head} tabIndex={-1}>{mine ? 'What would you like?' : `What would ${nameOf(personId)} like?`}</h3>
+          <h3 className="ks-step-title" ref={head} tabIndex={-1}>{mine ? t('wishForm.whatYou') : t('wishForm.whatThey', { name: who(personId).name })}</h3>
           {about && <p className="ks-step-sub">{about}</p>}
-          <label className="ks-step-label" htmlFor={`${id}-said`}>Paste a link, or say it in your own words</label>
+          <label className="ks-step-label" htmlFor={`${id}-said`}>{t('wishForm.said')}</label>
           <textarea className="ks-box is-link" id={`${id}-said`} rows={3} value={said} maxLength={2000} autoComplete="off" autoCapitalize="sentences"
             onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
           <div role="status">
             {pasted && (found || !reading ? (
               <div className="ks-found">
-                <p className={`ks-found-mark${found ? '' : ' is-none'}`}><span aria-hidden="true"><Icon name={found ? 'check' : 'link'} /></span>{found ? 'Found it' : 'The link is kept'}</p>
-                {picture ? <OpeningPicture image={picture.image} onDrop={() => setPicture(null)} /> : looking && <p className="ks-pic-big is-waiting">Looking for its picture…</p>}
+                <p className={`ks-found-mark${found ? '' : ' is-none'}`}><span aria-hidden="true"><Icon name={found ? 'check' : 'link'} /></span>{found ? t('wishForm.found') : t('wishForm.linkKept')}</p>
+                {picture ? <OpeningPicture image={picture.image} onDrop={() => setPicture(null)} /> : looking && <p className="ks-pic-big is-waiting">{t('wishForm.lookingPicture')}</p>}
                 {found && <p className="ks-found-name"><Typed text={found} /></p>}
                 {currency && found && household.addFromLink && (
-                  <StepRow label="Price" sub={reading ? `Still looking at ${host(pasted)}` : pagePrice !== null ? `From ${host(pasted)}` : elsewhere ? `${elsewhere} at ${host(pasted)}` : `${host(pasted)} did not say`}>
-                    <span className={`ks-step-price${pagePrice === null ? ' is-none' : ''}`}>{pagePrice !== null ? <CountUp to={pagePrice} show={(n) => shortMoney(n, currency)} /> : reading ? `${currency} …` : ''}</span>
+                  <StepRow label={t('wishForm.price')} sub={reading ? t('wishForm.priceLooking', { host: host(pasted) }) : pagePrice !== null ? t('wishForm.priceFrom', { host: host(pasted) })
+                    : elsewhere ? t('wishForm.priceElsewhere', { amount: elsewhere, host: host(pasted) }) : t('wishForm.priceNone', { host: host(pasted) })}>
+                    <span className={`ks-step-price${pagePrice === null ? ' is-none' : ''}`}>{pagePrice !== null ? <CountUp to={pagePrice} show={(n) => shortMoney(n, currency)} /> : reading ? t('wishForm.priceWaiting', { currency }) : ''}</span>
                   </StepRow>
                 )}
-                <p className="ks-step-hint">{found ? 'You can change all of it on the next page.' : 'Its page did not say what it is: you do that on the next page.'}</p>
+                <p className="ks-step-hint">{found ? t('wishForm.changeNext') : t('wishForm.nameNext')}</p>
               </div>
-            ) : <p className="ks-step-hint ks-found">Looking at {host(pasted)}…</p>)}
+            ) : <p className="ks-step-hint ks-found">{t('wishForm.lookingAt', { host: host(pasted) })}</p>)}
           </div>
         </div>
-        <Level><button type="submit" className="ks-cta" disabled={!said.trim()}><span>Next</span><small>1 of 2</small></button></Level>
+        <Level><button type="submit" className="ks-cta" disabled={!said.trim()}><span>{t('wishForm.next')}</span><small>{t('wishForm.step', { n: 1, total: 2 })}</small></button></Level>
       </form>
     );
   }
 
-  const doing = wish ? 'Save' : answering ? 'Add it and answer' : !keeps ? 'Suggest it' : forId ? `Add to ${forName}` : 'Add the wish';
+  const doing = wish ? t('wishForm.save') : answering ? t('wishForm.addAnswer') : !keeps ? t('wishForm.suggest') : forId ? t('wishForm.addTo', { list: forName }) : t('wishForm.add');
   return (
     <form onSubmit={submit} noValidate className="ks-steps">
       <div className="ks-step">
-        <h3 className="ks-step-lead" ref={head} tabIndex={-1}>{wish ? 'Tap anything to change it.' : pasted ? 'From the link. Tap to change.' : 'Add what you know.'}</h3>
+        <h3 className="ks-step-lead" ref={head} tabIndex={-1}>{wish ? t('wishForm.leadChange') : pasted ? t('wishForm.leadLink') : t('wishForm.leadNew')}</h3>
         {currency && (
           <>
             <label className="ks-step-label" htmlFor={`${id}-price`}>{t('price.label')}</label>
@@ -254,41 +255,41 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         )}
         <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}
           fromShop={household.addFromLink && !pasted && /^https:/i.test(ownLink) ? async () => {
-            const t = (await api<LinkPreview>('/link-preview', { method: 'POST', body: { url: ownLink.trim() } })).picture;
-            if (!t) throw new Error(`${host(ownLink)} gives no picture.`);
-            return shopPicture(t);
+            const pic = (await api<LinkPreview>('/link-preview', { method: 'POST', body: { url: ownLink.trim() } })).picture;
+            if (!pic) throw new Error(t('wishForm.noShopPicture', { host: host(ownLink) }));
+            return shopPicture(pic);
           } : undefined} />
-        {elsewhere && !price && <p className="ks-step-hint" id={`${id}-else`}>{elsewhere} at {host(link)}.</p>}
-        <label className="sr-only" htmlFor={`${id}-name`}>What it is</label>
-        <textarea className="ks-box is-name" id={`${id}-name`} rows={2} value={name} maxLength={120} placeholder="What it is" autoComplete="off"
+        {elsewhere && !price && <p className="ks-step-hint" id={`${id}-else`}>{t('wishForm.elsewhere', { amount: elsewhere, host: host(link) })}</p>}
+        <label className="sr-only" htmlFor={`${id}-name`}>{t('wishForm.name')}</label>
+        <textarea className="ks-box is-name" id={`${id}-name`} rows={2} value={name} maxLength={120} placeholder={t('wishForm.name')} autoComplete="off"
           onChange={(e) => setName(e.target.value.replace(/\n/g, ' '))} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
-        {(!currency) && <p className="ks-step-hint">Prices come once an admin sets the household’s currency.</p>}
+        {(!currency) && <p className="ks-step-hint">{t('wishForm.noCurrency')}</p>}
 
-        <p className="ks-step-label" id={`${id}-for`}>Which list is it for?</p>
+        <p className="ks-step-label" id={`${id}-for`}>{t('wishForm.which')}</p>
         <div className={`ks-pick${forOptions.length + Number(offered.length < theirs.length) > 3 ? ' is-many' : ''}`} role="group" aria-labelledby={`${id}-for`} ref={picks}>
           {forOptions.map((o) => <button key={o.id} type="button" aria-pressed={o.id === forId} onClick={() => setForId(o.id)}>{o.label}</button>)}
           {offered.length < theirs.length && <button type="button" className="is-more" onClick={() => setAllLists(true)}>{t('wishForm.otherList')}</button>}
         </div>
-        <StepRow label="How many">
-          <span className="ks-count" role="group" aria-label="How many">
-            <button type="button" aria-label="Fewer" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><Icon name="minus" /></button>
+        <StepRow label={t('wishForm.howMany')}>
+          <span className="ks-count" role="group" aria-label={t('wishForm.howMany')}>
+            <button type="button" aria-label={t('wishForm.fewer')} disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}><Icon name="minus" /></button>
             <output aria-live="polite">{quantity}</output>
-            <button type="button" aria-label="More" disabled={quantity >= 99} onClick={() => setQuantity(quantity + 1)}><Icon name="plus" /></button>
+            <button type="button" aria-label={t('wishForm.more')} disabled={quantity >= 99} onClick={() => setQuantity(quantity + 1)}><Icon name="plus" /></button>
           </span>
         </StepRow>
-        <div className="ks-step-row is-switch"><PopStar on={mostWanted} /><Switch label="Most wanted" hint="Shown with a star" checked={mostWanted} onChange={setMostWanted} /></div>
-        <More label="Add a note" set="Note" sub="Size, colour, anything that helps" value={note}>
-          <textarea className="ks-box" id={`${id}-note`} aria-label="Note" rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        <div className="ks-step-row is-switch"><PopStar on={mostWanted} /><Switch label={t('wish.mostWanted')} hint={t('wishForm.starHint')} checked={mostWanted} onChange={setMostWanted} /></div>
+        <More label={t('wishForm.addNote')} set={t('wishForm.note')} sub={t('wishForm.noteSub')} value={note}>
+          <textarea className="ks-box" id={`${id}-note`} aria-label={t('wishForm.note')} rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </More>
         {!pasted && (
-          <More label="Add a link" set="Link" sub="Where to find it" value={host(ownLink)}>
-            <input className="ks-box" id={`${id}-link`} aria-label="Link to the shop" type="url" inputMode="url" placeholder="https://" value={ownLink} maxLength={2000} autoComplete="off" onChange={(e) => setLink(e.target.value)} />
+          <More label={t('wishForm.addLink')} set={t('wishForm.link')} sub={t('wishForm.linkSub')} value={host(ownLink)}>
+            <input className="ks-box" id={`${id}-link`} aria-label={t('wishForm.linkLabel')} type="url" inputMode="url" placeholder="https://" value={ownLink} maxLength={2000} autoComplete="off" onChange={(e) => setLink(e.target.value)} />
           </More>
         )}
-        {wish && <button type="button" className="ks-step-row ks-remove" disabled={busy} onClick={() => void remove()}>Remove the wish</button>}
+        {wish && <button type="button" className="ks-step-row ks-remove" disabled={busy} onClick={() => void remove()}>{t('wishForm.remove')}</button>}
       </div>
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
-        <button type="submit" className="ks-cta" disabled={busy || !name.trim()} aria-busy={busy}><span>{doing}</span>{!wish && <small>2 of 2</small>}</button>
+        <button type="submit" className="ks-cta" disabled={busy || !name.trim()} aria-busy={busy}><span>{doing}</span>{!wish && <small>{t('wishForm.step', { n: 2, total: 2 })}</small>}</button>
       </Level>
     </form>
   );

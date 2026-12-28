@@ -97,7 +97,7 @@ describe('"Removed by {kid}"', () => {
     await show();
     await act(async () => { group()!.querySelector('button')!.click(); });
     await wait(30);
-    expect(currentToast()?.text).toBe('« A red kite » est de retour et attend votre accord.');
+    expect(currentToast()?.text).toBe('«\u00a0A red kite\u00a0» est de retour et attend votre accord.');
   });
 
   it('is not there when the answer has none: anyone who does not keep the kid, the kid herself, or nothing removed', async () => {
@@ -126,7 +126,7 @@ describe('"Removed by {kid}"', () => {
     answer = page({ person: grown, removed: [removed[1]] });
     await showOwn();
     expect(mine()!.querySelector('h2')!.textContent).toBe('Retirés par vous');
-    expect(mine()!.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre « A puzzle book » sur votre liste');
+    expect(mine()!.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre «\u00a0A puzzle book\u00a0» sur votre liste');
   });
 
   it('in French', async () => {
@@ -136,7 +136,7 @@ describe('"Removed by {kid}"', () => {
     const g = group()!;
     expect(g.querySelector('h2')!.textContent).toBe('Retirés par Ada');
     expect(g.querySelector('.row-sub')!.textContent).toBe('Retiré le 2 nov., pour toute occasion.');
-    expect(g.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre « A puzzle book » sur la liste d’Ada');
+    expect(g.querySelector('button')!.getAttribute('aria-label')).toBe('Remettre «\u00a0A puzzle book\u00a0» sur la liste d’Ada');
   });
 });
 
@@ -176,7 +176,7 @@ describe('a kid removing her own wish', () => {
     await act(async () => { await setLocale('fr'); });
     setReader({ kid: true });
     const c = await confirmFor(wish('listed'));
-    expect(c.title).toBe('Retirer « A red kite » ?');
+    expect(c.title).toBe('Retirer «\u00a0A red kite\u00a0»\u00a0?');
     expect(c.body).toContain('Il disparaît de ta liste. Les adultes qui s’occupent de ta liste peuvent le remettre.');
     expect(c.names).toEqual(['Le garder', 'Retirer']);
     expect(c.body).not.toMatch(/Remove|Keep it/);

@@ -87,9 +87,9 @@ describe('who says yes to a suggestion for a kid', () => {
 
   it('in French', async () => {
     await setLocale('fr');
-    expect(suggestionAbout(ada, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui d’un des parents d’Ada (Anne ou Robin) avant qu’elle rejoigne la liste d’Ada.');
-    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion : il faut le oui de l’admin, Anne, avant qu’elle rejoigne la liste d’Ada.');
-    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people.filter((p) => p.role !== 'admin'), 'p_leo', who)).toBe('Une suggestion : il faut le oui d’un adulte qui s’occupe de la liste d’Ada avant qu’elle la rejoigne.');
+    expect(suggestionAbout(ada, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion\u00a0: il faut le oui d’un des parents d’Ada (Anne ou Robin) avant qu’elle rejoigne la liste d’Ada.');
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who)).toBe('Une suggestion\u00a0: il faut le oui de l’admin, Anne, avant qu’elle rejoigne la liste d’Ada.');
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people.filter((p) => p.role !== 'admin'), 'p_leo', who)).toBe('Une suggestion\u00a0: il faut le oui d’un adulte qui s’occupe de la liste d’Ada avant qu’elle la rejoigne.');
   });
 
   it('the wish form says it to a giver suggesting for a kid', async () => {
@@ -314,7 +314,7 @@ describe('notices about a kid', () => {
     expect(noticeText(n('answered', { person: { id: 'p_ada', name: 'Ada' } }), isMe, isKid)?.text).toBe('Votre question pour Ada a une réponse');
     // the server names a birthday "L’anniversaire d’Ada" (words.ts): it starts the sentence, so its capital is right
     const text = noticeText(n('birthday_asked', { celebration: { id: 'c1', name: 'L’anniversaire d’Ada' }, person: { id: 'p_leo', name: 'Léo' } }), isMe, isKid)?.text;
-    expect(text).toBe('L’anniversaire d’Ada et l’anniversaire de Léo tombent le même jour : les fêter ensemble ?');
+    expect(text).toBe('L’anniversaire d’Ada et l’anniversaire de Léo tombent le même jour\u00a0: les fêter ensemble\u00a0?');
     expect(text!.slice(1)).not.toMatch(/L’anniversaire/);
   });
   it('the notices on My wishes pass on who is a kid: an answer to a question for Ada is the reader\'s, not Ada\'s', async () => {
@@ -420,7 +420,7 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
     expect(fr[1]).toBe('Personne ne saura que c’était vous, pas même un adulte qui s’occupe de la liste d’Ada.');
     expect(fr[3]).toBe('Arrive chez un adulte qui s’occupe de la liste d’Ada tomorrow, avec les autres questions du matin');
     expect(fr[6]).toBe('«\u00a0Wool?\u00a0» n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
-    expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et le foyer n’a pas encore d’admin : personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
+    expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et le foyer n’a pas encore d’admin\u00a0: personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
     expect(t('parents.footNoneOwn', { who: 'anyone' })).toContain('personne ne s’occupe de ta liste');
   });
 });
