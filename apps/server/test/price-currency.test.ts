@@ -77,8 +77,9 @@ describe('a wish\'s price in its own currency', () => {
     expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
     await send('sam', 'PATCH', `/api/wishes/${id}`, { note: 'Silk', priceMinor: 129900 });
     expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
+    // alone, the figure as written stays: ₹1,299.00 is Rs 1,299, the rupee of Pakistan written with no fraction
     await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'PKR' });
-    expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'PKR' });
+    expect(row(id)).toEqual({ priceMinor: 1299, priceCurrency: 'PKR' });
     // a new figure without a currency is typed in the household's, as the form shows it
     await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 9900 });
     expect(row(id)).toEqual({ priceMinor: 9900, priceCurrency: 'CHF' });
@@ -86,6 +87,28 @@ describe('a wish\'s price in its own currency', () => {
     expect(row(id)).toEqual({ priceMinor: null, priceCurrency: null });
     await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'EUR' });
     expect(row(id)).toEqual({ priceMinor: null, priceCurrency: null });
+  });
+
+  it('relabelled by a currency alone keeps the figure as written, whatever digits the currencies use (review of 3.1)', async () => {
+    const { send, row } = await app();
+    const id = (await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A teapot', celebrationId: null, priceMinor: 1200 })).json().id as string;
+    expect(row(id)).toEqual({ priceMinor: 1200, priceCurrency: 'CHF' });
+    // CHF 12.00 is ¥12, not the ¥1,200 its minor units would read as in yen
+    const yen = await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'JPY' });
+    expect(yen.json()).toMatchObject({ priceMinor: 12, priceCurrency: 'JPY' });
+    // ¥12 is 12.000 dinars (three digits), and back in francs CHF 12.00 again
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'KWD' });
+    expect(row(id)).toEqual({ priceMinor: 12000, priceCurrency: 'KWD' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'CHF' });
+    expect(row(id)).toEqual({ priceMinor: 1200, priceCurrency: 'CHF' });
+    // CHF 12.50 has a fraction yen does not write: refused, never rounded, and the price stays as it was
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 1250 });
+    const odd = await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'JPY' });
+    expect([odd.statusCode, odd.json().code]).toEqual([409, 'price_not_in_currency']);
+    expect(row(id)).toEqual({ priceMinor: 1250, priceCurrency: 'CHF' });
+    // with the figure, the figure sent is the price in that currency, as the form sends it
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 1250, priceCurrency: 'JPY' });
+    expect(row(id)).toEqual({ priceMinor: 1250, priceCurrency: 'JPY' });
   });
 
   it('may be said when a wish answers a question', async () => {
@@ -102,7 +125,7 @@ describe('a wish\'s price in its own currency', () => {
     expect(g.statusCode, g.body).toBeLessThan(300);
     expect(g.json().gift.group).toMatchObject({ targetMinor: 2500000, currency: 'INR', myShareMinor: 500000 });
     // its wish relabelled afterwards leaves the gift's currency as it was
-    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'PKR' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'EUR' });
     expect((await send('robin', 'GET', '/api/people/p_sam')).json().wishes.find((w: { id: string }) => w.id === id).gift.group.currency).toBe('INR');
   });
 });
@@ -143,7 +166,7 @@ describe('"Prices that look like another currency" (admins, once)', () => {
     }
   });
 
-  it('an admin relabels one: its currency, never its figure, audited; it stays on the list, marked, to be put right', async () => {
+  it('an admin relabels one: its currency, never its figure as written, audited; it stays on the list, marked, to be put right', async () => {
     const { db, send, row } = await app();
     seed(db);
     const r = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_shawl', { currency: 'INR' });
@@ -152,11 +175,15 @@ describe('"Prices that look like another currency" (admins, once)', () => {
     expect(rows(r)).toEqual([['w_odd_shawl', 'INR', true], ['w_odd_yen', 'CHF', false]]);
     expect(row('w_odd_shawl')).toEqual({ priceMinor: 12990000, priceCurrency: 'INR' });
     expect(db.select().from(t.audit).where(eq(t.audit.action, 'price_relabelled')).all()).toMatchObject([{ actorId: 'p_alex', subjectId: 'w_odd_shawl' }]);
-    // a wrong choice (the next code down the list) is chosen again, audited again; the list still counts it
-    await send('alex', 'PUT', '/api/household/odd-prices/w_odd_yen', { currency: 'JOD' });
+    // a wrong choice (the next code down the list, with three digits) is chosen again, audited again; the list still
+    // counts it; the figure as written stays through both: 45,000.000 dinars, then ¥45,000 (review of 3.1: not ¥4,500,000)
+    const wrong = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_yen', { currency: 'JOD' });
+    expect(wrong.json().prices[1]).toMatchObject({ wishId: 'w_odd_yen', priceMinor: 45000000, priceCurrency: 'JOD' });
+    expect(row('w_odd_yen')).toEqual({ priceMinor: 45000000, priceCurrency: 'JOD' });
     const fixed = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_yen', { currency: 'JPY' });
     expect(rows(fixed)).toEqual([['w_odd_shawl', 'INR', true], ['w_odd_yen', 'JPY', true]]);
-    expect(row('w_odd_yen')).toEqual({ priceMinor: 4500000, priceCurrency: 'JPY' });
+    expect(fixed.json().prices[1]).toMatchObject({ priceMinor: 45000, priceCurrency: 'JPY' });
+    expect(row('w_odd_yen')).toEqual({ priceMinor: 45000, priceCurrency: 'JPY' });
     expect(db.select().from(t.audit).where(eq(t.audit.action, 'price_relabelled')).all()).toHaveLength(3);
     expect((await send('alex', 'GET', '/api/household')).json().oddPrices).toBe(2);
     // a price not on the list is not relabelled from it, whether it exists or not
@@ -166,6 +193,37 @@ describe('"Prices that look like another currency" (admins, once)', () => {
       const bad = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_shawl', currency === undefined ? {} : { currency });
       expect([bad.statusCode, bad.json().code], String(currency)).toEqual([400, 'field_currency']);
     }
+  });
+
+  it('a relabel comes back to the figure typed, and refuses a currency that cannot write it rather than round it', async () => {
+    const { db, send, row } = await app();
+    seed(db);
+    const wish = (id: string, priceMinor: number) =>
+      db.insert(t.wish).values({ id, personId: 'p_robin', name: id, priceMinor, priceCurrency: 'CHF', state: 'listed', position: 40, addedBy: 'p_robin', createdAt: BEFORE, updatedAt: BEFORE }).run();
+    wish('w_cents', 4500050); // CHF 45,000.50: yen has no fraction for the 50
+    wish('w_huge', 50_000_000_000); // CHF 500,000,000.00: 500,000,000.000 dinars is over the largest amount kept
+    const relabel = (id: string, currency: string) => send('alex', 'PUT', `/api/household/odd-prices/${id}`, { currency });
+    // ¥45,000 to francs and back: the minor units follow each currency's digits, the figure stays 45,000
+    await relabel('w_odd_yen', 'JPY');
+    expect(row('w_odd_yen')).toEqual({ priceMinor: 45000, priceCurrency: 'JPY' });
+    await relabel('w_odd_yen', 'CHF');
+    expect(row('w_odd_yen')).toEqual({ priceMinor: 4500000, priceCurrency: 'CHF' });
+    // three digits: 129,900 francs are 129,900.000 dinars, and back in rupees ₹1,29,900.00
+    await relabel('w_odd_shawl', 'KWD');
+    expect(row('w_odd_shawl')).toEqual({ priceMinor: 129900000, priceCurrency: 'KWD' });
+    await relabel('w_odd_shawl', 'INR');
+    expect(row('w_odd_shawl')).toEqual({ priceMinor: 12990000, priceCurrency: 'INR' });
+    const audited = () => db.select().from(t.audit).where(eq(t.audit.action, 'price_relabelled')).all().length;
+    expect(audited()).toBe(4);
+    for (const [id, currency] of [['w_cents', 'JPY'], ['w_huge', 'KWD']] as const) {
+      const r = await relabel(id, currency);
+      expect([r.statusCode, r.json().code], id).toEqual([409, 'price_not_in_currency']);
+    }
+    expect([row('w_cents'), row('w_huge')]).toEqual([{ priceMinor: 4500050, priceCurrency: 'CHF' }, { priceMinor: 50_000_000_000, priceCurrency: 'CHF' }]);
+    expect(audited()).toBe(4);
+    // a currency with the same digits or more still writes it
+    expect((await relabel('w_cents', 'INR')).statusCode).toBe(200);
+    expect(row('w_cents')).toEqual({ priceMinor: 4500050, priceCurrency: 'INR' });
   });
 
   it('also lists a price over 20 times a budget its list\'s draw had in that currency, as ₹1,299 saved as francs for a 30-franc draw', async () => {

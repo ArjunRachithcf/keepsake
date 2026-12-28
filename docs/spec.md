@@ -348,8 +348,10 @@ Amends §3's "household currency, no default" for a wish's price.
   first, and round amounts drop ".00" (ADR 0016, "Typing a price").
 - Prices saved before 3.1 that look typed in another currency (over the amount a typist is asked about, or over 20
   times a budget of their list's draw in that currency) are listed once for the admins on Family settings, "Prices that
-  look like another currency", to relabel by hand with a select and Save; a relabelled price stays on the list, marked,
-  so a wrong choice can be put right; nothing is relabelled by itself, and "The rest are right" ends the list.
+  look like another currency", to relabel by hand with a select and Save; a relabel keeps the figure as written
+  ("45,000" in francs becomes ¥45,000) and refuses a currency that cannot write it; a relabelled price stays on the
+  list, marked, so a wrong choice can be put right; nothing is relabelled by itself, and "The rest are right" ends the
+  list.
 
 ## 13. Clocks (decided 2026-12-25; ADR 0017)
 

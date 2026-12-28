@@ -295,8 +295,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Relabels one price on the list (admins); its currency changes, never its figure, and it stays on the list marked relabelled, so a wrong choice can be made again (audited each time)
-         * @description Not found for a wish that is not on the list as the admin sees it (never listed, not seen, or the list done).
+         * Relabels one price on the list (admins); its currency changes, never its figure as written, and it stays on the list marked relabelled, so a wrong choice can be made again (audited each time)
+         * @description The figure as written stays: its minor units follow the new currency's digits, so "45,000" saved as CHF 45,000.00 becomes ¥45,000 (minor 4500000 becomes 45000) and 45,000.000 in a three-digit currency. A currency that cannot write the figure (CHF 12.50 in yen, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Not found for a wish that is not on the list as the admin sees it (never listed, not seen, or the list done).
          */
         put: operations["relabelOddPrice"];
         post?: never;
@@ -2346,7 +2346,7 @@ export interface components {
             link?: string | null;
             /** @description In minor units of `priceCurrency` (ADR 0016) */
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent */
+            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             /** @description Default 1 */
             quantity?: number;
@@ -2359,7 +2359,7 @@ export interface components {
             name?: string;
             link?: string | null;
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent */
+            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             quantity?: number;
             note?: string | null;
@@ -2380,7 +2380,7 @@ export interface components {
             name: string;
             link?: string | null;
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent */
+            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             quantity?: number;
             note?: string | null;
@@ -3611,6 +3611,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     oddPrices: {

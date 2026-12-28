@@ -33,7 +33,9 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   checked codes (any three capitals were taken) counts as none.
 - **As built in 3.1.** `Wish.priceCurrency` in every answer; `priceCurrency` in `WishInput`, `WishPatch` and
   `AnswerWishInput` (an ISO 4217 code the server knows, else `field_currency_or_null`). Said, it is the price's
-  currency, and with the same figure (or alone, in a change) it relabels the price; not said, a new figure takes the
+  currency, and with the same figure (or alone, in a change) it relabels the price (alone, the figure as written stays
+  and its minor units follow the currency's digits, CHF 12.00 becoming ¥12; a currency that cannot write it, CHF 12.50
+  in yen, is refused 409 `price_not_in_currency`, never rounded; review of 3.1); not said, a new figure takes the
   household's currency (409 `no_currency_yet` when there is none) and the same figure keeps its own; with no price there
   is no currency, whatever is sent. `LinkPreview.priceMinor` and `priceCurrency` are the page's price in its own currency,
   or the shop's page for where the household pays when it has a price in the household's currency (that one wins), and
@@ -51,8 +53,12 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   in `@keepsake/contracts`, also read by the web's box) times the smallest budget its list's draws had in that same
   currency (CHF 1,299 for a 30-franc draw), is listed for the admins (`GET /api/household/odd-prices`, only the wishes
   the admin sees, the first 100; `Household.oddPrices` counts them for admins), to relabel one by one (`PUT …/{wishId}
-  { currency }`: the currency only, audited `price_relabelled` each time; the web sends it on Save, never on a change of
-  the select alone) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`). A
+  { currency }`: the currency, never the figure as written, audited `price_relabelled` each time; the web sends it on
+  Save, never on a change of the select alone). A relabel rescales the stored minor units to the new currency's digits
+  (`sameFigure`): "45,000" saved as CHF 45,000.00 becomes ¥45,000, not the ¥4,500,000 its unchanged minor units would
+  read as (review of 3.1), and 45,000.000 in KWD; a currency that cannot write the figure (a fraction its fewer digits
+  drop, or over the largest amount) is refused 409 `price_not_in_currency` rather than rounded, so a wrong choice and
+  its correction always come back to the figure typed) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`). A
   relabelled price stays on the list, marked `relabelled`, until it ends, so a wrong currency can be chosen again: no
   one else could put it right (an admin does not edit another adult's wish, and its person is not told). The list keys
   on when a wish was created, not on when its price was last written: `updated_at` moves with any change to the wish,

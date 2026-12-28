@@ -261,6 +261,7 @@ export const fr: Catalogue<Messages> = {
     'refusal.bought_shares_stay': 'Le cadeau est acheté\u00a0: les parts restent telles quelles.',
     'refusal.no_currency_yet': 'La famille n’a pas encore de devise. Un admin la choisit d’abord.',
     'refusal.draw_budget_currency': 'Un budget est dans la devise de la famille, ou reste dans celle qu’il a.',
+    'refusal.price_not_in_currency': 'Cette devise ne peut pas écrire ce prix tel quel\u00a0: il a des décimales qu’elle n’utilise pas, ou il est trop grand.',
     'refusal.listed_only': 'Seul un souhait de la liste peut être offert.',
     'refusal.something_wrong': 'Quelque chose n’a pas marché.',
     'refusal.link_gone': 'Ce lien ne s’ouvre plus. Demandez-en un nouveau à la personne qui l’a envoyé.',

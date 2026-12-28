@@ -75,6 +75,7 @@ export const REFUSALS = {
   wish_decline_not_yours: 'this wish is not yours to decline',
   wish_celebration: 'celebrationId: a celebration this person is part of, or null for any time',
   no_currency_yet: 'the household has no currency yet: an admin sets it first',
+  price_not_in_currency: 'priceCurrency: that currency cannot write this price as it is (a fraction it does not use, or too big)',
   list_full: 'a list holds at most 300 wishes',
   suggestions_full: 'at most 30 suggestions wait for one person',
   order_not_yours: 'only the person (or a kid\'s manager) orders their wishes',

@@ -16,6 +16,7 @@ import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
+import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
@@ -193,6 +194,13 @@ function priced(db: Db, priceMinor: number | null, code: string | null | undefin
   return { priceMinor, priceCurrency: stamp };
 }
 
+/** A price relabelled to `code`, the same figure as written (money/currencies.ts `sameFigure`). */
+function relabelled(w: Pick<Wish, 'priceMinor' | 'priceCurrency'>, code: string): { priceMinor: number; priceCurrency: string } {
+  const priceMinor = w.priceMinor !== null && w.priceCurrency ? sameFigure(w.priceMinor, w.priceCurrency, code) : null;
+  if (priceMinor === null) throw new Refused(409, 'price_not_in_currency');
+  return { priceMinor, priceCurrency: code };
+}
+
 /**
  * At most this many wishes on a person's list (listed and waiting: `WISH_ON_LIST`; never a suggestion or a tombstone),
  * and this many of one person's suggestions waiting for another.
@@ -239,9 +247,11 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
   if (patch.celebrationId !== undefined) checkFor(db, w.personId, celebrationId);
-  // A currency sent alone relabels the price there is (the figure stays); with no price it changes nothing.
+  // A currency sent alone relabels the price there is: the figure as written stays, its minor units follow the new
+  // currency's digits (CHF 12.00 is ¥12, review of 3.1), and a currency that cannot write it (CHF 12.50 in yen) is
+  // refused, never rounded. With no price it changes nothing.
   const price = patch.priceMinor !== undefined ? priced(db, patch.priceMinor, patch.priceCurrency, w)
-    : patch.priceCurrency && w.priceMinor !== null ? { priceCurrency: patch.priceCurrency } : {};
+    : patch.priceCurrency && w.priceMinor !== null ? relabelled(w, patch.priceCurrency) : {};
   // A kid's change to a listed wish keeps it listed (slice 1.13, ADR 0018): sending it back to a parent hid it from
   // its givers. The earlier text and the parents' notice come with 4.6b.
   const state: WishState = w.state;

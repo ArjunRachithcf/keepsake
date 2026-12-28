@@ -1,9 +1,10 @@
 // "Prices that look like another currency" (slice 3.1, ADR 0016), on Family settings for admins, once: before prices
 // kept the currency they were typed in, "₹1,299" could only be saved as 1,299 of the family's currency. The server
 // lists the prices of then that look like that (money/odd-prices.ts); an admin chooses the currency each was really
-// in (its figure never changes), or says the rest are right, and the list is gone for good. Choosing a currency only
-// changes the select: Save relabels (3.1 review: in most browsers an arrow key on a closed select changes it, and a
-// relabel is no one else's to put right). A relabelled price stays on the list, marked, to be chosen again.
+// in (its figure as written never changes: the server rescales its minor units, so "45,000" in francs becomes ¥45,000,
+// and the toast says the amount it answers), or says the rest are right, and the list is gone for good. Choosing a
+// currency only changes the select: Save relabels (3.1 review: in most browsers an arrow key on a closed select changes
+// it, and a relabel is no one else's to put right). A relabelled price stays on the list, marked, to be chosen again.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api, message, type OddPrices as List } from './api';
 import { currencyOptions } from './account';
@@ -45,11 +46,13 @@ export function OddPrices() {
     setBusy(true); setError(null);
     try { const l = await f(); setList(l); toast({ text: said(l) }); await reload(); return true; } catch (e) { setError(message(e)); return false; } finally { setBusy(false); }
   };
-  const relabel = async (at: number, wishId: string, currency: string, minor: number) => {
+  const relabel = async (at: number, wishId: string, currency: string) => {
     focusNext.current = at + 1;
+    // the amount as the server now keeps it (its minor units follow the currency's digits), from the list it answers
+    const now = (l: List) => l.prices.find((p) => p.wishId === wishId);
     const ok = await act(
       () => api<List>(`/household/odd-prices/${wishId}`, { method: 'PUT', body: { currency } }),
-      () => t('toast.oddRelabelled', { amount: shortMoney(minor, currency) }),
+      (l) => { const p = now(l); return t('toast.oddRelabelled', { amount: p ? shortMoney(p.priceMinor, p.priceCurrency) : currency }); },
     );
     if (ok) setChosen(({ [wishId]: _saved, ...rest }) => rest); else focusNext.current = null;
   };
@@ -83,7 +86,7 @@ export function OddPrices() {
                   {currencies.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </select>
                 <button type="button" className="btn btn-sm" aria-label={t('odd.saveOf', { wish: p.name })} disabled={busy || value === p.priceCurrency}
-                  onClick={() => void relabel(at, p.wishId, value, p.priceMinor)}>{t('odd.save')}</button>
+                  onClick={() => void relabel(at, p.wishId, value)}>{t('odd.save')}</button>
               </li>
             );
           })}

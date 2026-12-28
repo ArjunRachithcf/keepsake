@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // "Prices that look like another currency" on Family settings (slice 3.1, ADR 0016): admins see the one-time list of
-// prices saved before prices kept their own currency; choosing a currency and Save relabel one (never its figure) and say
-// it, and it stays on the list, marked; "The rest are right" asks first and ends the list; with nothing on it, or for
+// prices saved before prices kept their own currency; choosing a currency and Save relabel one (never its figure as
+// written: the server rescales its minor units, and the page says the amount it answers) and say it, and it stays on the list, marked; "The rest are right" asks first and ends the list; with nothing on it, or for
 // anyone else, there is no section.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -40,7 +40,10 @@ beforeEach(() => {
     if (url.endsWith('/household/odd-prices') && method === 'DELETE') list = { open: false, total: 0, prices: [] };
     else if (url.includes('/household/odd-prices/') && method === 'PUT') {
       const currency = (JSON.parse(init!.body!) as { currency: string }).currency;
-      list = { ...list, prices: list.prices.map((p) => (url.endsWith(`/${p.wishId}`) ? { ...p, priceCurrency: currency, relabelled: true } : p)) };
+      // as the server does: the figure as written stays, its minor units follow the currency's digits
+      const digits = (c: string) => new Intl.NumberFormat('en', { style: 'currency', currency: c }).resolvedOptions().maximumFractionDigits ?? 2;
+      list = { ...list, prices: list.prices.map((p) => (url.endsWith(`/${p.wishId}`)
+        ? { ...p, priceMinor: p.priceMinor * 10 ** (digits(currency) - digits(p.priceCurrency)), priceCurrency: currency, relabelled: true } : p)) };
     }
     const body = url.includes('/household/odd-prices') ? list : url.endsWith('/links') ? { links: [] } : url.endsWith('/celebrations') ? { upcoming: [], past: [] } : {};
     return { status: 200, ok: true, type: 'basic', json: async () => body };
@@ -104,6 +107,9 @@ describe('"Prices that look like another currency"', () => {
     await act(async () => { save(1).focus(); save(1).click(); });
     await wait(20);
     expect(document.activeElement?.textContent).toBe('Close this list');
+    // "45,000" saved in francs reads JP¥45,000 (not JP¥4,500,000) once relabelled, in the row and in what the page says (review of 3.1)
+    expect(plain(currentToast()?.text)).toBe('Now JP¥45,000.');
+    expect(plain(section()!.querySelectorAll('.ks-odd .row-sub')[1]?.textContent)).toBe('Léo · JP¥45,000 · currency changed');
     // a wrong choice is put right from the same row
     await choose(selects()[1]!, 'KRW');
     await act(async () => { save(1).click(); });
