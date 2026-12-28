@@ -4,7 +4,7 @@
 // the person's saved language, and a choice made on this device while signed out is saved to them first.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyPersonLanguage, chooseLanguage, deviceLanguage, language, setLocale, setReader, signedOutLanguage, startingLanguage, t } from '../src/i18n';
-import { nameIn, whoIn } from '../src/household';
+import { whoIn } from '../src/household';
 
 const at = (pathname: string, search = '') => ({ pathname, search });
 afterEach(async () => { localStorage.clear(); setReader({ kid: false }); await setLocale('en'); });
@@ -126,11 +126,10 @@ describe('a guest\'s page is a guest\'s, with or without a trailing slash (revie
 
 describe('people in a sentence (review 0.4 #4)', () => {
   const h = { me: { id: 'r' }, people: [{ id: 'r', name: 'Robin' }, { id: 'a', name: 'Alex' }] } as unknown as Parameters<typeof whoIn>[0];
-  it('who() says "Someone" in the page\'s language; name() keeps the English words of the English sentences it goes into', async () => {
+  it('who() says "Someone" in the page\'s language (name(), with its English "You" and "Someone", went with slice 2.4)', async () => {
     await setLocale('fr');
     expect(whoIn(h, 'x')).toEqual({ me: false, name: 'Quelqu’un' });
     expect(whoIn(h, 'r').me).toBe(true);
-    expect([nameIn(h, 'x'), nameIn(h, 'r'), nameIn(h, 'a')]).toEqual(['Someone', 'You', 'Alex']);
   });
 });
 

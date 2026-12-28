@@ -8,14 +8,14 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { dateTime, day, deviceZone, fromZoned, isBigAmount, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
+import { dateTime, day, deviceZone, fromZoned, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
 import { decidersOf, useHousehold } from './household';
-import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
+import { Check, Field, Group, Link, Notice, SR, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
 import { DrawStage, HoldToOpen } from './hold';
-import { t } from './i18n';
+import { rich, t } from './i18n';
 
 /** An instant as the datetime-local field shows it: typed in the device's zone, which the field names (ADR 0017). */
 const toLocalInput = (iso: string | null) => (iso ? toZoned(iso) : '');
@@ -25,15 +25,14 @@ const fromLocalInput = (v: string): string | null | undefined => {
   try { return fromZoned(v); } catch { return undefined; }
 };
 const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-const names = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 /** How long the reveal plays (the orb that fills the card, and the name that springs out of it). */
 const REVEAL_MS = 900;
 
 /** "On: Mia draws a name as well." / "Off: only grown-ups draw names.": the line under "Kids draw too", as it is now. */
 export function kidsDrawWords(on: boolean, kids: string[]): string {
-  if (!on) return 'Off: only grown-ups draw names.';
-  if (!kids.length) return 'On: kids in it draw a name as well.';
-  return `On: ${names(kids)} ${kids.length > 1 ? 'draw' : 'draws'} a name as well.`;
+  if (!on) return t('draw.kidsOff');
+  if (!kids.length) return t('draw.kidsOnAll');
+  return t('draw.kidsOn', { n: kids.length, names: listOf(kids) });
 }
 
 /** Whether the viewer runs this celebration's draw (its host; an admin when it has none or its host is now a kid; never a kid). */
@@ -78,35 +77,36 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   // drawing a kid: a question to them reaches their parents (slice 1.3); with nobody to answer for them, no Ask
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
   const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
-  const budget = d.budgetMinor !== null && cur ? `About ${shortMoney(d.budgetMinor, cur)}. ` : '';
+  // the budget, a sentence before the one it goes with
+  const about = (sentence: string) => (d.budgetMinor !== null && cur ? `${t('draw.about', { amount: shortMoney(d.budgetMinor, cur) })} ${sentence}` : sentence);
   const open = async () => {
     if (!guard.start()) return; setError(null);
     try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); show(); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const isOpen = shown && Boolean(receiver);
-  const say = (title: string, sub: string, action?: ReactNode) => <><p className="ks-block-title">Your draw</p><p className="ks-draw-title">{title}</p><p className="ks-draw-sub">{sub}</p>{action}</>;
+  const say = (title: string, sub: string, action?: ReactNode) => <><p className="ks-block-title">{t('draw.yours')}</p><p className="ks-draw-title">{title}</p><p className="ks-draw-sub">{sub}</p>{action}</>;
   return (
     <DrawStage open={isOpen} sealed={!isOpen && d.drawn && (mine.opened ? Boolean(receiver) : mine.canOpen)} revealing={revealing}>
       <div className="ks-inner">
-        {d.redrawnAt && !mine.opened && <p className="ks-draw-sub"><b>The names were drawn again.</b> Your person may have changed.</p>}
-        {!d.drawn && say('Not drawn yet', celebration.host ? `${celebration.host.name} draws the names.` : 'The names are drawn soon.')}
-        {d.drawn && !mine.opened && !mine.canOpen && say('Opens together', d.drawTogetherAt ? `Everyone opens theirs at once: ${dateTime(d.drawTogetherAt)}.` : mine.sealed ? 'It opens once you confirm your new sign-in.' : 'Soon.')}
-        {d.drawn && !mine.opened && mine.canOpen && say('Who will it be?', `${budget}Only you will know.`, <HoldToOpen disabled={busy} onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>)}
+        {d.redrawnAt && !mine.opened && <p className="ks-draw-sub">{rich('draw.redrawn', {}, { b: (c) => <b key="b">{c}</b> })}</p>}
+        {!d.drawn && say(t('draw.notYet'), celebration.host ? t('draw.hostDraws', { name: celebration.host.name }) : t('draw.drawnSoon'))}
+        {d.drawn && !mine.opened && !mine.canOpen && say(t('draw.together'), d.drawTogetherAt ? t('draw.togetherAt', { when: dateTime(d.drawTogetherAt) }) : mine.sealed ? t('draw.sealed') : t('draw.soon'))}
+        {d.drawn && !mine.opened && mine.canOpen && say(t('draw.whoTitle'), about(t('draw.onlyYouKnow')), <HoldToOpen disabled={busy} onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>)}
         {mine.opened && receiver && !shown && say(t('draw.hiddenTitle'), t('draw.hiddenSub'), <HoldToOpen onOpen={show}>{t('draw.tapToSee')}</HoldToOpen>)}
         {isOpen && receiver && <>
-          <p className="ks-draw-lead">For {celebration.name} you give to</p>
+          <p className="ks-draw-lead">{t('draw.lead', { celebration: celebration.name })}</p>
           <div className="ks-draw-name" aria-live="polite"><Large max={150} wide={200}>{receiver.name}</Large></div>
-          <p className="ks-draw-sub">{budget}Only you can see this name.{mine.receiverGuest ? ` ${receiver.name} joined by link and keeps no list here.` : ''}</p>
+          <p className="ks-draw-sub">{about(t('draw.onlyYouSee'))}{mine.receiverGuest ? ` ${t('draw.guestNoList', { name: receiver.name })}` : ''}</p>
           <div className="ks-draw-do">
-            {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>See {receiver.name}’s wishes</span><Icon name="chevronRight" /></Link>}
+            {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>{t('draw.seeWishes', { name: receiver.name })}</span><Icon name="chevronRight" /></Link>}
             <div>
-              {!mine.receiverGuest && kidAnswers !== 'anyone' && <button type="button" onClick={() => setAsk(true)}>Ask {receiver.name} something</button>}
-              <button type="button" onClick={() => { if (performance.now() - shownAt.current > 500) setShown(false); }}>Hide the name</button>
+              {!mine.receiverGuest && kidAnswers !== 'anyone' && <button type="button" onClick={() => setAsk(true)}>{t('draw.ask', { name: receiver.name })}</button>}
+              <button type="button" onClick={() => { if (performance.now() - shownAt.current > 500) setShown(false); }}>{t('draw.hide')}</button>
             </div>
           </div>
         </>}
-        {mine.opened && !receiver && mine.unreadable && say('It does not open', `Its key is not on the server any more. ${celebration.host ? `${celebration.host.name} can draw the names again.` : 'The host can draw the names again.'}`)}
-        {mine.opened && !receiver && !mine.unreadable && say('They have left', 'The person you drew is no longer in the household.')}
+        {mine.opened && !receiver && mine.unreadable && say(t('draw.unreadable'), celebration.host ? t('draw.unreadableSub', { name: celebration.host.name }) : t('draw.unreadableSubNoHost'))}
+        {mine.opened && !receiver && !mine.unreadable && say(t('draw.left'), t('draw.leftSub'))}
       </div>
       {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} kid={kidAnswers} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
     </DrawStage>
@@ -130,13 +130,13 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
   if (d === 'none' || d === null) {
     if (!manages || !celebration.upcoming) return error ? <Notice kind="error">{error}</Notice> : null;
     return (
-      <Group title="The draw" footer="Each person draws someone to give to; only they learn who.">
+      <Group title={t('draw.title')} footer={t('draw.foot')}>
         {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
         <li className="row">
-          <span className="row-main"><span className="row-title">You draw the names</span><span className="row-sub wrap">Set up who draws, then draw them here.</span></span>
-          <span className="row-trail"><button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet(true)}>Set up the draw</button></span>
+          <span className="row-main"><span className="row-title">{t('draw.youDraw')}</span><span className="row-sub wrap">{t('draw.setUpSub')}</span></span>
+          <span className="row-trail"><button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet(true)}>{t('draw.setUp')}</button></span>
         </li>
-        <Sheet title={`Draw names for ${celebration.name}`} open={sheet} onClose={() => setSheet(false)}>
+        <Sheet title={t('draw.sheetNew', { celebration: celebration.name })} open={sheet} onClose={() => setSheet(false)}>
           <DrawForm celebration={celebration} onDone={() => { setSheet(false); void load(); onChanged(); }} />
         </Sheet>
       </Group>
@@ -144,7 +144,7 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
   }
 
   const run = async (again: boolean) => {
-    if (again && !(await ask({ title: 'Draw the names again?', body: d.opened > 0 ? 'Everyone’s person changes, and everyone opens theirs again.' : 'Everyone’s person may change.', confirm: 'Draw again', dismiss: 'Not now' }))) return;
+    if (again && !(await ask({ title: t('draw.againTitle'), body: t(d.opened > 0 ? 'draw.againBodyOpened' : 'draw.againBody'), confirm: t('draw.againYes'), dismiss: t('draw.notNow') }))) return;
     // the first draw is asked about too: one click told everyone (slice 1.4)
     if (!again && !(await ask({
       title: t('draw.runTitle', { n: d.total }), body: t(d.guests.length ? 'draw.runBodyGuests' : 'draw.runBody'),
@@ -154,69 +154,67 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
     void act(() => api<Draw>(`${url}/run`, { method: 'POST' }));
   };
   const remove = async () => {
-    if (!(await ask({ title: 'Remove the draw?', body: 'Whoever drew someone loses their person. The celebration and its wishes stay.', confirm: 'Remove the draw', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: t('draw.removeTitle'), body: t('draw.removeBody'), confirm: t('draw.removeYes'), dismiss: t('draw.keep'), destructive: true }))) return;
     setSheet(false);
     void act(async () => { await api(url, { method: 'DELETE' }); setDraw('none'); return undefined; });
   };
   const kidsInIt = kidsOf(celebration.people);
   const kidsDrawing = kidsOf(d.people.map((p) => p.id)).map((p) => p.name);
   const setKids = async (v: boolean) => {
-    if (d.drawn && !(await ask({ title: v ? 'Kids draw too?' : 'Only grown-ups draw?', body: 'Saving this draws the names again: everyone’s person may change.', confirm: 'Save and draw again', dismiss: 'Not now' }))) return;
+    if (d.drawn && !(await ask({ title: t(v ? 'draw.kidsTitleOn' : 'draw.kidsTitleOff'), body: t('draw.saveRedrawBody'), confirm: t('draw.saveRedrawYes'), dismiss: t('draw.notNow') }))) return;
     const kids = new Set(kidsInIt.map((p) => p.id));
     const people = v ? [...new Set([...d.people.map((p) => p.id), ...kids])] : d.people.map((p) => p.id).filter((p) => !kids.has(p));
     const exclusions = (d.exclusions ?? []).map((x) => [x[0]!.id, x[1]!.id] as [string, string]).filter(([a, b]) => v || (!kids.has(a) && !kids.has(b)));
     void act(() => api<Draw>(url, { method: 'PATCH', body: { kidsDraw: v, people, exclusions } }));
   };
   const host = celebration.host;
-  const drawers = [...d.people.map((p) => p.name), ...d.guests.map((g) => `${g} by link`)];
+  const drawers = [...d.people.map((p) => p.name), ...d.guests.map((g) => t('draw.byLink', { name: g }))];
   return (
     <>
-      <Group title="The draw" footer={[
-        d.revealed ? 'Everyone in the draw can see who drew whom.' : d.revealOn ? `Who drew whom is shown on ${mediumDate(d.revealOn)}.` : 'Who drew whom stays secret for good.',
-      ].join(' ')}>
+      <Group title={t('draw.title')} footer={d.revealed ? t('draw.revealed') : d.revealOn ? t('draw.revealOn', { date: mediumDate(d.revealOn) }) : t('draw.secret')}>
         <li className="row" style={{ display: 'grid', gap: 6 }}>
-          <span className="row-title">{d.drawn ? `${d.opened} of ${d.total} opened their draw` : `${d.total} drawing names`}</span>
-          {d.drawn && <span className="draw-progress" role="progressbar" aria-label="Opened their draw" aria-valuemin={0} aria-valuemax={d.total} aria-valuenow={d.opened}>
+          <span className="row-title">{d.drawn ? t('draw.opened', { opened: d.opened, total: d.total }) : t('draw.drawing', { total: d.total })}</span>
+          {d.drawn && <span className="draw-progress" role="progressbar" aria-label={t('draw.openedLabel')} aria-valuemin={0} aria-valuemax={d.total} aria-valuenow={d.opened}>
             <span style={{ '--value': `${d.total ? Math.round((d.opened / d.total) * 100) : 0}%` } as React.CSSProperties} /></span>}
-          <span className="row-sub wrap">{names(drawers)}</span>
+          <span className="row-sub wrap">{listOf(drawers)}</span>
         </li>
         {kidsInIt.length > 0 && (manages && !d.over
-          ? <Switch row label="Kids draw too" checked={d.kidsDraw} disabled={busy || (d.drawn && !d.canRedraw)} onChange={(v) => void setKids(v)} hint={kidsDrawWords(d.kidsDraw, kidsDrawing)} />
-          : <li className="row"><span className="row-main"><span className="row-title">Kids draw too</span><span className="row-sub wrap">{kidsDrawWords(d.kidsDraw, kidsDrawing)}</span></span></li>)}
+          ? <Switch row label={t('draw.kidsToo')} checked={d.kidsDraw} disabled={busy || (d.drawn && !d.canRedraw)} onChange={(v) => void setKids(v)} hint={kidsDrawWords(d.kidsDraw, kidsDrawing)} />
+          : <li className="row"><span className="row-main"><span className="row-title">{t('draw.kidsToo')}</span><span className="row-sub wrap">{kidsDrawWords(d.kidsDraw, kidsDrawing)}</span></span></li>)}
         {manages ? (
           <li className="row">
             <span className="row-main">
-              <span className="row-title">{d.drawn ? 'You drew the names' : 'You draw the names'}</span>
-              <span className="row-sub wrap">{d.drawn
-                ? `${d.drawnAt ? `${day(d.drawnAt)}. ` : ''}${d.canRedraw ? 'Drawing again changes everyone’s person.' : 'Who drew whom stays as it is now.'}`
-                : 'When everyone who draws is in, draw them here.'}</span>
+              <span className="row-title">{t(d.drawn ? 'draw.youDrew' : 'draw.youDraw')}</span>
+              <span className="row-sub wrap">{!d.drawn ? t('draw.whenIn')
+                : d.drawnAt ? t(d.canRedraw ? 'draw.drawnAgain' : 'draw.drawnKept', { day: day(d.drawnAt) })
+                : t(d.canRedraw ? 'draw.again' : 'draw.kept')}</span>
             </span>
             <span className="row-trail">
-              {!d.drawn && !d.over && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(false)}>Draw the names</button>}
-              <button type="button" className="btn btn-sm" onClick={() => setSheet(true)}>Options</button>
+              {!d.drawn && !d.over && <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void run(false)}>{t('draw.run')}</button>}
+              <button type="button" className="btn btn-sm" onClick={() => setSheet(true)}>{t('draw.options')}</button>
             </span>
           </li>
         ) : (
-          <li className="row"><span className="row-main"><span className="row-title">{d.drawn ? `${host ? host.name : 'The host'} drew the names` : `${host ? host.name : 'The host'} draws the names`}</span></span></li>
+          <li className="row"><span className="row-main"><span className="row-title">{host ? t(d.drawn ? 'draw.hostDrew' : 'draw.hostDrawsRow', { name: host.name }) : t(d.drawn ? 'draw.theHostDrew' : 'draw.theHostDraws')}</span></span></li>
         )}
         {manages && d.exclusions && d.exclusions.length > 0 && (
-          <li className="row"><span className="row-main"><span className="row-title">Who shouldn’t draw whom</span>
-            <span className="row-sub wrap">{d.exclusions.map((x) => `${x[0]?.name} and ${x[1]?.name}`).join('; ')} · only you see this</span></span></li>
+          <li className="row"><span className="row-main"><span className="row-title">{t('draw.exclusions')}</span>
+            <span className="row-sub wrap">{t('draw.pairsOnlyYou', { pairs: d.exclusions.map((x) => t('draw.pair', { a: x[0]?.name ?? '', b: x[1]?.name ?? '' })).join(t('draw.pairsSep')) })}</span></span></li>
         )}
         {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
       </Group>
       {d.pairs && (
-        <Group title="Who drew whom">
-          {d.pairs.map((p, i) => <li key={i} className="row"><span className="row-title">{p.giver?.name ?? 'Someone who left'} → {p.receiver?.name ?? 'someone who left'}</span></li>)}
+        <Group title={t('draw.pairsTitle')}>
+          {d.pairs.map((p, i) => <li key={i} className="row"><span className="row-title">{t('draw.pairRow', { giver: p.giver?.name ?? t('draw.giverLeft'), receiver: p.receiver?.name ?? t('draw.receiverLeft') })}</span></li>)}
         </Group>
       )}
       {manages && !d.over && <DrawGuests celebrationId={celebration.id} />}
-      <Sheet title={d.over ? 'When to show who drew whom' : 'Draw options'} open={sheet} onClose={() => setSheet(false)}>
+      <Sheet title={t(d.over ? 'draw.revealSheet' : 'draw.optionsTitle')} open={sheet} onClose={() => setSheet(false)}>
         <DrawForm celebration={celebration} draw={d} onDone={(next) => { setSheet(false); if (next) setDraw(next); onChanged(); }} />
         {!d.over && d.canRedraw && (
           <div className="btn-row">
-            {d.drawn && <button type="button" className="btn" disabled={busy} onClick={() => void run(true)}>Draw again</button>}
-            <button type="button" className="btn btn-destructive" disabled={busy} onClick={() => void remove()}>Remove the draw</button>
+            {d.drawn && <button type="button" className="btn" disabled={busy} onClick={() => void run(true)}>{t('draw.againYes')}</button>}
+            <button type="button" className="btn btn-destructive" disabled={busy} onClick={() => void remove()}>{t('draw.removeYes')}</button>
           </div>
         )}
       </Sheet>
@@ -296,7 +294,7 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
   const set = (patch: Partial<DrawOptions>) => onChange({ ...value, ...patch });
   const inCelebration = household.people.filter((p) => people.includes(p.id));
   const shownPeople = inCelebration.filter((p) => p.role !== 'kid' || value.kidsDraw);
-  const name = (pid: string) => household.people.find((p) => p.id === pid)?.name ?? 'Someone';
+  const name = (pid: string) => household.people.find((p) => p.id === pid)?.name ?? t('person.someone');
   const cur = household.currency;
   const inDraw = shownPeople.filter((p) => value.people.includes(p.id));
   // the draw-together time is typed on this device's clock; where the household's reads another, both are said
@@ -305,12 +303,12 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
   const kids = inCelebration.filter((p) => p.role === 'kid');
   return (
     <>
-      {locked && <Notice>Its day has come: only when to show who drew whom can change.</Notice>}
+      {locked && <Notice>{t('draw.locked')}</Notice>}
       {!locked && (
         <fieldset className="ks-checks">
-          <legend className="field-label">Who draws</legend>
+          <legend className="field-label">{t('draw.whoDraws')}</legend>
           {kids.length > 0 && (
-            <Switch label="Kids draw too" hint={kidsDrawWords(value.kidsDraw, kids.map((k) => k.name))} checked={value.kidsDraw} onChange={(v) => {
+            <Switch label={t('draw.kidsToo')} hint={kidsDrawWords(value.kidsDraw, kids.map((k) => k.name))} checked={value.kidsDraw} onChange={(v) => {
               const ks = new Set(kids.map((p) => p.id));
               set({ kidsDraw: v, people: v ? [...new Set([...value.people, ...ks])] : value.people.filter((p) => !ks.has(p)),
                 exclusions: v ? value.exclusions : value.exclusions.filter(([x, y]) => !ks.has(x) && !ks.has(y)) });
@@ -318,22 +316,22 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
           )}
           <span className="ks-checks-row">
             {shownPeople.map((p) => (
-              <Check key={p.id} label={p.id === me.id ? `${p.name} (you)` : p.name} checked={value.people.includes(p.id)} onChange={(on) => set({
+              <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={value.people.includes(p.id)} onChange={(on) => set({
                 people: on ? [...value.people, p.id] : value.people.filter((x) => x !== p.id),
                 exclusions: on ? value.exclusions : value.exclusions.filter(([x, y]) => x !== p.id && y !== p.id),
               })} />
             ))}
           </span>
-          <p className="hint">At least four (five with “Not last year’s person”). Nobody draws themselves, and the rules must leave nobody able to work out someone else’s person.</p>
+          <p className="hint">{t('draw.atLeast')}</p>
         </fieldset>
       )}
       {!locked && cur && (
-        <Field label={`Budget (${cur})`} id={`${id}-b`} hint="Optional: what each gift should cost about.">
+        <Field label={t('draw.budget', { currency: cur })} id={`${id}-b`} hint={t('draw.budgetHint')}>
           <input className="input input-short" id={`${id}-b`} inputMode="decimal" value={value.budget} placeholder="30" onChange={(e) => set({ budget: e.target.value })} aria-describedby={`${id}-b-hint`} />
         </Field>
       )}
       {!locked && (
-        <Field label="Draw together" id={`${id}-t`} hint={<>{here && <><b>{t('clock.yourTime', { zone: zoneName(here) })}</b>{' '}</>}
+        <Field label={t('draw.togetherLabel')} id={`${id}-t`} hint={<>{here && <><b>{t('clock.yourTime', { zone: zoneName(here) })}</b>{' '}</>}
           {t('draw.togetherHint')}
           {together && yourClock(together) !== null && <>{' '}{t('clock.opensAt', { when: dateTime(together) })}</>}</>}>
           <input className="input" id={`${id}-t`} type="datetime-local" value={value.together} onChange={(e) => set({ together: e.target.value })} aria-describedby={`${id}-t-hint`} />
@@ -341,37 +339,37 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
       )}
       {!locked && (
         <fieldset className="ks-checks">
-          <legend className="field-label">Who shouldn’t draw whom</legend>
-          <p className="hint">Couples, or whoever lives together: they never draw each other, either way. Only you see this.</p>
+          <legend className="field-label">{t('draw.exclusions')}</legend>
+          <p className="hint">{t('draw.exclusionsHint')}</p>
           {value.exclusions.length > 0 && (
             <ul className="group">
               {value.exclusions.map(([x, y]) => (
-                <li key={`${x}-${y}`} className="row"><span className="row-main"><span className="row-title">{name(x)} and {name(y)}</span></span>
-                  <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => set({ exclusions: value.exclusions.filter((e) => !(e[0] === x && e[1] === y)) })}>Remove<span className="sr-only"> {name(x)} and {name(y)}</span></button></span></li>
+                <li key={`${x}-${y}`} className="row"><span className="row-main"><span className="row-title">{t('draw.pair', { a: name(x), b: name(y) })}</span></span>
+                  <span className="row-trail"><button type="button" className="btn btn-plain btn-sm" onClick={() => set({ exclusions: value.exclusions.filter((e) => !(e[0] === x && e[1] === y)) })}>{rich('draw.removePair', { a: name(x), b: name(y) }, SR)}</button></span></li>
               ))}
             </ul>
           )}
           <div className="ks-pair">
-            <label className="sr-only" htmlFor={`${id}-a`}>One person</label>
+            <label className="sr-only" htmlFor={`${id}-a`}>{t('draw.onePerson')}</label>
             <select className="select" id={`${id}-a`} value={a} onChange={(e) => setA(e.target.value)}>
-              <option value="">Someone</option>{inDraw.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="">{t('draw.someone')}</option>{inDraw.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <span aria-hidden="true">and</span>
-            <label className="sr-only" htmlFor={`${id}-c`}>The other</label>
+            <span aria-hidden="true">{t('draw.pairAnd')}</span>
+            <label className="sr-only" htmlFor={`${id}-c`}>{t('draw.theOther')}</label>
             <select className="select" id={`${id}-c`} value={b} onChange={(e) => setB(e.target.value)}>
-              <option value="">someone else</option>{inDraw.filter((p) => p.id !== a).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="">{t('draw.someoneElse')}</option>{inDraw.filter((p) => p.id !== a).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <button type="button" className="btn btn-sm" disabled={!a || !b || a === b} onClick={() => {
               if (!value.exclusions.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) set({ exclusions: [...value.exclusions, [a, b]] });
               setA(''); setB('');
-            }}>Add</button>
+            }}>{t('draw.add')}</button>
           </div>
         </fieldset>
       )}
-      {!locked && yearly && <Switch label="Not last year’s person" hint={value.notLastYear ? 'On: nobody draws the person they drew last year.' : 'Off: anyone may draw last year’s person again.'} checked={value.notLastYear} onChange={(v) => set({ notLastYear: v })} />}
-      <Switch label="Show who drew whom" hint={value.reveal ? 'On: everyone in the draw sees every pair from this day (after the celebration).' : 'Off: it stays secret for good.'} checked={value.reveal} onChange={(v) => set({ reveal: v })} />
+      {!locked && yearly && <Switch label={t('draw.notLastYear')} hint={t(value.notLastYear ? 'draw.notLastYearOn' : 'draw.notLastYearOff')} checked={value.notLastYear} onChange={(v) => set({ notLastYear: v })} />}
+      <Switch label={t('draw.reveal')} hint={t(value.reveal ? 'draw.revealOnHint' : 'draw.revealOffHint')} checked={value.reveal} onChange={(v) => set({ reveal: v })} />
       {value.reveal && (
-        <Field label="From" id={`${id}-r`}><input className="input" id={`${id}-r`} type="date" value={value.revealOn} min={on ? dayAfter(on) : undefined} onChange={(e) => set({ revealOn: e.target.value })} /></Field>
+        <Field label={t('draw.from')} id={`${id}-r`}><input className="input" id={`${id}-r`} type="date" value={value.revealOn} min={on ? dayAfter(on) : undefined} onChange={(e) => set({ revealOn: e.target.value })} /></Field>
       )}
     </>
   );
@@ -397,7 +395,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
     const before = draw ? optionsOf(draw) : null;
     const key = (x: DrawOptions) => JSON.stringify([[...x.people].sort(), x.kidsDraw, x.notLastYear, x.exclusions.map((p) => [...p].sort().join()).sort()]);
     if (draw?.drawn && before && key(before) !== key(o)
-      && !(await ask({ title: 'Save and draw again?', body: 'Saving these draws the names again: everyone’s person may change.', confirm: 'Save and draw again', dismiss: 'Not yet' }))) return;
+      && !(await ask({ title: t('draw.saveAgainTitle'), body: t('draw.saveAgainBody'), confirm: t('draw.saveRedrawYes'), dismiss: t('draw.runNo') }))) return;
     if (!guard.start()) return; setError(null);
     try {
       const url = `/celebrations/${celebration.id}/draw`;
@@ -409,8 +407,8 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
     <form onSubmit={save} noValidate>
       <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.nextDate} />
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{draw ? 'Save' : 'Set up the draw'}</button>
-      {!draw && <p className="hint">The names are drawn when you say so, on the celebration’s page.</p>}
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{t(draw ? 'draw.save' : 'draw.setUp')}</button>
+      {!draw && <p className="hint">{t('draw.whenSaid')}</p>}
     </form>
   );
 }

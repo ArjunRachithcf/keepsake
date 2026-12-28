@@ -352,8 +352,6 @@ export function slotTime(s: { from: string | null; to: string | null }, date?: s
   const mine = t('format.slot', { from: clock(z.mine), to: clock(to) });
   return t('clock.both', { mine: sameDay(z.mine, z.theirs) ? mine : t('format.dateTime', { date: shortDay(z.mine), time: mine }), theirs, place: placeName() });
 }
-/** "16th" */
-export const ordinal = (n: number) => t('format.ordinal', { n });
 /** "Alex, Robin and Sam", as the page's language lists names. */
 export const listOf = (xs: string[]) => conjunction().format(xs);
 const disjunction = perLocale((loc) => new Intl.ListFormat(loc, { type: 'disjunction' }));

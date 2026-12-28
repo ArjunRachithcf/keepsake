@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bestOf, countsText } from '../src/days';
 import { comingLine } from '../src/blocks';
-import { listOf, ordinal } from '../src/format';
+import { listOf } from '../src/format';
+import { t } from '../src/i18n';
 import type { Celebration } from '../src/api';
 
 const o = (id: string, date: string, yes: number, maybe = 0, no = 0) => {
@@ -21,7 +22,8 @@ describe('the day that suits most', () => {
   });
 });
 it('writes days and names as people say them', () => {
-  expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 30, 31].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '30th', '31st']);
+  // a day of the month as days.tsx says it ("from the 16th", "Celebrate on the 2nd")
+  expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 30, 31].map((n) => t('days.the', { n }))).toEqual(['the 1st', 'the 2nd', 'the 3rd', 'the 4th', 'the 11th', 'the 12th', 'the 13th', 'the 21st', 'the 22nd', 'the 23rd', 'the 30th', 'the 31st']);
   expect([listOf(['Alex']), listOf(['Alex', 'Sam']), listOf(['Alex', 'Robin', 'Sam'])]).toEqual(['Alex', 'Alex and Sam', 'Alex, Robin and Sam']);
 });
 it('nobody turns an age on a day that is not their birthday', () => {

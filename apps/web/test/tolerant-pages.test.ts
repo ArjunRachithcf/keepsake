@@ -197,8 +197,8 @@ describe('questions of a state this release does not know', () => {
 
 describe('an import reason this release has no words for', () => {
   it('is left out, not written as "undefined"', () => {
-    const words = { link_dropped: 'a dropped link' } as Record<string, string>;
-    expect(counted(['link_dropped', 'x', 'link_dropped', 'x'], words)).toEqual(['2 with a dropped link']);
+    const words = { link_dropped: 'import.linkDropped' } as Record<string, 'import.linkDropped'>;
+    expect(counted(['link_dropped', 'x', 'link_dropped', 'x'], words)).toEqual(['2 with a link that is not a web address (left out)']);
     expect(counted(['toString'], words)).toEqual([]);
   });
 });

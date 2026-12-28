@@ -10,6 +10,9 @@ import { takeMoved, useGo } from './router';
 import { layer } from './toast';
 import { rich, t } from './i18n';
 
+/** What a screen reader alone hears: the `<sr>` tag of a message (`rich(key, params, SR)`). */
+export const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
+
 /** The browser tab's title: "My wishes · Keepsake", and only "Keepsake" for Keepsake's own pages. */
 export const tabTitle = (title: string) => (title === 'Keepsake' || !title ? 'Keepsake' : t('shell.tabTitle', { page: title }));
 

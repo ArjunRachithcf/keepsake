@@ -25,6 +25,9 @@ const SWEPT: Record<string, string[]> = {
   // person's page, the year and a celebration's page, two birthdays on one day, unwrapping, the account sheet, and the
   // rest of ui.tsx
   '2.3': ['adding.tsx', 'pages/MyWishes.tsx', 'wish.tsx', 'wish-form.tsx', 'notify.tsx', 'blocks.tsx', 'countdown.tsx', 'pages/Family.tsx', 'pages/Person.tsx', 'pages/Celebrations.tsx', 'same-day.tsx', 'unwrap.tsx', 'account.tsx', 'ui.tsx'],
+  // hosting and admin: a celebration's draw and its day, guest links, a celebration's form, adding a child and a kid's
+  // own sign-in, the sheet's import, Family settings, and the motion and glass levels' names (motion.ts)
+  '2.4': ['draw.tsx', 'days.tsx', 'links.tsx', 'celebration-form.tsx', 'child.tsx', 'import.tsx', 'pages/HouseholdPage.tsx', 'motion.ts'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */
@@ -36,6 +39,12 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
   { file: 'pages/SignIn.tsx', text: 'keepsake recover', why: 'a command whoever runs Keepsake types as it is, shown in <code> inside the sentence' },
   { file: 'ui.tsx', text: 'Keepsake', why: 'the name, never translated: the browser tab\'s title on Keepsake\'s own pages, which have no other' },
   { file: 'wish-form.tsx', text: 'https://', why: 'the start of a shop\'s address, the placeholder of the box it is typed in: the same in every language' },
+  // the household's sheet, as its file has it: what the import reads is named as the file names it, in every language
+  { file: 'import.tsx', text: 'Gift List', why: 'the sheet\'s tab, named as the file names it: the admin looks for these words in their spreadsheet' },
+  { file: 'import.tsx', text: 'Person, Item, Link, Priority, Status, Bought by, Price, Occasion, Notes', why: 'the columns the import reads, named as the file must name them' },
+  { file: 'import.tsx', text: 'Bought by', why: 'a column of the sheet, named as the file names it' },
+  { file: 'import.tsx', text: 'Reserved', why: 'a status in the sheet\'s Status column, as the file writes it' },
+  { file: 'import.tsx', text: 'Bought', why: 'a status in the sheet\'s Status column, as the file writes it' },
 ];
 
 /** Attributes whose value is never shown: classes, styles, ids, links, the kind of an input. */

@@ -133,7 +133,7 @@ describe('drawing the names asks first', () => {
     await setLocale('fr');
     try {
       rest(draw());
-      await press('Draw the names');
+      await press('Tirer les noms');
       expect(page()).toContain('Tirer les noms pour 4 personnes ?');
       expect(page()).toContain('Tout le monde est prévenu.');
     } finally { await setLocale('en'); }
@@ -316,7 +316,7 @@ describe('Family settings: the currency', () => {
     await setLocale('fr');
     try {
       expect(currencyChange(0, 'CHF', 'EUR')).toBe('Les montants gardent leur nombre. Rien n’est converti.');
-      expect(currencyChange(0, 'CHF', 'JPY')).toMatch(/^Les montants ne sont pas convertis et se lisent autrement : 25,00\s?CHF devient 2\s?500\s?JPY\.$/);
+      expect(currencyChange(0, 'CHF', 'JPY')).toMatch(/^Les montants ne sont pas convertis et se lisent autrement\u00a0: 25,00\s?CHF devient 2\s?500\s?JPY\.$/);
     } finally { await setLocale('en'); }
   });
 
@@ -334,7 +334,7 @@ describe('Family settings: the currency', () => {
     expect(currencyChange(2, 'CHF', 'KWD').replace(/\s/g, ' ')).toBe('The 2 prices and budgets are not converted, and they read differently: CHF 25.00 becomes KWD 2.500.');
     expect(currencyChange(2, 'JPY', 'CHF').replace(/\s/g, ' ')).toBe('The 2 prices and budgets are not converted, and they read differently: JP¥25 becomes CHF 0.25.');
     await setLocale('fr');
-    try { expect(currencyChange(2, 'CHF', 'JPY')).toMatch(/^Les 2\u00a0prix et budgets ne sont pas convertis et se lisent autrement : 25,00\s?CHF devient 2\s?500\s?JPY\.$/); } finally { await setLocale('en'); }
+    try { expect(currencyChange(2, 'CHF', 'JPY')).toMatch(/^Les 2\u00a0prix et budgets ne sont pas convertis et se lisent autrement\u00a0: 25,00\s?CHF devient 2\s?500\s?JPY\.$/); } finally { await setLocale('en'); }
   });
 
   it('one price in the singular, and in French', async () => {
