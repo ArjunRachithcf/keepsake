@@ -3,8 +3,10 @@
 import { MAX_WISHES, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { id, ids, newWish, object, picture, WISH_FIELDS as FIELDS, wishFields as fields } from '../validate';
+import { id, ids, newWish, nullablePlainText, object, picture, WISH_FIELDS as FIELDS, wishFields as fields } from '../validate';
 
+/** The word that may come with a no, for the suggester (slice 5.1a). */
+const DECLINE_WORD = 200;
 /** A picture of 100 KB, as text. */
 const PICTURE_BODY = 140 * 1024;
 
@@ -36,7 +38,7 @@ export function wishRoutes(api: Router, data: Data) {
 
   api.delete('/wishes/:wishId', (r) => data.wishes.remove(r, r.params.wishId));
 
-  // "Put it back": a keeper lists a wish a kid removed again (slice 1.13).
+  // "Put it back": a keeper lists a wish a kid removed again (slice 1.13); "Bring back": a declined one (slice 5.1a).
   api.post('/wishes/:wishId/restore', (r) => {
     data.wishes.restore(r, r.params.wishId);
     return data.view(r).wish(r.params.wishId);
@@ -47,7 +49,12 @@ export function wishRoutes(api: Router, data: Data) {
     return data.view(r).wish(r.params.wishId);
   });
 
-  api.post('/wishes/:wishId/decline', (r) => data.wishes.decline(r, r.params.wishId));
+  // No to a suggestion or a kid's waiting wish (slice 5.1a): it is kept, to bring back; a word for the suggester may come
+  // with it (a request without a body says none, as before).
+  api.post('/wishes/:wishId/decline', (r) => {
+    const word = r.body === undefined || r.body === null ? undefined : nullablePlainText(object(r.body, ['word']), 'word', DECLINE_WORD);
+    data.wishes.decline(r, r.params.wishId, word ?? null);
+  });
 
   api.put('/people/:personId/wish-order', (r) => {
     const list = ids(object(r.body, ['wishIds']), 'wishIds', { max: MAX_WISHES });

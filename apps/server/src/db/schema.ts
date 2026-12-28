@@ -265,12 +265,14 @@ export const dayAnswer = sqliteTable('day_answer', {
 /**
  * A wish's states (ADR 0007, 0019): 'listed' (the household sees it), 'awaiting_parent' (a kid's, until a manager
  * approves it), 'suggested' (someone else's idea for the person, until the person or a kid's manager approves it), and
- * three tombstones the CHECK allows from `enum_rebuild` (slice 0.3c): 'declined' (a suggestion said no to, slice 5.1),
+ * three tombstones the CHECK allows from `enum_rebuild` (slice 0.3c): 'declined' (a suggestion or a kid's waiting wish
+ * said no to, slice 5.1a: written since then),
  * 'removed' (a kid's removal, slice 1.13: written since then), 'offlist' (a gift brought from off the list, slice 5.5).
  * A tombstone is outside the 300-wish cap and positions. Until its slice, one is seen by nobody (wishes.ts `canSee`).
  * A removed one is seen by whoever keeps its person as a `RemovedWish`, and by whoever has a gift on it as it read
- * before (wishes.ts `asBefore`): no answer carries the state itself, nor any tombstone before slice 0.8's tolerant web
- * has been live a release (ADR 0021).
+ * before (wishes.ts `asBefore`); a declined one (written since slice 5.1a) by whoever could have said yes or no to it,
+ * as a `DeclinedWish` under "Said no": no answer carries the state itself, nor any tombstone before slice 0.8's
+ * tolerant web has been live a release (ADR 0021).
  */
 export const WISH_STATES = ['listed', 'awaiting_parent', 'suggested', 'declined', 'removed', 'offlist'] as const;
 export type WishState = (typeof WISH_STATES)[number];
@@ -278,6 +280,9 @@ export type WishState = (typeof WISH_STATES)[number];
 export const WISH_TOMBSTONES = ['declined', 'removed', 'offlist'] as const satisfies readonly WishState[];
 /** On the person's list: what the 300-wish cap counts and the person orders. */
 export const WISH_ON_LIST = ['listed', 'awaiting_parent'] as const satisfies readonly WishState[];
+/** What a decline may come from (slice 5.1a): a suggestion, or a kid's wish waiting for a parent. */
+export const DECLINED_FROM = ['suggested', 'awaiting_parent'] as const satisfies readonly WishState[];
+export type DeclinedFrom = (typeof DECLINED_FROM)[number];
 /** Not a tombstone: what a new wish's position is counted after. */
 export const WISH_LIVE = WISH_STATES.filter((s): s is Exclude<WishState, (typeof WISH_TOMBSTONES)[number]> => !(WISH_TOMBSTONES as readonly string[]).includes(s));
 
@@ -324,6 +329,21 @@ export const wish = sqliteTable('wish', {
    * the list is still seen by whoever has a gift on it (a waiting one never was). Set and cleared with `removed_at`.
    */
   removedFrom: text('removed_from', { enum: WISH_ON_LIST }),
+  /**
+   * The last yes or no to it as a suggestion or a kid's waiting wish, and whose (slice 5.1a, ADR 0019): set by approve
+   * and decline, cleared when a declined one is brought back. A declined wish is purged 30 days after `decided_at`
+   * (jobs/morning.ts). Never sent but as the day in a decider's "Said no" group.
+   */
+  decidedAt: text('decided_at'),
+  decidedBy: text('decided_by').references(() => person.id, { onDelete: 'set null' }),
+  /** The optional word said with a no, for the suggester (slice 5.1a stores it; the notice that carries it is 5.1b's). */
+  declineWord: text('decline_word'),
+  /**
+   * The state it had when it was declined (slice 5.1a): 'suggested' or 'awaiting_parent'. "Bring back" returns it there,
+   * and who sees it under "Said no" is who could have said yes or no to it then. Set with state 'declined', cleared
+   * when it is brought back.
+   */
+  declinedFrom: text('declined_from', { enum: DECLINED_FROM }),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
@@ -380,6 +400,8 @@ export const AUDIT_ACTIONS = [
   'link_kept', 'link_asked',
   // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): 4.6a's `kid_did` notice points at the first.
   'wish_kid_removed', 'wish_put_back',
+  // A suggestion or a kid's waiting wish said no to, and one brought back (slice 5.1a): 4.6b's `kid_did` points at the first.
+  'wish_said_no', 'wish_brought_back',
   // An admin changed a kid's parents, or a grown-up added a child with other parents (slice 1.4): `parent_made` points at it.
   'managers_changed',
   // Circles decide who sees whom (ADR 0018, slice 4.1a): every change to one, and to who is in it, is kept.

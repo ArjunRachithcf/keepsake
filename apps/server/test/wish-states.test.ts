@@ -2,7 +2,8 @@
 // 300-wish cap and a new wish's position, and what the owner's, a kid's, a keeper's, another grown-up's and a guest's
 // answers carry. The tombstones (declined, removed, offlist) are allowed by the database from `enum_rebuild` on: none
 // is seen as a wish, no route that takes a wish reaches one, and they take no room and no place. 'removed' (a kid's
-// removal, slice 1.13) reaches one answer only: the kid's page, for whoever keeps the kid, as a `RemovedWish`.
+// removal, slice 1.13) reaches one answer only: the kid's page, for whoever keeps the kid, as a `RemovedWish`;
+// 'declined' (slice 5.1a) only "Said no", for whoever could have said yes or no to it, as a `DeclinedWish`.
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -144,7 +145,10 @@ describe('the answers, state by state', () => {
       ids.push(id);
       // A removed one as a kid's removal leaves it, just now (a grown-up sees their own for 30 days, kid-removal.test.ts).
       const removal = state === 'removed' ? { removedAt: new Date().toISOString(), removedBy: owner, removedFrom: 'listed' as const } : {};
-      put(id, owner, state, { addedBy, celebrationId: owner === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF', ...removal });
+      // A declined one as a no leaves it, just now (slice 5.1a): Robin's a declined suggestion, the person's own a
+      // declined waiting wish (which only a kid's can be).
+      const decision = state === 'declined' ? { decidedAt: new Date().toISOString(), decidedBy: owner, declinedFrom: addedBy === owner ? 'awaiting_parent' as const : 'suggested' as const } : {};
+      put(id, owner, state, { addedBy, celebrationId: owner === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF', ...removal, ...decision });
     }
     const bodies = await everything();
     const seenBy = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k.split(' ')[0]!);
@@ -159,6 +163,19 @@ describe('the answers, state by state', () => {
         expect(where, id).toEqual(keepers[owner]!.flatMap((k) => [`${k} /api/people/${owner}`, `${k} /api/people/${owner}?for=any`]));
         for (const k of where) expect(bodies[k]).not.toContain('"state":"removed"');
       }
+    } else if (state === 'declined') {
+      // Only under "Said no", to whoever could have said yes or no to it: a suggestion to its person (on their home)
+      // and a kid's keeper (on his home and the kid's page); a kid's own waiting wish to her keeper only; a grown-up's
+      // own to nobody. Never to Robin, who suggested them, nor the guest, and never with the state.
+      const home = (k: string) => [`${k} /api/home`, `${k} /api/home?for=c_xmas`];
+      const page = (k: string, owner: string) => [`${k} /api/people/${owner}`, `${k} /api/people/${owner}?for=any`];
+      const expected: Record<string, string[]> = {
+        w_x_p_alex_p_robin: home('p_alex'), w_x_p_sam_p_robin: home('p_sam'),
+        w_x_p_mia_p_robin: [...home('p_sam'), ...page('p_sam', 'p_mia'), ...home('p_mia')], w_x_p_leo_p_robin: [...home('p_alex'), ...page('p_alex', 'p_leo'), ...home('p_leo')],
+        w_x_p_alex_p_alex: [], w_x_p_sam_p_sam: [], w_x_p_mia_p_mia: [...home('p_sam'), ...page('p_sam', 'p_mia')], w_x_p_leo_p_leo: [...home('p_alex'), ...page('p_alex', 'p_leo')],
+      };
+      for (const id of ids) expect(Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k).sort(), id).toEqual(expected[id]!.sort());
+      for (const body of Object.values(bodies)) expect(body).not.toContain('"state":"declined"');
     } else if (isTombstone(state)) {
       // In no answer, the owner's, a kid's, a keeper's and the guest's included.
       for (const id of ids) expect(seenBy(id), id).toEqual([]);
@@ -168,6 +185,21 @@ describe('the answers, state by state', () => {
       for (const id of ids.filter((x) => state !== 'suggested' || x.endsWith('p_robin'))) expect(seenBy(id).length, id).toBeGreaterThan(0);
       if (state === 'listed') expect(seenBy('w_x_p_sam_p_sam')).toContain('guest');
     }
+  });
+
+  it('declined: a parent\'s no to a suggestion for a kid is under the parent\'s "Said no" only, never the kid\'s', async () => {
+    // Sam keeps Mia; Leo has no parent set, so the admin Alex keeps him. Before 5.1a a parent's no was final and named
+    // nobody: the kid neither reads it nor takes it back (said-no.test.ts).
+    for (const [kid, keeper] of [['p_mia', 'p_sam'], ['p_leo', 'p_alex']] as const) {
+      put(`w_no_${kid}`, kid, 'declined', { addedBy: 'p_robin', celebrationId: kid === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF',
+        decidedAt: new Date().toISOString(), decidedBy: keeper, declinedFrom: 'suggested' });
+    }
+    const bodies = await everything();
+    const home = (k: string) => [`${k} /api/home`, `${k} /api/home?for=c_xmas`];
+    const page = (k: string, owner: string) => [`${k} /api/people/${owner}`, `${k} /api/people/${owner}?for=any`];
+    const where = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k).sort();
+    expect(where('w_no_p_mia')).toEqual([...home('p_sam'), ...page('p_sam', 'p_mia')].sort());
+    expect(where('w_no_p_leo')).toEqual([...home('p_alex'), ...page('p_alex', 'p_leo')].sort());
   });
 
   it.each(t.WISH_TOMBSTONES)('a %s wish is no wish to any route: one answer whether it exists or not', async (state) => {

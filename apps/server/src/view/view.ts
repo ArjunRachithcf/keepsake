@@ -36,7 +36,7 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -523,6 +523,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     };
   };
   const celebrationNames = lazy(() => new Map(allCelebrations(db).filter(seesCelebration).map((c) => [c.id, celebrationName(c)])));
+  /**
+   * Declined wishes as "Said no" lists them (slice 5.1a), for whoever may bring them back (wishes.ts `declinedFor`):
+   * never as a wish, so no answer carries the state 'declined'; never who suggested it (a kid who said no alone must not
+   * learn it, ADR 0018), nor the word said with the no.
+   */
+  const saidNoOf = (rows: Wish[]): api.DeclinedWish[] => rows.map((w) => ({
+    id: w.id, name: w.name, person: ref(w.personId)!, celebration: celebrationRef(w.celebrationId),
+    suggestion: w.declinedFrom === 'suggested', declinedBy: ref(w.decidedBy), declinedOn: dayOfInstant(cfg.timezone, w.decidedAt ?? w.updatedAt),
+  }));
   const celebrationRef = (id: string | null): api.CelebrationRef | null => {
     const name = id ? celebrationNames().get(id) : undefined;
     return id && name ? { id, name } : null;
@@ -853,6 +862,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       checkFor(f);
       const mine = upcoming(celebrationsOf(viewer.id));
       const approvals = waiting();
+      // What the viewer said no to, or could have (their own suggestions, their kids' and the kids' own wishes), to bring back
+      const saidNo = saidNoOf(declinedFor(db, viewer));
       return answer({
         next: mine[0] ?? null,
         celebrations: mine,
@@ -877,6 +888,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
           return questionsFor(db, mine.map((p) => p.id)).filter((q) => q.state === 'open' && isDelivered(q, instant)).sort(byMorning)
             .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) } }));
         })(),
+        ...(saidNo.length ? { saidNo } : {}),
       });
     },
     personPage: (personId: string, f: ListFor): Viewed<api.PersonPage> => {
@@ -891,6 +903,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // A keeper with a gift on one (a parent may give to their kid) sees it under "Removed by" only, not also as a wish
       // on the list: once on the page, and the list and its count read the same whether or not they have a gift on it.
       const putAside = new Set(removed.map((w) => w.id));
+      // What was said no to on a kid's list (slice 5.1a), for whoever could have said yes or no to it; on one's own page,
+      // never: home has it.
+      const saidNo = p.id === viewer.id ? [] : saidNoOf(declinedFor(db, viewer, [p.id]));
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
@@ -904,6 +919,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         ...(givesTo(viewer, p.id) ? { questions: questionsOf(p.id) } : {}),
         ...(seesIdeas(viewer, p.id) ? { ideas: ideasOf(p.id) } : {}),
         ...(removed.length ? { removed } : {}),
+        ...(saidNo.length ? { saidNo } : {}),
       });
     },
     celebrations: (): Viewed<api.Celebrations> => {

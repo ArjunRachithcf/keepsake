@@ -11,6 +11,9 @@
 //   kid and every non-giver at once, the same whether or not anyone claimed it; whoever has a gift on it keeps seeing
 //   it as it read before ("a promise never vanishes"); their keepers see it under "Removed by {kid}" and may put it
 //   back. Anyone else's removal deletes, as before.
+// - A no to a suggestion or a kid's waiting wish keeps it, as state 'declined' (slice 5.1a, ADR 0019): gone at once
+//   for everyone, its suggester included; whoever could have said yes or no to it sees it under "Said no" for 30 days
+//   (`declinedFor`) and may bring it back (`restoreWish`), which is also the Undo of the toast.
 import { and, asc, count, eq, gt, inArray, max } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
@@ -59,7 +62,8 @@ export interface WishInput {
  * removed, offlist: ADR 0019, 0021) is seen by nobody until the slice that writes it says who sees it (5.1, 1.13, 5.5),
  * so no answer can carry one before then. A removed wish (1.13) is seen only by whoever has a gift on it (`giverSees`),
  * and then as it read before (`asBefore`, which `seeWish` and the view apply): its keepers read it as a `RemovedWish`
- * (`removedFor`), and no answer carries the state 'removed'.
+ * (`removedFor`), and no answer carries the state 'removed'. A declined wish (5.1a) is seen by nobody as a wish: whoever
+ * could have said yes or no to it reads it as a `DeclinedWish` under "Said no" (`declinedFor`).
  */
 export function canSee(db: Db, me: Person, w: Wish, o: SeeOptions = {}): boolean {
   if (!seesWhose(db, me, w, o)) return false;
@@ -354,9 +358,15 @@ export const MAX_REMOVED_SHOWN = 100;
  * a grown-up's (removed as a kid) comes back listed. It takes a new place at the end of the list (a tombstone's old
  * position is not kept, ADR 0021) and needs room on it (409 `list_full`); a wish for a celebration its person is no
  * longer in comes back as any time. 404 for anyone who does not see it under "Removed by", as for a missing wish.
+ * A declined wish comes back the same way from "Said no" (`bringBack`, slice 5.1a).
  */
 export function restoreWish(db: Db, me: Person, id: string): Wish {
   const w = getWish(db, id);
+  // A declined one: "Bring back" and the toast's Undo (slice 5.1a), for whoever sees it under "Said no".
+  if (w?.state === 'declined') {
+    if (!declinedFor(db, me, [w.personId]).some((x) => x.id === id)) throw new Refused(404, 'no_such_wish');
+    return bringBack(db, me, w);
+  }
   // Only one listed under "Removed by": past the 100 most recent, one with no gift has gone (`keepRemovedWithin`).
   if (!w || !removedFor(db, me, w.personId).some((x) => x.id === id)) throw new Refused(404, 'no_such_wish');
   checkRoom(db, w.personId);
@@ -400,15 +410,104 @@ export function approveWish(db: Db, me: Person, id: string): Wish {
   if (w.state === 'suggested') checkRoom(db, owner.id);
   // A kid saying yes to a suggestion still needs a manager's yes; a manager's yes lists it.
   const state: WishState = w.state === 'suggested' && owner.role === 'kid' && me.id === owner.id ? 'awaiting_parent' : 'listed';
-  db.update(t.wish).set({ state, updatedAt: new Date().toISOString() }).where(eq(t.wish.id, id)).run();
+  const now = new Date().toISOString();
+  db.update(t.wish).set({ state, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
   return getWish(db, id)!;
 }
 
-/** A declined suggestion or a kid's declined wish is gone. */
-export function declineWish(db: Db, me: Person, id: string): void {
+/**
+ * No to a suggestion or a kid's waiting wish (slice 5.1a, ADR 0019): it keeps its row as state 'declined', with when, by
+ * whom, from which state and the optional word for the suggester, and an audit row (4.6b's `kid_did` points at it when
+ * a kid said no alone). It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
+ * "Said no" and may bring it back. At most `MAX_DECLINED_SHOWN` are kept per person (the oldest go), so saying no in a
+ * loop leaves no more rows than "Said no" lists; the rest go 30 days after the no (`purgeDeclined`).
+ */
+export function declineWish(db: Db, me: Person, id: string, word: string | null = null): void {
   const w = seeWish(db, me, id);
   if (!canApprove(db, me, w)) throw new Refused(403, 'wish_decline_not_yours');
-  db.delete(t.wish).where(eq(t.wish.id, id)).run();
+  // canApprove is true only for these two states
+  const declinedFrom = w.state as t.DeclinedFrom;
+  const now = new Date().toISOString();
+  db.transaction((tx0) => {
+    const tx = asDb(tx0);
+    tx.update(t.wish).set({ state: 'declined', declinedFrom, decidedAt: now, decidedBy: me.id, declineWord: word?.trim() || null, updatedAt: now })
+      .where(eq(t.wish.id, id)).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_said_no', subjectId: id }).run();
+    keepDeclinedWithin(tx, w.personId);
+  });
+}
+
+/** How many declined wishes "Said no" lists, and how many are kept per person: as for the other lists cut at 100. */
+export const MAX_DECLINED_SHOWN = 100;
+/** How long a declined wish is kept, from the no (ADR 0019). */
+export const DECLINED_DAYS = 30;
+const declinedUpTo = (now: Date) => new Date(now.getTime() - DECLINED_DAYS * 86_400_000).toISOString();
+
+/** The most recently declined first; one order for what is kept and what is listed. */
+const byDecided = (a: Pick<Wish, 'id' | 'decidedAt'>, b: Pick<Wish, 'id' | 'decidedAt'>) =>
+  (b.decidedAt ?? '').localeCompare(a.decidedAt ?? '') || a.id.localeCompare(b.id);
+
+/** Deletes a person's declined wishes beyond the `MAX_DECLINED_SHOWN` most recently declined. */
+function keepDeclinedWithin(db: Db, personId: string): void {
+  const over = db.select({ id: t.wish.id, decidedAt: t.wish.decidedAt }).from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'declined'))).all()
+    .sort(byDecided).slice(MAX_DECLINED_SHOWN).map((w) => w.id);
+  if (over.length) db.delete(t.wish).where(inArray(t.wish.id, over)).run();
+}
+
+/**
+ * Who sees a declined wish under "Said no", and may bring it back: whoever could have said yes or no to it in the state
+ * it was declined from (`canApprove` then): for a suggestion, a kid's parents, and its person only for a no of their own
+ * (a kid who said no alone; never its suggester); for a kid's waiting wish, the kid's parents (the admins for a kid with
+ * none), not the kid. A kid never learns that a parent said no to a suggestion for them, nor takes that no back (before
+ * 5.1a a parent's no was final and named nobody). A grown-up's own wish has no one who could say yes or no to it, so a
+ * kid's waiting wish declined before they grew up is no one's: it goes with the purge.
+ * Only within the 30 days it is kept, and only one declined by a decision (a row without `declined_from` is no one's).
+ */
+export function seesDeclined(db: Db, me: Person, w: Wish, now: Date = new Date()): boolean {
+  if (w.state !== 'declined' || w.declinedFrom === null || w.decidedAt === null || w.decidedAt <= declinedUpTo(now)) return false;
+  if (me.id === w.personId && w.decidedBy !== me.id) return false;
+  return seesId(db, me, w.personId) && canApprove(db, me, { ...w, state: w.declinedFrom });
+}
+
+/**
+ * The declined wishes the viewer may bring back, of these people (all when left out), the 100 most recently declined
+ * first (slice 5.1a): what "Said no" lists, on the viewer's home (their own and their kids') and on a kid's page.
+ */
+export function declinedFor(db: Db, me: Person, personIds?: string[], now: Date = new Date()): Wish[] {
+  const where = personIds ? and(eq(t.wish.state, 'declined'), inArray(t.wish.personId, personIds)) : eq(t.wish.state, 'declined');
+  return db.select().from(t.wish).where(where).all().filter((w) => seesDeclined(db, me, w, now))
+    .sort(byDecided).slice(0, MAX_DECLINED_SHOWN);
+}
+
+/**
+ * "Bring back" and the Undo of a no (slice 5.1a): back in the state it was declined from, undecided, at the end of the
+ * list (a tombstone's old position is not kept, ADR 0021): a suggestion waits for a yes again, a kid's wish waits for a
+ * parent again (only while its person is a kid: `seesDeclined`). A kid's waiting wish needs room on the list (409
+ * `list_full`); a wish for a celebration its person is no longer in comes back as any time. Audited. The suggester's
+ * 30 waiting suggestions (`MAX_SUGGESTIONS`) are not checked: they bound what a suggester sends, and this is the
+ * decider's own act, bounded by the 100 declined kept; a 409 about it would tell the decider about the suggester.
+ */
+function bringBack(db: Db, me: Person, w: Wish): Wish {
+  const state: WishState = w.declinedFrom ?? 'suggested';
+  if (state !== 'suggested') checkRoom(db, w.personId);
+  const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
+  const now = new Date().toISOString();
+  db.transaction((tx) => {
+    tx.update(t.wish).set({
+      state, declinedFrom: null, decidedAt: null, decidedBy: null, declineWord: null, position: nextPosition(asDb(tx), w.personId), celebrationId, updatedAt: now,
+    }).where(eq(t.wish.id, w.id)).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_brought_back', subjectId: w.id }).run();
+  });
+  return getWish(db, w.id)!;
+}
+
+/** Deletes the declined wishes whose 30 days are over (ADR 0019). Returns how many went. */
+export function purgeDeclined(db: Db, now: Date): number {
+  const before = declinedUpTo(now);
+  const go = db.select({ id: t.wish.id, decidedAt: t.wish.decidedAt }).from(t.wish).where(eq(t.wish.state, 'declined')).all()
+    .filter((w) => w.decidedAt === null || w.decidedAt <= before).map((w) => w.id);
+  if (go.length) db.delete(t.wish).where(inArray(t.wish.id, go)).run();
+  return go.length;
 }
 
 /** A person's own order: exactly their listed and waiting wishes (suggestions are not on the list yet). */

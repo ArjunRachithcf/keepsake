@@ -9,7 +9,8 @@ import { decidersOf, useHousehold, type Who } from './household';
 import { Icon, Star } from './icons';
 import { WishPicture } from './picture';
 import type { Grip } from './reorder';
-import { useBusy, useConfirm } from './ui';
+import { useBusy } from './ui';
+import { toast } from './toast';
 import { rich, t, type MessageKey } from './i18n';
 
 // a kid's wish waiting for a yes says whom it waits for (`waitingFor`)
@@ -27,6 +28,14 @@ export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => 
  */
 export function waitingFor(kid: Pick<Person, 'managers'> | undefined, people: Pick<Person, 'id' | 'role'>[]): string {
   return t('wish.waiting', { who: kid ? decidersOf(kid, people).who : 'parent' });
+}
+
+/**
+ * The Undo of a no (slice 5.1a): brings the wish back as it was (waiting for a yes again), then the list again. If it
+ * cannot come back (a kid's list filled up meanwhile), a toast says why: the row it came from is gone.
+ */
+export async function undoNo(wish: Pick<Wish, 'id'>, onChanged: () => unknown): Promise<void> {
+  try { await api(`/wishes/${wish.id}/restore`, { method: 'POST' }); await onChanged(); } catch (e) { toast({ text: message(e) }); }
 }
 
 /** Words only a screen reader hears, inside a message's <sr> tag. */
@@ -52,7 +61,6 @@ export function WishRow(props: RowProps) {
 function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
   const { household, me, who, person } = useHousehold();
   const [busy, guard] = useBusy();
-  const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
   // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one; the
   // household's next time (ADR 0017), as the days to give on are, whatever the reader's own day
@@ -80,15 +88,13 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     wish.addedBy && wish.state === 'suggested' ? suggestedBy(who(wish.addedBy.id), who(wish.personId)) : null,
   ].filter(Boolean).join(' · ');
   const act = async (what: 'approve' | 'decline') => {
-    // a decline deletes the wish at once and tells nobody: asked first (slice 1.4, until 5.1a gives it a word and an Undo)
-    if (what === 'decline' && !(await ask({
-      title: t('decline.title', { wish: wish.name }),
-      body: wish.state === 'awaiting_parent' ? t('decline.kid', { kid: who(wish.personId).name })
-        : wish.addedBy ? t('decline.suggestion', { name: wish.addedBy.name }) : t('decline.suggestionAnyone'),
-      confirm: t('decline.yes'), dismiss: t('decline.no'), destructive: true,
-    }))) return;
     if (!guard.start()) return; setError(null);
-    try { await api(`/wishes/${wish.id}/${what}`, { method: 'POST' }); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+    try {
+      await api(`/wishes/${wish.id}/${what}`, { method: 'POST' });
+      onChanged();
+      // A no keeps the wish (slice 5.1a): it is under "Said no" for 30 days, and Undo brings it back at once.
+      if (what === 'decline') toast({ text: t('saidNo.toast', { wish: wish.name }), undo: () => void undoNo(wish, onChanged) });
+    } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const label = STATE_LABEL[wish.state];
   const state = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people) : label && t(label);
@@ -110,15 +116,15 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
         {error && <span className="row-error" role="alert">{error}</span>}
         {own && (
           <span className="ks-wish-actions">
+            {/* Yes leads, the shop's link after it, and No at the far end (slice 5.1a) */}
+            {wish.canApprove && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act('approve')}>{rich('wish.approve', { wish: wish.name }, { sr })}</button>}
             {wish.link && <a className="btn btn-sm" href={wish.link} target="_blank" rel="noopener noreferrer">{rich('wish.openAt', { wish: wish.name, host: host(wish.link) }, { sr })}</a>}
-            {wish.canApprove && <>
-              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act('approve')}>{rich('wish.approve', { wish: wish.name }, { sr })}</button>
-              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void act('decline')}>{rich('wish.decline', { wish: wish.name }, { sr })}</button>
-            </>}
             {move && <>
               <button type="button" className="btn btn-sm btn-icon" disabled={!move.up} onClick={move.up} aria-label={t('wish.moveUp', { wish: wish.name })}>↑</button>
               <button type="button" className="btn btn-sm btn-icon" disabled={!move.down} onClick={move.down} aria-label={t('wish.moveDown', { wish: wish.name })}>↓</button>
             </>}
+            {/* away from Yes: when the actions wrap on a phone, No ends the second line, under the link, not under Yes */}
+            {wish.canApprove && <button type="button" className="btn btn-sm ks-wish-no" disabled={busy} onClick={() => void act('decline')}>{rich('wish.decline', { wish: wish.name }, { sr })}</button>}
           </span>
         )}
       </span>

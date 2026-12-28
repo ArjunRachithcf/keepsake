@@ -40,7 +40,7 @@ admin. Lessons kept in §10.
 | **Wish** | Belongs to the person it is for. Name, optional link, price (household currency, no default; in the currency it was typed in since 2026-12-25, §12), quantity, note, *most wanted*. **For one celebration or for any time** (ADR 0007). Added by the person, a manager, or as a suggestion by anyone |
 | **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a kid's parent can set or correct a kid's, 2026-12-26, §16). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
 | **A celebration's list** (for a person) | Their wishes for that celebration plus their any-time wishes. A wish given once is gone everywhere |
-| **Suggestion** | A wish someone else adds for you: you approve or decline it |
+| **Suggestion** | A wish someone else adds for you: you approve or decline it (a no is kept 30 days under "Said no", to bring back, since 2026-12-28) |
 | **Idea** | A gift idea an adult keeps **for** a person, shared with the other givers, never shown to that person |
 | **Claim** | "I'll get this": who, how many, then *bought*, then *given*. Seen by everyone except the person it is for |
 | **Group gift** | A wish several people chip into: target, each one's share. Like claims, never shown to the person it is for |

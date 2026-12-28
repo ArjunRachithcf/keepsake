@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
-// Confirm before (slice 1.4): a decline, the first draw of the names, a tick that makes someone a kid's parent and a
-// change of the household's currency each ask first, in whole sentences, and nothing is sent until the answer is yes;
+// Confirm before (slice 1.4): the first draw of the names, a tick that makes someone a kid's parent and a change of the
+// household's currency each ask first (a decline asked first until slice 5.1a kept the wish and gave it an Undo
+// instead: test/said-no.test.ts), in whole sentences, and nothing is sent until the answer is yes;
 // a tick and a currency say "Saved" after. The day to show who drew whom is checked in the form, as the server checks
 // it, so its refusal is never read raw. The notice to someone made a parent, in English and French.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Celebration, Draw, Household, Notice, Wish } from '../src/api';
+import type { Celebration, Draw, Household, Notice } from '../src/api';
 import { CelebrationForm } from '../src/celebration-form';
 import { DrawCard, DrawForm, DrawRest, bigBudgetOk, budgetCurrencyOf, drawInput, defaultDrawOptions, revealProblem } from '../src/draw';
 import { nextOn } from '../src/format';
@@ -16,7 +17,6 @@ import { noticeText } from '../src/notify';
 import { HouseholdPage, currencyChange } from '../src/pages/HouseholdPage';
 import { currentToast, dismissToast } from '../src/toast';
 import { ConfirmHost } from '../src/ui';
-import { WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -54,48 +54,6 @@ const button = (label: string | RegExp) => {
 };
 const press = async (label: string | RegExp) => { await act(async () => { button(label).click(); }); await wait(5); };
 const sent = () => calls.filter((c) => c.method !== 'GET');
-
-describe('a decline asks first', () => {
-  const wish = (over: Partial<Wish> = {}) => ({
-    id: 'w1', personId: 'p_anne', name: 'A paint set', state: 'suggested', canApprove: true, canEdit: false, quantity: 1, mostWanted: false,
-    priceMinor: null, link: null, note: null, celebrationId: null, addedBy: { id: 'p_robin', name: 'Robin' }, gift: null, ...over,
-  }) as unknown as Wish;
-  const row = (w: Wish) => render(h('ul', null, h(WishRow, { wish: w, celebrations: [], onChanged: () => undefined })));
-
-  it('a suggestion: says who suggested it and that nobody is told; Keep it sends nothing, Decline sends the decline', async () => {
-    row(wish());
-    await press(/^Decline/);
-    expect(page()).toContain('Decline “A paint set”?');
-    expect(page()).toContain('Robin suggested it. It is deleted for good, and nobody is told.');
-    await press('Keep it');
-    expect(sent()).toEqual([]);
-    await press(/^Decline/);
-    await press('Decline');
-    expect(sent()).toEqual([{ method: 'POST', url: '/api/wishes/w1/decline', body: undefined }]);
-  });
-
-  it('a kid\'s waiting wish says it does not join the kid\'s list', async () => {
-    row(wish({ personId: 'p_ada', state: 'awaiting_parent', addedBy: { id: 'p_ada', name: 'Ada' } } as Partial<Wish>));
-    await press(/^Decline/);
-    expect(page()).toContain('It is deleted for good and does not join Ada’s list. Nobody is told.');
-  });
-
-  it('approving asks nothing', async () => {
-    row(wish());
-    await press(/^Approve/);
-    expect(sent()).toEqual([{ method: 'POST', url: '/api/wishes/w1/approve', body: undefined }]);
-  });
-
-  it('in French', async () => {
-    await setLocale('fr');
-    try {
-      row(wish());
-      await press(/^Refuser/);
-      expect(page()).toContain('Refuser « A paint set » ?');
-      expect(page()).toContain('Suggestion de Robin. Elle est supprimée pour de bon, et personne n’est prévenu.');
-    } finally { await setLocale('en'); }
-  });
-});
 
 describe('drawing the names asks first', () => {
   const celebration = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo', 'p_robin'], nextDate: '2026-12-24', houseDate: '2026-12-24', upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'once' } as unknown as Celebration;

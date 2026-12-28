@@ -19,6 +19,7 @@ import { useGo } from '../router';
 import { AddRow, Chips, Field, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { knownWishes, WishRow } from '../wish';
+import { SaidNoGroup } from '../said-no';
 import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, knownQuestions, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
@@ -149,6 +150,7 @@ export function Person({ id }: { id: string }) {
             {self ? <AddRow label={t('person.addOwn')} onClick={() => add(current?.id ?? null)} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
+          {page.saidNo && page.saidNo.length > 0 && <SaidNoGroup wishes={page.saidNo} onChanged={load} />}
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>

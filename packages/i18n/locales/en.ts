@@ -637,14 +637,25 @@ const messages = {
   // the list a wish is for, when it is for a celebration this page was not sent (an any-time wish reads person.anyTime)
   'wish.forUnknown': 'A celebration',
 
-  // asked before a decline (wish.tsx, slice 1.4; 5.1a replaces it with a word and an Undo): {wish} is the wish's name,
-  // {name} who suggested it, {kid} the kid whose waiting wish it is
-  'decline.title': 'Decline “{wish}”?',
-  'decline.suggestion': '{name} suggested it. It is deleted for good, and nobody is told.',
-  'decline.suggestionAnyone': 'It is deleted for good, and nobody is told.',
-  'decline.kid': 'It is deleted for good and does not join {kid}’s list. Nobody is told.',
-  'decline.yes': 'Decline',
-  'decline.no': 'Keep it',
+  // "Said no" (said-no.tsx, slice 5.1a): a no keeps the wish 30 days, to bring back; on the home screen and a kid's
+  // page. {wish} is the wish's name, {name} a person's, {list} a celebration's name, {when} "today", "yesterday" or
+  // "on 26 Nov" (never last in a sentence: a short month may end in a full stop). The toast after a no has an Undo.
+  'saidNo.title': 'Said no',
+  'saidNo.foot': 'Kept for 30 days. Bring one back and it waits for a yes again.',
+  'saidNo.toast': 'Said no to {wish}.',
+  'saidNo.byYou': 'You said no {when}, for {list}.',
+  'saidNo.byYouAny': 'You said no {when}, for any time.',
+  'saidNo.by': '{name} said no {when}, for {list}.',
+  'saidNo.byAny': '{name} said no {when}, for any time.',
+  // who said no is no longer in the family, or not someone the reader sees
+  'saidNo.byNobody': 'Said no {when}, for {list}.',
+  'saidNo.byNobodyAny': 'Said no {when}, for any time.',
+  // whose it was, where it is not the reader's: someone's idea for a kid, or the kid's own wish a parent said no to
+  'saidNo.suggestionFor': 'A suggestion for {name}',
+  'saidNo.ownWish': '{name}’s own wish',
+  'saidNo.bringBack': 'Bring back',
+  'saidNo.bringBackLabel': 'Bring back: {wish}',
+  'saidNo.backToast': '{wish} is back, waiting for a yes.',
 
   // asked before the names are drawn (draw.tsx, slice 1.4): {n} is how many draw, guests by link included
   // the hint of the "Draw together" field, after the clock it is typed on ("Your time, Adelaide.")
@@ -1646,6 +1657,8 @@ const messages = {
   'wish.openAt': '<sr>Open {wish} at </sr>{host}',
   'wish.approve': 'Approve<sr> {wish}</sr>',
   'wish.decline': 'Decline<sr> {wish}</sr>',
+  // a kid says no in their own words (docs/i18n.md)
+  'wish.decline@kid': 'Not really my thing<sr>: {wish}</sr>',
   // changing the order of one's list: the arrows, and the grip (a press moves it up; drag it, or the arrow keys)
   'wish.moveUp': 'Move {wish} up',
   'wish.moveDown': 'Move {wish} down',
