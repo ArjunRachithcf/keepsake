@@ -339,8 +339,8 @@ Amends §3's "household currency, no default" for a wish's price.
   with "≈" the currencies that convert; someone who has chosen no currency of their own and types a price (not a
   shop's) in another that converts is asked once, on that device, whether it is theirs ("Is INR your currency?").
 - Draw budgets start in the household currency and keep theirs when it changes (3.4); group gifts in the wish's currency.
-  From 3.3b a budget in another currency than its reader's says about what it is in theirs: "About CHF 50 (about
-  ₹5,370 for you).", on a member's draw card and a draw guest's page alike.
+  From 3.3b a budget in another currency than its reader's says about what it is in theirs: "About EUR 50 (about
+  ¥8,000 for you).", on a member's draw card and a draw guest's page alike.
 - Changing the household currency changes only where new prices and draw budgets start (3.4). The admin is asked
   first: "The 37 prices and budgets already here stay in EUR. New prices and draw budgets start in SEK." (the number
   counts what that admin sees in the old currency; with none it says "Amounts already here keep their currency."). A draw's

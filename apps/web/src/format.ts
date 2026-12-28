@@ -402,8 +402,8 @@ export function aboutMoney(a: Approx): string {
 }
 
 /**
- * A draw's budget as the sentence before the one it goes with (slice 3.3b, ADR 0016): "About CHF 50.", or with about
- * what it is in the reader's currency, "About CHF 50 (about ₹5,370 for you)." and "(…, rate of 12 Dec)" when the rate
+ * A draw's budget as the sentence before the one it goes with (slice 3.3b, ADR 0016): "About EUR 50.", or with about
+ * what it is in the reader's currency, "About EUR 50 (about ¥8,000 for you)." and "(…, rate of 12 Dec)" when the rate
  * is not recent. `guest` picks the guest page's words, which a kid never reads.
  */
 export function budgetAbout(minor: number, currency: string, a: Approx | undefined, guest = false): string {

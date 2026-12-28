@@ -242,6 +242,20 @@ describe('the guest journey in French (slice 2.1)', () => {
     expect(t).not.toMatch(/30 CHF/);
   });
 
+  it('a draw\'s budget in another currency than the guest\'s says about what it is in theirs, before and after opening, dated when the rate is old (slice 3.3b)', async () => {
+    const approx = { amountMinor: 8000, currency: 'JPY', rateOf: null };
+    for (const d of [{}, { drawn: true, opened: true, openedCount: 3, receiverGuest: 'Cousin Paul' }]) {
+      await opened(draw({ budgetMinor: 5000, budgetCurrency: 'EUR', budgetApprox: approx, ...d }));
+      const t = (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+      expect(t, JSON.stringify(d)).toMatch(/Environ 50 € \(environ 8 ?000 (¥|JPY|JP¥) pour vous\)\./);
+      expect(english(), JSON.stringify(d)).toEqual([]);
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    }
+    await opened(draw({ budgetMinor: 5000, budgetCurrency: 'EUR', budgetApprox: { ...approx, rateOf: '2026-12-12' } }));
+    expect((document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toMatch(/Environ 50 € \(environ 8 ?000 (¥|JPY|JP¥) pour vous, taux du 12 déc\.?\)\./);
+    expect(english()).toEqual([]);
+  });
+
   it('a refusal on the page is in French too', async () => {
     await opened(share());
     answer = (method) => (method === 'PUT' ? { status: 409, body: { error: 'someone is getting it already', code: 'taken' } } : { status: 200, body: share() });

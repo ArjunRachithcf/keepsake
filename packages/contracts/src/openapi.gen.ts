@@ -2879,7 +2879,7 @@ export interface components {
             budgetMinor: number | null;
             /** @description The budget's currency (ISO 4217; slice 3.4): the household's when the figure was last typed, kept when the household's changes; null without a budget */
             budgetCurrency: string | null;
-            /** @description About what the budget is in the reader's currency, their own (`Person.currency`), else the household's (ADR 0016, slice 3.3b): "About CHF 50 (about ₹4,800 for you)". Absent, not null, as a wish's `approx` is: without a budget, in the reader's own currency, without an exchange rate for either or with rates off, and when it rounds to nothing. A hint: nothing stores or decides by it */
+            /** @description About what the budget is in the reader's currency, their own (`Person.currency`), else the household's (ADR 0016, slice 3.3b): "About EUR 50 (about ¥8,000 for you)". Absent, not null, as a wish's `approx` is: without a budget, in the reader's own currency, without an exchange rate for either or with rates off, and when it rounds to nothing. A hint: nothing stores or decides by it */
             budgetApprox?: components["schemas"]["Approx"];
             kidsDraw: boolean;
             notLastYear: boolean;
