@@ -1664,4 +1664,4 @@ dialog.ks-dialog .sheet { overflow: clip; }
 .ks-home-offer .notice-body { display: grid; gap: 6px; }
 .ks-home-offer .ks-row-buttons { margin-block-start: 4px; }
 .ks-parcel { align-items: flex-start; }
-.ks-parcel .ks-parcel-note { display: grid; overflow-wrap: break-word; white-space: normal; }
+.ks-parcel .ks-parcel-note { display: block; overflow-wrap: break-word; white-space: pre-line; }

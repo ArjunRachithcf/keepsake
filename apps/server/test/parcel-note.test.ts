@@ -2,10 +2,12 @@
 // over the tests' household (homes with a note each, other circles, people in several or in none), the household's
 // answer to each grown-up holds exactly the notes of the homes they share a circle with someone of (being an admin is
 // not enough), and no other answer holds a note: no GET of the contract to a kid, to a guest by link or to anyone
-// signed out, and no GET but the household's to a grown-up. The leak sweep checks one shape (test/leak-sweep.test.ts);
+// signed out, and no GET but the household's to a grown-up. Each GET is read with real ids (people, celebrations, wishes,
+// circles, each grown-up's calendar link), and the test checks that each answered with what it holds at least once. The leak sweep checks one shape (test/leak-sweep.test.ts);
 // this one checks many. The draws are seeded, so a failure names a shape that can be run again.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app';
+import { makeFeed } from '../src/celebrations/calendar';
 import { today } from '../src/celebrations/dates';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
@@ -78,8 +80,13 @@ describe('where parcels go, over circles drawn at random', () => {
           personId: db.select({ id: t.person.id }).from(t.person).all().map((x) => x.id),
           celebrationId: db.select({ id: t.celebration.id }).from(t.celebration).all().map((x) => x.id),
           wishId: db.select({ id: t.wish.id }).from(t.wish).all().map((x) => x.id),
-          token: [GUEST_TOKEN],
+          // a calendar link of each grown-up, read like any other (the guest token only gets a 404 there)
+          token: [GUEST_TOKEN, ...db.select().from(t.person).all().filter((p) => !KIDS.includes(p.id))
+            .map((p) => makeFeed(db, p as never, { celebrations: true, birthdays: true, giftDays: true }))],
+          // no GET takes a circle's id today; one that comes is read with real ids, not only a 404
+          circleId: [...s.homes, ...s.kin].map((c) => c.id),
         };
+        const read = new Set<string>();
         const guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, today('UTC')).device}`, 'x-keepsake-link': 'l_sam' };
         const viewers: { who: string; headers: Record<string, string>; signedIn: boolean; guest: boolean }[] = [
           ...PEOPLE.map((p) => ({ who: p, headers: { cookie: sessionCookie(db, p) }, signedIn: true, guest: false })),
@@ -94,6 +101,7 @@ describe('where parcels go, over circles drawn at random', () => {
             for (const p of o.params.filter((x) => x.in === 'path')) urls = urls.flatMap((u) => (values[p.name] ?? ['x']).map((x) => u.replace(`{${p.name}}`, encodeURIComponent(x))));
             for (const url of urls) {
               const r = await built.app.inject({ method: 'GET', url, headers: { origin: ORIGIN, ...v.headers } });
+              if (r.statusCode === 200) read.add(o.path);
               const found = notes.filter((x) => r.body.includes(x)).sort();
               if (url === '/api/household' && v.signedIn) {
                 expect(found, `${v.who} ${url}`).toEqual(reads(s, v.who));
@@ -109,6 +117,9 @@ describe('where parcels go, over circles drawn at random', () => {
             }
           }
         }
+        // every GET of the contract answered someone at least once with what it holds, so none was swept only as a 404;
+        // but a draw link's calendar file (the guest here holds a share link; the file is one celebration's name and day)
+        expect(ops.filter((x) => x.method === 'GET').map((x) => x.path).filter((x) => !read.has(x) && x !== '/guest/event.ics')).toEqual([]);
       } finally {
         await built.app.close();
       }

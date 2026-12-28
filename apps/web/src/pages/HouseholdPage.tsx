@@ -21,7 +21,7 @@ import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 import { OddPrices } from '../odd-prices';
-import { CirclesSection } from '../circles';
+import { CirclesSection, keepsKids } from '../circles';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -266,7 +266,7 @@ export function HouseholdPage() {
                       {p.invite && <span className="row-sub wrap">{t('household.linkMade', { made: day(p.invite.createdAt), until: day(p.invite.expiresAt) })}</span>}
                       {why && <span className="row-sub wrap">{why}</span>}
                       {/* in no circle, they see only themselves until placed below (slice 4.2); an admin sees everyone */}
-                      {household.circles && p.role !== 'admin' && p.circles?.length === 0 && <span className="row-sub wrap">{t('settings.noCircle', { name: p.name })}</span>}
+                      {household.circles && p.role !== 'admin' && p.circles?.length === 0 && <span className="row-sub wrap">{t('settings.noCircle', { name: p.name, kids: keepsKids(p.id, household) ? 'yes' : 'no' })}</span>}
                       {standalone && p.role === 'admin' && p.signsIn && <span className="row-sub wrap">{t('settings.adminRecovers')}</span>}
                     </span>
                     <Icon name="chevronRight" className="icon row-chev" />

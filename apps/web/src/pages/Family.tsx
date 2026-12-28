@@ -83,7 +83,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const mine = myCircles(household);
   const circle = mine.length > 1 ? mine.find((c) => c.id === chip) : undefined;
   const order = inOrder(circle ? others.filter((p) => p.circles?.includes(circle.id)) : others, upcoming ?? []);
-  // in no circle, they see only themselves (and the kids they keep): said instead of "Nobody else is here yet."
+  // in no circle, they see only themselves and the kids they keep (`others`, then): said instead of "Nobody else is here yet."
   const alone = Boolean(household.circles) && me.role !== 'admin' && me.circles?.length === 0;
   const sub = (p: Person) => {
     const c = at(p);
@@ -103,7 +103,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
     <>
       <header className="ks-plain-head">
         <h1 className="ks-step-title" ref={h1} tabIndex={-1}>{t('tab.family')}</h1>
-        <p className="ks-step-sub">{t(alone ? 'family.unplaced' : others.length ? 'family.sub' : 'family.empty')}</p>
+        <p className="ks-step-sub">{alone ? t('family.unplaced', { kids: others.length ? 'yes' : 'no' }) : t(others.length ? 'family.sub' : 'family.empty')}</p>
         {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', { how: household.mode !== 'standalone' && !household.inviteUrl ? 'edge' : 'other', edge: household.edgeName ?? DEFAULT_EDGE_NAME }, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
         {askAdmin && <Notice>{t('family.onlyAdmins', { who: admins.length ? 'some' : 'none', names: eitherOf(admins) })}</Notice>}
         {mine.length > 1 && others.length > 0 && <Chips label={t('family.chipsLabel')} value={circle?.id ?? 'all'} options={[{ id: 'all', label: t('family.chipAll') }, ...mine.map((c) => ({ id: c.id, label: c.name }))]} onChange={setChip} />}

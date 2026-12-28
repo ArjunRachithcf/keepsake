@@ -48,6 +48,19 @@ export function parcelFor(personId: string, h: Pick<Household, 'parcels'>): Parc
   return (h.parcels ?? []).find((x) => x.people.includes(personId));
 }
 
+/**
+ * The people of `ids` who live in a home other than `circleId`, among the circles the reader reads (an admin reads them
+ * all): a home takes nobody who lives in another, so the sheet says so before it sends anything, and a save never
+ * stops halfway (the server holds to the same rule, `circle_one_home`).
+ */
+export function inAnotherHome(ids: readonly string[], circleId: string | null, h: Pick<Household, 'people' | 'circles'>): Person[] {
+  const elsewhere = new Set(circlesOf(h).filter((c) => c.kind === 'home' && c.id !== circleId).flatMap((c) => c.members.map((m) => m.personId)));
+  return h.people.filter((p) => ids.includes(p.id) && elsewhere.has(p.id));
+}
+
+/** Whether someone is a parent of a kid the reader sees: in no circle, they still see that kid (`sees`: you keep them). */
+export const keepsKids = (personId: string, h: Pick<Household, 'people'>): boolean => h.people.some((k) => k.role === 'kid' && k.managers.includes(personId));
+
 /** The line under a circle's name: what kind, where, how many, whether new people join, who keeps it. */
 export function circleLine(c: Circle, h: Pick<Household, 'me' | 'people'>): string {
   const stewards = c.members.filter((m) => m.steward).map((m) => (m.personId === h.me.id ? t('parents.you') : h.people.find((p) => p.id === m.personId)?.name ?? t('person.someone')));
@@ -108,6 +121,10 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
   const steward = (pid: string, on: boolean) => setD((x) => ({ ...x, members: x.members.map((m) => (m.personId === pid ? { ...m, steward: on } : m)) }));
   const nameOf = (p: Person) => (p.id === me.id ? t('settings.you', { name: p.name }) : p.name);
   const grownUps = household.people.filter((p) => p.role !== 'kid' && has(p.id));
+  // a steward who is no admin leaves the stewards as they are, so they stay in it too (the server refuses otherwise)
+  const fixed = (pid: string) => !admin && Boolean(circle?.members.some((m) => m.personId === pid && m.steward));
+  // a home made a circle keeps no place and no note (the server drops both): said before it is saved
+  const drops = Boolean(circle && circle.kind === 'home' && !home && (circle.place || hiddenNote || draftOf(circle, household).note));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,12 +132,22 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
     setError(null);
     const name = d.name.trim();
     const members = d.members.map((m) => ({ personId: m.personId, steward: m.steward }));
+    const sorted = (ms: readonly { personId: string; steward: boolean }[]) => JSON.stringify([...ms].sort((a, b) => a.personId.localeCompare(b.personId)));
+    const was = circle ? draftOf(circle, household) : null;
+    const changed = !was || sorted(members) !== sorted(was.members);
     try {
+      // a home takes nobody who lives in another: said here, before anything is sent, so nothing is half saved
+      const elsewhere = home && (changed || circle?.kind !== 'home') ? inAnotherHome(members.map((m) => m.personId), circle?.id ?? null, household) : [];
+      if (elsewhere.length) { setError(t('circles.inAnotherHome', { n: elsewhere.length, names: listOf(elsewhere.map((p) => p.name)) })); return; }
       if (!circle) {
         const made = await api<Circle>('/circles', { method: 'POST', body: { name, kind: d.kind, autoJoin: d.autoJoin, place: home ? d.place.trim() || null : null, parcelNote: home ? d.note.trim() || null : null } });
-        if (members.length) await api('/circles/' + made.id + '/members', { method: 'PUT', body: { members } });
-      } else {
-        const was = draftOf(circle, household);
+        // its people refused (someone placed in another home meanwhile): the empty circle goes again, so Save once more
+        // makes one circle, not a second
+        if (members.length) {
+          try { await api('/circles/' + made.id + '/members', { method: 'PUT', body: { members } }); }
+          catch (err) { await api('/circles/' + made.id, { method: 'DELETE' }).catch(() => undefined); throw err; }
+        }
+      } else if (was) {
         const patch: Record<string, unknown> = {};
         if (admin) {
           if (name !== was.name) patch.name = name;
@@ -130,12 +157,18 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
           // a note the reader may not read is sent only when they typed one: left empty, it stays as it is
           if (home && (hiddenNote ? d.note.trim() !== '' : d.note.trim() !== was.note)) patch.parcelNote = d.note.trim() || null;
         }
-        const changed = JSON.stringify([...members].sort((a, b) => a.personId.localeCompare(b.personId))) !== JSON.stringify([...was.members].sort((a, b) => a.personId.localeCompare(b.personId)));
         const patchIt = async () => { if (Object.keys(patch).length) await api('/circles/' + circle.id, { method: 'PATCH', body: patch }); };
         const setIt = async () => { if (changed) await api('/circles/' + circle.id + '/members', { method: 'PUT', body: { members } }); };
         // A circle made kin first, then its people (who may be in another home); one made a home after its people are
-        // set, so whoever lives elsewhere can be taken out in the same save.
-        if (patch.kind === 'kin') { await patchIt(); await setIt(); } else { await setIt(); await patchIt(); }
+        // set, so whoever lives elsewhere can be taken out in the same save. Its people go back as they were when the
+        // change after them is refused, so a save is whole or not at all.
+        if (patch.kind === 'kin') { await patchIt(); await setIt(); } else {
+          await setIt();
+          try { await patchIt(); } catch (err) {
+            if (changed) await api('/circles/' + circle.id + '/members', { method: 'PUT', body: { members: was.members } }).catch(() => undefined);
+            throw err;
+          }
+        }
       }
       await reload();
       toast({ text: t('toast.saved') });
@@ -148,7 +181,7 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
 
   const remove = async () => {
     if (!circle) return;
-    if (!(await ask({ title: t('circles.removeTitle', { name: circle.name }), body: t('circles.removeBody'), confirm: t('circles.removeYes'), dismiss: t('circles.removeNo'), destructive: true }))) return;
+    if (!(await ask({ title: t('circles.removeTitle', { name: circle.name }), body: t('circles.removeBody', { home: circle.kind === 'home' ? 'yes' : 'no' }), confirm: t('circles.removeYes'), dismiss: t('circles.removeNo'), destructive: true }))) return;
     try {
       await api('/circles/' + circle.id, { method: 'DELETE' });
       await reload();
@@ -175,6 +208,7 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
               <span><b>{t('circles.kindKin')}</b><span>{t('circles.kindKinSub')}</span></span>
             </label>
           </fieldset>
+          {drops && <Notice>{t('circles.kinDrops')}</Notice>}
           {home && <>
             <Field label={t('circles.place')} id={`${id}-place`} hint={t('circles.placeHint')}>
               <input className="input" id={`${id}-place`} value={d.place} maxLength={60} autoComplete="off" aria-describedby={`${id}-place-hint`} onChange={(e) => setD({ ...d, place: e.target.value })} />
@@ -187,9 +221,9 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
         </>}
         <fieldset className="ks-checks ks-circle-people" aria-describedby={`${id}-who-hint`}>
           <legend className="field-label">{t('circles.who')}</legend>
-          <p className="hint" id={`${id}-who-hint`}>{t('circles.whoHint')}</p>
+          <p className="hint" id={`${id}-who-hint`}>{t('circles.whoHint')}{household.people.some((p) => fixed(p.id)) ? ` ${t('circles.stewardsStay')}` : ''}</p>
           <span className="ks-checks-row">
-            {household.people.map((p) => <Check key={p.id} label={nameOf(p)} checked={has(p.id)} onChange={(on) => tick(p.id, on)} />)}
+            {household.people.map((p) => <Check key={p.id} label={nameOf(p)} checked={has(p.id)} disabled={fixed(p.id)} onChange={(on) => tick(p.id, on)} />)}
           </span>
         </fieldset>
         {admin && grownUps.length > 0 && (
@@ -209,9 +243,10 @@ export function CircleSheet({ open, circle, start, onClose }: { open: boolean; c
   );
 }
 
-/** Whether the first-run home was put off on this device ("Not now"). */
-const OFFER_KEY = 'keepsake.homeOffer';
-const offerPutOff = () => { try { return localStorage.getItem(OFFER_KEY) === 'later'; } catch { return false; } };
+/** Whether this admin put the first-run home off on this device ("Not now"): one key per person, so another admin of
+ * this or another family on the same device is still offered it. */
+const offerKey = (personId: string) => `keepsake.homeOffer.${personId}`;
+const offerPutOff = (personId: string) => { try { return localStorage.getItem(offerKey(personId)) === 'later'; } catch { return false; } };
 
 /**
  * Family settings › Circles (slice 4.2): one row per circle, opening its sheet; "New circle"; the people in no circle;
@@ -221,15 +256,16 @@ const offerPutOff = () => { try { return localStorage.getItem(OFFER_KEY) === 'la
 export function CirclesSection() {
   const { household } = useHousehold();
   const [editing, setEditing] = useState<{ circle: Circle | null; start?: CircleDraft } | null>(null);
-  const [later, setLater] = useState(offerPutOff);
+  const [later, setLater] = useState(() => offerPutOff(household.me.id));
   const circles = circlesOf(household);
   const offer = !later && !circles.some((c) => c.kind === 'home');
   const alone = unplaced(household);
-  const putOff = () => { try { localStorage.setItem(OFFER_KEY, 'later'); } catch { /* private mode: until the page closes */ } setLater(true); };
+  const putOff = () => { try { localStorage.setItem(offerKey(household.me.id), 'later'); } catch { /* private mode: until the page closes */ } setLater(true); };
   return (
     <>
       {offer && (
-        <div className="notice notice-info ks-home-offer" role="status">
+        // a plain notice: it holds buttons, and is there from the start, so no live region
+        <div className="notice notice-info ks-home-offer">
           <Icon name="info" />
           <div className="notice-body">
             <b>{t('circles.offerTitle')}</b>
@@ -252,7 +288,7 @@ export function CirclesSection() {
         ))}
         <AddRow label={t('circles.new')} onClick={() => setEditing({ circle: null })} />
       </ul>
-      {alone.length > 0 && <p className="group-foot ks-unplaced" role="status">{t('circles.unplaced', { n: alone.length, names: listOf(alone.map((p) => p.name)) })}</p>}
+      {alone.length > 0 && <p className="group-foot ks-unplaced">{t('circles.unplaced', { n: alone.length, names: listOf(alone.map((p) => p.name)), kids: alone.some((p) => keepsKids(p.id, household)) ? 'yes' : 'no' })}</p>}
       <CircleSheet open={editing !== null} circle={editing?.circle ?? null} start={editing?.start} onClose={() => setEditing(null)} />
     </>
   );
@@ -336,8 +372,8 @@ export function ParcelGroup({ person }: { person: Pick<Person, 'id' | 'name'> })
       <li className="row ks-parcel">
         <span className="row-main">
           {parcel.place && <span className="row-sub">{parcel.place}</span>}
-          {/* the lines as they were typed: an address keeps its line breaks */}
-          <span className="row-label ks-parcel-note">{parcel.note.split('\n').map((line, i) => <span key={i}>{line}</span>)}</span>
+          {/* the lines as they were typed (`white-space: pre-line`): an address keeps its line breaks and blank lines */}
+          <span className="row-label ks-parcel-note">{parcel.note}</span>
         </span>
         {canCopy && (
           <span className="row-trail">

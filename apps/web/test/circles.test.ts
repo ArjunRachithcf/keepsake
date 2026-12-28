@@ -46,18 +46,24 @@ const asMia = () => household(mia, [anne, robin, ada, mia, leo], { circles: [{ .
 let root: Root;
 let calls: { method: string; path: string; body: unknown }[];
 let routes: Record<string, unknown>;
+/** Requests the server refuses, as "METHOD /path": a status and a refusal code. */
+let refused: Record<string, [number, string]>;
+let made: number;
 let reloads: number;
 beforeEach(() => {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   calls = []; reloads = 0;
-  routes = {};
+  routes = {}; refused = {}; made = 0;
   localStorage.clear();
   vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
     const path = url.replace(/^\/api/, '').split('?')[0]!;
     const method = init?.method ?? 'GET';
     if (method !== 'GET') calls.push({ method, path, body: init?.body ? JSON.parse(init.body) : null });
+    const no = refused[`${method} ${path}`];
+    if (no) return { status: no[0], ok: false, type: 'basic', json: async () => ({ error: no[1], code: no[1] }) };
+    // each circle made gets an id of its own, so a second one would show
     const body = path in routes ? routes[path]
-      : method === 'POST' && path === '/circles' ? { ...abroad, id: 'ci_new', members: [] }
+      : method === 'POST' && path === '/circles' ? { ...abroad, id: made++ ? `ci_new${made}` : 'ci_new', members: [] }
       : path === '/celebrations' ? { upcoming: [], past: [] } : path === '/home' ? { toApprove: [] } : path === '/links' ? { links: [] }
       : path === '/notices' ? { notices: [], unread: 0 } : path.startsWith('/people/') ? { wishes: [] } : {};
     return { status: 200, ok: true, type: 'basic', json: async () => body };
@@ -206,6 +212,97 @@ describe('Family settings › Circles', () => {
     expect(calls).toEqual([{ method: 'DELETE', path: `/circles/${ABROAD}`, body: null }]);
   });
 
+  it('a home takes nobody who lives in another: said before anything is sent, for a new home or a circle made one', async () => {
+    await show(household(anne, [anne, robin, ada, mia, leo]), h(HouseholdPage));
+    await press('New circle');
+    let d = dialog();
+    await type(d.querySelector<HTMLInputElement>('input.input')!, 'Second home');
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click(); });
+    await act(async () => { [...d.querySelectorAll('.ks-check')].find((c) => plain(c.textContent) === 'Robin')!.querySelector('input')!.click(); });
+    await press('Make the circle', d);
+    expect(calls).toEqual([]);
+    expect(plain(d.querySelector('.notice-error')?.textContent)).toBe('Robin already lives in another home. A person lives in one home: take them out of it first.');
+    // Relatives abroad holds the home's people: made a home, it is refused before its people are set (no half save)
+    await act(async () => { d.querySelector<HTMLButtonElement>('.sheet-close')!.click(); }); await wait(20);
+    await openCircle(ABROAD);
+    d = dialog();
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click(); });
+    await press('Save', d);
+    expect(calls).toEqual([]);
+    expect(plain(d.querySelector('.notice-error')?.textContent)).toBe('Anne, Robin and Ada already live in another home. A person lives in one home: take them out of it first.');
+  });
+
+  it('a new circle whose people are refused goes again, so Save once more makes one circle, not two', async () => {
+    // someone placed in another home meanwhile: the sheet could not know, the server refuses
+    refused['PUT /circles/ci_new/members'] = [409, 'circle_one_home'];
+    await show(household(anne, [anne, robin, ada, mia, leo], { circles: [abroad] }), h(HouseholdPage));
+    await press('New circle');
+    const d = dialog();
+    await type(d.querySelector<HTMLInputElement>('input.input')!, 'Second home');
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click(); });
+    await act(async () => { [...d.querySelectorAll('.ks-check')].find((c) => plain(c.textContent) === 'Mia')!.querySelector('input')!.click(); });
+    await press('Make the circle', d);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /circles', 'PUT /circles/ci_new/members', 'DELETE /circles/ci_new']);
+    expect(plain(d.querySelector('.notice-error')?.textContent)).toBe('Someone here already lives in another home. A person lives in one home.');
+    calls = [];
+    await press('Make the circle', d);
+    // the second try makes ci_new2, and its people go in: one circle in all
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /circles', 'PUT /circles/ci_new2/members']);
+  });
+
+  it('a circle made a home whose kind is refused after its people were set gets its people back', async () => {
+    const pair = { ...abroad, members: [member('p_mia'), member('p_leo')] };
+    refused[`PATCH /circles/${ABROAD}`] = [409, 'circle_one_home'];
+    await show(household(anne, [anne, robin, ada, mia, leo, uma], { circles: [home, pair] }), h(HouseholdPage));
+    await openCircle(ABROAD);
+    const d = dialog();
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click(); });
+    await act(async () => { [...d.querySelectorAll('.ks-circle-people')[0]!.querySelectorAll('.ks-check')].find((c) => plain(c.textContent) === 'Uma')!.querySelector('input')!.click(); });
+    await press('Save', d);
+    expect(calls.map((c) => [c.method, c.path, c.body])).toEqual([
+      ['PUT', `/circles/${ABROAD}/members`, { members: [member('p_mia'), member('p_leo'), member('p_uma')] }],
+      ['PATCH', `/circles/${ABROAD}`, { kind: 'home' }],
+      ['PUT', `/circles/${ABROAD}/members`, { members: [member('p_mia'), member('p_leo')] }],
+    ]);
+    expect(d.querySelector('.notice-error')).not.toBeNull();
+  });
+
+  it('a home made a circle, or removed, says its place and where parcels go go with it', async () => {
+    await show(household(anne, [anne, robin, ada, mia, leo], { parcels: [parcel] }), h(HouseholdPage));
+    await openCircle(HOME);
+    const d = dialog();
+    expect(plain(d.textContent)).not.toContain('saving removes them');
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click(); });
+    expect(plain(d.textContent)).toContain('A circle that is not a home keeps no place and no “Where parcels go”: saving removes them.');
+    await act(async () => { d.querySelectorAll<HTMLInputElement>('input[type=radio]')[0]!.click(); });
+    await press('Remove this circle', d);
+    expect(plain(document.body.textContent)).toContain('Its place and where parcels go are removed with it.');
+    await press('Keep it');
+    await act(async () => { d.querySelector<HTMLButtonElement>('.sheet-close')!.click(); }); await wait(20);
+    await openCircle(ABROAD);
+    await press('Remove this circle', dialog());
+    expect(plain(document.body.textContent)).not.toContain('Its place and where parcels go are removed with it.');
+  });
+
+  it('the first-run offer and the people in no circle are plain notices, and "Not now" is this admin\'s own', async () => {
+    const hh = household(anne, [anne, robin, ada, mia, uma], { circles: [abroad] });
+    await show(hh, h(HouseholdPage));
+    expect(document.querySelector('.ks-home-offer')!.getAttribute('role')).toBeNull();
+    expect(document.querySelector('.ks-unplaced')!.getAttribute('role')).toBeNull();
+    await press('Not now');
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    // another admin on the same device is still offered it
+    const robinAdmin = { ...robin, role: 'admin' as const };
+    expect(await show(household(robinAdmin, [anne, robinAdmin, ada, mia, uma], { circles: [abroad] }), h(HouseholdPage))).toContain('Make a home for the people who live with you?');
+  });
+
+  it('someone in no circle who is a kid\'s parent sees only themselves and that kid, and the admin is told so', async () => {
+    const kit = person('p_kit', 'Kit', 'kid', [], { managers: ['p_uma'], signsIn: false });
+    await show(household(anne, [anne, uma, kit, leo], { circles: [{ ...abroad, members: [member('p_anne'), member('p_leo')] }] }), h(HouseholdPage));
+    expect(plain(document.querySelector('.ks-people > li[data-row="p_uma"]')!.textContent)).toContain('In no circle, so Uma sees only themselves and the kids they look after');
+    expect(plain(document.querySelector('.ks-unplaced')?.textContent)).toBe('In no circle: Uma and Kit. Until you place them, they see only themselves and the kids they look after.');
+  });
+
   it('reads in French', async () => {
     await setLocale('fr');
     const text = await show(household(anne, [anne, robin, ada, mia, leo, uma]), h(HouseholdPage));
@@ -233,6 +330,15 @@ describe('Family', () => {
     expect(await show(asMia(), h(Person, { id: 'p_leo' }))).not.toContain('Where parcels go');
   });
 
+  it('a parcel note keeps its line breaks and blank lines as typed', async () => {
+    const note = 'Anne Example\n1 Harbour Lane\n\nReykjavík';
+    routes['/people/p_ada'] = { person: ada, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false, reminder: null, shareUntil: null };
+    await show(household(mia, [anne, robin, ada, mia, leo], { circles: [{ ...abroad, canChange: false }], parcels: [{ ...parcel, note }] }), h(Person, { id: 'p_ada' }));
+    const el = document.querySelector('.ks-parcel-note')!;
+    expect(el.textContent).toBe(note);
+    expect(el.children).toHaveLength(0);
+  });
+
   it('a kid reads no parcel note, even one sent by mistake', async () => {
     routes['/people/p_robin'] = { person: robin, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false, reminder: null, shareUntil: null };
     const text = await show(household(ada, [anne, robin, ada], { circles: [home], parcels: [parcel] }), h(Person, { id: 'p_robin' }));
@@ -258,6 +364,13 @@ describe('Family', () => {
     expect(text).not.toContain('Nobody else is here yet.');
   });
 
+  it('someone in no circle who keeps a kid is told they see that kid too, not "only yourself"', async () => {
+    const kit = person('p_kit', 'Kit', 'kid', [], { managers: ['p_uma'], signsIn: false });
+    const text = await show(household(uma, [uma, kit], { circles: [] }), h(Family));
+    expect(text).toContain('You’re in no circle yet, so you see only yourself and the kids you look after here. An admin places people in circles.');
+    expect(document.querySelectorAll('.ks-blocks.is-people .ks-block')).toHaveLength(1);
+  });
+
   it('a steward who is no admin changes who is in their circle from "Manage", and only that', async () => {
     const steward = { ...abroad, canChange: false, canSetMembers: true };
     await show(household(mia, [anne, robin, ada, mia, leo], { circles: [steward] }), h(Family));
@@ -267,6 +380,11 @@ describe('Family', () => {
     expect(d.querySelector('input.input')).toBeNull();
     expect(d.querySelectorAll('.ks-circle-people')).toHaveLength(1);
     expect(plain(d.textContent)).not.toContain('Remove this circle');
+    // the stewards, herself included, stay: their ticks are fixed, and the hint says why
+    const tickOf = (name: string) => [...d.querySelectorAll('.ks-check')].find((c) => plain(c.textContent) === name)!.querySelector('input')!;
+    expect(tickOf('Mia (you)').disabled).toBe(true);
+    expect(tickOf('Léo').disabled).toBe(false);
+    expect(plain(d.textContent)).toContain('Those who keep it stay in it: an admin changes who keeps it.');
     await act(async () => { [...d.querySelectorAll('.ks-check')].find((c) => plain(c.textContent) === 'Léo')!.querySelector('input')!.click(); });
     await press('Save', d);
     // the stewards go back as they were
