@@ -54,8 +54,27 @@ export function namesBirthday(name: string, family: readonly string[]): boolean 
   return family.map(plain).some((p) => p !== '' && (of === p || of.startsWith(`${p} `) || of.startsWith(`${p},`)));
 }
 
-/** A celebration's own zone to start from: its host's, where it is not the household's; '' for the household's. */
-export const ownZone = (host: string | null | undefined, house: string): string => (host && currentZone(host) !== currentZone(house) ? currentZone(host) : '');
+/**
+ * A celebration's own zone as the server keeps it: its current name, or '' where it is the household's. A new one starts
+ * from its host's this way.
+ */
+export const ownZone = (zone: string | null | undefined, house: string): string => (zone && currentZone(zone) !== currentZone(house) ? currentZone(zone) : '');
+
+/**
+ * What a celebration's times will say, before it is saved: "18:00 in {place}"; a time already chosen keeps its hour
+ * there, and whoever it concerns is told (the server). The household's zone picked from the list is the household's:
+ * stored as none and named by the household's place (slice 3.8 review, 5). On someone else's birthday, whoever's it is
+ * sees the zone too (review, 2).
+ */
+export function zoneHintOf(o: { zone: string; house: string; place: string; celebration?: Pick<Celebration, 'time' | 'timeZone' | 'birthdays'>; meId: string }): string {
+  const own = ownZone(o.zone, o.house);
+  const c = o.celebration;
+  return [
+    own ? t('celebrationForm.timeZoneOwn', { place: o.place.trim() || zoneName(own) }) : t('celebrationForm.timeZoneSame'),
+    c?.time && own !== (c.timeZone ?? '') ? t('celebrationForm.timeZoneKeeps', { time: c.time.from }) : null,
+    c?.birthdays.length && !c.birthdays.some((b) => b.personId === o.meId) ? t('celebrationForm.timeZoneSeen') : null,
+  ].filter(Boolean).join(' ');
+}
 
 /** The names many families start from, in the reader's language; the last comes with its draw. */
 const COMMON = ['celebrationForm.christmas', 'celebrationForm.easter', 'celebrationForm.secretSanta'] as const satisfies readonly MessageKey[];
@@ -100,11 +119,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     if (!touchedYearly) setYearly(isYearly(n) || n.trim() === '');
   };
   const groups = groupsOf(household.people);
-  // What its times will say, before it is saved: "18:00 in {place}"; a time already chosen keeps its hour, there.
-  const zoneHint = [
-    zone ? t('celebrationForm.timeZoneOwn', { place: place.trim() || zoneName(zone) }) : t('celebrationForm.timeZoneSame'),
-    celebration?.time && zone !== (celebration.timeZone ?? '') ? t('celebrationForm.timeZoneKeeps', { time: celebration.time.from }) : null,
-  ].filter(Boolean).join(' ');
+  const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, timeZone: zone || null };

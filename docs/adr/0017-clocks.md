@@ -58,8 +58,15 @@ zone, never geolocation.
   the host's (an older shell that does not send it makes one on the household's clock). The place a time names is the
   celebration's own `place` when the host typed one, else its zone's main city; a celebration on the household's clock
   names the household's place as before. A slot time already chosen keeps its hour when the zone changes ("18:00" is
-  18:00 in the new zone). Calendar entries are written at the instant (UTC), so each calendar shows its reader's hour.
-  A guest's page and file never carry it (they stay all-day, on the household's day).
+  18:00 in the new zone), and so do the times of days still asked about; since the moment they name moves, whoever a
+  time chosen or asked about concerns is told again (`day_set`, `day_asked`), never whom a plan is hidden from, and the
+  change is audited (`celebration_zone_changed`). Whoever's birthday it is may change its zone (they host it) and so
+  move a time kept from them without knowing; the others are told. Everyone who sees the celebration reads its zone,
+  whoever's birthday it is too (as with its place); the form says so to whoever edits someone else's birthday. Calendar
+  entries are written at the instant (UTC), so each calendar shows its reader's hour; a one-off file already imported
+  keeps the moment it had. A shell from before this release still reads a time as the household's until it updates;
+  this is accepted, since only celebrations given a zone by a newer shell are concerned. A guest's page and file never
+  carry it (they stay all-day, on the household's day).
 - **A gift becomes received on its person's day** (3.6): `revealed`, `isOver`, `settleDue` and `say_thanks` follow
   the recipient's zone. What stays on the household's clock: a draw's reveal (one instant for all its people), a guest
   link's end, `settlePastCelebrations`. Shipped alone, with the whole surprise suite run with the recipient in three

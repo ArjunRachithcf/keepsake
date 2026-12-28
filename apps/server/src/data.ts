@@ -17,7 +17,7 @@ import type { NewCredential } from './auth/webauthn';
 import { birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
-import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
+import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
 import { Refused } from './errors';
 import { ulid } from 'ulid';
@@ -704,7 +704,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
         const by = onCelebration(r, id);
-        if (!canChange(by, mustGetCelebration(db, id))) throw new Refused(403, 'celebration_change_not_yours');
+        const was = mustGetCelebration(db, id);
+        if (!canChange(by, was)) throw new Refused(403, 'celebration_change_not_yours');
         // The form sends back the people it was shown: whom the caller does not see stays in it (review of 4.1b, 1).
         if (patch.people) patch = { ...patch, people: keepUnseen(db, by, patch.people, peopleOf(db, id)) };
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
@@ -716,8 +717,18 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {
-          editCelebration(db, me(r), id, patch, cfg.timezone);
+          const c = editCelebration(db, me(r), id, patch, cfg.timezone);
           auditMoves(db, me(r), moved);
+          // Another zone moves the moment a time already chosen or asked about names (its hour stays, slice 3.8 review,
+          // 1): whoever it concerns is told, as when it was chosen or asked, never whom it is hidden from; and audited.
+          if (c.timeZone !== was.timeZone) {
+            const news = zoneNews(db, c, day());
+            for (const [kind, people] of [['day_set', news.set], ['day_asked', news.asked]] as const) {
+              const to = people.filter((x) => x !== by.id);
+              if (to.length) tellLater(kind, id, { again: true, people: to });
+            }
+            if (news.set.length || news.asked.length) db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: by.id, action: 'celebration_zone_changed', subjectId: id }).run();
+          }
           if (patch.people) dropLeavers(db, id, patch.people);
           settled(0);
         });

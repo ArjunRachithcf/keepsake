@@ -1,6 +1,6 @@
 // Starting a celebration: whom one tap ticks (each group named by its catalogue key, slice 2.4).
 import { describe, expect, it } from 'vitest';
-import { groupsOf, isYearly, namesBirthday, ownZone } from '../src/celebration-form';
+import { groupsOf, isYearly, namesBirthday, ownZone, zoneHintOf } from '../src/celebration-form';
 
 const p = (id: string, role: 'admin' | 'adult' | 'kid' = 'adult') => ({ id, role });
 describe('ticking a group', () => {
@@ -41,5 +41,26 @@ describe('a new celebration\'s own time zone (slice 3.8)', () => {
     expect(ownZone('Asia/Saigon', 'Asia/Ho_Chi_Minh')).toBe('');
     expect(ownZone(null, 'Europe/Zurich')).toBe('');
     expect(ownZone(undefined, 'Europe/Zurich')).toBe('');
+  });
+});
+
+describe('what the time zone field says (slice 3.8 review)', () => {
+  const HOUSE = 'Europe/Zurich';
+  const c = (o: { time?: { from: string; to: string } | null; timeZone?: string | null; birthdays?: string[] } = {}) =>
+    ({ time: o.time ?? null, timeZone: o.timeZone ?? null, birthdays: (o.birthdays ?? []).map((personId) => ({ personId })) }) as unknown as Parameters<typeof zoneHintOf>[0]['celebration'];
+  it('the household\'s own zone picked from the list reads as the household\'s, never as "18:00 in Zurich"', () => {
+    expect(zoneHintOf({ zone: HOUSE, house: HOUSE, place: '', meId: 'p_anne' })).toBe('Its times are the family’s.');
+    expect(zoneHintOf({ zone: 'Asia/Tokyo', house: HOUSE, place: '', meId: 'p_anne' })).toContain('“18:00 in Tokyo”');
+    expect(zoneHintOf({ zone: 'Asia/Tokyo', house: HOUSE, place: 'Lakeside', meId: 'p_anne' })).toContain('“18:00 in Lakeside”');
+  });
+  it('a time already chosen keeps its hour and whoever it concerns is told; picking the household\'s own again changes nothing', () => {
+    const chosen = c({ time: { from: '18:00', to: '21:00' } });
+    expect(zoneHintOf({ zone: 'Asia/Tokyo', house: HOUSE, place: '', celebration: chosen, meId: 'p_anne' })).toContain('stays at 18:00, in this time zone, and whoever it concerns is told');
+    expect(zoneHintOf({ zone: HOUSE, house: HOUSE, place: '', celebration: chosen, meId: 'p_anne' })).not.toContain('stays at');
+  });
+  it('on someone else\'s birthday says they see it too; on one\'s own it does not', () => {
+    expect(zoneHintOf({ zone: '', house: HOUSE, place: '', celebration: c({ birthdays: ['p_leo'] }), meId: 'p_anne' })).toContain('Whoever’s birthday it is sees the time zone too.');
+    expect(zoneHintOf({ zone: '', house: HOUSE, place: '', celebration: c({ birthdays: ['p_anne'] }), meId: 'p_anne' })).not.toContain('Whoever’s birthday');
+    expect(zoneHintOf({ zone: '', house: HOUSE, place: '', celebration: c(), meId: 'p_anne' })).not.toContain('Whoever’s birthday');
   });
 });

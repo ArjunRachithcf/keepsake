@@ -377,7 +377,8 @@ Amends §6 and the §8 lines that put the morning batch and a question's deliver
 - Every clock time says whose it is; when zones differ, both: "19:00 for you (21:00 in {place})". A celebration may
   have its own place and zone (3.8): its host picks it in its form (a new one starts at the host's zone where that is
   not the household's, shown before saving); its times are typed and shown on its clock, named by the place typed for
-  it or the zone's city ("18:00 in Tokyo (09:00 for you)"), and its calendar entries and Google hand-off use it.
+  it or the zone's city ("18:00 in Tokyo (09:00 for you)"), and its calendar entries and Google hand-off use it. A
+  time chosen or asked about keeps its hour when the zone changes, and whoever it concerns is told again.
 - A gift becomes received on its person's own day, on the zone they have held for 48 hours: a zone set since shows
   at once but moves no reveal until then, and a kid's own change never moves it (only a parent's choice does), so
   nobody learns of a gift early by changing the clock. A grown-up who keeps a far eastern zone learns of their own

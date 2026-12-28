@@ -103,7 +103,7 @@ describe('its slot times', () => {
   });
 
   it('follow its zone\'s summer time, on the day itself', async () => {
-    // New York moves to summer time on 8 March 2027: 18:00 there is 23:00Z before and 22:00Z after.
+    // New York moves to summer time on 14 March 2027: 18:00 there is 23:00Z before and 22:00Z after.
     const c = await add({ timeZone: 'America/New_York', date: '2027-03-06' });
     const pick = (date: string) => send('alex', 'PUT', `/celebrations/${c.id}/day`, { date, from: '18:00', to: '20:00' });
     const file = async () => times((await send('sam', 'GET', `/celebrations/${c.id}/event.ics`)).body);
@@ -111,6 +111,63 @@ describe('its slot times', () => {
     expect(await file()).toEqual(['20270306T230000Z 20270307T010000Z']);
     expect((await pick('2027-03-20')).statusCode).toBe(200);
     expect(await file()).toEqual(['20270320T220000Z 20270321T000000Z']);
+  });
+});
+
+describe('a change of its zone (slice 3.8 review, 1)', () => {
+  // A time chosen or asked about keeps its hour on the new clock, so the moment it names moves: whoever it concerns is
+  // told, as when it was chosen or asked, never whom it is hidden from, and the change is audited.
+  const unread = async (who: string) => {
+    await built.pusher.idle();
+    return db.select().from(t.notice).where(eq(t.notice.personId, `p_${who}`)).all()
+      .filter((n) => n.kind.startsWith('day_') && n.readAt === null).map((n) => n.kind).sort();
+  };
+  const allRead = async () => { await built.pusher.idle(); db.update(t.notice).set({ readAt: '2026-11-26T09:00:00.000Z' }).run(); };
+  const audited = (id: string) => db.select().from(t.audit).where(eq(t.audit.subjectId, id)).all()
+    .filter((a) => a.action === 'celebration_zone_changed').map((a) => a.actorId);
+
+  it('a hidden surprise moved by whoever\'s birthday it is: the others are told, they are not, and read nothing more', async () => {
+    db.insert(t.celebration).values({ id: 'c_robin', name: 'Robin’s birthday', date: '2025-12-12', poster: 'berry', recurrence: 'yearly', hostId: 'p_robin', birthdayOf: 'p_robin', birthYear: 1985, createdAt: '2026-11-01T10:00:00.000Z' }).run();
+    db.insert(t.celebrationPerson).values({ celebrationId: 'c_robin', personId: 'p_robin' }).run();
+    expect((await send('alex', 'PUT', '/celebrations/c_robin/day', { date: '2026-12-19', from: '18:00', to: '21:00', hidden: true })).statusCode).toBe(200);
+    await allRead();
+    const robin = async () => { await built.pusher.idle(); const c = (await send('robin', 'GET', '/celebrations/c_robin')).json().celebration; return { ...c, timeZone: undefined }; };
+    const before = await robin();
+    const file = async () => times((await send('sam', 'GET', '/celebrations/c_robin/event.ics')).body);
+    expect(await file()).toContain('20261219T170000Z 20261219T200000Z');
+    expect((await send('robin', 'PATCH', '/celebrations/c_robin', { timeZone: 'Asia/Tokyo' })).statusCode).toBe(200);
+    expect(await file()).toContain('20261219T090000Z 20261219T120000Z');
+    expect(await unread('sam')).toEqual(['day_set']);
+    expect(await unread('alex')).toEqual(['day_set']);
+    expect(await unread('robin')).toEqual([]);
+    expect(await robin()).toEqual(before);
+    expect(audited('c_robin')).toEqual(['p_robin']);
+  });
+
+  it('days asked about with times: whoever is asked is told again, answered or not; their answers stay', async () => {
+    const c = await add({ timeZone: 'Asia/Tokyo' });
+    const asked = await send('alex', 'POST', `/celebrations/${c.id}/day`, { options: [{ date: '2026-12-19', from: '18:00', to: '21:00' }, { date: '2026-12-20', from: null, to: null }] });
+    expect(asked.statusCode, asked.body).toBe(200);
+    const p = asked.json().plans[0];
+    expect((await send('sam', 'PUT', `/celebrations/${c.id}/day/${p.id}/answers`, { answers: p.options.map((o: { id: string }) => ({ option: o.id, answer: 'yes' })) })).statusCode).toBe(200);
+    await allRead();
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { timeZone: 'America/New_York' })).statusCode).toBe(200);
+    expect(await unread('sam')).toEqual(['day_asked']);
+    expect(await unread('alex')).toEqual([]);
+    expect((await send('sam', 'GET', `/celebrations/${c.id}`)).json().celebration.plans[0].options.map((o: { yes: string[] }) => o.yes)).toEqual([['p_sam'], ['p_sam']]);
+    expect(audited(c.id)).toEqual(['p_alex']);
+  });
+
+  it('tells nobody where no time is chosen or asked about, nor when the zone stays', async () => {
+    const c = await add({ timeZone: 'Asia/Tokyo' });
+    expect((await send('alex', 'PUT', `/celebrations/${c.id}/day`, { date: '2026-12-19', from: null, to: null })).statusCode).toBe(200);
+    await allRead();
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { timeZone: 'America/New_York' })).statusCode).toBe(200);
+    expect((await send('alex', 'PUT', `/celebrations/${c.id}/day`, { date: '2026-12-19', from: '18:00', to: '21:00' })).statusCode).toBe(200);
+    await allRead();
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { timeZone: 'America/New_York', name: 'Lanterns' })).statusCode).toBe(200);
+    expect(await unread('sam')).toEqual([]);
+    expect(audited(c.id)).toEqual([]);
   });
 });
 

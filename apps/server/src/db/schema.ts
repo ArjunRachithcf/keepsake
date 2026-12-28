@@ -386,6 +386,8 @@ export const AUDIT_ACTIONS = [
   'circle_created', 'circle_changed', 'circle_removed', 'circle_members_set',
   // An admin relabelled a price from "Prices that look like another currency", or said the rest are right (slice 3.1).
   'price_relabelled', 'odd_prices_checked',
+  // A celebration's own zone changed while a time was chosen or asked about (slice 3.8): the moment it names moved.
+  'celebration_zone_changed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
