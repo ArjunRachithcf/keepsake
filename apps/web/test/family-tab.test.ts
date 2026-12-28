@@ -132,7 +132,7 @@ describe('"You" and "Manage"', () => {
     expect(rows('You')).toEqual([{ title: 'About you', sub: 'Sizes, likes and birthday', href: '/family/p_anne', tag: 'A' }]);
     expect(rows('Manage')).toEqual([
       { title: 'Add a child', sub: 'For their parents and legal guardians', href: null, tag: 'BUTTON' },
-      { title: 'Family settings', sub: 'People, parents, guest links and currency', href: '/household', tag: 'A' },
+      { title: 'Family settings', sub: 'People, circles, parents, guest links and currency', href: '/household', tag: 'A' },
     ]);
     // after the people, not among them: the blocks' list holds people only
     const nav = document.querySelector('.ks-blocks.is-people')!;

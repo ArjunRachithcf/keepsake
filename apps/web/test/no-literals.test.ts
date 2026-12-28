@@ -28,6 +28,8 @@ const SWEPT: Record<string, string[]> = {
   // hosting and admin: a celebration's draw and its day, guest links, a celebration's form, adding a child and a kid's
   // own sign-in, the sheet's import, Family settings, and the motion and glass levels' names (motion.ts)
   '2.4': ['draw.tsx', 'days.tsx', 'links.tsx', 'celebration-form.tsx', 'child.tsx', 'import.tsx', 'pages/HouseholdPage.tsx', 'motion.ts'],
+  // circles on screen and where parcels go
+  '4.2': ['circles.tsx'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */

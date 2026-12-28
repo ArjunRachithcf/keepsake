@@ -371,6 +371,54 @@ kid may do to their own list, and that a kid can record a gift of their own with
   grown-ups of its home and nowhere else (`test/leak-sweep.test.ts`, `test/circles.contract.test.ts`).
 - **Still open.** A share link's end day (4.1b, above) is 7.2's and 7.7's, which rework a link's end and who makes it.
 
+## As built in 4.2
+
+- **Family settings › Circles** (`apps/web/src/circles.tsx`): a row per circle (its name over "Home · Reykjavík · 3
+  people · New people join · Kept by Mia"), opening a sheet with its name, a home or another circle, a home's place and
+  "Where parcels go", "New people join this circle", a tick per person and, for admins, a tick per grown-up who keeps
+  it; "Remove this circle" asks first, and for a home says its place and "Where parcels go" go with it. The sheet sends
+  only what changed: a circle made kin is changed before its people are set, any other change after, so whoever lives
+  in another home can be taken out in the same save. A save is whole or nothing: the sheet first checks that a home
+  takes nobody who lives in another (it names them, and sends nothing); a new circle whose people are then refused is
+  removed again, so Save once more makes one circle; a circle made a home whose change is refused after its people were
+  set gets its people back. A home switched to another kind says, before it is saved, that its place and note go. A
+  steward who is no admin cannot untick a steward (themselves included): the server refuses that, so their ticks are
+  fixed and the hint says an admin changes who keeps it. Below the rows, the people in no circle ("In no circle: Uma.
+  Until you place them, they see only themselves.", "… and the kids they look after" when one of them keeps a kid), and
+  on each such person's row too. An admin is never listed: they see everyone.
+- **A note the admin may not read.** The circle answer never carries a note and `Household.parcels` holds it only for a
+  grown-up who shares a circle with someone of the home (4.1c), so an admin who does not reads none in the sheet. The
+  sheet then says so, and sends a note only when one is typed: left empty, the note stays as it is. No answer was
+  widened for it.
+- **The first-run home**: while there is no home, Circles offers "Make a home for the people who live with you?", which
+  opens the sheet filled in: a home, named with the catalogue's word for one, at the household's place name, with the
+  admin and the kids they are a parent of. "Not now" puts it off for that admin on that device (`localStorage`, one key
+  per person). The home is stored under the word the admin saw ("Home", "Foyer"), as any name they type: only the
+  circle the migration made is unnamed and read in each reader's language. Making it changes
+  nobody's view while everyone is still in the circle the migration made.
+- **Family**: in two or more circles, a chip row "All · Household · Relatives abroad" shows one circle's people at a
+  time (each block keeps its colour, the next of those shown is the biggest). Someone in no circle reads "You're in no
+  circle yet, so you see only yourself here." (or "… only yourself and the kids you look after here." when they keep
+  one, whom they still see) instead of "Nobody else is here yet." A steward who is no admin finds "Who
+  is in “Relatives abroad”" under "Manage", opening the same sheet with only the people ticks; admins shape circles in
+  Family settings.
+- **A person's page**: admins read "In: Household and Relatives abroad" with Change (a tick per circle, each saved at
+  once, its stewards kept), or "In no circle yet". A grown-up the server sends the note to reads "Where parcels go" (the
+  home's place, the note as typed, Copy) on the page of each person of that home, beside "Remind me" until 4.9 gathers
+  "More for givers"; never on their own page and never as a kid (the page also refuses one sent by mistake). The claim
+  sheet's "I post it" is 5.3's: it has no `how` yet, so the note is not shown there.
+- **Who decides for a kid, unnamed** (4.1b's open point): `decidersOf(kid, people, viewer)` names nobody to a reader who
+  is no admin when the kid's `managers` is empty, since the kid's parents may be in a circle the reader is not in (and
+  the admins too). The sentences that name no one are used ("a grown-up who looks after Ada's list", "Waiting for a
+  grown-up"), the Parents group is not shown, and Ask is still offered, as someone may answer. To an admin an empty list
+  still means the admins decide. This also changes a household with no admin, where a reader who is no admin used to
+  read that nobody keeps the kid's list and was offered no Ask: they can no longer tell that case from parents in
+  another circle.
+- **Tests**: `apps/web/test/circles.test.ts` (the screens, the plan's e2e on them: a relative abroad sees four blocks
+  and the note, a kid does not) and `apps/server/test/parcel-note.test.ts` (a property test: for circles drawn at
+  random, each grown-up's household holds exactly the notes of the homes they share a circle with someone of, and no
+  other answer to anyone, kids, a guest and the signed-out included, holds one).
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

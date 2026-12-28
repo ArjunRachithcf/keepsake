@@ -623,6 +623,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-blocks.is-people { flex: none; }
 .ks-family-more { flex: 1 0 auto; display: grid; gap: 28px; align-content: start; width: 100%; max-width: 1080px; padding: 40px var(--k-side) calc(var(--k-nav) + 24px); }
 .ks-plain-head > .notice { margin-top: 16px; }
+/* the chip row of Family (slice 4.2), under its line, clear of the first block */
+.ks-plain-head > .ks-chips { margin-block-start: 16px; }
 .ks-inline-link { color: var(--k-link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .ks-blocks.is-people .is-size-0 { min-height: 214px; }
 .ks-blocks.is-people .is-size-1 { min-height: 130px; }
@@ -1652,3 +1654,14 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .textarea,
   .help-btn
 ):is(:lang(hi), :lang(ml)) { line-height: 1.5; }
+
+/* Circles (slice 4.2): a circle's sheet, one field under another; the first-run offer of a home; where parcels go keeps
+   the lines it was typed in, and a long word in it wraps rather than pushing the page sideways */
+.ks-circle-form { display: grid; gap: 16px; }
+.ks-circle-form .field { margin: 0; }
+.ks-circle-people .hint { margin: 0 0 4px; }
+.ks-home-offer { margin-block-end: 12px; }
+.ks-home-offer .notice-body { display: grid; gap: 6px; }
+.ks-home-offer .ks-row-buttons { margin-block-start: 4px; }
+.ks-parcel { align-items: flex-start; }
+.ks-parcel .ks-parcel-note { display: block; overflow-wrap: break-word; white-space: pre-line; }

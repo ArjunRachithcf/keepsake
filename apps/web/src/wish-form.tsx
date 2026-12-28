@@ -51,7 +51,7 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, people, 
   const mine = personId === me.id;
   if (!keeps) {
     // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it
-    const deciders = owner?.role === 'kid' ? decidersOf(owner, people).ids : [personId];
+    const deciders = owner?.role === 'kid' ? decidersOf(owner, people, me).ids : [personId];
     const names = deciders.filter((x) => x !== me.id).map((x) => who(x).name);
     // nobody to name (a household with no admin, or only kids chosen as parents): a sentence that names no one, as the
     // line above the form says it
@@ -68,10 +68,11 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, people, 
  * it is one of their parents, or of the admins while they have none, named (slice 1.3): the kid's own yes still waits
  * for one of them. The one suggesting is never among them (they would keep the list, and add instead).
  */
-export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undefined, personId: string, people: Pick<Person, 'id' | 'role'>[], meId: string, who: (id: string) => Who): string {
+export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undefined, personId: string, people: Pick<Person, 'id' | 'role'>[], meId: string, who: (id: string) => Who, viewer?: Pick<Person, 'role'>): string {
   const kid = who(personId).name;
   if (owner?.role !== 'kid') return t('suggest.about', { name: kid });
-  const d = decidersOf(owner, people);
+  // `viewer`: a kid with no parent the reader sees names no one to a reader who is no admin (`decidersOf`, slice 4.2)
+  const d = decidersOf(owner, people, viewer);
   const names = d.ids.filter((x) => x !== meId).map((x) => who(x).name);
   // nobody to name (no admin in the household, or only kids chosen as parents): a sentence that names no one
   return names.length ? t('suggest.aboutKid', { kid, who: d.who, names: eitherOf(names) }) : t('suggest.aboutKidAnyone', { kid });
@@ -189,7 +190,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const owner = person(personId);
   const mine = personId === me.id;
   const keeps = mine || (owner?.role === 'kid' && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
-  const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who)
+  const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who, me)
     : !wish && mine && me.role === 'kid' ? t('wishForm.kidFirst') : null;
 
   const move = (to: 1 | 2) => { stepped.current = true; setError(null); setStep(to); };

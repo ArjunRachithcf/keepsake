@@ -269,7 +269,7 @@ Decided, not built yet. Each slice moves its part into the tables above (a route
 
 | Data | Where | Who reads it | Why it matters |
 |---|---|---|---|
-| A home's parcel note ("Where parcels go") | `circle.parcel_note` | grown-ups who share a circle with someone of that home | the most sensitive new field (an address): never seeded, logged, in a notice, a push, a feed or a guest answer; never to kids or signed-out pages |
+| A home's parcel note ("Where parcels go") | `circle.parcel_note` | grown-ups who share a circle with someone of that home | the most sensitive new field (an address): never seeded, logged, in a notice, a push, a feed or a guest answer; never to kids or signed-out pages. Shown on a person's page of that home with Copy (slice 4.2); a property test over circles drawn at random holds every other answer to it (`test/parcel-note.test.ts`) |
 | Circles and their members | `circle`, `circle_member` | everyone sees their own circles; admins and stewards edit; a host places a newcomer only in circles they steward | they decide who sees whom (ADR 0018): the one gate is `sees` |
 | Each person's language, time zone and currency | `person` | the person, their keepers, admins | a time zone says roughly where someone lives: never in a guest answer, a notice or a feed. A celebration's zone (`celebration.time_zone`) is the celebration's own, copied from the host's at creation and shown on purpose to its people (ADR 0017) |
 | Nicknames | `nickname` | their author only | family words for someone are private to who wrote them |
