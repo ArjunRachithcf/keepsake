@@ -346,4 +346,27 @@ describe('a group gift in its wish\'s currency, its share about in each giver\'s
     expect(claimed.statusCode, claimed.body).toBe(200);
     expect(await offered(h, 'alex')).toBe(false);
   });
+
+  it('is never offered on a wish `startGroup` would refuse as not listed, however much it costs', async () => {
+    h = await makeHome(ON);
+    // a kid's wish waiting for a parent's yes: Sam, her parent, sees it and its gifts, at EUR 500 (CHF 462.45)
+    const at = '2026-11-01T10:00:00.000Z';
+    const SCOPE = 'w_mia_telescope';
+    h.db.insert(t.wish).values({ id: SCOPE, personId: 'p_mia', name: 'A telescope', state: 'awaiting_parent', position: 9, addedBy: 'p_mia', createdAt: at, updatedAt: at, priceMinor: 50_000, priceCurrency: 'EUR' }).run();
+    const scopeOf = async () => {
+      const r = await as(h!, 'sam').get('/api/people/p_mia');
+      expect(r.statusCode, r.body).toBe(200);
+      expectValid(ops.find((o) => o.op.operationId === 'getPerson')!, 200, r.json());
+      return (r.json().wishes as ({ id: string; state: string } & Seen)[]).find((w) => w.id === SCOPE)!;
+    };
+    const waiting = await scopeOf();
+    expect(waiting.state).toBe('awaiting_parent');
+    expect(waiting.gift!.shareOffered).toBe(false);
+    // which is what `startGroup` says to it
+    const refused = await as(h, 'sam').send('POST', `/api/wishes/${SCOPE}/group`, { targetMinor: 50_000, myShareMinor: 10_000 });
+    expect([refused.statusCode, refused.json().code]).toEqual([409, 'listed_only']);
+    // once listed (the parent's yes), it is offered
+    h.db.update(t.wish).set({ state: 'listed' }).where(eq(t.wish.id, SCOPE)).run();
+    expect((await scopeOf()).gift!.shareOffered).toBe(true);
+  });
 });

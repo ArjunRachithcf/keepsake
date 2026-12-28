@@ -66,8 +66,8 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   a relabel included, and would drop prices still wrong.
   "Share the cost with others" is offered on a list from 100 francs, euros or dollars, or where units buy little from
   a twentieth of `askedOver` (₹10,000, ¥15,000), so a cheap price in rupees is not "over 100" (3.3c reads it with
-  rates, and the server decides it: below). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
-  start in it"; the confirm of changing it is 3.4's.
+  rates, and the server decides it: below). "Every price in Keepsake is in it" under the family's currency now reads
+  "New prices and draw budgets start in it"; the confirm of changing it is 3.4's.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an
