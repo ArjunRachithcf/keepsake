@@ -32,12 +32,13 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   when 0.3c rebuilds `wish`. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b
   checked codes (any three capitals were taken) counts as none.
 - **As built in 3.1.** `Wish.priceCurrency` in every answer; `priceCurrency` in `WishInput`, `WishPatch` and
-  `AnswerWishInput` (an ISO 4217 code the server knows, else `field_currency_or_null`). Said, it is the price's
-  currency, and with the same figure (or alone, in a change) it relabels the price (alone, the figure as written stays
-  and its minor units follow the currency's digits, CHF 12.00 becoming ¥12; a currency that cannot write it, CHF 12.50
-  in yen, is refused 409 `price_not_in_currency`, never rounded; review of 3.1); not said, a new figure takes the
-  household's currency (409 `no_currency_yet` when there is none) and the same figure keeps its own; with no price there
-  is no currency, whatever is sent. `LinkPreview.priceMinor` and `priceCurrency` are the page's price in its own currency,
+  `AnswerWishInput` (an ISO 4217 code the server knows, else `field_currency_or_null`). Said with the figure, it is the
+  currency of that figure and the minor units are taken as sent (1250 with JPY is ¥1,250, whatever the price was);
+  said alone, in a change, it relabels the price there is: the figure as written stays and its minor units follow the
+  currency's digits, CHF 12.00 becoming ¥12, and a currency that cannot write it, CHF 12.50 in yen, is refused 409
+  `price_not_in_currency`, never rounded (review of 3.1); not said, a new figure takes the household's currency (409
+  `no_currency_yet` when there is none) and the same figure keeps its own; with no price there is no currency, whatever
+  is sent. `LinkPreview.priceMinor` and `priceCurrency` are the page's price in its own currency,
   or the shop's page for where the household pays when it has a price in the household's currency (that one wins), and
   `pagePrice` stays the page's own words. `GroupGift.currency` says the gift's currency, so a share is typed in it and a
   new group gift's "The gift costs" in its wish's (the "about" amounts stay 3.3c's). The price box has a chip before the

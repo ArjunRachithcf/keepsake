@@ -31,7 +31,8 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   });
 
   // "Prices that look like another currency" (slice 3.1, ADR 0016): the admins' one-time list of prices saved before
-  // prices kept their own currency, a relabel of one (its currency only, never its figure), and "the rest are right".
+  // prices kept their own currency, a relabel of one (its currency only, never its figure as written), and "the rest
+  // are right".
   api.get('/household/odd-prices', (r) => data.view(r).oddPrices());
 
   api.put('/household/odd-prices/:wishId', (r) => {

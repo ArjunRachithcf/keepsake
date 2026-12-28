@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { ORIGIN, TEST_START, household, sessionCookie, standalone, withM4 } from './helpers';
+import { ORIGIN, TEST_START, household, sessionCookie, spec, standalone, withM4 } from './helpers';
 
 let built: BuiltApp | undefined;
 afterEach(async () => { await built?.app.close(); built = undefined; });
@@ -109,6 +109,29 @@ describe('a wish\'s price in its own currency', () => {
     // with the figure, the figure sent is the price in that currency, as the form sends it
     await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 1250, priceCurrency: 'JPY' });
     expect(row(id)).toEqual({ priceMinor: 1250, priceCurrency: 'JPY' });
+  });
+
+  it('sent with the figure, a currency takes its minor units as sent, as the contract says; only alone does it relabel (review of 3.1)', async () => {
+    const { send, row } = await app();
+    // a new wish: 1250 with JPY is ¥1,250, never rescaled from anything
+    const id = (await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A kettle', celebrationId: null, priceMinor: 1250, priceCurrency: 'JPY' })).json().id as string;
+    expect(row(id)).toEqual({ priceMinor: 1250, priceCurrency: 'JPY' });
+    const answered = await send('alex', 'POST', '/api/questions/q_wish/wish', { name: 'A lamp', celebrationId: null, priceMinor: 1250, priceCurrency: 'KWD' });
+    expect(answered.json()).toMatchObject({ priceMinor: 1250, priceCurrency: 'KWD' });
+    // a change with the same minor units and another currency: as sent (¥1,250 becomes 1.250 dinars), no 409
+    const same = await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 1250, priceCurrency: 'KWD' });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(row(id)).toEqual({ priceMinor: 1250, priceCurrency: 'KWD' });
+    // what the contract says of it: a figure with a currency is taken as sent, a relabel is a currency sent alone in a
+    // change, and creating a wish never relabels (there is no price before it)
+    const said = (schema: string) => spec.components.schemas[schema].properties.priceCurrency.description as string;
+    for (const schema of ['WishInput', 'AnswerWishInput']) {
+      expect(said(schema)).toContain('minor units are taken as sent');
+      expect(said(schema)).not.toMatch(/relabel/i);
+    }
+    expect(said('WishPatch')).toContain('Sent with `priceMinor`, it is the currency of that figure, its minor units taken as sent');
+    expect(said('WishPatch')).toContain('Sent alone, it relabels the price there is');
+    expect(said('WishPatch')).not.toMatch(/with the same figure/i);
   });
 
   it('may be said when a wish answers a question', async () => {

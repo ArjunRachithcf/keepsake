@@ -179,11 +179,11 @@ function checkFor(db: Db, personId: string, celebrationId: string | null): void 
 }
 
 /**
- * A price and its currency as written (ADR 0016): the currency it is typed in when the writer says one (slice 3.1; with
- * the same figure that relabels it, as "Prices that look like another currency" does), else a new figure is in the
- * household's currency and the same figure again (a form sends every field) keeps the one it had, so an edit of the note
- * relabels nothing. No price, no currency, whatever currency is sent. Refused only when no currency is said and the
- * household has none.
+ * A price and its currency as written (ADR 0016): the currency it is typed in when the writer says one (slice 3.1; the
+ * minor units are taken as sent, so 1250 with JPY is ¥1,250; a currency sent alone goes to `relabelled` instead), else
+ * a new figure is in the household's currency and the same figure again (a form sends every field) keeps the one it
+ * had, so an edit of the note relabels nothing. No price, no currency, whatever currency is sent. Refused only when no
+ * currency is said and the household has none.
  */
 function priced(db: Db, priceMinor: number | null, code: string | null | undefined, was?: Pick<Wish, 'priceMinor' | 'priceCurrency'>): { priceMinor: number | null; priceCurrency: string | null } {
   if (priceMinor === null) return { priceMinor, priceCurrency: null };

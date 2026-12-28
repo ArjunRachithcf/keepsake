@@ -2346,7 +2346,7 @@ export interface components {
             link?: string | null;
             /** @description In minor units of `priceCurrency` (ADR 0016) */
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
+            /** @description The currency of `priceMinor` (ISO 4217, one the server knows; slice 3.1): the minor units are taken as sent, in this currency's digits (1250 with JPY is ¥1,250). Not given or null: the price is in the household's currency (refused 409 `no_currency_yet` when it has none). Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             /** @description Default 1 */
             quantity?: number;
@@ -2359,7 +2359,7 @@ export interface components {
             name?: string;
             link?: string | null;
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
+            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Sent with `priceMinor`, it is the currency of that figure, its minor units taken as sent (1250 with JPY is ¥1,250, whatever the price was before). Sent alone, it relabels the price there is: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Not given or null with `priceMinor`: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             quantity?: number;
             note?: string | null;
@@ -2380,7 +2380,7 @@ export interface components {
             name: string;
             link?: string | null;
             priceMinor?: number | null;
-            /** @description The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household's currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price: the figure as written stays and its minor units follow the currency's digits (CHF 12.00 becomes ¥12), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `price_not_in_currency`, never rounded. Without a price there is no currency, whatever is sent */
+            /** @description The currency of `priceMinor` (ISO 4217, one the server knows; slice 3.1): the minor units are taken as sent, in this currency's digits (1250 with JPY is ¥1,250). Not given or null: the price is in the household's currency (refused 409 `no_currency_yet` when it has none). Without a price there is no currency, whatever is sent */
             priceCurrency?: string | null;
             quantity?: number;
             note?: string | null;
