@@ -14,14 +14,12 @@ import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
 import { ImportWizard, SHEET } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
-import { AddRow, Avatar, Check, Link, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
+import { AddRow, Avatar, Check, Link, MadeLink, Notice, PageHead, SR, Sheet, TopLine, useConfirm } from '../ui';
 import { toast } from '../toast';
 import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 
-/** What a screen reader alone hears (<sr> in a message). */
-const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -145,14 +143,14 @@ export function HouseholdPage() {
       await api('/people', { method: 'POST', body: { name: n, role } });
     } catch (e) {
       if (!refused(e, 409, 'member_name_guest_like')) throw e;
-      if (!(await ask({ title: t('child.anywayTitle', { name: n }), body: t('household.anywayBody', { name: n }), confirm: t('child.anywayYes', { name: n }), dismiss: t('child.changeName') }))) return;
+      if (!(await ask({ title: t('newPerson.anywayTitle', { name: n }), body: t('household.anywayBody', { name: n }), confirm: t('newPerson.anywayYes', { name: n }), dismiss: t('newPerson.changeName') }))) return;
       await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
     }
     setName('');
   };
   /** A one-time sign-in link; with one waiting, the new one ends it. */
   const invite = async (p: Person) => {
-    if (p.invite && !(await ask({ title: t('child.newLinkTitle', { name: p.name }), body: t('child.newLinkBody'), confirm: t('child.newLinkYes'), dismiss: t('child.notNow') }))) return;
+    if (p.invite && !(await ask({ title: t('signInLink.newTitle', { name: p.name }), body: t('signInLink.newBody'), confirm: t('signInLink.newYes'), dismiss: t('signInLink.notNow') }))) return;
     setUnder(null);
     try {
       const link = await freshly(() => api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }));
@@ -162,7 +160,7 @@ export function HouseholdPage() {
     } catch (e) { setUnder({ person: p.id, text: message(e) }); }
   };
   const cancelInvite = async (p: Person) => {
-    if (!(await ask({ title: t('child.cancelTitle', { name: p.name }), body: t('household.cancelBody', { name: p.name }), confirm: t('child.cancelYes'), dismiss: t('child.keepIt'), destructive: true }))) return;
+    if (!(await ask({ title: t('signInLink.cancelTitle', { name: p.name }), body: t('household.cancelBody', { name: p.name }), confirm: t('signInLink.cancelYes'), dismiss: t('signInLink.keepIt'), destructive: true }))) return;
     void run(async () => { await api(`/people/${p.id}/invites`, { method: 'DELETE' }); setUnder(null); });
   };
   const signOutDevices = async (p: Person) => {
@@ -296,7 +294,7 @@ export function HouseholdPage() {
                   )}
                 </li>,
                 under?.person === p.id && under.link ? (
-                  <MadeLink key={`${p.id}-link`} indented title={t('child.linkTitle', { name: p.name })} url={under.link.url}>
+                  <MadeLink key={`${p.id}-link`} indented title={t('signInLink.title', { name: p.name })} url={under.link.url}>
                     <p>{t('household.linkSend', { name: p.name, date: weekdayDate(under.link.expiresAt) })}</p>
                   </MadeLink>
                 ) : under?.person === p.id && under.text ? (

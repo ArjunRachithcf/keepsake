@@ -34,7 +34,7 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
     const body = { name: n, birthday, guardian, managerIds: others };
     try { return await api<Person>('/children', { method: 'POST', body }); } catch (e) {
       if (!(refused(e, 409, 'member_name_like') || refused(e, 409, 'member_name_guest_like'))) throw e;
-      if (!(await ask({ title: t('child.anywayTitle', { name: n }), body: t('child.anywayBody', { name: n }), confirm: t('child.anywayYes', { name: n }), dismiss: t('child.changeName') }))) return null;
+      if (!(await ask({ title: t('newPerson.anywayTitle', { name: n }), body: t('child.anywayBody', { name: n }), confirm: t('newPerson.anywayYes', { name: n }), dismiss: t('newPerson.changeName') }))) return null;
       return api<Person>('/children', { method: 'POST', body: { ...body, confirmName: true } });
     }
   };
@@ -93,7 +93,7 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
         </label>
       </div>
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
-        <button type="submit" className="ks-cta" disabled={busy} aria-busy={busy}><span>{n ? t('child.anywayYes', { name: n }) : t('child.add')}</span></button>
+        <button type="submit" className="ks-cta" disabled={busy} aria-busy={busy}><span>{n ? t('newPerson.anywayYes', { name: n }) : t('child.add')}</span></button>
       </Level>
     </form>
   );
@@ -101,7 +101,7 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
 
 function LinkFor({ name, link }: { name: string; link: OneTimeLink }) {
   return (
-    <MadeLink title={t('child.linkTitle', { name })} url={link.url}>
+    <MadeLink title={t('signInLink.title', { name })} url={link.url}>
       <p>{t('child.linkBody', { date: weekdayDate(link.expiresAt), name })}</p>
     </MadeLink>
   );
@@ -114,7 +114,7 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
   const [link, setLink] = useState<OneTimeLink | null>(null);
   const [error, setError] = useState<string | null>(null);
   const make = async () => {
-    if (kid.invite && !(await ask({ title: t('child.newLinkTitle', { name: kid.name }), body: t('child.newLinkBody'), confirm: t('child.newLinkYes'), dismiss: t('child.notNow') }))) return;
+    if (kid.invite && !(await ask({ title: t('signInLink.newTitle', { name: kid.name }), body: t('signInLink.newBody'), confirm: t('signInLink.newYes'), dismiss: t('signInLink.notNow') }))) return;
     setError(null);
     try {
       const l = await freshly(() => api<OneTimeLink>(`/people/${kid.id}/invites`, { method: 'POST' }));
@@ -122,7 +122,7 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
     } catch (e) { setError(message(e)); }
   };
   const cancel = async () => {
-    if (!(await ask({ title: t('child.cancelTitle', { name: kid.name }), body: t('child.cancelBody'), confirm: t('child.cancelYes'), dismiss: t('child.keepIt'), destructive: true }))) return;
+    if (!(await ask({ title: t('signInLink.cancelTitle', { name: kid.name }), body: t('child.cancelBody'), confirm: t('signInLink.cancelYes'), dismiss: t('signInLink.keepIt'), destructive: true }))) return;
     try { await api(`/people/${kid.id}/invites`, { method: 'DELETE' }); setLink(null); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
@@ -132,8 +132,8 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
       {link ? <ul className="ks-child-link"><LinkFor name={kid.name} link={link} /></ul>
         : <p className="ks-step-hint">{kid.invite ? t('child.waits', { name: kid.name, date: weekdayDate(kid.invite.expiresAt) }) : t('child.noSignIn', { name: kid.name })}</p>}
       <div className="ks-buttons">
-        <button type="button" className="btn ks-child-let" onClick={() => void make()}>{kid.invite ? t('child.newLinkYes') : t('child.let', { name: kid.name })}</button>
-        {kid.invite && <button type="button" className="btn btn-destructive" onClick={() => void cancel()}>{t('child.cancelYes')}</button>}
+        <button type="button" className="btn ks-child-let" onClick={() => void make()}>{kid.invite ? t('signInLink.newYes') : t('child.let', { name: kid.name })}</button>
+        {kid.invite && <button type="button" className="btn btn-destructive" onClick={() => void cancel()}>{t('signInLink.cancelYes')}</button>}
       </div>
     </section>
   );

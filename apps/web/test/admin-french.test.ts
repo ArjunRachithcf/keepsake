@@ -18,7 +18,7 @@ import { DrawCard, DrawForm, DrawRest } from '../src/draw';
 import { addDays, setDeviceZone, setTimeZone, today } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
-import { ShareLinks } from '../src/links';
+import { LinksList, ShareLinks } from '../src/links';
 import { SHEET } from '../src/import';
 import { LANGUAGES } from '@keepsake/contracts';
 import { HouseholdPage } from '../src/pages/HouseholdPage';
@@ -118,6 +118,21 @@ const button = (name: string | RegExp) => {
 };
 const press = async (name: string | RegExp) => { await act(async () => { button(name).click(); }); await wait(); };
 const text = () => (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+/**
+ * A day asked about with one day to answer for: who said yes to it and who has not answered yet. The reader says yes or
+ * is still to answer alongside two others, so the answers list them and "you" in one list.
+ */
+const asked = (askedIds: string[], yes: string[], waiting: string[], canManage = false) => {
+  const day = { id: 'd1', hidden: false, kids: true, open: true, askedBy: { id: 'p_robin', name: 'Robin' }, canManage, chosen: null, asked: askedIds, waiting,
+    reminded: false, answersFor: [], options: [{ id: 'o1', date: addDays(today(), 10), from: null, to: null, yes, maybe: [], no: [] }] } as unknown as DayPlan;
+  return { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: canManage, birthdays: [], ownDate: addDays(today(), 12), recurrence: 'once', people: askedIds, draw: null } as unknown as Celebration;
+};
+const answers = async (c: Celebration, hh: Household, see: string) => {
+  act(() => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await show(h(DaySection, { c, onChanged: async () => undefined }), hh);
+  await press(see);
+};
 
 describe('hosting and admin in French (slice 2.4)', () => {
   it('knows enough English to notice it', () => {
@@ -224,6 +239,38 @@ describe('hosting and admin in French (slice 2.4)', () => {
     expect(english()).toEqual([]);
   });
 
+  it('the answers name the reader last in the same list as the others: "Robin, Sam et vous", never "et … et vous"', async () => {
+    await answers(asked(['p_anne', 'p_robin', 'p_sam', 'p_leo'], ['p_robin', 'p_sam', 'p_anne'], ['p_leo']), household(), 'Voir les réponses');
+    expect(text()).toContain('Robin, Sam et vous pouvez');
+    await answers(asked(['p_anne', 'p_robin', 'p_sam', 'p_leo'], ['p_robin'], ['p_leo', 'p_sam', 'p_anne']), household(), 'Voir les réponses');
+    expect(text()).toContain('Léo, Sam et vous n’avez pas encore répondu.');
+    expect(english()).toEqual([]);
+    await setLocale('en');
+    try {
+      await answers(asked(['p_anne', 'p_robin', 'p_sam', 'p_leo'], ['p_robin', 'p_sam', 'p_anne'], ['p_leo']), household(), 'See the answers');
+      expect(text()).toContain('Robin, Sam and you can');
+      expect(text()).not.toMatch(/and \S+ and you/);
+      await answers(asked(['p_anne', 'p_robin', 'p_sam', 'p_leo'], ['p_robin'], ['p_leo', 'p_sam', 'p_anne']), household(), 'See the answers');
+      expect(text()).toContain('Léo, Sam and you have not yet.');
+    } finally { await setLocale('fr'); }
+  });
+
+  it('a link whose opens are used up: "Son unique ouverture" for a link that opened once, not "Les 1 ouvertures"', async () => {
+    routes['/links'] = { links: [link({ id: 'l_9', ended: 'opens', maxOpens: 1, opensUsed: 1, holds: 0 }), link({ id: 'l_8', label: 'Les cousins', ended: 'opens', maxOpens: 5, opensUsed: 5, holds: 0 })] };
+    await show(h(LinksList, { plain: true, title: 'Liens' }));
+    expect(text()).toContain('Son unique ouverture est utilisée');
+    expect(text()).toContain('Les 5 ouvertures sont utilisées');
+    expect(text()).not.toContain('Les 1 ');
+    await setLocale('en');
+    try {
+      act(() => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement('div')));
+      await show(h(LinksList, { plain: true, title: 'Links' }));
+      expect(text()).toContain('Its one open is used');
+      expect(text()).toContain('All 5 opens are used');
+    } finally { await setLocale('fr'); }
+  });
+
   it('a guest link made: how long it works, its language and currency, then the address once', async () => {
     await show(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: { day: addDays(today(), 7), celebration: 'L’anniversaire d’Ada', soon: [] } }));
     expect(english()).toEqual([]);
@@ -286,6 +333,52 @@ describe('a kid reads their draw and answers a day with "tu" (slice 2.4)', () =>
     expect(formal()).toEqual([]);
     await press('Dire quand tu peux venir');
     expect(text()).toContain('Tu peux les changer jusqu’au choix d’Anne.');
+    expect(formal()).toEqual([]);
+    expect(english()).toEqual([]);
+  });
+
+  it('the answers: "Anne, Sam et toi pouvez", and what suits most said to a kid', async () => {
+    await answers(asked(['p_anne', 'p_ada', 'p_sam', 'p_robin'], ['p_anne', 'p_sam', 'p_ada'], ['p_robin']), household(kid), 'Voir les réponses');
+    expect(text()).toContain('Anne, Sam et toi pouvez');
+    expect(formal()).toEqual([]);
+    expect(english()).toEqual([]);
+    await answers(asked(['p_anne', 'p_ada', 'p_sam', 'p_robin'], ['p_robin'], ['p_ada', 'p_anne', 'p_sam']), household(kid), 'Voir les réponses');
+    expect(text()).toContain('Anne, Sam et toi n’avez pas encore répondu.');
+    expect(formal()).toEqual([]);
+  });
+
+  it('a day chosen: their own birthday moved, and a day kept from someone else', async () => {
+    const chosen = (birthday: string, hidden: boolean) => {
+      const own = addDays(today(), 12), on = addDays(today(), 14);
+      const day = { id: 'd1', hidden, kids: true, open: false, askedBy: { id: 'p_anne', name: 'Anne' }, canManage: false, chosen: { date: on, from: null, to: null },
+        asked: [], waiting: [], reminded: false, answersFor: [], options: [] } as unknown as DayPlan;
+      return { id: 'c1', name: 'Anniversaire', plans: [day], canPlan: false, birthdays: [{ personId: birthday, turns: 9 }], ownDate: own, nextDate: on, recurrence: 'yearly',
+        people: ['p_anne', 'p_ada', 'p_sam'], draw: null } as unknown as Celebration;
+    };
+    await show(h(DaySection, { c: chosen('p_ada', false), onChanged: async () => undefined }), household(kid));
+    expect(text()).toContain('Tu vois ce que tu as reçu dès');
+    expect(formal()).toEqual([]);
+    expect(english()).toEqual([]);
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await show(h(DaySection, { c: chosen('p_sam', true), onChanged: async () => undefined }), household(kid));
+    expect(text()).toContain('Caché à Sam : à toi de le dire quand tu veux.');
+    expect(formal()).toEqual([]);
+    expect(english()).toEqual([]);
+  });
+
+  it('the draw: waiting on a new sign-in, then their person shown', async () => {
+    await show(card(draw(mine({ canOpen: false, sealed: true }), { redrawnAt: null })), household(kid));
+    expect(text()).toContain('Il s’ouvre une fois ta nouvelle connexion confirmée.');
+    expect(formal()).toEqual([]);
+    expect(english()).toEqual([]);
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await show(card(draw(mine({ opened: true, canOpen: false, receiver: { id: 'p_sam', name: 'Sam' } }), { redrawnAt: null, budgetMinor: 3000 })), household(kid));
+    await act(async () => { document.querySelector<HTMLButtonElement>('button.ks-hold')!.click(); });
+    await wait();
+    expect(text()).toContain('Pour « Père Noël secret », tu offres à');
+    expect(text()).toContain('Ce nom n’est visible que pour toi.');
     expect(formal()).toEqual([]);
     expect(english()).toEqual([]);
   });

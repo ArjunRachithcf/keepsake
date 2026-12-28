@@ -5,12 +5,12 @@
 // who lost it or used up the two devices it opens on; Stop ends it and frees what they only said they would get. A new
 // link's address is shown to its maker once: only its hash is kept.
 // Where the edge lets no guest in (household.guestLinks), no link is made.
-import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type Language, type LinkLimitsInput, type LinkReadingInput, type ShareUntil } from './api';
 import { addDays, ago, day, longDay, mediumDate, throughDay, today, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
-import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
+import { AddRow, Chips, Field, Group, MadeLink, Notice, SR, Sheet, useBusy, useConfirm } from './ui';
 import { toast } from './toast';
 import { language, locale, rich, t, type MessageKey } from './i18n';
 import { currencyOptions, SavingSelect } from './account';
@@ -22,8 +22,6 @@ const works = (l: GuestLink): string | null => {
   if (l.endsAt) return t('links.worksUntilOnly', { until: until(l.endsAt) });
   return l.maxOpens ? t('links.worksOpens', { opens: l.maxOpens }) : null;
 };
-/** What a screen reader alone hears (<sr> in a message). */
-const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 
 /** What to tell the maker of a link they have just been shown. */
 function MadeWords({ made }: { made: GuestLinkMade }) {

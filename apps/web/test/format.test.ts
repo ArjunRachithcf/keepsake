@@ -3,7 +3,7 @@
 // never the device's; one way to write CHF per language; day first, the 24-hour clock and Latin digits everywhere;
 // Malayalam's dates put day, month, year; every formatter takes a zone of its own.
 import { afterEach, describe, expect, it } from 'vitest';
-import { dateTime, inDays, listOf, longDay, mediumDate, money, monthName, ordinal, setDeviceZone, setTimeZone, shortMoney, since, slotTime, until, weekdayDate, weekHeads, ago, birthdayText } from '../src/format';
+import { dateTime, inDays, listOf, longDay, mediumDate, money, monthName, setDeviceZone, setTimeZone, shortMoney, since, slotTime, until, weekdayDate, weekHeads, ago, birthdayText } from '../src/format';
 import { language, setLocale, setReader, t, type Lang } from '../src/i18n';
 
 /** Intl writes some spaces as no-break ones (French groups with U+202F): compared as plain spaces. */
@@ -51,7 +51,7 @@ describe('dates written out, day first, in each language', () => {
     for (const s of Object.values(r)) expect(s).toMatch(/20:05$/);
   });
   it('Latin digits in every language, in dates, times and numbers', async () => {
-    const all = await inEach(() => [longDay('2027-10-29', '2026-11-26'), dateTime('2026-12-24T17:05:00Z'), money(129950, 'JPY'), ordinal(3), inDays(12), monthName('2027-01')].join(' '));
+    const all = await inEach(() => [longDay('2027-10-29', '2026-11-26'), dateTime('2026-12-24T17:05:00Z'), money(129950, 'JPY'), t('days.the', { n: 3 }), inDays(12), monthName('2027-01')].join(' '));
     for (const [l, s] of Object.entries(all)) expect(s, l).not.toMatch(NATIVE_DIGITS);
   });
   it('every formatter takes its own zone, which wins over the household\'s', async () => {
@@ -75,7 +75,7 @@ describe('the words around dates, from the catalogue', () => {
     expect(ago('2026-11-10', new Date('2026-11-26T12:00:00Z'))).toBe('le 10 nov.');
     expect(slotTime({ from: '14:30', to: '19:00' })).toBe('de 14:30 à 19:00');
     expect(since('2026-10-03T10:00:00.000Z')).toBe('depuis octobre 2026');
-    expect([1, 2, 16].map(ordinal)).toEqual(['1er', '2e', '16e']);
+    expect([1, 2, 16].map((n) => t('days.the', { n }))).toEqual(['le 1er', 'le 2', 'le 16']);
     expect(listOf(['Alex', 'Robin', 'Sam'])).toBe('Alex, Robin et Sam');
   });
   it('the relative-day and list words follow the language as it changes (one formatter per language, made once)', async () => {

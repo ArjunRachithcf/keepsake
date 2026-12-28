@@ -24,11 +24,28 @@ export function groupsOf(people: Pick<Person, 'id' | 'role'>[]): { label: Messag
  * English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding anniversary alike.
  */
 const YEARLY = /birthday|christmas|xmas|easter|secret santa|anniversary|name day|hanukkah|diwali|eid|anniversaire|noël|p[âa]ques|père noël secret|geburtstag|weihnachten|ostern|wichteln|namenstag|जन्मदिन|दिवाली|होली|ईद|പിറന്നാൾ|ഓണം|ക്രിസ്മസ്|വിഷു/iu;
+/** A name compared as typed: one way to write an accent (NFC), lower case, single spaces. */
+const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Whether a name comes back each year, as the form ticks "every year" while it is typed. */
+export const isYearly = (name: string) => YEARLY.test(plain(name));
+/** Words that only ever say "birthday". */
+const BIRTHDAY = /birthday|geburtstag|जन्मदिन|പിറന്നാൾ/u;
+/** French "mon anniversaire", "notre anniversaire": one's own, unless a "de …" says what of ("notre anniversaire de mariage"). */
+const OWN_ANNIVERSAIRE = /(?:^|[\s'’])(?:mon|ton|son|notre|votre|leur) anniversaire(?! d)/u;
+/** French "anniversaire de …", "anniversaire d’…": what follows says whose or what of. */
+const ANNIVERSAIRE_OF = /anniversaire (?:de |d['’] ?)(.+)/u;
 /**
- * A name that says it is someone's birthday, which Keepsake makes by itself. In French "anniversaire" alone, since an
- * "anniversaire de mariage" is a wedding anniversary, made by hand.
+ * A name that says it is someone's birthday, which Keepsake makes by itself. French "anniversaire" is a wedding
+ * anniversary too ("anniversaire de mariage", "de noces", "des grands-parents"): it says a birthday only as one's own or
+ * followed by the name of someone in the family ("Anniversaire de Léo").
  */
-const BIRTHDAY = /birthday|anniversaire(?! de mariage)|geburtstag|जन्मदिन|പിറന്നാൾ/iu;
+export function namesBirthday(name: string, family: readonly string[]): boolean {
+  const n = plain(name);
+  if (BIRTHDAY.test(n) || OWN_ANNIVERSAIRE.test(n)) return true;
+  const of = ANNIVERSAIRE_OF.exec(n)?.[1];
+  if (!of) return false;
+  return family.map(plain).some((p) => p !== '' && (of === p || of.startsWith(`${p} `) || of.startsWith(`${p},`)));
+}
 
 /** The names many families start from, in the reader's language; the last comes with its draw. */
 const COMMON = ['celebrationForm.christmas', 'celebrationForm.easter', 'celebrationForm.secretSanta'] as const satisfies readonly MessageKey[];
@@ -39,7 +56,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const birthday = Boolean(celebration?.birthdays.length);
   const [name, setName] = useState(celebration?.name ?? '');
   // Birthdays make themselves: none is made by hand, and nobody is added to one made by hand before.
-  const called = BIRTHDAY.test(name);
+  const called = namesBirthday(name, household.people.map((p) => p.name));
   const [date, setDate] = useState(celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
   const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
@@ -67,7 +84,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   const call = (n: string) => {
     setName(n);
-    if (!touchedYearly) setYearly(YEARLY.test(n) || n.trim() === '');
+    if (!touchedYearly) setYearly(isYearly(n) || n.trim() === '');
   };
   const groups = groupsOf(household.people);
   const save = async (e: React.FormEvent) => {

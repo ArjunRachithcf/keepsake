@@ -549,7 +549,6 @@ const messages = {
   'format.dateTime': '{date}, {time}',
   'format.slot': '{from} to {to}',
   'format.since': 'from {month}',
-  'format.ordinal': '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
 
   // whose clock a time is on (ADR 0017, format.ts): where the device's zone shows another time than the household's.
   // {mine} and {theirs} are times ("19:00", or "Fri, 25 Dec 2026, 19:00"); {place} is the household's place, as an
@@ -929,13 +928,15 @@ const messages = {
   'days.sendAll': 'Send the answers',
   'days.sendMine': 'Send my answers',
   // the answers (Results), lower case where they are put one after another: {form} is me (the reader alone), withMe
-  // ({names}, then the reader), one or other (as many names as {names} holds); {how} all, most or other
-  'days.saysCan': '{form, select, me {you can} withMe {{names} and you can} one {{names} can} other {{names} can}}',
-  'days.saysCant': '{form, select, me {you can’t} withMe {{names} and you can’t} one {{names} can’t} other {{names} can’t}}',
-  'days.saysMaybe': '{form, select, me {you maybe} withMe {{names} and you maybe} one {{names} maybe} other {{names} maybe}}',
+  // ({names} lists the others and then days.you, so the verb agrees with the reader), one or other (as many names as
+  // {names} holds); {how} all, most or other
+  'days.you': 'you',
+  'days.saysCan': '{form, select, me {you can} withMe {{names} can} one {{names} can} other {{names} can}}',
+  'days.saysCant': '{form, select, me {you can’t} withMe {{names} can’t} one {{names} can’t} other {{names} can’t}}',
+  'days.saysMaybe': '{form, select, me {you maybe} withMe {{names} maybe} one {{names} maybe} other {{names} maybe}}',
   'days.suits': '{day} suits {how, select, all {everyone} most {most of you} other {best so far}}',
   'days.answered': '{answered} of {asked} answered.',
-  'days.notAnswered': '{form, select, me {You have not yet.} withMe {{names} and you have not yet.} one {{names} has not yet.} other {{names} have not yet.}}',
+  'days.notAnswered': '{form, select, me {You have not yet.} withMe {{names} have not yet.} one {{names} has not yet.} other {{names} have not yet.}}',
   'days.pick': 'Pick<sr> {day}</sr>',
   'days.reminded': 'Reminded today',
   'days.remindMany': 'Remind the {n} who have not answered',
@@ -980,7 +981,7 @@ const messages = {
   // where a link stands, in a line
   'links.asked': 'Asked for a new link {when}',
   'links.endedAgo': 'Ended {when}',
-  'links.opensUsed': 'All {n} opens are used',
+  'links.opensUsed': '{n, plural, one {Its one open is used} other {All # opens are used}}',
   'links.untilDay': 'Until {day}',
   'links.noEnd': 'No end',
   'links.opensLeft': '{left} of {max} opens left',
@@ -1047,12 +1048,21 @@ const messages = {
   'celebrationForm.add': 'Add the celebration',
 
   // adding a child, and a kid's own sign-in (child.tsx); {name} is the child's name, {date} a day ("Fri, 25 Dec 2026")
+  // adding someone whose name reads like another's, and a one-time sign-in link: for a child and a grown-up alike
+  'newPerson.anywayTitle': 'Add {name} anyway?',
+  'newPerson.anywayYes': 'Add {name}',
+  'newPerson.changeName': 'Change the name',
+  'signInLink.title': 'A one-time link for {name}',
+  'signInLink.newTitle': 'A new link for {name}?',
+  'signInLink.newBody': 'The one made before stops working at once.',
+  'signInLink.newYes': 'Make a new link',
+  'signInLink.notNow': 'Not now',
+  'signInLink.cancelTitle': 'Cancel {name}’s link?',
+  'signInLink.cancelYes': 'Cancel the link',
+  'signInLink.keepIt': 'Keep it',
   'child.signsIn': '{name} signs in',
   'child.signsInNone': 'The child signs in',
-  'child.anywayTitle': 'Add {name} anyway?',
   'child.anywayBody': 'Someone here has a name like {name} already, so the two would read alike.',
-  'child.anywayYes': 'Add {name}',
-  'child.changeName': 'Change the name',
   'child.writeName': 'Write their name.',
   'child.onlyGuardian': 'Only {name}’s parent or legal guardian can add them. Tick the box if that is you.',
   'child.inFamily': '{name} is in the family',
@@ -1069,16 +1079,8 @@ const messages = {
   'child.everyoneSees': 'Nobody else should add a child. The whole family sees {name}, their birthday and their wishes.',
   'child.everyoneSeesThem': 'Nobody else should add a child. The whole family sees them, their birthday and their wishes.',
   'child.add': 'Add',
-  'child.linkTitle': 'A one-time link for {name}',
   'child.linkBody': 'It works once, until {date}. Whoever has it can sign in as {name}.',
-  'child.newLinkTitle': 'A new link for {name}?',
-  'child.newLinkBody': 'The one made before stops working at once.',
-  'child.newLinkYes': 'Make a new link',
-  'child.notNow': 'Not now',
-  'child.cancelTitle': 'Cancel {name}’s link?',
   'child.cancelBody': 'It stops working at once, whoever has it. You can make a new one any time.',
-  'child.cancelYes': 'Cancel the link',
-  'child.keepIt': 'Keep it',
   'child.signIn': '{name}’s sign-in',
   'child.waits': 'A link waits for {name}, until {date}.',
   'child.noSignIn': '{name} does not sign in: you keep their list.',

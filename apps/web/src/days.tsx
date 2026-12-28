@@ -1,13 +1,13 @@
 // The day to celebrate on: another day than the celebration's own, with a time, asked of the family or picked. What a
 // birthday's own person is not to know is never sent to them (the server's celebrations/days.ts); nothing here hides it.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type DayPlan, type DaySlot } from './api';
 import { addDays, clockDiffers, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, placeName, shortWeekday, slotTime, today, weekHeads } from './format';
 import { useHousehold } from './household';
 import { rich, t, type MessageKey } from './i18n';
 import { Icon } from './icons';
 import { glide, play, SPRING } from './motion';
-import { Level, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
+import { Level, Notice, SR, Sheet, Switch, useBusy, useConfirm } from './ui';
 
 type Option = DayPlan['options'][number];
 type Answer = 'yes' | 'maybe' | 'no';
@@ -38,8 +38,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const the = (d: string) => t('days.the', { n: Number(d.slice(8)) });
 /** "Saturday 16 January" */
 const dayOf = (d: string) => t('days.weekdayDate', { weekday: longWeekday(d), date: longDay(d) });
-/** What a screen reader alone hears (<sr> in a message). */
-const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 
 /** The day that suits most: a yes counts one, a maybe half; the earlier of two alike. None before anybody can. */
 export function bestOf(options: Option[]): Option | null {
@@ -462,11 +460,13 @@ function Results({ c, p, onChanged, onDone, onEdit }: { c: Celebration; p: DayPl
     try { await f(); await then(); } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const pick = (o: Option) => void run(() => api(`/celebrations/${c.id}/day`, { method: 'PUT', body: { date: o.date, from: o.from, to: o.to, hidden: p.hidden, replaces: p.id } }), onDone);
-  // the others by name, and "you" after them: which form of the sentence says it (the verb agrees with "you")
+  // the others by name, and "you" last in the same list ("Anne, Sam and you"): which form of the sentence says it
+  // (the verb agrees with "you")
   const who = (ids: string[]) => {
     const others = ids.filter((x) => x !== me.id);
     const mine = ids.includes(me.id);
-    return { form: !others.length ? 'me' : mine ? 'withMe' : others.length === 1 ? 'one' : 'other', names: listOf(others.map(name)) };
+    const names = others.map(name);
+    return { form: !others.length ? 'me' : mine ? 'withMe' : others.length === 1 ? 'one' : 'other', names: listOf(mine ? [...names, t('days.you')] : names) };
   };
   const says = (o: Option, all: boolean) => cap([all && o.yes.length ? t('days.saysCan', who(o.yes)) : null, o.no.length ? t('days.saysCant', who(o.no)) : null, o.maybe.length ? t('days.saysMaybe', who(o.maybe)) : null].filter(Boolean).join(', '));
   const title = !best ? t('days.noAnswers') : cap(t('days.suits', { day: short(best.date), how: best.yes.length === p.asked.length ? 'all' : best.yes.length * 2 > p.asked.length ? 'most' : 'other' }));

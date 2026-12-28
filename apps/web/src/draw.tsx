@@ -11,7 +11,7 @@ import { Large } from './blocks';
 import { dateTime, day, deviceZone, fromZoned, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
 import { decidersOf, useHousehold } from './household';
-import { Check, Field, Group, Link, Notice, Sheet, Switch, useConfirm, useBusy } from './ui';
+import { Check, Field, Group, Link, Notice, SR, Sheet, Switch, useConfirm, useBusy } from './ui';
 import { AskSheet } from './questions';
 import { DrawGuests } from './links';
 import { DrawStage, HoldToOpen } from './hold';
@@ -25,8 +25,6 @@ const fromLocalInput = (v: string): string | null | undefined => {
   try { return fromZoned(v); } catch { return undefined; }
 };
 const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-/** What a screen reader alone hears (<sr> in a message). */
-const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 /** How long the reveal plays (the orb that fills the card, and the name that springs out of it). */
 const REVEAL_MS = 900;
 
