@@ -8,6 +8,7 @@
 // answer is byte for byte the same whatever the circles hold). 4.1b puts `sees` behind the view layer and `canSee`;
 // 4.1c behind celebrations, the calendar feed, draws, reminders, guest names and the import, with the circles API.
 import { and, eq, inArray, ne } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
 import type { Language } from '@keepsake/contracts';
 import type { Celebration } from '../celebrations/celebrations';
@@ -57,12 +58,21 @@ export function membersOf(db: Db, circleId: string): Member[] {
     .sort((a, b) => a.personId.localeCompare(b.personId));
 }
 
+// Second and third copies of circle_member, to join it with itself. Queries go through drizzle, never `db.$client`:
+// these functions are also called with a transaction (`asDb(tx)`), which has no `$client`.
+const other = alias(t.circleMember, 'other');
+const ofHome = alias(t.circleMember, 'of_home');
+
 /** Whether two people are in one circle together (someone is in every circle they are in with themselves). */
 export function shareACircle(db: Db, a: string, b: string): boolean {
-  return Boolean(db.$client.prepare(
-    'SELECT 1 FROM circle_member a JOIN circle_member b ON b.circle_id = a.circle_id WHERE a.person_id = ? AND b.person_id = ? LIMIT 1',
-  ).get(a, b));
+  return Boolean(db.select({ id: other.personId }).from(t.circleMember).innerJoin(other, eq(other.circleId, t.circleMember.circleId))
+    .where(and(eq(t.circleMember.personId, a), eq(other.personId, b))).limit(1).get());
 }
+
+/** Whether a person is in a circle. */
+export const inCircle = (db: Db, personId: string, circleId: string): boolean =>
+  Boolean(db.select({ id: t.circleMember.personId }).from(t.circleMember)
+    .where(and(eq(t.circleMember.circleId, circleId), eq(t.circleMember.personId, personId))).get());
 
 /** Whether `me` keeps a circle's members: a grown-up marked as its steward. */
 export function stewards(db: Db, me: Viewer, circleId: string): boolean {
@@ -88,9 +98,8 @@ export function seenBy(db: Db, viewer: Viewer): Set<string> {
   const everyone = db.select({ id: t.person.id, role: t.person.role }).from(t.person).all();
   if (viewer.role === 'admin') return new Set(everyone.map((p) => p.id));
   const out = new Set<string>([viewer.id]);
-  const together = db.$client.prepare(
-    'SELECT DISTINCT b.person_id AS id FROM circle_member a JOIN circle_member b ON b.circle_id = a.circle_id WHERE a.person_id = ?',
-  ).all(viewer.id) as { id: string }[];
+  const together = db.selectDistinct({ id: other.personId }).from(t.circleMember).innerJoin(other, eq(other.circleId, t.circleMember.circleId))
+    .where(eq(t.circleMember.personId, viewer.id)).all();
   for (const r of together) out.add(r.id);
   for (const p of everyone) if (!out.has(p.id) && keeps(db, viewer, p)) out.add(p.id);
   return out;
@@ -136,19 +145,22 @@ export function homeOf(db: Db, personId: string): Circle | undefined {
 export const livesIn = (db: Db, personId: string): string | null => homeOf(db, personId)?.place ?? null;
 
 /**
- * A person's home's "Where parcels go", for a viewer who may read it (ADR 0018): a grown-up who shares a circle with
- * someone of that home (its own people included). Never a kid; never a guest or anyone signed out, who are not
- * viewers here. Null when there is no note or the viewer may not read it. Never logged or put in a notice, push, feed
- * or guest answer.
+ * A person's home's "Where parcels go", for a viewer who may read it (ADR 0018): a grown-up who sees that person and
+ * shares a circle with someone of their home (its own people included). Never a kid; never a guest or anyone signed
+ * out, who are not viewers here; never about someone the viewer does not see, whose home it would name. Null when
+ * there is no note or the viewer may not read it. Never logged or put in a notice, push, feed or guest answer.
  */
 export function parcelFor(db: Db, viewer: Viewer, personId: string): { circleId: string; place: string | null; note: string } | null {
   if (viewer.role === 'kid') return null;
+  const p = db.select({ id: t.person.id, role: t.person.role }).from(t.person).where(eq(t.person.id, personId)).get();
+  if (!p || !sees(db, viewer, p)) return null;
   const home = homeOf(db, personId);
   if (!home?.parcelNote) return null;
-  const reaches = db.$client.prepare(
-    `SELECT 1 FROM circle_member mine JOIN circle_member theirs ON theirs.circle_id = mine.circle_id
-       JOIN circle_member home ON home.person_id = theirs.person_id WHERE mine.person_id = ? AND home.circle_id = ? LIMIT 1`,
-  ).get(viewer.id, home.id);
+  // Someone the viewer is in a circle with (`other`) is one of the home's people (`ofHome`).
+  const reaches = db.select({ id: other.personId }).from(t.circleMember)
+    .innerJoin(other, eq(other.circleId, t.circleMember.circleId))
+    .innerJoin(ofHome, eq(ofHome.personId, other.personId))
+    .where(and(eq(t.circleMember.personId, viewer.id), eq(ofHome.circleId, home.id))).limit(1).get();
   return reaches ? { circleId: home.id, place: home.place, note: home.parcelNote } : null;
 }
 
@@ -176,7 +188,8 @@ function settled(db: Db, id: string | null, was: Omit<CircleInput, 'autoJoin'> &
   const name = patch.name !== undefined ? patch.name.trim() : was.name;
   if (patch.name !== undefined && !name) throw Refused.field('name', 'required');
   const home = kind === 'home';
-  if (!home && ((patch.place ?? null) !== null || (patch.parcelNote ?? null) !== null)) throw new Refused(400, 'circle_home_only');
+  // A blank place or note is none (as on a home), so a kin given '' is not refused for it.
+  if (!home && (patch.place?.trim() || patch.parcelNote?.trim())) throw new Refused(400, 'circle_home_only');
   // Kin keeps no place or parcel note: a home turned kin drops both (the CHECK would refuse them).
   const place = home ? (patch.place !== undefined ? patch.place?.trim() || null : was.place) : null;
   const parcelNote = home ? (patch.parcelNote !== undefined ? patch.parcelNote?.trim() || null : was.parcelNote) : null;
@@ -240,11 +253,13 @@ export function removeCircle(db: Db, me: Viewer, id: string): void {
  * Sets who is in a circle and who keeps it. An admin sets anyone of the household, and stewards (grown-ups only). A
  * steward of the circle changes its members among the people they see, and leaves its stewards as they are: someone
  * they do not see is refused as someone not in the household, so nothing says they exist. In a home, nobody may be in
- * another home.
+ * another home. Someone who is not in the circle (and no admin) is refused as for a circle that does not exist, so
+ * nothing says it does; one of its people who does not keep it is told only stewards may.
  */
 export function setMembers(db: Db, me: Viewer, id: string, members: Member[]): void {
-  const c = mustGetCircle(db, id);
   const admin = me.role === 'admin';
+  if (!admin && !inCircle(db, me.id, id)) throw new Refused(404, 'no_such_circle');
+  const c = mustGetCircle(db, id);
   if (!admin && !stewards(db, me, id)) throw new Refused(403, 'circle_admins_stewards');
   const wanted = new Map<string, boolean>();
   for (const m of members) wanted.set(m.personId, (wanted.get(m.personId) ?? false) || m.steward);

@@ -3,7 +3,7 @@
 // (test/circles.contract.test.ts); people added join the circles that take new people. Fictional names only.
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import type { Db } from '../src/db/open';
+import { asDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { Refused } from '../src/errors';
 import {
@@ -61,6 +61,19 @@ describe('the one rule: you see whoever shares a circle with you, an admin every
     members(db, t.FAMILY_CIRCLE, ALL);
     for (const v of ALL) expect([...seenBy(db, who(db, v))].sort(), v).toEqual([...ALL].sort());
   });
+
+  it('answers the same inside a transaction, where its callers (4.1b, 4.1c) ask it', () => {
+    const db = placed();
+    const outside = { sees: sees(db, who(db, 'p_robin'), who(db, 'p_sam')), seen: [...seenBy(db, who(db, 'p_robin'))].sort(), parcel: parcelFor(db, who(db, 'p_robin'), 'p_sam') };
+    const inside = db.transaction((tx) => {
+      const d = asDb(tx);
+      return { sees: sees(d, who(d, 'p_robin'), who(d, 'p_sam')), seen: [...seenBy(d, who(d, 'p_robin'))].sort(), parcel: parcelFor(d, who(d, 'p_robin'), 'p_sam') };
+    });
+    expect(inside).toEqual(outside);
+    expect(outside).toEqual({ sees: true, seen: ['p_leo', 'p_robin', 'p_sam'], parcel: { circleId: 'ci_home', place: 'Lakeside', note: 'Ring twice' } });
+    db.transaction((tx) => setMembers(asDb(tx), who(asDb(tx), 'p_sam'), 'ci_kin', [{ personId: 'p_sam', steward: true }, { personId: 'p_mia', steward: false }]));
+    expect(membersOf(db, 'ci_kin').map((m) => m.personId)).toEqual(['p_mia', 'p_sam']);
+  });
 });
 
 describe('co-celebrants who share no circle: that celebration\'s wishes of each other, in its window', () => {
@@ -112,7 +125,9 @@ describe('homes: where people live and where parcels go', () => {
     const db = placed();
     const note = (viewer: string, of = 'p_sam') => parcelFor(db, who(db, viewer), of)?.note ?? null;
     expect(ALL.map((v) => note(v))).toEqual(['Ring twice', 'Ring twice', 'Ring twice', null, null, null]); // Robin through the kin
-    expect(note('p_robin', 'p_mia')).toBe('Ring twice'); // anyone of the home: Mia's home is Sam's
+    expect(note('p_robin', 'p_mia')).toBe(null); // Robin does not see Mia: nothing about her home, though Sam's is hers
+    members(db, 'ci_kin', ['p_mia']);
+    expect(note('p_robin', 'p_mia')).toBe('Ring twice'); // now she does
     db.delete(t.circleMember).where(eq(t.circleMember.personId, 'p_alex')).run();
     expect(note('p_alex')).toBeNull(); // an admin outside every circle of the home's people
     db.update(t.circle).set({ parcelNote: null }).where(eq(t.circle.id, 'ci_home')).run();
@@ -143,6 +158,8 @@ describe('changing circles: admins; a circle\'s stewards for its members', () =>
     expect(refused(() => addCircle(db, alex, { ...kin, place: 'Hillside' }))).toBe('400 circle_home_only');
     expect(refused(() => editCircle(db, alex, 'ci_kin', { parcelNote: 'Back door' }))).toBe('400 circle_home_only');
     expect(refused(() => editCircle(db, alex, 'ci_kin', { name: '' }))).toBe('400 field_required');
+    // A blank place or note is none: a kin given one is not refused for it, and keeps none.
+    expect([addCircle(db, alex, { ...kin, place: ' ', parcelNote: '' })].map((c) => [c.place, c.parcelNote])).toEqual([[null, null]]);
     const kinNow = editCircle(db, alex, 'ci_home', { kind: 'kin' });
     expect([kinNow.kind, kinNow.place, kinNow.parcelNote]).toEqual(['kin', null, null]);
   });
@@ -187,6 +204,9 @@ describe('changing circles: admins; a circle\'s stewards for its members', () =>
     // Not a steward of it, or a steward of another circle: refused.
     expect(refused(() => setMembers(db, who(db, 'p_robin'), 'ci_kin', []))).toBe('403 circle_admins_stewards');
     expect(refused(() => setMembers(db, sam, 'ci_home', []))).toBe('403 circle_admins_stewards');
+    // Someone not in a circle learns nothing of it: refused as for a circle that does not exist.
+    expect(refused(() => setMembers(db, who(db, 'p_robin'), 'ci_home', []))).toBe('404 no_such_circle');
+    expect(refused(() => setMembers(db, who(db, 'p_robin'), 'ci_nowhere', []))).toBe('404 no_such_circle');
     expect(db.select({ action: t.audit.action }).from(t.audit).all().map((a) => a.action)).toEqual(['circle_members_set']);
   });
 

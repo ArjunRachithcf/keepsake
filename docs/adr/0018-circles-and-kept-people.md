@@ -173,14 +173,17 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - `household/circles.ts` holds the rule and nothing calls it for an answer yet. `sees` and `seenBy` (the ids `sees` is
   true for, at once); `coCelebrant`, true for two people of one celebration that is neither a birthday nor merged into
   one, inside its window (`inCoCelebrantWindow`: from 60 days before the day it is celebrated on, moved this once or not,
-  to 7 after; the household's day until 3.5); `homeOf`, `livesIn` and `parcelFor` (a grown-up who shares a circle with
-  someone of the home; being an admin is not enough); and the changes, each audited (`circle_created`,
+  to 7 after; the household's day until 3.5); `homeOf`, `livesIn` and `parcelFor` (a grown-up who sees the person asked
+  about and shares a circle with someone of their home; being an admin is not enough); and the changes, each audited (`circle_created`,
   `circle_changed`, `circle_removed`, `circle_members_set`): an admin makes, changes and removes circles and sets
   anyone's membership and the stewards; a steward sets the members of their circle among the people they see (anyone
   else is refused as someone not in the household, so nothing says they exist) and cannot change who stewards it.
-  Stewards are grown-ups: someone who becomes a kid stops being one. A person stays in one home whichever way they
+  Someone not in a circle (and no admin) who tries is refused as for a circle that does not exist; one of its people
+  who does not steward it, that only stewards may. Stewards are grown-ups: someone who becomes a kid stops being one. A person stays in one home whichever way they
   would join a second (members, a kin circle made a home, new people joining), and at most one home takes new people.
-  The refusals have codes; the routes that send them, and their catalogue keys, come with 4.1c.
+  The refusals have codes; the routes that send them, their catalogue keys, and the length limits on a circle's name,
+  place and parcel note (in the contract, as for every other field) come with 4.1c. Every query goes through drizzle,
+  never `db.$client`, so each works inside a transaction (`asDb(tx)`) too, where its callers will ask it.
 - **New people join the circles that take them from 4.1a on**, where a person is added: an admin's or a parent's
   addition, the edge's first request (the plan's 4.1c "first sync"), and the setup link's first admin. Otherwise anyone
   added between this release and 4.1b would be in no circle, and 4.1b would hide them from everyone.
@@ -192,11 +195,21 @@ kid may do to their own list, and that a kid can record a gift of their own with
   contract runs as each member of each circle but the admin, and as a guest of each, inside and outside that
   celebration's window: no id or name of the other side may appear, and a URL naming something of the other side must
   answer exactly as one naming nothing. Only the co-celebrants' page of their celebration, inside the window, may show
-  each other and each other's wish for it. Until 4.1b and 4.1c, the operations that still leak are listed in
-  `test/leak-sweep.test.ts`; each slice removes what it closes, and the test fails on a new leak and on a closed one
-  still listed.
+  each other and each other's wish for it. Counts and sums are caught too: each answer to a member or guest of the
+  first circle (the tests' household, which holds most of the data) must be the answer in a twin household where the
+  second circle never was (ids made at random aside), and the fixture has a draw and a group gift that people of both
+  circles are in. Until 4.1b and 4.1c, what still leaks is listed in
+  `test/leak-sweep.test.ts` by operation and by what leaks (a person, a wish, ... named; a path in the answer that
+  differs from the twin's); each slice removes what it closes, and the test fails on a new leak, a new kind of leak in
+  a listed operation, and a closed one still listed. The parcel note fails wherever it appears, listed or not.
 - The tests' households (`test/helpers.ts`) insert people directly, so they are in no circle; 4.1b, the first slice to
   read circles, puts them in.
+- **Open for later slices.** New people join every circle that takes them, whoever adds them, so two later slices must
+  choose instead: 4.4 (a child joins the adder's home) has to place a child added through `addPerson` in the adder's
+  home and not in another home that takes new people, which the one-home rule would otherwise stop; and 8.3 (a host
+  chooses circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
+  group gift's givers and raised sum count a share by someone the viewer does not see is 4.1b's to settle; the sweep
+  lists that leak (`givers`) for it.
 
 ## Consequences
 

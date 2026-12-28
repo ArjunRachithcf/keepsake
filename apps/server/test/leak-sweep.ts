@@ -5,6 +5,11 @@
 // not a birthday) may read each other's wishes for it on its page, inside its window (60 days before to 7 after), and
 // nothing else of each other, inside or outside it (the co-celebrant grant). A home's parcel note reaches nobody here.
 //
+// Names are not all: a count or a sum can tell of someone too (a draw's total, what a group gift has raised). So each
+// answer to a viewer of circle A is also compared with the same answer in a twin household where circle B never was
+// (`twoCircles('A')`): any difference, outside the co-celebrant grant, is a leak, reported by where in the answer it is.
+// A draw and a group gift that people of both circles are in make sure there is something to count.
+//
 // The sweep runs from 4.1a on, before anything reads a circle: `sweep` reports what leaks, and the test holds that to a
 // list that only 4.1b and 4.1c shorten, until it is empty (test/leak-sweep.test.ts). Fictional names only.
 import { eq } from 'drizzle-orm';
@@ -36,14 +41,36 @@ export const PARCEL_NOTE = 'PARCEL-NOTE-of-the-household';
 export const CIRCLE_A = 'ci_household';
 export const CIRCLE_B = 'ci_abroad';
 
+/** The book swap: a one-off with a draw that Sam and Robin (A) and Uma (B) are in. */
+export const SWAP = 'c_swap';
+
 /**
  * `seeded` (circle A, with money, draws, links, questions, ideas, pictures) plus circle B with something in each place
  * a person shows: wishes in every live state (one for the lantern festival, one with a picture, one claimed by Uma, a
  * kid's waiting for Quinn, a suggestion), Uma's birthday, a one-off of theirs, a guest link and its guest, a question,
- * an idea, a "Remind me" and a calendar link. Then the circles: the one the migration made is emptied.
+ * an idea, a "Remind me" and a calendar link; and what both circles are in: the lantern festival (Robin and Quinn),
+ * the book swap and its draw (Sam, Robin, Uma), and Uma's share of Sam's pan (a group gift). Then the circles: the one
+ * the migration made is emptied.
+ *
+ * `only: 'A'` is the twin where circle B never was: the same household, its things and circle A, and nothing of B (the
+ * lantern festival is Robin's alone, the swap Sam's and Robin's, the pan's group gift without Uma's share).
  */
-export function twoCircles(): Db {
+export function twoCircles(only?: 'A'): Db {
   const db = seeded();
+  db.insert(t.celebration).values({ id: SWAP, name: 'Book swap', date: '2027-01-10', poster: 'gold', recurrence: 'none', hostId: 'p_sam', createdAt: NOW }).run();
+  db.insert(t.draw).values({ id: 'd_swap', celebrationId: SWAP, year: 2027, rulesVersion: 1, createdBy: 'p_sam', createdAt: NOW, updatedAt: NOW }).run();
+  const swap = (personId: string) => {
+    db.insert(t.celebrationPerson).values({ celebrationId: SWAP, personId }).run();
+    db.insert(t.drawParticipant).values({ id: `dp_swap_${personId}`, drawId: 'd_swap', kind: 'person', personId, createdAt: NOW }).run();
+  };
+  swap('p_sam'); swap('p_robin');
+  db.insert(t.celebration).values({ id: LANTERN, name: 'Lantern festival', date: '2024-12-30', poster: 'night', recurrence: 'yearly', hostId: ADMIN, createdAt: NOW }).run();
+  db.insert(t.celebrationPerson).values({ celebrationId: LANTERN, personId: 'p_robin' }).run();
+  db.insert(t.wish).values({ id: 'w_robin_lantern', personId: 'p_robin', name: 'A lantern kit', state: 'listed', position: 7, addedBy: 'p_robin', createdAt: NOW, updatedAt: NOW, celebrationId: LANTERN }).run();
+  db.delete(t.circleMember).run();
+  db.insert(t.circle).values({ id: CIRCLE_A, name: 'Household', kind: 'home', place: 'Lakeside', parcelNote: PARCEL_NOTE, createdAt: NOW }).run();
+  db.insert(t.circleMember).values(A.map((personId) => ({ circleId: CIRCLE_A, personId }))).run();
+  if (only) return db;
   db.insert(t.person).values([
     { id: 'p_quinn', name: 'Quinn', role: 'adult', createdAt: NOW },
     { id: 'p_uma', name: 'Uma', role: 'adult', createdAt: NOW },
@@ -51,16 +78,14 @@ export function twoCircles(): Db {
   ]).run();
   db.insert(t.manager).values({ kidId: 'p_kai', managerId: 'p_quinn' }).run();
   db.insert(t.celebration).values([
-    { id: LANTERN, name: 'Lantern festival', date: '2024-12-30', poster: 'night', recurrence: 'yearly', hostId: ADMIN, createdAt: NOW },
     { id: 'c_bu', name: 'Uma’s birthday', date: '1990-05-20', poster: 'berry', recurrence: 'yearly', hostId: 'p_quinn', createdAt: NOW, birthdayOf: 'p_uma', birthYear: 1990 },
     { id: 'c_qhouse', name: 'Housewarming', date: '2026-12-20', poster: 'gold', recurrence: 'none', hostId: 'p_quinn', createdAt: NOW },
   ]).run();
-  db.insert(t.celebrationPerson).values([[LANTERN, 'p_robin'], [LANTERN, 'p_quinn'], ['c_bu', 'p_uma'], ['c_qhouse', 'p_quinn'], ['c_qhouse', 'p_uma'], ['c_qhouse', 'p_kai']]
+  db.insert(t.celebrationPerson).values([[LANTERN, 'p_quinn'], ['c_bu', 'p_uma'], ['c_qhouse', 'p_quinn'], ['c_qhouse', 'p_uma'], ['c_qhouse', 'p_kai']]
     .map(([celebrationId, personId]) => ({ celebrationId: celebrationId!, personId: personId! }))).run();
   const w = (id: string, personId: string, name: string, state: 'listed' | 'awaiting_parent' | 'suggested', o: Partial<typeof t.wish.$inferInsert> = {}) =>
     ({ id, personId, name, state, position: 0, addedBy: personId, createdAt: NOW, updatedAt: NOW, celebrationId: null, ...o });
   db.insert(t.wish).values([
-    w('w_robin_lantern', 'p_robin', 'A lantern kit', 'listed', { celebrationId: LANTERN, position: 7 }),
     w('w_quinn_lantern', 'p_quinn', 'A paper lantern', 'listed', { celebrationId: LANTERN }),
     w('w_quinn_drum', 'p_quinn', 'A djembe drum', 'listed', { position: 1, priceMinor: 9000, priceCurrency: 'CHF' }),
     w('w_uma_atlas', 'p_uma', 'A world atlas', 'listed', { celebrationId: 'c_bu' }),
@@ -75,42 +100,49 @@ export function twoCircles(): Db {
   db.insert(t.idea).values({ id: 'i_uma', personId: 'p_quinn', authorId: 'p_uma', text: 'Drum sticks', createdAt: NOW }).run();
   db.insert(t.reminder).values({ personId: 'p_uma', aboutId: 'p_quinn', days: 30 }).run();
   db.insert(t.calendarFeed).values({ personId: 'p_uma', tokenHash: hashToken(UMA_CALENDAR), celebrations: 1, birthdays: 1, giftDays: 1, createdAt: NOW }).run();
+  swap('p_uma');
+  db.insert(t.share).values({ id: 's_uma', wishId: 'w_sam_pan', giverId: 'p_uma', amountMinor: 1500, createdAt: NOW, updatedAt: NOW }).run();
   // The circles: A a home with where parcels go, B kin; the circle the migration made holds nobody (it holds whoever
   // came before it; these people came after).
-  db.delete(t.circleMember).run();
-  db.insert(t.circle).values([
-    { id: CIRCLE_A, name: 'Household', kind: 'home', place: 'Lakeside', parcelNote: PARCEL_NOTE, createdAt: NOW },
-    { id: CIRCLE_B, name: 'Relatives abroad', kind: 'kin', createdAt: NOW },
-  ]).run();
-  db.insert(t.circleMember).values([...A.map((personId) => ({ circleId: CIRCLE_A, personId })), ...B.map((personId) => ({ circleId: CIRCLE_B, personId }))]).run();
+  db.insert(t.circle).values({ id: CIRCLE_B, name: 'Relatives abroad', kind: 'kin', createdAt: NOW }).run();
+  db.insert(t.circleMember).values(B.map((personId) => ({ circleId: CIRCLE_B, personId }))).run();
   return db;
 }
 
-/** What only one side has: its people, and every wish, celebration, link, question and idea of theirs alone. */
+/** What a found id or name is of. */
+export type Kind = 'person' | 'wish' | 'celebration' | 'link' | 'question' | 'idea' | 'circle' | 'parcel note';
+
+/** What only one side has: its people, every wish, celebration, link, question and idea of theirs alone, its circle. */
 function sideOf(db: Db, people: string[], circle: string) {
   const mine = new Set(people);
   const ids = new Set<string>(people);
-  const words = new Set<string>([circle]);
-  for (const p of db.select().from(t.person).all()) if (mine.has(p.id)) words.add(p.name);
-  for (const x of db.select().from(t.wish).all()) if (mine.has(x.personId)) { ids.add(x.id); words.add(x.name); }
+  /** Every id and name to look for, with what it is of. */
+  const of = new Map<string, Kind>([[circle, 'circle']]);
+  const add = (kind: Kind, id: string | null, ...names: (string | null)[]) => {
+    if (id) { ids.add(id); of.set(id, kind); }
+    for (const n of names) if (n) of.set(n, kind);
+  };
+  for (const p of db.select().from(t.person).all()) if (mine.has(p.id)) add('person', p.id, p.name);
+  for (const x of db.select().from(t.wish).all()) if (mine.has(x.personId)) add('wish', x.id, x.name);
   const together = new Map<string, string[]>();
   for (const r of db.select().from(t.celebrationPerson).all()) together.set(r.celebrationId, [...(together.get(r.celebrationId) ?? []), r.personId]);
   for (const c of db.select().from(t.celebration).all()) {
-    const its = together.get(c.id) ?? [];
-    const host = c.hostId ? [c.hostId] : [];
-    if ([...its, ...host].length && [...its, ...host].every((p) => mine.has(p))) { ids.add(c.id); words.add(c.name); }
+    const its = [...(together.get(c.id) ?? []), ...(c.hostId ? [c.hostId] : [])];
+    if (its.length && its.every((p) => mine.has(p))) add('celebration', c.id, c.name);
   }
-  for (const l of db.select().from(t.guestLink).all()) if (l.personId && mine.has(l.personId)) { ids.add(l.id); words.add(l.label); if (l.guestName) words.add(l.guestName); }
-  for (const q of db.select().from(t.question).all()) if (mine.has(q.personId)) { ids.add(q.id); words.add(q.text); }
-  for (const i of db.select().from(t.idea).all()) if (mine.has(i.personId)) { ids.add(i.id); words.add(i.text); }
-  words.add(db.select().from(t.circle).where(eq(t.circle.id, circle)).get()!.name);
-  return { ids, words };
+  for (const l of db.select().from(t.guestLink).all()) if (l.personId && mine.has(l.personId)) add('link', l.id, l.label, l.guestName);
+  for (const q of db.select().from(t.question).all()) if (mine.has(q.personId)) add('question', q.id, q.text);
+  for (const i of db.select().from(t.idea).all()) if (mine.has(i.personId)) add('idea', i.id, i.text);
+  const c = db.select().from(t.circle).where(eq(t.circle.id, circle)).get()!;
+  add('circle', null, c.name, c.place);
+  return { ids, of };
 }
+type Side = ReturnType<typeof sideOf>;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** The other side's ids and names found in an answer, as whole words. */
-function found(body: string, other: { ids: Set<string>; words: Set<string> }): string[] {
-  return [...other.ids, ...other.words, PARCEL_NOTE].filter((x) => new RegExp(`(?<![\\w-])${escape(x)}(?![\\w-])`, 'u').test(body));
+/** The other side's ids and names found in an answer, as whole words, and the parcel note wherever it is. */
+function found(body: string, other: Side): string[] {
+  return [...other.of.keys(), PARCEL_NOTE].filter((x) => new RegExp(`(?<![\\w-])${escape(x)}(?![\\w-])`, 'u').test(body));
 }
 
 /**
@@ -124,24 +156,72 @@ function allowed(viewer: string, url: string, inside: boolean): Set<string> {
   return new Set();
 }
 
-/** One leak: who read what, where, and why it counts. */
-export interface Leak { op: string; viewer: string; url: string; what: string }
+/**
+ * One leak: who read what, where. `what` is one thing: `names: <kind>` (`detail`: the id or name found), `answers unlike
+ * a made-up id`, or `differs at <where in the answer>` (from the twin without circle B; array positions written `[]`).
+ */
+export interface Leak { op: string; viewer: string; url: string; what: string; detail: string }
 
 /** A celebration of each side's own, for `?for=`. */
 const OWN = { A: 'c_xmas', B: 'c_qhouse' } as const;
 /** A made-up id per path parameter, for "answers as for one that does not exist". */
 const NOBODY: Record<string, string> = { personId: 'p_nobody', celebrationId: 'c_nobody', wishId: 'w_nobody' };
 
-/**
- * Every GET as every member of A and of B but the admin, and as each guest, at the moment the clock says (`inside`:
- * whether it is inside the lantern festival's window). Returns every leak found.
- */
-export async function sweep(db: Db, inside: boolean): Promise<Leak[]> {
+/** Ids made at random as the app runs (notices, sessions): the same in an answer and its twin's once written so. */
+const ULIDS = /\b[0-9A-HJKMNP-TV-Z]{26}\b/g;
+/** Where two JSON values differ: a path per difference, `[]` for any array position; an array of another length, once. */
+function differences(a: unknown, b: unknown, at = ''): string[] {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return [`${at}[] (length)`];
+    return [...new Set(a.flatMap((x, i) => differences(x, b[i], `${at}[]`)))];
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const ka = a as Record<string, unknown>;
+    const kb = b as Record<string, unknown>;
+    return [...new Set([...new Set([...Object.keys(ka), ...Object.keys(kb)])].flatMap((k) => differences(ka[k], kb[k], `${at}.${k}`)))];
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? [] : [at || '(answer)'];
+}
+/** Where an answer differs from its twin's (status, then body: as JSON when both are, else whole). */
+function unlike(r: { statusCode: number; body: string }, twin: { statusCode: number; body: string }): string[] {
+  if (r.statusCode !== twin.statusCode) return [`(status ${r.statusCode}, the twin's ${twin.statusCode})`];
+  const a = r.body.replace(ULIDS, '<ulid>');
+  const b = twin.body.replace(ULIDS, '<ulid>');
+  if (a === b) return [];
+  try { return differences(JSON.parse(a), JSON.parse(b)); } catch { return ['(body)']; }
+}
+
+type Viewer = { who: string; side: 'A' | 'B'; headers: Record<string, string>; guest: boolean };
+/** Every member of A and of B (or of A only) but the admin, and each guest, signed in to `db`. */
+function viewersOf(db: Db, only?: 'A'): Viewer[] {
+  const all: Viewer[] = [
+    ...A.filter((p) => p !== ADMIN).map((p) => ({ who: p, side: 'A' as const, headers: { cookie: sessionCookie(db, p) }, guest: false })),
+    ...(only ? [] : B).map((p) => ({ who: p, side: 'B' as const, headers: { cookie: sessionCookie(db, p) }, guest: false })),
+    ...(only ? ['gA'] as const : ['gA', 'gB'] as const).map((g) => ({
+      who: g, side: g === 'gA' ? 'A' as const : 'B' as const, guest: true,
+      headers: { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUESTS[g].token, today('UTC')).device}`, 'x-keepsake-link': GUESTS[g].link },
+    })),
+  ];
+  return only ? all.filter((v) => v.side === only) : all;
+}
+
+async function started(db: Db) {
   const built = await buildApp(standalone(), db, {});
   await built.app.ready();
+  built.morning(new Date());
+  await built.pusher.idle();
+  return built;
+}
+
+/**
+ * Every GET as every member of A and of B but the admin, and as each guest, at the moment the clock says (`inside`:
+ * whether it is inside the lantern festival's window). `twin` (`twoCircles('A')`): each answer to a viewer of A, but
+ * one naming something of B's (which must answer as for nothing at all), must be the twin's. Returns every leak found.
+ */
+export async function sweep(db: Db, inside: boolean, twin: Db): Promise<Leak[]> {
+  const built = await started(db);
+  const builtTwin = await started(twin);
   try {
-    built.morning(new Date());
-    await built.pusher.idle();
     const sides = { A: sideOf(db, A, CIRCLE_A), B: sideOf(db, B, CIRCLE_B) };
     const values: Record<string, string[]> = {
       personId: db.select({ id: t.person.id }).from(t.person).all().map((r) => r.id),
@@ -149,18 +229,12 @@ export async function sweep(db: Db, inside: boolean): Promise<Leak[]> {
       wishId: db.select({ id: t.wish.id }).from(t.wish).all().map((r) => r.id),
     };
     const tokens = { A: [CALENDAR_TOKEN], B: [UMA_CALENDAR] };
-    const viewers: { who: string; side: 'A' | 'B'; headers: Record<string, string>; guest: boolean }[] = [
-      ...A.filter((p) => p !== ADMIN).map((p) => ({ who: p, side: 'A' as const, headers: { cookie: sessionCookie(db, p) }, guest: false })),
-      ...B.map((p) => ({ who: p, side: 'B' as const, headers: { cookie: sessionCookie(db, p) }, guest: false })),
-      ...(['gA', 'gB'] as const).map((g) => ({
-        who: g, side: g === 'gA' ? 'A' as const : 'B' as const, guest: true,
-        headers: { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUESTS[g].token, today('UTC')).device}`, 'x-keepsake-link': GUESTS[g].link },
-      })),
-    ];
+    const twins = new Map(viewersOf(twin, 'A').map((v) => [v.who, v.headers]));
     const leaks: Leak[] = [];
-    for (const v of viewers) {
+    for (const v of viewersOf(db)) {
       const other = v.side === 'A' ? sides.B : sides.A;
       const get = (url: string) => built.app.inject({ method: 'GET', url, headers: { origin: ORIGIN, ...v.headers } });
+      const twinHeaders = twins.get(v.who);
       for (const o of ops.filter((x) => x.method === 'GET')) {
         // A signed-in viewer reads every route of the signed-in, a guest every guest route; both the public ones.
         const guestRoute = o.path === '/guest' || o.path.startsWith('/guest/');
@@ -181,11 +255,16 @@ export async function sweep(db: Db, inside: boolean): Promise<Leak[]> {
         for (const u of urls) {
           const r = await get(u.url);
           const ok = allowed(v.who, u.url, inside);
-          const seen = found(r.body, other).filter((x) => !ok.has(x));
-          if (seen.length) leaks.push({ op: o.op.operationId, viewer: v.who, url: u.url, what: `names ${seen.join(', ')}` });
+          const leak = (what: string, detail = '') => leaks.push({ op: o.op.operationId, viewer: v.who, url: u.url, what, detail });
+          for (const x of found(r.body, other)) if (!ok.has(x)) leak(`names: ${x === PARCEL_NOTE ? 'parcel note' : other.of.get(x)}`, x);
           if (u.names && u.nobody) {
             const missing = await get(u.nobody);
-            if (r.statusCode !== missing.statusCode || r.body !== missing.body) leaks.push({ op: o.op.operationId, viewer: v.who, url: u.url, what: `answers ${r.statusCode}, not as ${u.nobody} (${missing.statusCode})` });
+            if (r.statusCode !== missing.statusCode || r.body !== missing.body) leak('answers unlike a made-up id');
+          }
+          // The twin where B never was: the same answer, but where the co-celebrant grant lets B in.
+          if (twinHeaders && !u.names && !ok.size) {
+            const t2 = await builtTwin.app.inject({ method: 'GET', url: u.url, headers: { origin: ORIGIN, ...twinHeaders } });
+            for (const where of unlike(r, t2)) leak(`differs at ${where}`);
           }
         }
       }
@@ -193,5 +272,6 @@ export async function sweep(db: Db, inside: boolean): Promise<Leak[]> {
     return leaks;
   } finally {
     await built.app.close();
+    await builtTwin.app.close();
   }
 }
