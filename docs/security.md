@@ -312,12 +312,13 @@ do not change, and the roster is the only new way in.
 
 ### What leaves the box
 
-All behind `KEEPSAKE_EGRESS` and each its own switch, through the one egress client (ADR 0011). The client name
-becomes the generic `Keepsake/<version>`: today's (`net/egress.ts`) names the repository and its owner to every service.
+All behind `KEEPSAKE_EGRESS` and each its own switch, through the one egress client (ADR 0011). The client name is
+the generic `Keepsake/<version>` (from slice 3.2; before it, `net/egress.ts` named the repository and its owner to
+every service).
 
 | Feature | Request | What the other side learns |
 |---|---|---|
-| Rates (`KEEPSAKE_RATES`, `KEEPSAKE_RATES_HOST`) | one a day, all rates against EUR, one fixed host | the home's address and the client name; not which currencies the family uses; no household data |
+| Rates (`KEEPSAKE_RATES`, `KEEPSAKE_RATES_HOST`; slice 3.2) | one a day (again after 3 hours when one fails), `GET https://api.frankfurter.dev/v2/rates?base=EUR&providers=ECB`, the same for every household; JSON, 512 KB, 10 s | the home's address and the client name; not which currencies the family uses; no household data. A broken or hostile answer is refused whole (strict reading, one bad row is enough) and the rows already kept stay; a rate is a hint shown beside the stored amount, never stored with it nor read by a rule |
 | Holiday calendars (`KEEPSAKE_HOLIDAYS`, `KEEPSAKE_COUNTRY`) | one per listed country, about monthly | the home's address, the client name and the countries the family has ties to; no names or dates of birth |
 | Push | as today | unchanged; the payload stays `{"v":1}` |
 

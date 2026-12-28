@@ -365,6 +365,27 @@ describe('migrations', () => {
     }
   });
 
+  it('0022 (fx_rate) adds an empty table for the exchange rates, changing no row; a rate is positive', () => {
+    const { file, cleanup } = head(21);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0022 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select count(*) as n from fx_rate').get()).toEqual({ n: 0 });
+      expect(everyRow(now)).toEqual(before);
+      const rate = now.prepare("insert into fx_rate (code, per_eur, as_of, fetched_at) values ('CHF', ?, '2026-12-24', '2026-12-28T05:00:00.000Z')");
+      expect(() => rate.run(0)).toThrow(/CHECK constraint failed: fx_rate_per_eur/);
+      expect(() => rate.run(-0.92)).toThrow(/CHECK constraint failed/);
+      rate.run(0.9249);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -641,6 +662,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0019_opened_week': { sha256: '1c53fc916f22b90e2aef651aa8236af385474839cd0724548066561113e1c529', when: 1798339878923 },
   '0020_circles': { sha256: '4c14734293e44f007ed2d0eefcf7590cee579d1a1265c92e1e737764fe94c1c6', when: 1798431081015 },
   '0021_prices_own_currency': { sha256: 'c95cacc03630a3b0d9b138371cbc3fdaf6aeceea59fc7e8f20e69b694ebf588b', when: 1798448105186 },
+  '0022_fx_rate': { sha256: '60ca8e986d25cb9af73443c304205881236e6d1e5e5ecb5a72e930b77d842d76', when: 1798457946726 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

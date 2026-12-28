@@ -100,6 +100,26 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   `fx_rate(code, per_eur, as_of, fetched_at)`; a malformed answer keeps the old rows. Through the one egress client
   (ADR 0011), with the generic client name (below). Settings: `KEEPSAKE_RATES` (on by default, off with
   `KEEPSAKE_EGRESS=off`), `KEEPSAKE_RATES_HOST` for a self-hosted copy of the service.
+  As built in 3.2: the service's host and path, checked live on 2026-12-28, are `api.frankfurter.dev` and
+  `/v2/rates?base=EUR&providers=ECB` (v1's `/v1/latest` still answers but is marked deprecated, and `api.frankfurter.app`
+  only redirects there; v2 without `providers` blends other sources, crypto coins among them, so the ECB is named): a
+  JSON list of `{ date, base, quote, rate }`, 30 rows with EUR itself at 1. `money/rates.ts` reads it strictly: base
+  EUR, a code `isCurrency` accepts (once), a positive finite rate, a real day no later than tomorrow; one bad row
+  refuses the whole answer, which, like a refused or failed request, leaves the rows as they were. A good answer
+  replaces every row in one transaction, so a currency the bank stops publishing stops converting. `convert` crosses
+  through EUR into the target's own minor units, rounded to the nearest (CHF 12.50 is ¥2,341), and gives nothing for
+  the same currency or a currency without a rate; its result says the older rate's day and whether it is fresh: asked
+  for within 36 hours ("a rate fetched today", with room for a late or failed try), else dated by that day. The job
+  (`jobs/rates.ts`) is its own timer beside the morning batch: from 06:00 household time, at a start with no rate kept
+  yet, again three hours after a failure while the day's has not succeeded, and once a good answer has come, not
+  again that day (`job_run` row `rates`). `KEEPSAKE_RATES` is `on` or `off` (anything else stops the start), and
+  `KEEPSAKE_EGRESS=off` turns it off whatever it says; off, nothing is sent and rows kept from before are not read.
+  `KEEPSAKE_RATES_HOST` is one host name like a shop's (no scheme, port, path or IP address) and is held to the egress
+  rules like any other: a copy of the service must be on a public address, so one on the home network is refused.
+  The HomersLab manifest names it as its own key, `network.rates_egress` (as push has `push_egress`), never in the
+  shops' list. Nothing reads `convert` yet: the "about" amounts are 3.3's, and so is marking in the currency list which
+  currencies convert (3.1 left it to "once rates exist"): marking it before any amount converts on screen would promise
+  what nobody sees yet.
 - **Old or no rate.** A rate fetched today: "about EUR 8". An older one: "about EUR 8 (rate of 12 Dec)". None, or
   egress off: the original price only.
 - **Draw budgets** start in the household currency and keep their own afterwards (`budget_currency`, 3.4); each
@@ -152,6 +172,7 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
 - **The client name.** The egress client's User-Agent becomes the generic `Keepsake/<version>`: today's names the
   repository and its owner (`net/egress.ts`), which every shop, push service, rate and calendar service would read.
   ADR 0011 already promised `Keepsake/<version>`.
+  As built in 3.2: `USER_AGENT` is `Keepsake/<version>` for every request the egress client makes.
 
 ## Consequences
 

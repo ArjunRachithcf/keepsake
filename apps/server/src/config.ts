@@ -63,6 +63,17 @@ export interface Config {
    */
   shopHosts: readonly string[];
   /**
+   * Exchange rates (ADR 0016, slice 3.2): KEEPSAKE_RATES (on by default, off with it or with KEEPSAKE_EGRESS=off),
+   * once a day all of the European Central Bank's reference rates against EUR from `ratesHost`, so prices in another
+   * currency can show "about" an amount in the reader's. false: nothing is asked and no rate is used.
+   */
+  rates: boolean;
+  /**
+   * KEEPSAKE_RATES_HOST: where the rates are asked for (a host name, https on 443, a public address like every egress
+   * host), a copy of the Frankfurter service someone runs; default `DEFAULT_RATES_HOST`. The path is the service's own.
+   */
+  ratesHost: string;
+  /**
    * Whether people outside the household may use a guest link (ADR 0009), and calendars a calendar link (ADR 0012).
    * Standalone: always. homerslab: once the edge promises it lets exactly those paths through
    * (contracts/edge-paths-v1.md: KEEPSAKE_EDGE_GUESTS, KEEPSAKE_EDGE_CALENDARS); until then none is made or opened.
@@ -122,6 +133,9 @@ function edgePromise(env: NodeJS.ProcessEnv, mode: Mode, key: 'KEEPSAKE_EDGE_GUE
 /** The VAPID subject when none is set: a reserved domain (RFC 2606), so it names no household (ADR 0010). */
 export const DEFAULT_VAPID_SUBJECT = 'mailto:keepsake@example.org';
 
+/** The public Frankfurter service (ADR 0016), checked live on 2026-12-28: `/v2/rates` there, v1 deprecated. */
+export const DEFAULT_RATES_HOST = 'api.frankfurter.dev';
+
 /** What signs people in under HomersLab, when KEEPSAKE_EDGE_NAME names nothing else (Homeward ADR 0022). */
 export const DEFAULT_EDGE_NAME = 'Homeward';
 
@@ -155,6 +169,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (env.KEEPSAKE_VAPID_SUBJECT !== undefined && !/^(?:mailto:[^\s@/]+@[^\s@/]+\.[^\s@/]+|https:\/\/[^\s/]+(?:\/\S*)?)$/.test(vapidSubject)) {
     throw new Error(`KEEPSAKE_VAPID_SUBJECT must be mailto:… or https://…, not ${vapidSubject}`);
   }
+  if (env.KEEPSAKE_RATES && env.KEEPSAKE_RATES !== 'on' && env.KEEPSAKE_RATES !== 'off') throw new Error(`KEEPSAKE_RATES must be on or off, not ${env.KEEPSAKE_RATES}`);
+  // Rates follow egress: KEEPSAKE_EGRESS=off sends nothing, whatever KEEPSAKE_RATES says.
+  const rates = egress && env.KEEPSAKE_RATES !== 'off';
+  const ratesHost = ratesHostOf(env.KEEPSAKE_RATES_HOST);
   const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
   const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
   const signInUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_IN_URL');
@@ -181,6 +199,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     vapidSubject,
     egress,
     shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS, mode)),
+    rates,
+    ratesHost,
     guestLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_GUESTS', EDGE_GUESTS),
     calendarLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_CALENDARS', EDGE_CALENDARS),
     signOutUrl,
@@ -246,6 +266,14 @@ function shopHostsOf(v: string | undefined, mode: Mode): string[] {
   for (const h of hosts) if (!HOST.test(h) || isIP(h)) throw new Error(`KEEPSAKE_SHOP_HOSTS: host names only (no scheme, port, path or IP address), not ${h}`);
   if (hosts.length > 100) throw new Error('KEEPSAKE_SHOP_HOSTS: at most 100 shops');
   return [...new Set(hosts)];
+}
+
+/** KEEPSAKE_RATES_HOST: one host name as a shop's is written (no scheme, port, path or IP); unset or empty, the public service. */
+function ratesHostOf(v: string | undefined): string {
+  const host = v?.trim().toLowerCase();
+  if (!host) return DEFAULT_RATES_HOST;
+  if (!HOST.test(host) || isIP(host)) throw new Error(`KEEPSAKE_RATES_HOST: one host name (no scheme, port, path or IP address), not ${v}`);
+  return host;
 }
 
 /** A path with every existing part resolved through symlinks (what is missing kept as written). */

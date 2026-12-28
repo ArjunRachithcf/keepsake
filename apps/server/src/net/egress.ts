@@ -3,16 +3,18 @@
 // opens a connection (test/architecture.test.ts keeps it so): every outgoing request names a host on the allowlist, and
 // the answer is held to a size, a time and a content type before anyone reads it.
 //
-// - Only allowlisted hosts, by name (the shops in KEEPSAKE_SHOP_HOSTS, the Web Push services); https on 443 only. With
-//   KEEPSAKE_SHOP_HOSTS=* (ADR 0011, decided 2026-12-24) any public name, held to more (`Anywhere`): never a home
-//   network's name nor this Keepsake's own domain, and IPv4 only (a home's own devices may have public IPv6 addresses).
+// - Only allowlisted hosts, by name (the shops in KEEPSAKE_SHOP_HOSTS, the Web Push services, the rate service in
+//   KEEPSAKE_RATES_HOST); https on 443 only. With KEEPSAKE_SHOP_HOSTS=* (ADR 0011, decided 2026-12-24) any public name,
+//   held to more (`Anywhere`): never a home network's name nor this Keepsake's own domain, and IPv4 only (a home's own
+//   devices may have public IPv6 addresses).
 // - The name is resolved here and the connection goes to the address that was checked (no second lookup a DNS
 //   rebinding could change); every address the name resolves to must be public, so a hostile DNS answer cannot point
 //   Keepsake at the router, the HomersLab edge, the host or a container next to it.
 // - Redirects: at most 3, each to a host on the same allowlist (checked and resolved again), https only.
 // - No compression (no decompression bomb), a byte limit counted as the body arrives, one deadline for the whole
 //   exchange including the lookups and redirects, and the content type checked against what the caller expects.
-// - No cookies, no credentials, no Referer; a User-Agent that says what Keepsake is and nothing about the household.
+// - No cookies, no credentials, no Referer; a User-Agent that says what Keepsake is and its version, nothing about the
+//   household nor who wrote or hosts it (ADR 0016, "The client name"; slice 3.2).
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import type http from 'node:http';
 import https from 'node:https';
@@ -34,7 +36,8 @@ const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+
 const ACCEPT: Record<Want, string> = { html: 'text/html', image: 'image/jpeg, image/webp, image/png', json: 'application/json, text/event-stream', push: '*/*' };
 /** A session a service gives its caller (MCP), as it may be sent back: a short plain token. */
 const SESSION = /^[\w.~+/=-]{1,200}$/;
-export const USER_AGENT = `Keepsake/${VERSION} (self-hosted household gift app; https://github.com/ArjunRachithcf/keepsake)`;
+/** The generic client name every service reads (ADR 0011, 0016): the app and its version, no repository or owner. */
+export const USER_AGENT = `Keepsake/${VERSION}`;
 
 /**
  * The Web Push services browsers subscribe with (Chrome and Android, Firefox, Safari and iOS, Edge): a subscription's
