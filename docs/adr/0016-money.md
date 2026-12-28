@@ -48,7 +48,7 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   ("Which currency is “$”?") and the answer replaces the sign. A price is asked about (1.1) against its own currency's
   limit, and against the draw's budget only when it is in the budget's currency (3.4: the budget's own, not the
   household's). Which currencies convert is marked in
-  the list once rates exist (3.2). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
+  the list in 3.3a, the first slice that shows a converted amount (3.2 left it there, below). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
   by the web's box and the server's list below. The outlier list: migration `prices_own_currency` notes when it ran
   (`setting.prices_own_from`); a price written before it that is over its currency's limit, or over `OVER_BUDGET` (20,
   in `@keepsake/contracts`, also read by the web's box) times the smallest budget its list's draws had in that same
@@ -105,11 +105,17 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   only redirects there; v2 without `providers` blends other sources, crypto coins among them, so the ECB is named): a
   JSON list of `{ date, base, quote, rate }`, 30 rows with EUR itself at 1. `money/rates.ts` reads it strictly: base
   EUR, a code `isCurrency` accepts (once), a positive finite rate, a real day no later than tomorrow; one bad row
-  refuses the whole answer, which, like a refused or failed request, leaves the rows as they were. A good answer
+  refuses the whole answer, which, like a refused or failed request, leaves the rows as they were. An answer with a
+  rate more than 30 days old, or of an older day than the same currency's kept rate, is refused as `stale` the same
+  way (review of 3.2: a cached copy, a service that stopped updating or a broken copy at `KEEPSAKE_RATES_HOST` never
+  replaces newer rates). A good answer
   replaces every row in one transaction, so a currency the bank stops publishing stops converting. `convert` crosses
   through EUR into the target's own minor units, rounded to the nearest (CHF 12.50 is ¥2,341), and gives nothing for
   the same currency or a currency without a rate; its result says the older rate's day and whether it is fresh: asked
-  for within 36 hours ("a rate fetched today", with room for a late or failed try), else dated by that day. The job
+  for within 36 hours ("a rate fetched today", with room for a late or failed try) and of a day at most 6 days back
+  (the ECB's longest pause, Maundy Thursday to Easter Tuesday, plus a refresh before that Tuesday's rates came), else
+  dated by that day, so a rate that was already old when it came is dated too. Minor units are multiplied before
+  rounding (EUR 10.00 at 1.0695 is USD 10.70, not the 10.69 that dividing into units first gives). The job
   (`jobs/rates.ts`) is its own timer beside the morning batch: from 06:00 household time, at a start with no rate kept
   yet, again three hours after a failure while the day's has not succeeded, and once a good answer has come, not
   again that day (`job_run` row `rates`). `KEEPSAKE_RATES` is `on` or `off` (anything else stops the start), and
@@ -118,7 +124,7 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   rules like any other: a copy of the service must be on a public address, so one on the home network is refused.
   The HomersLab manifest names it as its own key, `network.rates_egress` (as push has `push_egress`), never in the
   shops' list. Nothing reads `convert` yet: the "about" amounts are 3.3's, and so is marking in the currency list which
-  currencies convert (3.1 left it to "once rates exist"): marking it before any amount converts on screen would promise
+  currencies convert (slice 3.3a) (3.1 left it to "once rates exist"): marking it before any amount converts on screen would promise
   what nobody sees yet.
 - **Old or no rate.** A rate fetched today: "about EUR 8". An older one: "about EUR 8 (rate of 12 Dec)". None, or
   egress off: the original price only.

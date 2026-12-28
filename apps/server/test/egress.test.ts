@@ -144,6 +144,10 @@ describe('what comes back', () => {
     expect(r).toMatchObject({ status: 200, type: 'text/html', url: 'https://shop.test/kite' });
     const h = seen[0]!.headers;
     expect(h['user-agent']).toBe(USER_AGENT);
+    // The generic client name itself (ADR 0016, open question 8): the app and its version, never the repository or
+    // its owner, so a test against the constant alone would not notice the old name coming back (review of 3.2).
+    expect(USER_AGENT).toMatch(/^Keepsake\/\d+\.\d+\.\d+(?:[-+][\w.]+)?$/);
+    expect(USER_AGENT.toLowerCase()).not.toMatch(/github|https?:|@|\(/);
     expect(h['accept-encoding']).toBe('identity');
     for (const k of ['cookie', 'authorization', 'referer', 'origin', 'x-forwarded-for']) expect(h[k], k).toBeUndefined();
   });

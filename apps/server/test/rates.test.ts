@@ -5,7 +5,7 @@ import { DEFAULT_RATES_HOST, loadConfig } from '../src/config';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { RATES_HOUR, RATES_RETRY_MS, ratesDue, scheduleRates } from '../src/jobs/rates';
-import { convert, converts, FRESH_MS, loadRates, parseRates, RATES_PATH, refreshRates, type Rates, type Refreshed } from '../src/money/rates';
+import { convert, converts, FRESH_DAYS, FRESH_MS, loadRates, parseRates, RATES_PATH, refreshRates, STALE_DAYS, type Rates, type Refreshed } from '../src/money/rates';
 import { createEgress, EgressError, type Egress, type Rules, type Want } from '../src/net/egress';
 import { household, standalone } from './helpers';
 
@@ -90,7 +90,13 @@ describe('convert', () => {
     expect(convert(rates, 925, 'CHF', 'EUR', NOW)?.minor).toBe(1000);
     // EUR converts even when an answer leaves its own row out.
     const noEur: Rates = new Map([...rates].filter(([c]) => c !== 'EUR'));
-    expect(convert(noEur, 1000, 'EUR', 'USD', NOW)).toEqual({ minor: 1069, currency: 'USD', asOf: '2026-12-24', fresh: true });
+    expect(convert(noEur, 1000, 'EUR', 'USD', NOW)).toEqual({ minor: 1070, currency: 'USD', asOf: '2026-12-24', fresh: true });
+  });
+
+  it('rounds the exact amount: EUR 10.00 at 1.0695 is 1069.5 cents, so 1070 (review of 3.2: not 1069.4999…)', () => {
+    expect(convert(rates, 1000, 'EUR', 'USD', NOW)?.minor).toBe(1070);
+    expect(convert(rates, 1250, 'CHF', 'JPY', NOW)?.minor).toBe(2341);
+    expect(convert(rates, 2341, 'JPY', 'CHF', NOW)?.minor).toBe(1250);
   });
 
   it('gives nothing without a rate on either side, for the same currency, or with no rates at all', () => {
@@ -107,6 +113,17 @@ describe('convert', () => {
     expect(convert(two, 1400, 'CHF', 'INR', NOW)).toMatchObject({ asOf: '2026-12-23', fresh: false });
     const fresh: Rates = new Map([...two].map(([c, r]) => [c, { ...r, fetchedAt: at(FRESH_MS) }]));
     expect(convert(fresh, 1400, 'CHF', 'INR', NOW)?.fresh).toBe(true);
+  });
+
+  it('is dated when the rate was already old when it was asked for: a cache or a copy of the service that stopped', () => {
+    const justAsked = new Date(NOW.getTime() - 60_000).toISOString();
+    const of = (chf: string, inr: string): Rates => new Map([['CHF', { perEur: 0.9249, asOf: chf, fetchedAt: justAsked }], ['INR', { perEur: 99.3505, asOf: inr, fetchedAt: justAsked }]]);
+    // The review's case: 2019's rates, asked for a minute ago, are not "about" anything today.
+    expect(convert(of('2019-01-02', '2019-01-02'), 1400, 'CHF', 'INR', NOW)).toMatchObject({ asOf: '2019-01-02', fresh: false });
+    // Maundy Thursday to Easter Tuesday, and a refresh before that day's rates: six days back is still the latest.
+    expect(FRESH_DAYS).toBe(6);
+    expect(convert(of('2026-12-22', '2026-12-24'), 1400, 'CHF', 'INR', NOW)).toMatchObject({ asOf: '2026-12-22', fresh: true });
+    expect(convert(of('2026-12-24', '2026-12-21'), 1400, 'CHF', 'INR', NOW)).toMatchObject({ asOf: '2026-12-21', fresh: false });
   });
 });
 
@@ -140,6 +157,37 @@ describe('refreshRates', () => {
     expect(rows(db)).toEqual(before);
     // and they still convert, dated: the rate of 24 Dec, asked for two days before
     expect(convert(loadRates(db, ON()), 1400, 'CHF', 'INR', new Date(NOW.getTime() + 2 * 86_400_000))).toMatchObject({ asOf: '2026-12-24', fresh: false });
+  });
+
+  it.each([
+    ['all of 2019 (the review\'s case)', ROWS.map((r) => ({ ...r, date: '2019-01-02' }))],
+    ['one rate of 2010 among today\'s', ROWS.map((r) => (r.quote === 'INR' ? { ...r, date: '2010-01-01' } : r))],
+    [`one rate ${STALE_DAYS + 1} days old`, ROWS.map((r) => (r.quote === 'JPY' ? { ...r, date: '2026-11-27' } : r))],
+  ])('an answer with a rate older than a month is stale, on an empty table too: %s', async (_what, list) => {
+    const db = household();
+    expect(await refreshRates(db, fakeEgress({ body: answer(list) }).egress, ON(), NOW)).toEqual({ ok: false, reason: 'stale' });
+    expect(rows(db)).toEqual([]);
+    // Thirty days back is still taken.
+    expect(await refreshRates(db, fakeEgress({ body: answer(ROWS.map((r) => ({ ...r, date: '2026-11-28' }))) }).egress, ON(), NOW)).toMatchObject({ ok: true, asOf: '2026-11-28' });
+  });
+
+  it('an answer with a rate older than the one kept never replaces them (a cached or lagging copy); the same day does', async () => {
+    const db = household();
+    await refreshRates(db, fakeEgress().egress, ON(), NOW);
+    const before = rows(db);
+    const later = new Date(NOW.getTime() + 86_400_000);
+    const older = answer(ROWS.map((r) => ({ ...r, date: '2026-12-23', rate: r.quote === 'EUR' ? 1 : r.rate * 2 })));
+    expect(await refreshRates(db, fakeEgress({ body: older }).egress, ON(), later)).toEqual({ ok: false, reason: 'stale' });
+    expect(rows(db)).toEqual(before);
+    // Each currency against its own kept rate: one row of the kept day among older ones does not take the rest back.
+    const mixed = answer(ROWS.map((r) => (r.quote === 'CHF' ? r : { ...r, date: '2026-12-23' })));
+    expect(await refreshRates(db, fakeEgress({ body: mixed }).egress, ON(), later)).toEqual({ ok: false, reason: 'stale' });
+    expect(rows(db)).toEqual(before);
+    // A currency new to the answer has nothing kept to be older than.
+    const withGbp = answer([...ROWS, { date: '2026-12-24', base: 'EUR', quote: 'GBP', rate: 0.84 }]);
+    expect(await refreshRates(db, fakeEgress({ body: withGbp }).egress, ON(), later)).toMatchObject({ ok: true, count: 6 });
+    expect(await refreshRates(db, fakeEgress().egress, ON(), later)).toMatchObject({ ok: true, asOf: '2026-12-24' });
+    expect(rows(db).every((r) => r.fetchedAt === later.toISOString())).toBe(true);
   });
 
   it('with egress off (and so rates), or rates off, sends nothing: no request, no lookup, and no rate is used', async () => {

@@ -4,8 +4,10 @@
 // household, so it never shows which currencies a family uses. About 30 currencies; any other shows its price alone.
 // - One host, fixed (KEEPSAKE_RATES_HOST, default `api.frankfurter.dev`), https on 443, public addresses only, JSON
 //   within 512 KB and 10 s, like every egress request. Nothing at all with KEEPSAKE_RATES or KEEPSAKE_EGRESS off.
-// - A good answer replaces every row in one transaction; a refused request or an answer that is not exactly a list of
-//   rates leaves the rows as they were, so yesterday's rate is still shown, with its date.
+// - A good answer replaces every row in one transaction; a refused request, an answer that is not exactly a list of
+//   rates, or one older than the rates kept or than a month leaves the rows as they were, so yesterday's rate is still
+//   shown, with its date. A rate is shown without its date only when it was asked for lately and is the bank's
+//   latest day (`FRESH_MS`, `FRESH_DAYS`): an old copy (a cache, a copy of the service that stopped) is dated.
 // - `convert` crosses through EUR and writes the result in the target currency's minor units (yen have none, so
 //   CHF 12.50 at 173.21 yen and 0.9249 francs to the euro is ¥2,341). Never stored, never used in a rule.
 import type { Config } from '../config';
@@ -61,12 +63,19 @@ export function parseRates(body: Buffer | string, now: Date): Map<string, { perE
 
 export type Refreshed =
   | { ok: true; count: number; asOf: string }
-  | { ok: false; reason: 'off' | 'malformed' | EgressError['reason'] };
+  | { ok: false; reason: 'off' | 'malformed' | 'stale' | EgressError['reason'] };
+
+/** An answer with a rate older than this is refused whole (`stale`): the ECB publishes every working day. */
+export const STALE_DAYS = 30;
+/** The day `days` before `now`'s (UTC), as the service writes it. */
+const dayBefore = (now: Date, days: number): string => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 
 /**
- * Asks for today's rates and keeps them: every row replaced by a good answer, none touched by anything else. With
- * rates off (KEEPSAKE_RATES=off or KEEPSAKE_EGRESS=off) nothing is sent. Never throws for the service's sake: what went
- * wrong is in the result, for the scheduler to try again later.
+ * Asks for today's rates and keeps them: every row replaced by a good answer, none touched by anything else. An answer
+ * is `stale`, and kept rows stay, when any of its rates is more than `STALE_DAYS` old, or of an older day than the
+ * same currency's kept rate (a cached or lagging copy never replaces newer rates). With rates off (KEEPSAKE_RATES=off or
+ * KEEPSAKE_EGRESS=off) nothing is sent. Never throws for the service's sake: what went wrong is in the result, for the
+ * scheduler to try again later.
  */
 export async function refreshRates(db: Db, egress: Egress, cfg: Pick<Config, 'rates' | 'ratesHost'>, now: Date = new Date()): Promise<Refreshed> {
   if (!cfg.rates) return { ok: false, reason: 'off' };
@@ -79,12 +88,15 @@ export async function refreshRates(db: Db, egress: Egress, cfg: Pick<Config, 'ra
   }
   const rates = parseRates(body, now);
   if (!rates) return { ok: false, reason: 'malformed' };
+  const kept = new Map(db.select({ code: t.fxRate.code, asOf: t.fxRate.asOf }).from(t.fxRate).all().map((r) => [r.code, r.asOf]));
+  const oldest = dayBefore(now, STALE_DAYS);
+  for (const [code, r] of rates) if (r.asOf < oldest || r.asOf < (kept.get(code) ?? '')) return { ok: false, reason: 'stale' };
+  const asOf = [...rates.values()].map((r) => r.asOf).sort().at(-1)!;
   const fetchedAt = now.toISOString();
   db.transaction((tx) => {
     tx.delete(t.fxRate).run();
     for (const [code, r] of rates) tx.insert(t.fxRate).values({ code, perEur: r.perEur, asOf: r.asOf, fetchedAt }).run();
   });
-  const asOf = [...rates.values()].map((r) => r.asOf).sort().at(-1)!;
   return { ok: true, count: rates.size, asOf };
 }
 
@@ -111,6 +123,12 @@ const rateOf = (rates: Rates, code: string): Rate | undefined => {
  * every amount; two missed days do.
  */
 export const FRESH_MS = 36 * 3_600_000;
+/**
+ * And its day at most this many days before today's (UTC): the longest the ECB goes without publishing is Maundy
+ * Thursday to Easter Tuesday (5 days), and a refresh before that Tuesday's rates came keeps Thursday's one day more.
+ * An answer that was old when it came (a cache, a copy of the service that stopped) is dated though just asked for.
+ */
+export const FRESH_DAYS = 6;
 
 export interface Converted {
   /** In the target currency's minor units, rounded to the nearest. */
@@ -118,7 +136,7 @@ export interface Converted {
   currency: string;
   /** The day of the older of the two rates (the bank's day, not when it was asked for). */
   asOf: string;
-  /** Asked for within `FRESH_MS` of `now`: shown without its date. */
+  /** Asked for within `FRESH_MS` of `now`, of a day at most `FRESH_DAYS` before `now`'s: shown without its date. */
   fresh: boolean;
 }
 
@@ -131,12 +149,16 @@ export function convert(rates: Rates, minor: number, from: string, to: string, n
   const a = rateOf(rates, from);
   const b = rateOf(rates, to);
   if (!a || !b) return null;
-  const units = minor / 10 ** minorDigits(from);
-  const out = Math.round((units / a.perEur) * b.perEur * 10 ** minorDigits(to));
+  // The minor amount is multiplied first: EUR 10.00 at 1.0695 is 1069.5 cents, rounded to 1070, where dividing to
+  // units first gives 1069.4999… and 1069 (review of 3.2).
+  const shift = minorDigits(to) - minorDigits(from);
+  const raw = (minor * b.perEur) / a.perEur;
+  const out = Math.round(shift >= 0 ? raw * 10 ** shift : raw / 10 ** -shift);
   if (!Number.isSafeInteger(out) || out > MONEY_MAX) return null;
   const asOf = a.asOf < b.asOf ? a.asOf : b.asOf;
   const fetchedAt = a.fetchedAt < b.fetchedAt ? a.fetchedAt : b.fetchedAt;
-  return { minor: out, currency: to, asOf, fresh: now.getTime() - new Date(fetchedAt).getTime() <= FRESH_MS };
+  const fresh = now.getTime() - new Date(fetchedAt).getTime() <= FRESH_MS && asOf >= dayBefore(now, FRESH_DAYS);
+  return { minor: out, currency: to, asOf, fresh };
 }
 
 /** Whether any rate is kept (none before the first good answer). */
