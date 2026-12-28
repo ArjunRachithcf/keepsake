@@ -142,6 +142,29 @@ describe('no view entry takes a person id without `mustSee` (ADR 0018, slice 4.1
   });
 });
 
+describe('no write to a celebration skips `onCelebration` (ADR 0018, review of 4.1b, second round, 1)', () => {
+  const src = read(join(root, 'apps/server/src/data.ts'));
+  // The operations of a group: one per line at six spaces (`name: (r: Req, ...) =>`), up to the group's end.
+  const group = (name: string) => {
+    const body = src.slice(src.indexOf(`\n    ${name}: {\n`) + 1);
+    const own = body.slice(0, body.indexOf('\n    },\n'));
+    return [...own.matchAll(/^ {6}(\w+): \(([^)]*)\)/gm)].map((m, i, all) => ({ name: `${name}.${m[1]!}`, params: m[2]!, body: own.slice(m.index, all[i + 1]?.index ?? own.length) }));
+  };
+  // A link's own id is no celebration's: of the links, only a draw link's (`celebrationId`).
+  const takes = (e: { name: string; params: string }) => (e.name.startsWith('links.') ? /\bcelebrationId\b/ : /\b(?:id|celebrationId): string\b/).test(e.params);
+  const writes = [...group('celebrations'), ...group('draws'), ...group('links')].filter(takes);
+
+  it('finds them', () => {
+    expect(writes.map((e) => e.name)).toEqual(expect.arrayContaining(['celebrations.edit', 'celebrations.askDays', 'celebrations.merge', 'celebrations.remove', 'draws.create', 'draws.open', 'links.invite']));
+  });
+
+  it('each one refuses a celebration the caller does not see before anything else, as one that does not exist', () => {
+    expect(writes.filter((e) => !/onCelebration\(r, (?:id|celebrationId)\)/.test(e.body)).map((e) => e.name)).toEqual([]);
+    // One taking a second celebration asks for it too.
+    expect(writes.filter((e) => /\bwithId\b/.test(e.params) && !e.body.includes('onCelebration(r, withId)')).map((e) => e.name)).toEqual([]);
+  });
+});
+
 describe('the seam at run time', () => {
   let app: FastifyInstance;
   const db = household();

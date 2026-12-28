@@ -32,6 +32,7 @@ import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celeb
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { coCelebrant, seenBy } from '../household/circles';
+import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
@@ -352,18 +353,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const listOf = (personId: string, f: ListFor) => onList(present(seen(wishesOf(db, [personId]))), f).sort(byPosition).map(wish);
 
   const celebrationPeople = lazy(() => peopleByCelebration(db));
-  /**
-   * Whether the viewer sees a celebration (slice 4.1b): an admin; its host; or someone of its people they see
-   * (themselves included). One with nobody in it, whoever sees its host (anyone, when it has none). A birthday (one
-   * person's, or two made one) only through whose it is: hosting it says nobody's name or age (review of 4.1b, 4).
-   */
-  const seesCelebration = (c: Celebration): boolean => {
-    if (viewer.role === 'admin') return true;
-    const whose = birthdaysIn(db, c).map((b) => b.birthdayOf);
-    if (c.birthdayOf !== null || whose.length) return whose.some(seesPerson) || seesPerson(c.birthdayOf);
-    const its = celebrationPeople().get(c.id) ?? [];
-    return c.hostId === viewer.id || its.some(seesPerson) || (its.length === 0 && (c.hostId === null || seesPerson(c.hostId)));
-  };
+  /** Whether the viewer sees a celebration (slice 4.1b): the one rule data.ts's writes ask too (celebrations/seen.ts). */
+  const seesCelebration = (c: Celebration): boolean => seesCelebrationRule(db, viewer, c, { seen: seenIds(), people: celebrationPeople().get(c.id) ?? [] });
   /** A celebration the viewer sees, or the 404 of a missing one (whether it exists or not). */
   const mustSeeCelebration = (id: string): Celebration => {
     const c = getCelebration(db, id);
@@ -832,13 +823,6 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (p?.kind === 'guest' && p.guestId) { const name = guestNames().get(p.guestId); return name ? { id: p.id, name } : null; }
         return p?.personId ? ref(p.personId) : null;
       };
-      // The viewer's own receiver, by name even when unseen (the draw grant, review of 4.1b, 5): the host put them both
-      // in it, and a giver has to know whom to give to. Nothing else of them.
-      const drew = (pid: string) => {
-        const p = byId.get(pid);
-        const them = p?.kind === 'person' && p.personId && !seesPerson(p.personId) ? getPerson(db, p.personId) : undefined;
-        return them ? { id: them.id, name: nameOf(them) } : pref(pid);
-      };
       // A pair after the reveal only between people the viewer counts (`shown`, `total`); one with someone who left (no
       // participant any more) stays, as before.
       const hidden = (pid: string) => { const p = byId.get(pid); return p !== undefined && !counted(p); };
@@ -869,8 +853,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         over: dayHasCome(c, d, now), revealed,
         canManage: manages,
         canRedraw: manages && canRedraw(db, viewer, c, d, now),
+        // The viewer's own receiver, a guest or a person they see: someone they do not see reads as someone who left the
+        // draw (`pref`). ADR 0018 grants two narrow things beside `sees`, and a draw is neither; 4.1c's draw membership
+        // decides who may be drawn together, so that no giver is left with nobody (review of 4.1b, second round, 3).
         mine: mine ? {
-          opened: mine.openedAt !== null, canOpen: !sealed && mine.openedAt === null && opensNow(d, instant), receiver: receiver ? drew(receiver) : null, sealed,
+          opened: mine.openedAt !== null, canOpen: !sealed && mine.openedAt === null && opensNow(d, instant), receiver: receiver ? pref(receiver) : null, sealed,
           receiverGuest: receiver ? byId.get(receiver)?.kind === 'guest' : false,
           unreadable: own === 'unreadable',
         } : null,

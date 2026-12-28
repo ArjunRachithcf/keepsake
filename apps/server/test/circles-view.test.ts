@@ -9,6 +9,7 @@ import * as t from '../src/db/schema';
 import { Refused } from '../src/errors';
 import { getPerson } from '../src/household/people';
 import { addWish, canSee, getWish } from '../src/wishes/wishes';
+import { birthdayName } from '../src/words';
 import { LANTERN, SWAP, twoCircles } from './leak-sweep';
 import { jpeg, ORIGIN, sessionCookie, standalone } from './helpers';
 
@@ -210,18 +211,26 @@ describe('what the view leaves out is never lost, and what it grants works (revi
     expect((await send('p_quinn', 'GET', '/api/celebrations/c_bu')).status).toBe(200);
   });
 
-  it('5: a giver learns whom they drew; the pairs after the reveal are only between the people the viewer counts', async () => {
+  it('5: a giver who drew someone unseen reads them as someone who left; the pairs after the reveal are only between the people the viewer counts', async () => {
     at(INSIDE);
     // Four people with one pair kept apart would let someone work their pair out: none here.
     db.delete(t.drawExclusion).where(eq(t.drawExclusion.drawId, 'd_swap')).run();
     expect((await send('p_sam', 'POST', `/api/celebrations/${SWAP}/draw/run`)).status).toBe(200);
     for (const p of ['p_sam', 'p_robin', 'p_alex', 'p_uma']) expect((await send(p, 'POST', `/api/celebrations/${SWAP}/draw/open`)).status, p).toBe(200);
     type Ref = { id: string; name: string } | null;
-    type Draw = { total: number; people: { id: string }[]; mine: { receiver: Ref }; pairs: { giver: Ref; receiver: Ref }[] | null };
-    const umas = (await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
-    // Everyone else in it is someone Uma does not see: still, she is told whom she drew, by name.
-    expect(['p_sam', 'p_robin', 'p_alex']).toContain(umas.mine.receiver?.id);
-    expect(umas.mine.receiver?.name).toBeTruthy();
+    type Mine = { receiver: Ref; receiverGuest: boolean; unreadable: boolean };
+    type Draw = { total: number; people: { id: string }[]; mine: Mine; pairs: { giver: Ref; receiver: Ref }[] | null };
+    // Everyone else in it is someone Uma does not see: ADR 0018 grants nothing for a draw (review of 4.1b, second
+    // round, 3), so her receiver reads as someone who left, and nothing names them (4.1c decides who is drawn together).
+    const umas = await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`);
+    expect((umas.json() as Draw).mine).toMatchObject({ receiver: null, receiverGuest: false, unreadable: false });
+    expect(umas.body).not.toMatch(/p_sam|p_robin|p_alex|Sam|Robin|Alex/);
+    // Whoever drew Uma reads her the same way; whoever drew someone they see, by name.
+    for (const p of ['p_sam', 'p_robin', 'p_alex']) {
+      const mine = ((await send(p, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw).mine;
+      if (mine.receiver) expect(mine.receiver.id, p).not.toBe('p_uma');
+      else expect(p === 'p_alex', p).toBe(false);
+    }
     db.update(t.draw).set({ revealedAt: '2026-12-10' }).where(eq(t.draw.id, 'd_swap')).run();
     for (const who of ['p_uma', 'p_sam', 'p_robin']) {
       const d = (await send(who, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
@@ -247,5 +256,116 @@ describe('what the view leaves out is never lost, and what it grants works (revi
     at(INSIDE);
     const notices = (await send('p_robin', 'GET', '/api/notices')).json().notices as { kind: string; question: string | null }[];
     expect(notices.filter((n) => n.question === 'q_robin_quinn')).toEqual([]);
+  });
+});
+
+describe('a celebration the caller does not see takes no write either (review of 4.1b, second round, 1)', () => {
+  const db = twoCircles();
+  // Sam hosts Uma's birthday (as one could before circles parted them); Quinn asked about a day for it; Uma asked
+  // Robin's birthday to be celebrated with hers; Quinn's housewarming has a draw. Robin sees none of it; Sam neither.
+  db.update(t.celebration).set({ hostId: 'p_sam' }).where(eq(t.celebration.id, 'c_bu')).run();
+  db.insert(t.dayPlan).values({ id: 'dp_bu', celebrationId: 'c_bu', forDate: '2027-05-20', was: '2027-05-20', open: 1, askedBy: 'p_quinn', createdAt: '2026-11-01T10:00:00.000Z' }).run();
+  db.insert(t.dayOption).values({ id: 'do_bu', planId: 'dp_bu', date: '2027-05-22' }).run();
+  db.insert(t.birthdayAsk).values({ fromId: 'c_bu', toId: 'c_b1', askedOn: '2026-11-01' }).run();
+  db.insert(t.draw).values({ id: 'd_qhouse', celebrationId: 'c_qhouse', year: 2026, rulesVersion: 1, createdBy: 'p_quinn', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
+  for (const personId of ['p_quinn', 'p_uma']) db.insert(t.drawParticipant).values({ id: `dp_qhouse_${personId}`, drawId: 'd_qhouse', kind: 'person', personId, createdAt: '2026-11-01T10:00:00.000Z' }).run();
+  let app: Awaited<ReturnType<typeof buildApp>>['app'];
+  const send = async (as: string, method: string, url: string, payload?: object) => {
+    const r = await app.inject({ method: method as 'POST', url, payload, headers: { origin: ORIGIN, cookie: sessionCookie(db, as) } });
+    return { status: r.statusCode, body: r.body, code: () => (r.json() as { code?: string }).code };
+  };
+  // Everything a write to a celebration, its days, its draw or a birthday ask could change.
+  const TABLES = ['celebration', 'celebration_person', 'day_plan', 'day_option', 'day_answer', 'birthday_ask', 'wish', 'draw', 'draw_participant',
+    'draw_exclusion', 'draw_assignment', 'draw_try', 'draw_veil', 'guest_link', 'audit', 'notice', 'pending_notice'];
+  const snapshot = () => TABLES.map((x) => JSON.stringify(db.$client.prepare(`select * from ${x} order by rowid`).all()));
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: INSIDE });
+    app = (await buildApp(standalone(), db, {})).app;
+    await app.ready();
+  });
+  afterAll(async () => { vi.useRealTimers(); await app.close(); });
+
+  // [method, path with {c} for the celebration, payload]
+  const WRITES: [string, string, object?][] = [
+    ['PATCH', '/api/celebrations/{c}', { place: 'Somewhere' }],
+    ['POST', '/api/celebrations/{c}/day', { options: [{ date: '2027-05-23' }, { date: '2027-05-24' }], hidden: true }],
+    ['PUT', '/api/celebrations/{c}/day', { date: '2027-05-23' }],
+    ['DELETE', '/api/celebrations/{c}/day/dp_bu'],
+    ['PUT', '/api/celebrations/{c}/day/dp_bu/answers', { answers: [{ option: 'do_bu', answer: 'yes' }] }],
+    ['POST', '/api/celebrations/{c}/day/dp_bu/remind'],
+    ['POST', '/api/celebrations/{c}/merge', { with: 'c_b1' }],
+    ['DELETE', '/api/celebrations/{c}/merge/c_b1'],
+    ['DELETE', '/api/celebrations/{c}/merge'],
+    ['POST', '/api/celebrations/{c}/draw', { people: ['p_sam', 'p_robin'] }],
+    ['PATCH', '/api/celebrations/{c}/draw', { budgetMinor: 1000 }],
+    ['POST', '/api/celebrations/{c}/draw/run'],
+    ['POST', '/api/celebrations/{c}/draw/open'],
+    ['DELETE', '/api/celebrations/{c}/draw'],
+    ['POST', '/api/celebrations/{c}/guests', { name: 'Ines' }],
+    ['DELETE', '/api/celebrations/{c}'],
+  ];
+
+  it('every write answers as for a celebration that does not exist, and nothing is written', async () => {
+    const before = snapshot();
+    for (const as of ['p_sam', 'p_robin']) {
+      for (const unseen of ['c_bu', 'c_qhouse']) {
+        for (const [method, path, payload] of WRITES) {
+          const got = await send(as, method, path.replace('{c}', unseen), payload);
+          const nobody = await send(as, method, path.replace('{c}', 'c_nobody'), payload);
+          const what = `${as} ${method} ${path} ${unseen}`;
+          expect([got.status, got.body], what).toEqual([nobody.status, nobody.body]);
+          expect(`${got.status} ${got.code()}`, what).toBe('404 no_such_celebration');
+        }
+      }
+      // A birthday they see, asked to be celebrated with one they do not see: as with one that does not exist.
+      for (const [method, path, payload] of [['POST', '/api/celebrations/c_b1/merge', { with: 'c_bu' }], ['DELETE', '/api/celebrations/c_b1/merge/c_bu']] as const) {
+        const got = await send('p_robin', method, path, payload);
+        const nobody = await send('p_robin', method, path.replace('c_bu', 'c_nobody'), payload && { with: 'c_nobody' });
+        expect([got.status, got.body], `${method} ${path}`).toEqual([nobody.status, nobody.body]);
+        expect(`${got.status} ${got.code()}`, `${method} ${path}`).toBe('404 no_such_celebration');
+      }
+    }
+    expect(snapshot()).toEqual(before);
+    // Who sees it still writes, as before.
+    expect((await send('p_quinn', 'PATCH', '/api/celebrations/c_bu', { place: 'The garden' })).status).toBe(403);
+    expect((await send('p_alex', 'PATCH', '/api/celebrations/c_bu', { place: 'The garden' })).status).toBe(200);
+    expect((await send('p_quinn', 'PATCH', '/api/celebrations/c_qhouse', { place: 'The garden' })).status).toBe(200);
+  });
+});
+
+describe('a shared birthday keeps its name when someone shown part of it saves the form (review of 4.1b, second round, 2)', () => {
+  const db = twoCircles();
+  // Sam's and Mia's birthdays are one (`seeded`). Robin hosts it; Mia leaves the circle: Sam keeps her (her parent), so
+  // he still sees her, and Robin does not.
+  db.update(t.celebration).set({ hostId: 'p_robin', name: birthdayName('en', ['Sam', 'Mia']) }).where(eq(t.celebration.id, 'c_b3')).run();
+  db.delete(t.circleMember).where(eq(t.circleMember.personId, 'p_mia')).run();
+  let app: Awaited<ReturnType<typeof buildApp>>['app'];
+  type Shown = { name: string; autoName: boolean };
+  const send = async (as: string, method: 'GET' | 'PATCH', payload?: object) => {
+    const r = await app.inject({ method, url: '/api/celebrations/c_b3', payload, headers: { origin: ORIGIN, cookie: sessionCookie(db, as) } });
+    return { status: r.statusCode, json: () => r.json() as { celebration: Shown } & Shown };
+  };
+  const stored = () => db.select({ name: t.celebration.name }).from(t.celebration).where(eq(t.celebration.id, 'c_b3')).get()!.name;
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: INSIDE });
+    app = (await buildApp(standalone(), db, {})).app;
+    await app.ready();
+  });
+  afterAll(async () => { vi.useRealTimers(); await app.close(); });
+
+  it('the name Robin was shown, sent back in any language, leaves Keepsake naming it for everyone', async () => {
+    const robins = (await send('p_robin', 'GET')).json().celebration;
+    expect(robins).toMatchObject({ name: birthdayName('en', ['Sam']), autoName: true });
+    const sams = (await send('p_sam', 'GET')).json().celebration;
+    expect(sams).toMatchObject({ name: birthdayName('en', ['Sam', 'Mia']), autoName: true });
+    const name = stored();
+    for (const shown of [robins.name, birthdayName('fr', ['Sam']), birthdayName('de', ['Sam'])]) {
+      expect((await send('p_robin', 'PATCH', { name: shown, place: 'The park' })).status, shown).toBe(200);
+      expect(stored(), shown).toBe(name);
+      expect((await send('p_sam', 'GET')).json().celebration, shown).toMatchObject({ name: sams.name, autoName: true });
+    }
+    // A name of its own is still one.
+    expect((await send('p_robin', 'PATCH', { name: 'Garden party' })).status).toBe(200);
+    expect((await send('p_sam', 'GET')).json().celebration).toMatchObject({ name: 'Garden party', autoName: false });
   });
 });

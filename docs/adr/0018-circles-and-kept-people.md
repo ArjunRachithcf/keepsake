@@ -245,13 +245,30 @@ kid may do to their own list, and that a kid can record a gift of their own with
   Family block), they are not there. A one-off with people of two circles (the sweep's book swap) grants the same as a
   yearly one. They are on the page by the grant, not seen: its draw's `total` and `opened` still count only the people
   the viewer sees and its guests.
-- **A draw names your own receiver.** A giver in a draw is told whom they drew by name even when they do not see them
-  (the host put both in it, and a giver has to know whom to give to); nothing else of them. After the reveal, `pairs`
-  holds only the pairs between people the viewer counts (and one with someone who left, as before), so no pair names
-  or counts anyone that `total` leaves out.
+- **A draw grants nothing beside `sees`.** A giver who drew someone they do not see reads their receiver as someone
+  who left the draw (`receiver` null): the two grants above are the only ones. A third (the giver told whom they drew
+  by name) is the owner's to decide, and as first built it led to a person page and a question form that `mustSee`
+  and `about` refuse. While everyone is in one circle this never happens. **Open for 4.1c** (draw membership): who may be
+  drawn together, so that no giver draws someone they do not see (keeping a draw's people to people who all see each
+  other, or a narrow, documented grant if the owner chooses one). After the reveal, `pairs` holds only the pairs
+  between people the viewer counts (and one with someone who left, as before), so no pair names or counts anyone that
+  `total` leaves out.
+- **A celebration the caller does not see takes no write either.** Every change to a celebration, its days (asking,
+  picking, dropping, answering, reminding), its draw (making, changing, drawing, opening, removing), a draw link for
+  it, and joining two birthdays or splitting them (both of them) is refused before anything is written, with the 404 of
+  a celebration that does not exist (`data.ts` `onCelebration`). It asks the same rule as the view layer
+  (`celebrations/seen.ts` `seesCelebration`), so what no answer shows nobody can change; `test/architecture.test.ts`
+  holds every such write to it.
 - **What the view leaves out is never lost.** A celebration's and a draw's forms send their people (and a draw's
   exclusions) back whole, as they were shown: whom the caller does not see stays in them, and so does an exclusion with
-  them in it (`circles.ts` `keepUnseen`). A kid's parents are set by admins only, who see everyone.
+  them in it (`circles.ts` `keepUnseen`). A kid's parents are set by admins only, who see everyone. A shared birthday's
+  form sends back the name it was shown, which names only the people of it the caller sees: that name, in any
+  language, is still the one Keepsake gives it (`isGivenName` with the caller's seen set), so saving the form neither
+  stores it as a name of its own nor shows its person's name to the other.
+- **A kid's `managers` lists only the parents the viewer sees**, so it is empty for a viewer who sees the kid and none
+  of their parents. Web `decidersOf` reads an empty list as "no parent set, the admins decide": once circles are shaped
+  (4.2) that would tell such a viewer something wrong, so 4.2's wording must not say who decides when `managers` is
+  empty and the viewer is no admin. Latent until then: with everyone in one circle a viewer sees every parent.
 - **A group gift's givers** (settled here, as 4.1a left it): `givers` lists only the givers the viewer sees (and someone
   who left, a share with no giver, as before); `enough` still counts every share, so nobody gives twice, and says no
   sum. A guest reads the givers the list's person sees (the guest gives to them). A claim by someone unseen stays in
