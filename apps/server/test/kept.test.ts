@@ -3,13 +3,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import { enrol } from '../src/auth/passkeys';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { JOIN_RULES, namesMatch } from '../src/household/kept';
+import { unrevealedDraws } from '../src/draws/draws';
+import { JOIN_JSON, JOIN_RULES, namesMatch } from '../src/household/kept';
 import { tell } from '../src/notices/notices';
 import { fakeWebAuthn, hl, homerslab, household, ORIGIN, sessionCookie, standalone } from './helpers';
 
@@ -65,6 +66,35 @@ describe('someone without an account', () => {
     const r = await send(who, 'POST', '/people/kept', body);
     expect(r.statusCode, r.body).toBe(status);
     expect([db.select().from(t.person).all().length, db.select().from(t.celebration).all().length, db.select().from(t.circleMember).all().length]).toEqual(before);
+  });
+
+  it('anyone but an admin names only circles they steward: one they are merely in is refused, as setting its people is', async () => {
+    db.insert(t.circle).values({ id: 'ci_cousins', name: 'Cousins', kind: 'kin', createdAt: BEFORE }).run();
+    db.insert(t.circleMember).values([{ circleId: 'ci_cousins', personId: 'p_robin', steward: 0 }, { circleId: 'ci_cousins', personId: 'p_sam', steward: 1 }]).run();
+    expect((await send('p_robin', 'PUT', '/circles/ci_cousins/members', { members: [] })).statusCode).toBe(403);
+    const before = db.select().from(t.person).all().length;
+    const r = await send('p_robin', 'POST', '/people/kept', { ...ADA, circleIds: ['ci_cousins'] });
+    expect([r.statusCode, r.json().code]).toEqual([403, 'circle_admins_stewards']);
+    expect(db.select().from(t.person).all().length).toBe(before);
+    // its steward may
+    const ok = await send('p_sam', 'POST', '/people/kept', { ...ADA, keeperIds: [], circleIds: ['ci_cousins'] });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json().circles).toEqual(expect.arrayContaining(['ci_cousins']));
+  });
+
+  it('a kept grown-up who signs in with a link has an account, and keepers no more', async () => {
+    const ada = (await send('p_robin', 'POST', '/people/kept', ADA)).json();
+    expect((await send('p_alex', 'POST', `/people/${ada.id}/invites`)).statusCode).toBe(201);
+    const row = db.select().from(t.invite).where(eq(t.invite.personId, ada.id)).get()!;
+    const dir = mkdtempSync(join(tmpdir(), 'keepsake-kept-'));
+    try {
+      expect(enrol(db, { dataDir: dir, keysDir: dir }, { inviteId: row.id }, { id: 'cred-ada', publicKey: new Uint8Array([1]), counter: 0, transports: [], backedUp: false }, 'Phone')).toBe(ada.id);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    expect(person(ada.id)!.kept).toBe(0);
+    expect(db.select().from(t.manager).where(eq(t.manager.kidId, ada.id)).all()).toEqual([]);
+    // so an admin who makes them a kid later finds no stale parents
+    db.update(t.person).set({ role: 'kid' }).where(eq(t.person.id, ada.id)).run();
+    expect((await send('p_alex', 'GET', `/people/${ada.id}`)).json().person.managers).toEqual([]);
   });
 
   it('is in the circles named and the ones that take new people, one home at most', async () => {
@@ -143,8 +173,8 @@ describe('"the same person?"', () => {
     it('yes, with an empty new row: one person stays, the kept one, signed in now through the edge', async () => {
       const id = (await newcomer('GET', '/household')).json().me.id as string;
       const r = await robin('POST', '/people/p_ada/join', { accountId: id });
-      expect(r.statusCode, r.body).toBe(200);
-      expect(r.json()).toMatchObject({ id: 'p_ada', name: 'Ada Lovelace', kept: false, birthday: '1948-05-03', managers: [], livesIn: 'Reykjavík' });
+      expect(r.statusCode, r.body).toBe(204);
+      expect((await alex('GET', '/people/p_ada')).json().person).toMatchObject({ id: 'p_ada', name: 'Ada Lovelace', kept: false, birthday: '1948-05-03', managers: [], livesIn: 'Reykjavík' });
       expect(person(id)).toBeUndefined();
       expect(person('p_ada')).toMatchObject({ externalId: 'hl-ada', kept: 0, joinCandidateOf: null });
       // the next request through the edge is the kept person's: one block on Family, their list, no gate
@@ -164,7 +194,7 @@ describe('"the same person?"', () => {
       const own = db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, id)).get()!;
       const w = await newcomer('POST', '/wishes', { personId: id, name: 'A kettle', celebrationId: own.id });
       expect(w.statusCode, w.body).toBe(201);
-      expect((await sam('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(200);
+      expect((await sam('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
       expect(db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, 'p_ada')).all().map((c) => c.id)).toEqual(['c_ada']);
       expect(db.select().from(t.celebration).where(eq(t.celebration.id, own.id)).get()).toBeUndefined();
       const wishes = db.select().from(t.wish).where(eq(t.wish.personId, 'p_ada')).all().sort((a, b) => a.position - b.position);
@@ -193,7 +223,7 @@ describe('"the same person?"', () => {
       expect((await alex('POST', '/people/p_ada/join', { accountId: 'p_alex' })).statusCode).toBe(409);
       // an admin joins any account with a kept person, asked or not
       const r = await alex('POST', '/people/p_ada/join', { accountId: 'p_gone' });
-      expect(r.statusCode, r.body).toBe(200);
+      expect(r.statusCode, r.body).toBe(204);
       expect(person('p_gone')).toBeUndefined();
       expect(person('p_ada')).toMatchObject({ name: 'Pat', kept: 0 });
       // the account asked about is no longer asked about anyone: the kept person has an account now
@@ -209,6 +239,51 @@ describe('"the same person?"', () => {
       db.insert(t.drawParticipant).values([{ id: 'dp_a', drawId: 'd_x', kind: 'person', personId: 'p_ada', createdAt: BEFORE }, { id: 'dp_n', drawId: 'd_x', kind: 'person', personId: id, createdAt: BEFORE }]).run();
       expect((await robin('POST', '/people/p_ada/join', { accountId: id })).json().code).toBe('join_same_draw');
       expect(person(id)).toBeDefined();
+    });
+
+    it('a keeper who no longer sees them once they have an account: the yes still answers 204, and the join went through', async () => {
+      // Ada is only in "Relatives abroad", which Robin is not in: Robin saw her as her keeper, and keeps her no longer
+      // (no circle takes new people, so the account brings none along)
+      db.update(t.circle).set({ autoJoin: 0 }).run();
+      db.delete(t.circleMember).where(and(eq(t.circleMember.personId, 'p_ada'), eq(t.circleMember.circleId, 'family'))).run();
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      const r = await robin('POST', '/people/p_ada/join', { accountId: id });
+      expect(r.statusCode, r.body).toBe(204);
+      expect(r.body).toBe('');
+      expect(person(id)).toBeUndefined();
+      expect(person('p_ada')).toMatchObject({ externalId: 'hl-ada', kept: 0 });
+      expect((await robin('GET', '/people/p_ada')).statusCode).toBe(404);
+      // a second yes is a 404 now, as for anyone they do not see: nothing changes
+      expect((await robin('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(404);
+    });
+
+    it('the veil of a draw the account was in names the person after the join, so its gifts stay unnamed', async () => {
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      // the account was taken out of a drawn draw with Sam and Robin (draws.ts `veil`), and claimed Sam's cookbook
+      db.insert(t.drawVeil).values({ id: 'v_1', drawId: null, peopleJson: JSON.stringify([id, 'p_robin', 'p_sam'].sort()), on: '2099-12-24', revealOn: null, createdAt: BEFORE }).run();
+      db.insert(t.claim).values({ id: 'cl_book', wishId: 'w_sam_book', giverId: id, quantity: 1, state: 'claimed', createdAt: BEFORE, updatedAt: BEFORE }).run();
+      const giver = async () => ((await robin('GET', '/people/p_sam')).json().wishes as { id: string; gift: { claims: { giver: unknown }[] } }[])
+        .find((w) => w.id === 'w_sam_book')!.gift.claims.map((c) => c.giver);
+      expect(await giver()).toEqual([null]);
+      // and a notice still to be made, naming the account among whom it tells and as its subject
+      db.insert(t.pendingNotice).values({ id: 'pn_1', kind: 'new_admin', subjectId: id, day: '2026-11-20', people: JSON.stringify(['p_sam', id]), createdAt: BEFORE, nextAt: '2099-01-01T00:00:00.000Z' }).run();
+      db.insert(t.notice).values({ id: 'n_1', personId: 'p_sam', kind: 'new_admin', subjectId: id, day: '2026-11-20' }).run();
+      expect((await robin('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      expect(db.select().from(t.drawVeil).get()!.peopleJson).toBe(JSON.stringify(['p_ada', 'p_robin', 'p_sam']));
+      expect(unrevealedDraws(db, '2026-12-01').some((d) => d.people.has('p_ada') && d.people.has('p_sam'))).toBe(true);
+      expect(await giver()).toEqual([null]);
+      expect(db.select().from(t.pendingNotice).where(eq(t.pendingNotice.id, 'pn_1')).get()).toMatchObject({ subjectId: 'p_ada', people: JSON.stringify(['p_ada', 'p_sam']) });
+      expect(db.select().from(t.notice).where(eq(t.notice.id, 'n_1')).get()!.subjectId).toBe('p_ada');
+      // no column of either kind is left naming the account
+      expect(JSON.stringify([db.select().from(t.drawVeil).all(), db.select().from(t.pendingNotice).all(), db.select().from(t.notice).all()])).not.toContain(id);
+    });
+
+    it('a circle both were in keeps the steward\'s tick of either', async () => {
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      db.insert(t.circle).values({ id: 'ci_cousins', name: 'Cousins', kind: 'kin', createdAt: BEFORE }).run();
+      db.insert(t.circleMember).values([{ circleId: 'ci_cousins', personId: 'p_ada', steward: 0 }, { circleId: 'ci_cousins', personId: id, steward: 1 }]).run();
+      expect((await robin('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      expect(db.select().from(t.circleMember).where(eq(t.circleMember.circleId, 'ci_cousins')).all()).toEqual([{ circleId: 'ci_cousins', personId: 'p_ada', steward: 1 }]);
     });
 
     it('a kept grown-up is Keepsake\'s there: an admin renames and removes them', async () => {
@@ -229,7 +304,7 @@ describe('"the same person?"', () => {
     const get = (url: string, c = cookie) => built.app.inject({ method: 'GET', url: `/api${url}`, headers: { cookie: c, origin: ORIGIN } });
     expect((await get('/household')).json().me.joining).toBe(true);
     const r = await built.app.inject({ method: 'POST', url: '/api/people/p_ada/join', payload: { accountId: 'p_new' }, headers: { cookie: sessionCookie(db, 'p_robin'), origin: ORIGIN } });
-    expect(r.statusCode, r.body).toBe(200);
+    expect(r.statusCode, r.body).toBe(204);
     expect((await get('/household')).json().me).toMatchObject({ id: 'p_ada', name: 'ada', kept: false });
   });
 });
@@ -247,6 +322,15 @@ describe('joinPeople carries every column that names a person', () => {
     for (const key of Object.keys(JOIN_RULES)) {
       const [table, column] = key.split('.') as [string, string];
       expect((c.prepare('select count(*) n from pragma_table_info(?) where name = ?').get(table, column) as { n: number }).n, key).toBe(1);
+    }
+  });
+
+  it('every column holding a JSON list of ids names a real column', () => {
+    db = household();
+    built = { app: { close: async () => undefined } } as unknown as BuiltApp;
+    for (const key of JOIN_JSON) {
+      const [table, column] = key.split('.') as [string, string];
+      expect((db.$client.prepare('select count(*) n from pragma_table_info(?) where name = ?').get(table, column) as { n: number }).n, key).toBe(1);
     }
   });
 

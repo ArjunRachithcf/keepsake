@@ -18,7 +18,7 @@ import { asDb } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { nameSkeleton } from '../guests/guests';
-import { homeOf, inCircle, seenBy } from './circles';
+import { homeOf, inCircle, seenBy, stewards } from './circles';
 import { addPerson, getPerson, keepersOf, keepsFor, mustGetPerson, setManagers, settleKidWishes, type Person } from './people';
 
 export interface KeptInput { name: string; birthday: string; keeperIds: string[]; circleIds: string[] }
@@ -26,15 +26,18 @@ export interface KeptInput { name: string; birthday: string; keeperIds: string[]
 /**
  * Someone without an account (`POST /people/kept`, both modes), by any grown-up: a grown-up kept by whoever adds them
  * and the keepers named (people the adder sees), with their birthday, in the circles named (an admin: any; anyone
- * else: circles they are in themselves), at most one of them a home, and in the circles that take new people.
+ * else: circles they steward, as on /circles/{id}/members), at most one of them a home, and in the circles that take
+ * new people.
  */
 export function addKept(db: Db, me: Person, i: KeptInput, today: string): Person {
   if (me.role === 'kid') throw new Refused(403, 'kept_by_grown_up');
   const seen = seenBy(db, me);
   if (i.keeperIds.some((m) => !seen.has(m))) throw new Refused(400, 'manager_not_in_household');
   const circles = [...new Set(i.circleIds)].map((id) => db.select().from(t.circle).where(eq(t.circle.id, id)).get());
-  // a circle the adder is not in reads as one that does not exist, as on /circles (ADR 0018)
+  // a circle the adder is not in reads as one that does not exist, as on /circles (ADR 0018); one they are in but do
+  // not steward is theirs to read, not to set (ADR 0018 "Who edits": admins and its stewards set its people)
   if (circles.some((c) => !c || (me.role !== 'admin' && !inCircle(db, me.id, c.id)))) throw new Refused(404, 'no_such_circle');
+  if (me.role !== 'admin' && circles.some((c) => !stewards(db, me, c!.id))) throw new Refused(403, 'circle_admins_stewards');
   const homes = circles.filter((c) => c!.kind === 'home');
   if (homes.length > 1) throw new Refused(409, 'circle_one_home');
   let id = '';
@@ -129,8 +132,9 @@ export type JoinHow =
   | 'own';
 
 /**
- * Every column that names a person, foreign key or not, and how a join carries it. test/kept.test.ts reads every
- * foreign key to `person` from the database and fails when one is missing here, so a new table cannot be forgotten.
+ * Every column that names a person by a foreign key, and the text columns that name one by id without a key, and how
+ * a join carries it. test/kept.test.ts reads every foreign key to `person` from the database and fails when one is
+ * missing here, so a new table cannot be forgotten. Columns holding a JSON list of ids are in `JOIN_JSON`.
  */
 export const JOIN_RULES: Record<string, JoinHow> = {
   // a kid's parents, or a kept person's keepers: the kept row's stay, the account's join them (`own`: none is the
@@ -189,7 +193,31 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   // history follows the person (no foreign key: `subject_id` names other things too, never by a person's id)
   'audit.actor_id': 'move',
   'audit.subject_id': 'move',
+  // a notice about the account (`new_admin`, `same_person`), made or still to be made: about the person now (no
+  // foreign key, as for audit: a subject is a person, a wish, an audit row… by its own id)
+  'notice.subject_id': 'move',
+  'pending_notice.subject_id': 'move',
 };
+
+/**
+ * The columns holding a JSON list of person ids (no foreign key can say so): the account's id becomes the kept one's,
+ * once, in order. A draw's veil (draws.ts `veil`) keeps the gifts its people made each other unnamed; a notice still to
+ * be made (`pending_notice.people`) names whom it tells. test/kept.test.ts checks each names a real column.
+ */
+export const JOIN_JSON = ['draw_veil.people_json', 'pending_notice.people'] as const;
+
+/** One column of JOIN_JSON carried. The names are ours, never input. */
+function carryJson(db: Db, table: string, column: string, keptId: string, accountId: string): void {
+  const tbl = sql.identifier(table);
+  const col = sql.identifier(column);
+  const rows = db.all<{ id: number; v: string }>(sql`SELECT rowid AS id, ${col} AS v FROM ${tbl} WHERE instr(${col}, ${JSON.stringify(accountId)}) > 0`);
+  for (const r of rows) {
+    const ids = JSON.parse(r.v) as string[];
+    if (!ids.includes(accountId)) continue;
+    const next = [...new Set(ids.map((x) => (x === accountId ? keptId : x)))].sort();
+    db.run(sql`UPDATE ${tbl} SET ${col} = ${JSON.stringify(next)} WHERE rowid = ${r.id}`);
+  }
+}
 
 /** One column of JOIN_RULES carried (`move`, `merge`, `keptFirst`). The names are ours, never input. */
 function carry(db: Db, table: string, column: string, how: Exclude<JoinHow, 'own'>, keptId: string, accountId: string): void {
@@ -248,6 +276,9 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
       const homes = tx.select({ id: t.circle.id }).from(t.circle).where(eq(t.circle.kind, 'home'));
       tx.delete(t.circleMember).where(and(eq(t.circleMember.personId, a.id), inArray(t.circleMember.circleId, homes))).run();
     }
+    // a circle both are in: the kept row's stays, a steward when either was one
+    tx.run(sql`UPDATE circle_member SET steward = 1 WHERE person_id = ${k.id} AND steward = 0
+      AND circle_id IN (SELECT circle_id FROM circle_member WHERE person_id = ${a.id} AND steward = 1)`);
     carry(tx, 'circle_member', 'person_id', 'merge', k.id, a.id);
     // the birthday: the kept row's, the account's wishes for its own moving to it; else the account's becomes theirs
     const kb = birthdayOf(tx, k.id);
@@ -277,6 +308,10 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
       if (how === 'own') continue;
       const [table, column] = key.split('.') as [string, string];
       carry(tx, table, column, how, k.id, a.id);
+    }
+    for (const key of JOIN_JSON) {
+      const [table, column] = key.split('.') as [string, string];
+      carryJson(tx, table, column, k.id, a.id);
     }
 
     // a grown-up with an account keeps no keepers; a kid who has become one lists the wishes that waited for a parent

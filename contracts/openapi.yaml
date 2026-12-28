@@ -444,11 +444,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/JoinInput' }
       responses:
-        '200':
-          description: 'Joined: the person, signed in now as the account was (same id as the kept person)'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Person' }
+        '204': { description: 'Joined: one person now, with the kept person''s id, signed in as the account was. Nothing is sent back: a keeper of a grown-up keeps them no longer, and may not see them any more' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2824,7 +2820,7 @@ components:
           maxItems: 20
           items: { $ref: '#/components/schemas/Id' }
         circleIds:
-          description: 'Circles they are in besides those that take new people: an admin any, anyone else circles they are in; one home at most'
+          description: 'Circles they are in besides those that take new people: an admin any, anyone else circles they steward (a circle they are not in is 404, one they are in but do not steward 403); one home at most'
           type: array
           maxItems: 20
           items: { $ref: '#/components/schemas/Id' }

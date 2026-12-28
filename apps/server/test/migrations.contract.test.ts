@@ -428,15 +428,17 @@ describe('migrations', () => {
     }
   });
 
-  it('0025 (kept_people) marks the kids who could not sign in as kept, and nobody else; nobody is asked about anyone; removing the kept person clears the question', () => {
+  it('0025 (kept_people) marks the kids who never signed in as kept, and nobody else; nobody is asked about anyone; removing the kept person clears the question', () => {
     const { file, cleanup } = head(24);
     try {
       const c = openDb(file).$client;
       seedChildren(c);
-      // a second kid who signs in (a passkey) and one the edge brings: neither is kept
+      // a second kid who signs in (a passkey), one the edge brings, and one who signed in and whose passkeys a reset
+      // removed (seen, no passkey now): none is kept
       const at = '2026-11-01T10:00:00.000Z';
-      c.prepare("insert into person (id, name, role, created_at) values ('k2','D','kid',?),('k3','E','kid',?)").run(at, at);
+      c.prepare("insert into person (id, name, role, created_at) values ('k2','D','kid',?),('k3','E','kid',?),('k4','F','kid',?)").run(at, at, at);
       c.prepare("update person set external_id = 'edge-e' where id = 'k3'").run();
+      c.prepare("update person set last_seen_at = ? where id = 'k4'").run(at);
       c.prepare("insert into passkey (id, person_id, public_key, label, created_at) values ('pk-k2','k2',x'01','Phone',?)").run(at);
       const before = everyRow(c);
       c.close();
@@ -444,7 +446,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       expect(now.prepare('select id, kept, join_candidate_of from person order by id').all()).toEqual([
         { id: 'k1', kept: 1, join_candidate_of: null }, { id: 'k2', kept: 0, join_candidate_of: null }, { id: 'k3', kept: 0, join_candidate_of: null },
-        { id: 'p1', kept: 0, join_candidate_of: null }, { id: 'p2', kept: 0, join_candidate_of: null },
+        { id: 'k4', kept: 0, join_candidate_of: null }, { id: 'p1', kept: 0, join_candidate_of: null }, { id: 'p2', kept: 0, join_candidate_of: null },
       ]);
       expect(everyRow(now, SINCE_0025)).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);

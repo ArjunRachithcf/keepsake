@@ -11,7 +11,7 @@ import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, isOwnBirthday, Large, nameFor, type Tone } from '../blocks';
 import { ago, eitherOf, listOf, since } from '../format';
-import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
+import { decidersOf, keptOrKid, parentNames, useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
@@ -99,7 +99,8 @@ export function Person({ id }: { id: string }) {
   // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
   // to a reader who is no admin, a kid with no parent they see names nobody (`unnamed`, slice 4.2): their parents may
   // be in a circle the reader is not in, so the page says nothing of who keeps the list, and Ask is still offered
-  const deciders = p.role === 'kid' ? decidersOf(p, household.people, me) : undefined;
+  // so do a kept grown-up's (slice 4.5): their keepers answer, never the person, who has no account
+  const deciders = keptOrKid(p) ? decidersOf(p, household.people, me) : undefined;
   const kidAnswers = deciders?.who;
   // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then
   const canAsk = Boolean(page.questions) && !page.keeps && (kidAnswers !== 'anyone' || Boolean(deciders?.unnamed));

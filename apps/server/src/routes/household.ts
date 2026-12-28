@@ -78,11 +78,11 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.view(r).person(id);
   });
 
-  // "The same person?" (slice 4.5): yes joins the account with the kept person, no clears the question.
+  // "The same person?" (slice 4.5): yes joins the account with the kept person, no clears the question. Yes answers
+  // nothing: a keeper of a grown-up keeps them no longer once they have an account, and may not see them any more.
   api.post('/people/:personId/join', (r) => {
     const account = id(object(r.body, ['accountId']), 'accountId', { required: true })!;
     data.people.join(r, r.params.personId, account);
-    return data.view(r).person(r.params.personId);
   });
 
   api.delete('/people/:personId/join/:accountId', (r) => {

@@ -6,7 +6,7 @@ import { OVER_BUDGET } from '@keepsake/contracts';
 import { api, message, type Celebration, type Draw, type LinkPreview, type Person, type Wish, type WishInput, type WishPatch } from './api';
 import { currencyName, currencyOf, eitherOf, host, isBigAmount, parseMoney, shortMoney, toMoneyText, withoutMark } from './format';
 import { CurrencyList } from './currency-pick';
-import { decidersOf, useHousehold, type Who } from './household';
+import { decidersOf, keptOrKid, useHousehold, type Who } from './household';
 import { isOwnDayOf } from './blocks';
 import { Icon, PopStar } from './icons';
 import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
@@ -41,17 +41,19 @@ function useShopPage(link: string | null, on: boolean): Read | null {
 /**
  * What a new wish's toast says, and where its See goes: where it went (your list for that celebration or for any time,
  * a kid's list you keep), or, for a suggestion, who says yes or no: the person, or for a kid their parents (the admins
- * while a kid has none: a kid's own yes still waits for one of them), never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
+ * while a kid has none: a kid's own yes still waits for one of them), for a kept grown-up their keepers (slice 4.5),
+ * never the one who suggested it. Null for a kid's own wish, which waits for a grown-up (its
  * toast comes with slice 5.1).
  */
 export function addedNote({ personId, me, owner, keeps, forId, forName, people, who }: {
-  personId: string; me: Pick<Person, 'id' | 'role'>; owner: Pick<Person, 'role' | 'managers'> | undefined; keeps: boolean;
+  personId: string; me: Pick<Person, 'id' | 'role'>; owner: Pick<Person, 'role' | 'managers'> & Partial<Pick<Person, 'kept'>> | undefined; keeps: boolean;
   forId: string; forName: string; people: Pick<Person, 'id' | 'role'>[]; who: (id: string) => Who;
 }): { text: string; to?: string } | null {
   const mine = personId === me.id;
   if (!keeps) {
-    // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it
-    const deciders = owner?.role === 'kid' ? decidersOf(owner, people, me).ids : [personId];
+    // a kid's yes alone does not list it (it then waits for a parent): for a kid, the ones whose yes or no settles it;
+    // someone without an account says nothing, their keepers do
+    const deciders = owner && keptOrKid(owner) ? decidersOf(owner, people, me).ids : [personId];
     const names = deciders.filter((x) => x !== me.id).map((x) => who(x).name);
     // nobody to name (a household with no admin, or only kids chosen as parents): a sentence that names no one, as the
     // line above the form says it
@@ -66,11 +68,12 @@ export function addedNote({ personId, me, owner, keeps, forId, forName, people, 
 /**
  * The line above a suggestion: who says yes before it is on the list. A grown-up says yes or no to their own; for a kid
  * it is one of their parents, or of the admins while they have none, named (slice 1.3): the kid's own yes still waits
- * for one of them. The one suggesting is never among them (they would keep the list, and add instead).
+ * for one of them; for a kept grown-up one of their keepers (slice 4.5). The one suggesting is never among them (they
+ * would keep the list, and add instead).
  */
-export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undefined, personId: string, people: Pick<Person, 'id' | 'role'>[], meId: string, who: (id: string) => Who, viewer?: Pick<Person, 'role'>): string {
+export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> & Partial<Pick<Person, 'kept'>> | undefined, personId: string, people: Pick<Person, 'id' | 'role'>[], meId: string, who: (id: string) => Who, viewer?: Pick<Person, 'role'>): string {
   const kid = who(personId).name;
-  if (owner?.role !== 'kid') return t('suggest.about', { name: kid });
+  if (!keptOrKid(owner)) return t('suggest.about', { name: kid });
   // `viewer`: a kid with no parent the reader sees names no one to a reader who is no admin (`decidersOf`, slice 4.2)
   const d = decidersOf(owner, people, viewer);
   const names = d.ids.filter((x) => x !== meId).map((x) => who(x).name);
@@ -189,7 +192,8 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const forName = forOptions.find((o) => o.id === forId)?.label ?? t('person.anyTime');
   const owner = person(personId);
   const mine = personId === me.id;
-  const keeps = mine || (owner?.role === 'kid' && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
+  // a kid's parent, or a kept grown-up's keeper (slice 4.5): the admins while none is set, as the server's `keepsFor`
+  const keeps = mine || (keptOrKid(owner) && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
   const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who, me)
     : !wish && mine && me.role === 'kid' ? t('wishForm.kidFirst') : null;
 

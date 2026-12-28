@@ -2119,7 +2119,7 @@ export interface components {
             birthday: string;
             /** @description Other grown-ups who keep them too, people the caller sees (the caller always does) */
             keeperIds?: components["schemas"]["Id"][];
-            /** @description Circles they are in besides those that take new people: an admin any, anyone else circles they are in; one home at most */
+            /** @description Circles they are in besides those that take new people: an admin any, anyone else circles they steward (a circle they are not in is 404, one they are in but do not steward 403); one home at most */
             circleIds?: components["schemas"]["Id"][];
             /** @description true: the name is like someone else's (409 without it), and that is meant */
             confirmName?: boolean;
@@ -3901,14 +3901,12 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Joined: the person, signed in now as the account was (same id as the kept person) */
-            200: {
+            /** @description Joined: one person now, with the kept person's id, signed in as the account was. Nothing is sent back: a keeper of a grown-up keeps them no longer, and may not see them any more */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Person"];
-                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

@@ -60,8 +60,18 @@ export function inAnotherHome(ids: readonly string[], circleId: string | null, h
   return h.people.filter((p) => ids.includes(p.id) && elsewhere.has(p.id));
 }
 
-/** Whether someone is a parent of a kid the reader sees: in no circle, they still see that kid (`sees`: you keep them). */
-export const keepsKids = (personId: string, h: Pick<Household, 'people'>): boolean => h.people.some((k) => k.role === 'kid' && k.managers.includes(personId));
+/**
+ * Whom someone keeps among the people the reader sees: in no circle, they still see them (`sees`: you keep them).
+ * `kept` when one of them is a grown-up without an account (slice 4.5: "the people whose lists they keep"), `yes`
+ * when they are all kids ("the kids they look after"), `no` when they keep nobody.
+ */
+export const keepsWhom = (personId: string, h: Pick<Household, 'people'>): 'yes' | 'kept' | 'no' => {
+  const kept = h.people.filter((k) => (k.role === 'kid' || k.kept) && k.managers.includes(personId));
+  return kept.some((k) => k.role !== 'kid') ? 'kept' : kept.length ? 'yes' : 'no';
+};
+
+/** Of several people's `keepsWhom`, what one sentence about them all says: the people they keep, if any keeps a grown-up. */
+const keepsAny = (all: ('yes' | 'kept' | 'no')[]): 'yes' | 'kept' | 'no' => (all.includes('kept') ? 'kept' : all.includes('yes') ? 'yes' : 'no');
 
 /** The line under a circle's name: what kind, where, how many, whether new people join, who keeps it. */
 export function circleLine(c: Circle, h: Pick<Household, 'me' | 'people'>): string {
@@ -290,7 +300,7 @@ export function CirclesSection() {
         ))}
         <AddRow label={t('circles.new')} onClick={() => setEditing({ circle: null })} />
       </ul>
-      {alone.length > 0 && <p className="group-foot ks-unplaced">{t('circles.unplaced', { n: alone.length, names: listOf(alone.map((p) => p.name)), kids: alone.some((p) => keepsKids(p.id, household)) ? 'yes' : 'no' })}</p>}
+      {alone.length > 0 && <p className="group-foot ks-unplaced">{t('circles.unplaced', { n: alone.length, names: listOf(alone.map((p) => p.name)), kids: keepsAny(alone.map((p) => keepsWhom(p.id, household))) })}</p>}
       <CircleSheet open={editing !== null} circle={editing?.circle ?? null} start={editing?.start} onClose={() => setEditing(null)} />
     </>
   );
@@ -391,14 +401,14 @@ export function ParcelGroup({ person }: { person: Pick<Person, 'id' | 'name'> })
 
 /**
  * Whom someone sees (ADR 0018 `sees`), from an admin's household, which holds every circle whole: everyone, for an
- * admin; otherwise whoever shares a circle with them and the kids they keep (a kid they are a parent of; a kid keeps no
- * one). The people of a celebration they share and nothing else are left out: that grant is narrower (one
+ * admin; otherwise whoever shares a circle with them and the people they keep (a kid they are a parent of, a grown-up
+ * without an account whose list they keep, slice 4.5; a kid keeps no one). The people of a celebration they share and nothing else are left out: that grant is narrower (one
  * celebration's wishes, near its day) and is said in words beside it.
  */
 export function seenByPerson(p: Pick<Person, 'id' | 'role'>, h: Pick<Household, 'people' | 'circles'>): Person[] | 'everyone' {
   if (p.role === 'admin') return 'everyone';
   const together = new Set(circlesOf(h).filter((c) => c.members.some((m) => m.personId === p.id)).flatMap((c) => c.members.map((m) => m.personId)));
-  const keeps = (x: Person) => p.role !== 'kid' && x.role === 'kid' && x.managers.includes(p.id);
+  const keeps = (x: Person) => p.role !== 'kid' && (x.role === 'kid' || x.kept) && x.managers.includes(p.id);
   return h.people.filter((x) => x.id !== p.id && (together.has(x.id) || keeps(x)));
 }
 

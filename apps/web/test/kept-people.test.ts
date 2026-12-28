@@ -11,6 +11,9 @@ import { needsBirthday } from '../src/birthday';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
 import { noticeText } from '../src/notify';
+import { seenByPerson, keepsWhom } from '../src/circles';
+import { Nav } from '../src/router';
+import { addedNote, suggestionAbout, WishForm } from '../src/wish-form';
 import { Family } from '../src/pages/Family';
 import { personSummary } from '../src/pages/HouseholdPage';
 import { Person } from '../src/pages/Person';
@@ -90,12 +93,14 @@ describe('someone without an account, from "Add someone"', () => {
     expect(reloads).toBe(1);
   });
 
-  it('a grown-up who is no admin offers only circles they are in', async () => {
-    await show(household(robin), h(Family));
+  it('a grown-up who is no admin offers only circles they steward, not those they are merely in', async () => {
+    const cousins = { ...abroad, id: 'ci_cousins', name: 'Cousins', members: [{ personId: 'p_robin', steward: false }] };
+    const walkers = { ...abroad, id: 'ci_walkers', name: 'Walkers', members: [{ personId: 'p_robin', steward: true }] };
+    await show(household(robin, { circles: [family, abroad, cousins, walkers] }), h(Family));
     await click([...document.querySelectorAll('.ks-family-more button.row')].find((b) => b.textContent?.includes('Add someone')));
     await click(document.querySelector('.ks-someone button.is-kept'));
     await wait(450);
-    expect([...sheet('Someone without an account').querySelectorAll('.ks-child-yes label')].map((l) => plain(l.textContent))).toEqual(['You', 'Anne', 'Ada Lovelace']);
+    expect([...sheet('Someone without an account').querySelectorAll('.ks-child-yes label')].map((l) => plain(l.textContent))).toEqual(['You', 'Anne', 'Ada Lovelace', 'Walkers']);
   });
 });
 
@@ -127,6 +132,48 @@ describe('a kept person\'s page', () => {
     expect(reloads).toBe(1);
   });
 
+  it('a keeper who no longer sees them after the yes goes back to Family, with no error', async () => {
+    routes['/people/p_gran'] = page({ samePerson: [{ id: 'p_new', name: 'Ada Lovelace' }] });
+    const gone = { joined: false };
+    const stub = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST' && url.endsWith('/join')) gone.joined = true;
+      if (gone.joined && (init?.method ?? 'GET') === 'GET' && url.replace(/\?.*$/, '').endsWith('/people/p_gran')) {
+        return { status: 404, ok: false, type: 'basic', json: async () => ({ code: 'no_such_person', message: 'no such person' }) };
+      }
+      return stub(url, init);
+    });
+    const went: string[] = [];
+    act(() => root.render(h(Nav.Provider, { value: (to: string) => went.push(to) }, h(HouseholdContext.Provider, { value: { household: household(robin), reload: async () => { reloads++; } } },
+      h(ConfirmHost, null, h(AddingProvider, null, h(Person, { id: 'p_gran' })))))));
+    await wait(30);
+    await click([...document.querySelectorAll('.ks-same button')].find((b) => b.textContent === 'Yes, the same'));
+    await wait(20);
+    await click([...document.querySelectorAll('dialog[open] button.btn-primary')].find((b) => b.textContent === 'Make them one'));
+    await wait(30);
+    expect(went).toEqual(['/family']);
+    expect(reloads).toBe(1);
+    expect(document.querySelector('.ks-body .notice-error, [role="alert"]')?.textContent ?? '').not.toContain('no such person');
+    expect(plain(document.body.textContent)).not.toContain('no such person');
+  });
+
+  it('each Yes and No says which account it answers about', async () => {
+    routes['/people/p_gran'] = page({ samePerson: [{ id: 'p_new', name: 'Ada Lovelace' }, { id: 'p_other', name: 'Ada King' }] });
+    await show(household(robin), h(Person, { id: 'p_gran' }));
+    const described = [...document.querySelectorAll('.ks-same button')].map((b) => [b.textContent, plain(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent)]);
+    expect(described).toEqual([
+      ['Yes, the same', 'Ada Lovelace joined with this name. Are they Ada?'], ['No, someone else', 'Ada Lovelace joined with this name. Are they Ada?'],
+      ['Yes, the same', 'Ada King joined with this name. Are they Ada?'], ['No, someone else', 'Ada King joined with this name. Are they Ada?'],
+    ]);
+  });
+
+  it('to someone who does not keep them, their keepers answer questions, never the person', async () => {
+    routes['/people/p_gran'] = page({ keeps: false, questions: [] });
+    const text = await show(household(anne), h(Person, { id: 'p_gran' }));
+    expect(text).toContain('The one who keeps Ada’s list answers for Ada');
+    expect(text).not.toContain('Ada’s parent');
+  });
+
   it('an admin joins them by hand with someone who has an account', async () => {
     routes['/people/p_gran'] = page({ keeps: false });
     await show(household(anne), h(Person, { id: 'p_gran' }));
@@ -154,6 +201,43 @@ describe('around it', () => {
   it('Family settings names who keeps a kept grown-up', () => {
     expect(personSummary(gran as never, household(anne))).toBe('Grown-up · no account · Kept by Robin · birthday 3 May');
     expect(personSummary({ ...gran, managers: [] } as never, household(robin))).toBe('Grown-up · no account · Kept by the admins · birthday 3 May');
+  });
+
+  it('the news says "a keeper of" for a kept grown-up, and "a parent of" for a kid', () => {
+    const n = { id: 'n1', kind: 'parent_made', on: '2026-11-26', read: false, celebration: null, question: null, guest: null, opensAt: null,
+      person: { id: 'p_gran', name: 'Ada' }, by: { id: 'p_anne', name: 'Anne' } } as Notice;
+    expect(noticeText(n, () => false, () => false, (id) => id === 'p_gran')!.text).toBe('Anne made you a keeper of Ada’s list: you add their wishes and birthday, and answer questions for them');
+    expect(noticeText(n, () => false, () => true)!.text).toBe('Anne made you a parent of Ada: you say yes before a wish joins Ada’s list');
+  });
+
+  it('a suggestion for a kept grown-up names their keepers, never the person; their keeper adds', () => {
+    const who = (id: string) => ({ ...everyone.find((p) => p.id === id)!, me: false }) as never;
+    const people = everyone;
+    expect(suggestionAbout(gran, 'p_gran', people, 'p_anne', who, anne)).toBe('A suggestion: the one who keeps Ada’s list, Robin, says yes before it joins Ada’s list.');
+    expect(addedNote({ personId: 'p_gran', me: anne, owner: gran, keeps: false, forId: '', forName: '', people, who })!.text).toBe('Suggested. Robin says yes or no.');
+    // kept by nobody yet: the admins keep them
+    const nobody = { ...gran, managers: [] };
+    expect(suggestionAbout(nobody, 'p_gran', people, 'p_robin', who, anne)).toBe('A suggestion: the admin, Anne, says yes before it joins Ada’s list.');
+    // someone with an account says yes to their own
+    expect(suggestionAbout(newcomer, 'p_new', people, 'p_anne', who, anne)).toBe('A suggestion: Ada Lovelace says yes or no before it is on their list.');
+  });
+
+  it('the wish form: their keeper adds at once; anyone else suggests, and reads that the keepers say yes', async () => {
+    await show(household(robin), h(WishForm, { personId: 'p_gran', celebrations: [], onDone: () => undefined }));
+    expect(document.querySelector('.ks-step-sub')?.textContent ?? '').not.toContain('A suggestion');
+    expect(plain(document.body.textContent)).not.toContain('Suggest it');
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await show(household(anne), h(WishForm, { personId: 'p_gran', celebrations: [], onDone: () => undefined }));
+    expect(document.querySelector('.ks-step-sub')!.textContent).toBe('A suggestion: the one who keeps Ada’s list, Robin, says yes before it joins Ada’s list.');
+  });
+
+  it('"What {name} sees" counts the people they keep, and an unplaced keeper sees them', () => {
+    const lone = { ...robin, circles: [] };
+    const hh = household(anne, { people: [anne, lone, gran, newcomer], circles: [{ ...abroad, members: [{ personId: 'p_anne', steward: false }, { personId: 'p_new', steward: false }] }] });
+    expect((seenByPerson(lone, hh) as P[]).map((p) => p.name)).toEqual(['Ada']);
+    expect(keepsWhom('p_robin', hh)).toBe('kept');
+    expect(keepsWhom('p_new', hh)).toBe('no');
   });
 
   it('the news asks, and leads to the kept person\'s page', () => {

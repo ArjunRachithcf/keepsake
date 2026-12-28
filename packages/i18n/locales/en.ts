@@ -80,7 +80,7 @@ const messages = {
   // parent or parents (the kid's), admin or admins (none chosen), so a sentence never says "one of" a single person;
   // {names} is their names ("Anne or Léo"); {when} is the morning batch's day and time ("25 Dec at 08:00")
   'suggest.about': 'A suggestion: {name} says yes or no before it is on their list.',
-  'suggest.aboutKid': 'A suggestion: {who, select, parent {{kid}’s parent, {names}, says} admin {the admin, {names}, says} admins {one of the admins ({names}) says} other {one of {kid}’s parents ({names}) says}} yes before it joins {kid}’s list.',
+  'suggest.aboutKid': 'A suggestion: {who, select, parent {{kid}’s parent, {names}, says} admin {the admin, {names}, says} admins {one of the admins ({names}) says} keeper {the one who keeps {kid}’s list, {names}, says} keepers {one of those who keep {kid}’s list ({names}) says} other {one of {kid}’s parents ({names}) says}} yes before it joins {kid}’s list.',
   // nobody to name (a household with no admin, say)
   'suggest.aboutKidAnyone': 'A suggestion: a grown-up who looks after {kid}’s list says yes before it joins it.',
   // on My wishes, above the suggestions for the reader: a kid's yes is not the last one
@@ -88,14 +88,14 @@ const messages = {
   'suggested.foot@kid': 'Say yes, and a grown-up who looks after your list says yes too. Then it joins your list.',
   // the Ask sheet (questions.tsx); a kid's question reaches the kid's parents, who answer it, and the kid never sees it
   'ask.sentSub': '{name} gets it {when}, with the morning’s other questions. You’ll see the answer on {name}’s page.',
-  'ask.sentSubKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} other {{kid}’s parents get it}} {when}, with the morning’s other questions. You’ll see the answer on {kid}’s page.',
+  'ask.sentSubKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} keeper {The one who keeps {kid}’s list gets it} keepers {Those who keep {kid}’s list get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions. You’ll see the answer on {kid}’s page.',
   'ask.anonymous': '{name} never learns it was you. Nobody else does either.',
-  'ask.anonymousKid': 'Nobody learns it was you, {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} other {{kid}’s parents}} included.',
+  'ask.anonymousKid': 'Nobody learns it was you, {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} keeper {the one who keeps {kid}’s list} keepers {those who keep {kid}’s list} other {{kid}’s parents}} included.',
   'ask.oneAnswer': 'No chat: everyone giving to {name} sees it.',
-  'ask.oneAnswerKid': 'No chat: {who, select, parent {{kid}’s parent answers} admin {the admin answers} admins {the admins answer} anyone {a grown-up who looks after {kid}’s list answers} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees it.',
+  'ask.oneAnswerKid': 'No chat: {who, select, parent {{kid}’s parent answers} admin {the admin answers} admins {the admins answer} anyone {a grown-up who looks after {kid}’s list answers} keeper {the one who keeps {kid}’s list answers} keepers {those who keep {kid}’s list answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees it.',
   // a question as a giver sees it on a person's page: waiting, or turned down
   'question.reaches': 'Gets it {when}, with the morning’s other questions',
-  'question.reachesKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
+  'question.reachesKid': '{who, select, parent {{kid}’s parent gets it} admin {The admin gets it} admins {The admins get it} anyone {A grown-up who looks after {kid}’s list gets it} keeper {The one who keeps {kid}’s list gets it} keepers {Those who keep {kid}’s list get it} other {{kid}’s parents get it}} {when}, with the morning’s other questions',
   // the asker's own question, waiting for the morning batch; {when} is "25 Dec at 08:00", or both clocks
   'question.arrives': 'Arrives {when}, with the morning’s other questions',
   // a guest's list (Guest.tsx): a question waiting for the morning batch, and the list's foot; {time} is the batch's
@@ -103,13 +103,13 @@ const messages = {
   'question.reachesName': '{name} gets it {when}',
   'question.guestFoot': 'Anonymous: {name} never learns who asked. Questions arrive with the next morning’s batch at {time}.',
   'question.declined': 'They’d rather not say',
-  'question.declinedKid': '{who, select, parent {{kid}’s parent would} admin {The admin would} admins {The admins would} anyone {A grown-up who looks after {kid}’s list would} other {{kid}’s parents would}} rather not say',
+  'question.declinedKid': '{who, select, parent {{kid}’s parent would} admin {The admin would} admins {The admins would} anyone {A grown-up who looks after {kid}’s list would} keeper {The one who keeps {kid}’s list would} keepers {Those who keep {kid}’s list would} other {{kid}’s parents would}} rather not say',
   'question.foot': 'Asked anonymously: nobody learns who asked, {name} included. Everyone giving to {name} sees the answers.',
-  'question.footKid': 'Asked anonymously: nobody learns who asked. {who, select, parent {{kid}’s parent answers} admin {The admin answers} admins {The admins answer} anyone {A grown-up who looks after {kid}’s list answers} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees the answers.',
+  'question.footKid': 'Asked anonymously: nobody learns who asked. {who, select, parent {{kid}’s parent answers} admin {The admin answers} admins {The admins answer} anyone {A grown-up who looks after {kid}’s list answers} keeper {The one who keeps {kid}’s list answers} keepers {Those who keep {kid}’s list answer} other {{kid}’s parents answer}} for {kid}, and everyone giving to {kid} sees the answers.',
   // the same, for one who answers for the kid; {names}: the others who do too ("Robin"), when {others} is some
   'question.footKeeper': 'Asked anonymously: nobody learns who asked, you included. {others, select, none {You answer} other {You or {names} answer}} for {kid}, and everyone giving to {kid} sees the answers.',
   'question.takeBackBody': '“{question}” never reaches {name}.',
-  'question.takeBackBodyKid': '“{question}” never reaches {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} other {{kid}’s parents}}.',
+  'question.takeBackBodyKid': '“{question}” never reaches {who, select, parent {{kid}’s parent} admin {the admin} admins {the admins} anyone {a grown-up who looks after {kid}’s list} keeper {the one who keeps {kid}’s list} keepers {those who keep {kid}’s list} other {{kid}’s parents}}.',
   // the questions waiting on My wishes: one's own, and those for the kids one answers for, perhaps beside another parent
   // ({kids}: "Ada" or "Ada and Tom"; {count}: one or several kids; {all}: the reader with them, "you, Ada and Tom")
   'question.homeFoot': 'Someone giving to you asked. You never learn who, and nobody else does. Everyone giving to you sees your answer.',
@@ -344,6 +344,12 @@ const messages = {
   'refusal.join_same_draw': 'Both are in one draw: take one of them out of it first.',
   'refusal.join_not_asked': 'Nobody asked about them any more: read the page again.',
   'refusal.kept_not_admin': 'Someone without an account cannot be an admin.',
+  'refusal.kept_by_grown_up': 'Only a grown-up adds someone without an account.',
+  'refusal.keeper_kept': 'Someone without an account cannot keep anyone’s list.',
+  'refusal.join_not_kept': 'They have an account already: only someone without one is joined with an account.',
+  'refusal.join_account': 'Choose someone who has an account, and not the person themselves.',
+  'refusal.join_yourself': 'You cannot join your own account with someone.',
+  'refusal.join_admins_keepers': 'Only an admin, or someone who keeps their list, answers this.',
   'refusal.taken': 'Someone is getting it already.',
   'refusal.over_target': 'Your share is at most what the gift costs.',
   'refusal.share_changes_today': 'You changed your share 3 times today. You can change it again tomorrow.',
@@ -652,7 +658,7 @@ const messages = {
 
   // the tag on a kid's wish waiting for a yes (wish.tsx, slice 1.3): whom it waits for, one of the kid's parents, an
   // admin while the kid has none, or a grown-up when nobody can be named (a household with no admin)
-  'wish.waiting': '{who, select, admin {Waiting for an admin} admins {Waiting for an admin} anyone {Waiting for a grown-up} other {Waiting for a parent}}',
+  'wish.waiting': '{who, select, admin {Waiting for an admin} admins {Waiting for an admin} anyone {Waiting for a grown-up} keeper {Waiting for whoever keeps the list} keepers {Waiting for whoever keeps the list} other {Waiting for a parent}}',
   // the list a wish is for, when it is for a celebration this page was not sent (an any-time wish reads person.anyTime)
   'wish.forUnknown': 'A celebration',
 
@@ -707,6 +713,7 @@ const messages = {
   'parents.dropYes': 'Take off',
   'parents.no': 'Not now',
   'notice.parentMade': '{by} made you a parent of {kid}: you say yes before a wish joins {kid}’s list',
+  'notice.keeperMade': '{by} made you a keeper of {name}’s list: you add their wishes and birthday, and answer questions for them',
   'toast.saved': 'Saved.',
 
   // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows. Changing it
@@ -1693,13 +1700,13 @@ const messages = {
   'same.ask': '{account} joined with this name. Are they {name}?',
   'same.yes': 'Yes, the same',
   'same.no': 'No, someone else',
-  'same.foot': 'Yes makes them one: {name}’s birthday, wishes and circles stay, and they sign in as {name} from then on.',
+  'same.foot': 'Yes makes them one: {name}’s birthday, wishes and circles stay, and they reach them with their own account from then on.',
   'same.byHand': 'Join {name} with someone who has an account',
   'same.joinTitle': 'Make {account} and {name} one?',
-  'same.joinBody': '{name}’s birthday, wishes and circles stay; {account}’s wishes join the list, and {account} signs in as {name} from now on. This cannot be undone.',
+  'same.joinBody': '{name}’s birthday, wishes and circles stay; {account}’s wishes join the list, and {account} reaches it with their account from now on, under the name {account}. This cannot be undone.',
   'same.joinYes': 'Make them one',
   'same.notNow': 'Not now',
-  'same.joined': '{name} has an account now.',
+  'same.joined': '{account} and {name} are one now.',
   'same.apart': '{account} and {name} stay apart.',
   'same.pickTitle': 'Who is {name}?',
   'same.pickHint': 'Choose the account that is {name}. Its wishes join {name}’s list.',
@@ -1986,7 +1993,7 @@ const messages = {
   'circles.joins': 'New people join',
   'circles.keptBy': 'Kept by {names}',
   'circles.new': 'New circle',
-  'circles.unplaced': '{kids, select, yes {In no circle: {names}. Until you place them, they see only themselves and the kids they look after.} other {{n, plural, one {In no circle: {names}. Until you place them, they see only themselves.} other {In no circle: {names}. Until you place them, they see only themselves.}}}}',
+  'circles.unplaced': '{kids, select, kept {In no circle: {names}. Until you place them, they see only themselves and the people whose lists they keep.} yes {In no circle: {names}. Until you place them, they see only themselves and the kids they look after.} other {{n, plural, one {In no circle: {names}. Until you place them, they see only themselves.} other {In no circle: {names}. Until you place them, they see only themselves.}}}}',
   'circles.offerTitle': 'Make a home for the people who live with you?',
   'circles.offerBody': 'A home says where its people live and where parcels for them go. Nobody sees more or less while everyone still shares a circle.',
   'circles.offerYes': 'Make a home',
@@ -2019,7 +2026,7 @@ const messages = {
   'circles.removeYes': 'Remove',
   'circles.removeNo': 'Keep it',
   'toast.circleRemoved': '“{name}” removed.',
-  'settings.noCircle': '{kids, select, yes {In no circle, so {name} sees only themselves and the kids they look after} other {In no circle, so {name} sees only themselves}}',
+  'settings.noCircle': '{kids, select, kept {In no circle, so {name} sees only themselves and the people whose lists they keep} yes {In no circle, so {name} sees only themselves and the kids they look after} other {In no circle, so {name} sees only themselves}}',
   'family.chipsLabel': 'Show one circle',
   'family.chipAll': 'All',
   'family.blocksOf': 'The family: {name}',

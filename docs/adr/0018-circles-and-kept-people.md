@@ -465,9 +465,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
 
 - **Data** (migration `kept_people`): `person.kept`, and `person.join_candidate_of` (the kept person a new account
   may be; `ON DELETE SET NULL`, so removing the kept person only clears the question). The kids who could not sign in
-  (no edge id, no passkey: the children a parent added) are backfilled as kept, nobody else; a child added since is
-  kept from the start. A kept person who enrols with a sign-in link (standalone: an admin, or a kid's parent, makes one
-  as for anyone without a passkey) stops being kept. `manager` is generalised without a rebuild: its rows are a kid's
+  (no edge id, no passkey, never seen: the children a parent added) are backfilled as kept, nobody else; a child added
+  since is kept from the start. A kept person who enrols with a sign-in link (standalone: an admin, or a kid's parent,
+  makes one as for anyone without a passkey) stops being kept, and a grown-up who does keeps no keepers from then on. `manager` is generalised without a rebuild: its rows are a kid's
   parents or a kept person's keepers, the column keeps its name `kid_id`. `keepsFor` (people.ts) is the one rule: the
   keepers as set, or the admins while none is set, never the person, never a kid, and nobody keeps a grown-up who has
   an account. `keeps`, and so `sees`, reads it; so do the places where a kid's parent acts for the kid and a keeper now
@@ -479,9 +479,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - **`POST /people/kept`** `{ name, birthday, keeperIds, circleIds, confirmName }`, any grown-up, in both modes: always
   a grown-up (a kept child is `POST /children`), kept by whoever adds them and the keepers named (people the adder
   sees), with a birthday (the year optional; required, as a child's is, since a kept person is mostly there for it), in
-  the circles named (an admin any; anyone else circles they are in, any other reads as one that does not exist) and the
+  the circles named (an admin any; anyone else circles they steward, as "Who edits" says: one they are not in reads as
+  one that does not exist, 404, and one they are in but do not steward is 403 `circle_admins_stewards`) and the
   circles that take new people, one home at most; audited (`person_created`), the other keepers told (`parent_made`,
-  which now also reads "a keeper of"). Under HomersLab an admin may rename and remove someone kept there, as a kid
+  which the news reads as "made you a keeper of" for a kept grown-up). Under HomersLab an admin may rename and remove someone kept there, as a kid
   added there (`keptHere`).
 - **No notices**: `tell` drops anyone kept, whatever told them; their keepers get what concerns them where a kid's
   parents would (`say_thanks`, questions, days).
@@ -499,22 +500,30 @@ kid may do to their own list, and that a kid can record a gift of their own with
   one transaction: the kept row stays, with its birthday (the account's own goes, its wishes for it moving to the kept
   one's), parents while a kid, wishes (the account's join after them), profile and circles (the account's join them, but
   a second home); it takes the account's name, role, edge id, passkeys and sessions (a standalone newcomer stays signed
-  in, as the kept person), and its language, zone, currency and display name where it chose one. A rule for every
-  column that names a person (`JOIN_RULES`; `test/kept.test.ts` reads every foreign key to `person` from the database
-  and fails on one it lacks). What the account asked, thought or set a reminder about for the kept person would be
+  in, as the kept person), and its language, zone, currency and display name where it chose one; a circle both were in
+  keeps a steward's tick when either had it. A rule for every column that names a person (`JOIN_RULES`;
+  `test/kept.test.ts` reads every foreign key to `person` from the database and fails on one it lacks), the text
+  columns that name one by id without a key too (`audit`, `notice` and `pending_notice` subjects), and the JSON lists of
+  ids in `JOIN_JSON`: a draw's veil (`draw_veil.people_json`), so the gifts its people made each other stay unnamed
+  after the join, and whom a notice still to be made tells (`pending_notice.people`). What the account asked, thought or set a reminder about for the kept person would be
   about themselves: it goes, and a share link of theirs to the kept person's list is stopped. Refused while the
   account has a gift on the kept person's wishes (`join_own_gift`) or both are in one draw (`join_same_draw`): those
   would give to themselves or draw twice for one person, and either is undone by hand first. Audited
   (`people_joined`, subject the kept person). Not in the plan: these two refusals, and the account's name winning
-  (under HomersLab the edge's next request would rename them anyway).
+  (under HomersLab the edge's next request would rename them anyway). Yes answers 204 with nothing: a keeper of a
+  grown-up keeps them no longer once they have an account, and may not see them any more; the web reloads and goes
+  back to Family when the page is no longer theirs to read.
 - **No** (`DELETE /people/{id}/join/{accountId}`): an admin or a keeper clears the mark; audited (`not_same_person`).
   The account is asked about once only: it has had its first request.
 - **The web**: "Add someone" offers "Someone without an account" (name, birthday, other keepers among the grown-ups
-  with an account, and circles that do not take new people where the reader may place them); a kept grown-up's page
+  with an account, and circles that do not take new people that the reader may place them in: an admin's any, anyone
+  else's those they steward); a kept grown-up's page
   has "Kept by" (an admin changes the keepers there) and, for their keepers and the admins, "The same person?" with
   Yes (asked once more: it cannot be undone) and No, and for an admin "Join {name} with someone who has an account";
   the news reads "{account} joined with a name like {name}'s: are they the same person?" and leads to that page;
-  Family settings rows say "no account · Kept by …".
+  Family settings rows say "no account · Kept by …". Wherever a kid's parents are named as the ones who decide (the
+  line above a suggestion and its toast, the Questions group and the ask sheet, "What {name} sees"), a kept grown-up
+  names their keepers (the admins while none is set), never the person.
 - **Tests**: `apps/server/test/kept.test.ts` (adding, keepers, no notices, enrolment, the ask in both modes, yes with
   an empty new row, with a wish already made and with two birthdays, one block left, no, who may answer, the two
   refusals, HomersLab's rename and removal, every foreign key), the `kept_people` migration in

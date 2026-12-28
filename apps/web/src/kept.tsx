@@ -7,6 +7,7 @@ import { api, message, refused, type Person, type PersonRef } from './api';
 import { BirthdayBoxes, readBirthday, type Boxes } from './birthday';
 import { parentNames, useHousehold } from './household';
 import { t } from './i18n';
+import { useGo } from './router';
 import { toast } from './toast';
 import { Check, Group, Level, Notice, Sheet, useBusy, useConfirm } from './ui';
 
@@ -28,8 +29,9 @@ function KeptForm({ onAdded }: { onAdded: (id: string) => void }) {
   const n = name.trim();
   // keepers sign in: grown-ups with an account
   const grownUps = household.people.filter((p) => p.role !== 'kid' && !p.kept && p.id !== me.id);
-  // circles to place them in besides those that take new people: an admin's any, anyone else's their own
-  const offered = (household.circles ?? []).filter((c) => !c.autoJoin && (me.role === 'admin' || c.members.some((m) => m.personId === me.id)));
+  // circles to place them in besides those that take new people: an admin's any, anyone else's those they steward
+  // (ADR 0018 "Who edits": only admins and its stewards set a circle's people)
+  const offered = (household.circles ?? []).filter((c) => !c.autoJoin && (me.role === 'admin' || c.members.some((m) => m.personId === me.id && m.steward)));
 
   const add = async (birthday: string): Promise<Person | null> => {
     const body = { name: n, birthday, keeperIds: others, circleIds: circles };
@@ -145,6 +147,8 @@ function KeepersSheet({ person, open, onClose, onChanged }: { person: Person; op
  */
 export function SamePerson({ person, asked, onChanged }: { person: Person; asked: PersonRef[]; onChanged: () => Promise<unknown> }) {
   const { household, me, reload } = useHousehold();
+  const go = useGo();
+  const rowId = useId();
   const ask = useConfirm();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
@@ -157,11 +161,15 @@ export function SamePerson({ person, asked, onChanged }: { person: Person; asked
     try {
       await api(`/people/${person.id}/join`, { method: 'POST', body: { accountId: a.id } });
       setPicking(false);
-      toast({ text: t('same.joined', { name: person.name }) });
-      // the joined person keeps the kept one's page; the reader may have been the account's keeper only
+      toast({ text: t('same.joined', { account: a.name, name: person.name }) });
+    } catch (e) { setError(message(e)); guard.end(); return; }
+    // the joined person keeps the kept one's page; a keeper of a grown-up keeps them no longer, and may not see them any
+    // more (no circle shared): the page is then gone for the reader, who goes back to Family
+    try {
       await reload();
-      await onChanged();
-    } catch (e) { setError(message(e)); } finally { guard.end(); }
+      const still = await api(`/people/${person.id}`).then(() => true, () => false);
+      if (still) await onChanged(); else go('/family');
+    } finally { guard.end(); }
   };
   const apart = async (a: PersonRef) => {
     if (!guard.start()) return;
@@ -180,10 +188,11 @@ export function SamePerson({ person, asked, onChanged }: { person: Person; asked
       <Group title={t('same.title')} footer={asked.length ? t('same.foot', { name: person.name }) : undefined}>
         {asked.map((a) => (
           <li key={a.id} className="row ks-same">
-            <span className="row-main"><span className="row-title wrap">{t('same.ask', { account: a.name, name: person.name })}</span></span>
+            {/* each row's buttons say which account they answer about, as there may be several */}
+            <span className="row-main"><span className="row-title wrap" id={`${rowId}-${a.id}`}>{t('same.ask', { account: a.name, name: person.name })}</span></span>
             <span className="ks-same-act">
-              <button type="button" className="btn" disabled={busy} onClick={() => void join(a)}>{t('same.yes')}</button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void apart(a)}>{t('same.no')}</button>
+              <button type="button" className="btn" disabled={busy} aria-describedby={`${rowId}-${a.id}`} onClick={() => void join(a)}>{t('same.yes')}</button>
+              <button type="button" className="btn" disabled={busy} aria-describedby={`${rowId}-${a.id}`} onClick={() => void apart(a)}>{t('same.no')}</button>
             </span>
           </li>
         ))}
