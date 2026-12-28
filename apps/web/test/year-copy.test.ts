@@ -10,7 +10,7 @@ import type { Celebration, Household, SameDay } from '../src/api';
 import { AddingProvider } from '../src/adding';
 import { ageToday, isBirthdayToday, nameFor, turnsText } from '../src/blocks';
 import { DrawCard } from '../src/draw';
-import { budgetAbout } from '../src/format';
+import { budgetAbout, setTimeZone } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { CelebrationView, sameDayLine } from '../src/pages/Celebrations';
@@ -141,6 +141,17 @@ describe('one\'s own birthday is said to them', () => {
     expect(page).toContain('You turn 27 today');
     expect(page).toContain('Happy birthday, Anne!');
     expect(page).not.toContain('Anne’s birthday is');
+  });
+  it('home on one\'s own day while the household\'s is still the day before (slice 3.5): happy birthday, and whose day it is there', async () => {
+    // 01:00 on the 27th in Tokyo, 17:00 on the 26th in Zurich: the server counts the reader's own day
+    vi.setSystemTime(new Date('2026-12-26T16:00:00Z'));
+    setTimeZone('Europe/Zurich', null, 'Asia/Tokyo');
+    try {
+      routes = { '/home': home(birthday('c_anne', 'p_anne', 'Anne’s birthday', { daysUntil: 0, nextDate: '2026-12-27', ownDate: '2026-12-27' })) };
+      const page = await show(h(MyWishes, {}));
+      expect(page).toContain('Happy birthday, Anne!');
+      expect(document.querySelector('.ks-next .ks-reel-zone')?.textContent).toBe('It is still the 26th in Zurich.');
+    } finally { setTimeZone(null); }
   });
   it('home on a kid\'s day, in French: "tu"', async () => {
     await setLocale('fr'); setReader({ kid: true });

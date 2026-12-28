@@ -3,7 +3,7 @@
 // gift thanked for, and one from more than two weeks ago, is simply there.
 import { useEffect, useRef, useState } from 'react';
 import type { Home } from './api';
-import { listOf, today } from './format';
+import { listOf, houseToday } from './format';
 import { useHousehold } from './household';
 import { play, SPRING, still } from './motion';
 import { ThankYou } from './notify';
@@ -22,8 +22,8 @@ export function unwrapped(): string[] {
 export function keepUnwrapped(ids: string[]): void {
   try { localStorage.setItem(KEY, JSON.stringify([...new Set([...unwrapped(), ...ids])].slice(-KEEP))); } catch { /* private mode: wrapped again next time */ }
 }
-export const isFresh = (on: string, now = today()) => (Date.parse(now) - Date.parse(on.slice(0, 10))) / 86_400_000 <= RECEIVED_DAYS;
-export const isWrapped = (x: Pick<Thanks, 'on' | 'sent'> & { wish: { id: string } }, open: string[], now = today()) => !x.sent && isFresh(x.on, now) && !open.includes(x.wish.id);
+export const isFresh = (on: string, now = houseToday()) => (Date.parse(now) - Date.parse(on.slice(0, 10))) / 86_400_000 <= RECEIVED_DAYS;
+export const isWrapped = (x: Pick<Thanks, 'on' | 'sent'> & { wish: { id: string } }, open: string[], now = houseToday()) => !x.sent && isFresh(x.on, now) && !open.includes(x.wish.id);
 
 /** Whom a gift is from, as far as they said, and for whom when it is not yours. */
 export function useFrom() {

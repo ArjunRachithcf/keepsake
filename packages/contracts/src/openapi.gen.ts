@@ -1804,7 +1804,7 @@ export interface components {
             canRemove: boolean;
             /** @description Their language (ADR 0015); null: not chosen. Only for themselves, their keepers (a kid's parents) and admins; absent for anyone else */
             language?: components["schemas"]["Language"] | null;
-            /** @description Their IANA time zone (ADR 0017); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
+            /** @description Their IANA time zone (ADR 0017); null: the household's. The days they count are in it (the caller's own: Celebration.daysUntil). Only for themselves, their keepers and admins; absent for anyone else */
             timeZone?: string | null;
             /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
             currency?: string | null;
@@ -1897,7 +1897,7 @@ export interface components {
             guestLinks: boolean;
             /** @description Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS) */
             calendarLinks: boolean;
-            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device's zone too where that shows another time (ADR 0017) */
+            /** @description The household's IANA time zone (KEEPSAKE_TZ): every rule's day is the day in it, while what the caller counts (a celebration's next date and days until, the week a notice is new) is on their own (Person.timeZone, else this; ADR 0017); a clock time is written in it, and in the device's zone too where that shows another time */
             timeZone: string;
             /** @description Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on) */
             addFromLink: boolean;
@@ -2000,9 +2000,9 @@ export interface components {
         Settings: {
             /** @description The language they read (ADR 0015); null: not chosen yet (the device's choice, then the browser's) */
             language: components["schemas"]["Language"] | null;
-            /** @description An IANA time zone (ADR 0017); null: the household's */
+            /** @description An IANA time zone (ADR 0017); null: the household's. The days they count are in it (slice 3.5) */
             timeZone: string | null;
-            /** @description Whether the app keeps timeZone in step with the device's (on by default) */
+            /** @description Whether the app keeps timeZone in step with the device in use (on by default): the web sends the device's zone, with timeZoneAuto true, only after reading this again, so a zone chosen by hand is never overwritten */
             timeZoneAuto: boolean;
             /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's */
             currency: string | null;
@@ -2597,7 +2597,7 @@ export interface components {
             opensLeft: number | null;
             /** @description A share link: the first name of whoever made it */
             sharedBy: string | null;
-            /** @description The household's IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device's zone too where that shows another time (ADR 0017) */
+            /** @description The household's IANA time zone (KEEPSAKE_TZ): a guest's every day is the day in it (a guest has no zone of their own); a clock time is written in it, and in the device's zone too where that shows another time (ADR 0017) */
             timeZone: string;
             /** @description The link's id: the guest page names it in X-Keepsake-Link */
             link: components["schemas"]["Id"];
@@ -2731,17 +2731,21 @@ export interface components {
             /** @description Keepsake gives it its name (a birthday nobody renamed): `name` is written in the caller's language and follows names and languages. A change that sends that name back, in any language, keeps it so; any other name is kept as typed. */
             autoName: boolean;
             date: components["schemas"]["Day"];
+            /** @description The next time it comes from the caller's own today (their time zone, else the household's; ADR 0017): on their own birthday, it is today for them */
             nextDate: components["schemas"]["Day"];
+            /** @description The day it is celebrated the next time from the household's today (ADR 0017), which every rule counts from (the day first offered for giving a gift for it, a day plan): nextDate, unless the caller's own today is not the household's and the two next times differ */
+            houseDate: components["schemas"]["Day"];
             /** @description Its own day the next time it comes: nextDate, unless it is celebrated on another day this once */
             ownDate: components["schemas"]["Day"];
             /** @description From when to when, when chosen with its day */
             time: components["schemas"]["DaySlotTime"] | null;
-            /** @description The caller may ask for, or pick, the day to celebrate on */
+            /** @description The caller may ask for, or pick, the day to celebrate on; only while the time it comes is the same on the caller's day and the household's, whose it is written for (ADR 0017) */
             canPlan: boolean;
             /** @description The day asked about or chosen; two when one is kept from whoever's birthday it is and they chose their own (the first counts) */
             plans: components["schemas"]["DayPlan"][];
-            /** @description From today in the household's time zone to nextDate (negative: past) */
+            /** @description From the caller's own today (their time zone, else the household's; ADR 0017) to nextDate (negative: past) */
             daysUntil: number;
+            /** @description daysUntil is 0 or more */
             upcoming: boolean;
             place: string | null;
             poster: components["schemas"]["Poster"];

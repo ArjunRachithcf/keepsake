@@ -9,7 +9,7 @@ import { Icon } from '../icons';
 import { useGo } from '../router';
 import { Block, comingLine, isOwnDay, type Tone } from '../blocks';
 import { eitherOf } from '../format';
-import { decidersOf, parentNames, useHousehold } from '../household';
+import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { rich, t } from '../i18n';
 import { Group, Link, Notice, usePageTitle } from '../ui';
 import { knownWishes } from '../wish';
@@ -53,17 +53,20 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   usePageTitle(t('tab.family'), h1);
   const others = household.people.filter((p) => p.id !== me.id);
   const ids = others.map((p) => p.id).join(' ');
+  // read again when the reader's day moves to another zone (useMyDay); an answer from before that never lands
+  const { zone } = useMyDay();
   useEffect(() => {
-    api<{ upcoming: Celebration[] }>('/celebrations').then((c) => setUpcoming(c.upcoming), () => setUpcoming([]));
+    let live = true;
+    api<{ upcoming: Celebration[] }>('/celebrations').then((c) => { if (live) setUpcoming(c.upcoming); }, () => { if (live) setUpcoming([]); });
     api<Home>('/home').then((h) => {
+      if (!live) return;
       const n: Record<string, number> = {};
       for (const w of knownWishes(h.toApprove)) n[w.personId] = (n[w.personId] ?? 0) + 1;
       setWaiting(n);
     }, () => undefined);
-    let live = true;
     for (const id of ids.split(' ').filter(Boolean)) api<PersonPage>(`/people/${id}`).then((p) => { if (live) setWishes((w) => ({ ...w, [id]: knownWishes(p.wishes).length })); }, () => undefined);
     return () => { live = false; };
-  }, [ids, added]);
+  }, [ids, added, zone]);
 
   useEffect(() => { seen = { me: me.id, upcoming, waiting, wishes }; }, [me.id, upcoming, waiting, wishes]);
 

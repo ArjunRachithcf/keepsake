@@ -7,7 +7,7 @@
 // screen, and never a button that is there but does nothing.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type GuestOccasion, type Wish } from './api';
-import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, today, weekHeads } from './format';
+import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, houseToday, weekHeads } from './format';
 import { rich, t } from './i18n';
 import { Icon } from './icons';
 import { toast } from './toast';
@@ -38,7 +38,7 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
   const id = useId();
   const mine = held || wish.gift?.claims.some((c) => c.mine);
   const said = wish.gift?.mine?.giveOn ?? null;
-  const now = today();
+  const now = houseToday();
   const last = addDays(now, AHEAD);
   const [day, setDay] = useState<string | null>(() => startDay(said, occasion, now));
   const [month, setMonth] = useState((day ?? now).slice(0, 7));
@@ -101,7 +101,7 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
  * person's celebrations, the one its gift counts for), then the person's own birthday when that is another. A day that
  * can no longer be said (gone, or beyond a year) is left out.
  */
-export function giveChips(wish: Pick<Wish, 'celebrationId'>, occasions: readonly GuestOccasion[], now = today()): GuestOccasion[] {
+export function giveChips(wish: Pick<Wish, 'celebrationId'>, occasions: readonly GuestOccasion[], now = houseToday()): GuestOccasion[] {
   const ok = (o: GuestOccasion | undefined) => (o && o.date >= now && o.date <= addDays(now, AHEAD) ? [o] : []);
   const own = wish.celebrationId ? occasions.find((o) => o.id === wish.celebrationId) : occasions[0];
   const birthday = occasions.find((o) => o.birthday && o.id !== own?.id);

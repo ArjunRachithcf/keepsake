@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
 import { ageToday, Block, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
-import { Countdown, Orbs } from '../countdown';
+import { Countdown, countedIn, Orbs } from '../countdown';
 import { day, listOf, shortMoney } from '../format';
-import { useHousehold } from '../household';
+import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
 import { TogetherAsks } from '../same-day';
@@ -55,11 +55,14 @@ export function MyWishes({ list: open }: { list?: string }) {
   const [opened, setOpened] = useState(unwrapped);
   const [current, setCurrent] = useState<string | null>(null);
   const [said, setSaid] = useState('');
+  // read again when the reader's day moves to another zone (useMyDay), so the countdown agrees with its line
+  const { zone, newest } = useMyDay();
   const load = useCallback(async () => {
+    const last = newest();
     setLoaded((n) => n + 1);
-    try { setHome(await api<Home>('/home')); setError(null); } catch (e) { setError(message(e)); }
-  }, [setHome]);
-  useEffect(() => { void load(); }, [load, added]);
+    try { const h = await api<Home>('/home'); if (last()) { setHome(h); setError(null); } } catch (e) { if (last()) setError(message(e)); }
+  }, [setHome, newest]);
+  useEffect(() => { void load(); }, [load, added, zone]);
 
   const lists = home ? listsOf(home, me.id) : [];
   const list = lists.find((l) => l.id === open);
@@ -188,6 +191,7 @@ export function MyWishes({ list: open }: { list?: string }) {
   // a birthday of theirs celebrated today, away from its own day: said as that
   const celebrating = !birthday && next && isToday && next.nextDate !== next.ownDate && next.birthdays.some((b) => b.personId === me.id);
   const festive = isToday || Boolean(birthday);
+  const houseDayLine = birthday ? countedIn() : null;
   const waiting = home.thanks.filter((x) => !x.sent).length;
   const big = lists.filter((l) => l.id !== 'any' && l.wishes.length > 0).slice(0, 2);
   const any = lists.at(-1)!;
@@ -210,6 +214,8 @@ export function MyWishes({ list: open }: { list?: string }) {
           {birthday ? <>
             <p className="ks-block-title">{age ? t('birthday.todayTurns', { age }) : t('birthday.today')}</p>
             <Large as="p" max={88} wide={180}>{t('birthday.happy', { name: me.name })}</Large>
+            {/* on their own day while the household's is another (slice 3.5): "It is still the 24th in Zurich." */}
+            {houseDayLine && <p className="ks-reel-zone">{houseDayLine}</p>}
           </> : next ? <>
             <p className="ks-block-title">{celebrating ? t('birthday.celebrating') : t(next.daysUntil > 1 ? 'next.isIn' : 'next.is', { name: nameFor(next, me.id) })}</p>
             <Countdown key={next.id} id={next.id} days={next.daysUntil} />

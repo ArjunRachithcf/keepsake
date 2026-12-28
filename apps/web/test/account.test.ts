@@ -221,7 +221,9 @@ describe('language', () => {
 describe('time zone', () => {
   it('Automatic names this device\'s zone; a zone chosen by hand is saved, and Automatic again sends this device\'s', async () => {
     const patches = server();
-    await render(h(YourSettings));
+    // the household is read again after each, as the days it counts are the person's (slice 3.5)
+    let reloads = 0;
+    await render(h(YourSettings), undefined, async () => { reloads += 1; });
     const s = select('Time zone');
     expect(s.value).toBe('');
     const here = deviceZone();
@@ -231,6 +233,7 @@ describe('time zone', () => {
     await choose(select('Time zone'), '');
     expect(patches).toEqual([{ timeZone: 'Asia/Tokyo' }, { timeZoneAuto: true, timeZone: here ?? null }]);
     expect(select('Time zone').value).toBe('');
+    expect(reloads).toBe(2);
   });
 
   it('a zone saved by hand shows, even one the browser spells otherwise', async () => {

@@ -370,7 +370,10 @@ Amends §6 and the §8 lines that put the morning batch and a question's deliver
 
 - Each person has a time zone (automatic from the device by default); "today", countdowns, the news and reminders
   follow it. Rules that must be one instant for everyone (a draw's reveal, a guest link's end) stay on the household's
-  clock.
+  clock. Automatic follows the device in use: the app sends its zone only while the settings still say automatic, so
+  a zone chosen by hand (by the person, or a parent for a kid) stays until Automatic is chosen again. Someone who never
+  signs in reads their keeper's choice, else the household's; a guest reads the household's day. Where the reader's
+  day is not the household's, the countdown says so: "It is already the 12th in {place}." (built in slice 3.5).
 - Every clock time says whose it is; when zones differ, both: "19:00 for you (21:00 in {place})". A celebration may
   have its own place and zone.
 - A gift becomes received on its person's own day, on the zone they have held for 48 hours: a zone set since shows

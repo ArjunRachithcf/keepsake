@@ -54,9 +54,10 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
   const [busy, guard] = useBusy();
   const ask = useConfirm();
   const [error, setError] = useState<string | null>(null);
-  // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one
+  // the day a gift is most likely given: its own celebration's, or for an any-time wish its person's next one; the
+  // household's next time (ADR 0017), as the days to give on are, whatever the reader's own day
   const on = celebrations.find((c) => (wish.celebrationId ? c.id === wish.celebrationId : c.people.includes(wish.personId)));
-  const occasion = on ? { name: on.name, date: on.nextDate } : null;
+  const occasion = on ? { name: on.name, date: on.houseDate } : null;
   // one's own birthday reads "Your birthday" to its person, as on Wishes and Year; an any-time wish's tag reads as the
   // chip above it does (slice 1.8)
   const forList = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId) : undefined;

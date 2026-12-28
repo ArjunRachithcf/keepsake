@@ -1,5 +1,5 @@
 // The household everyone signed in shares (people, roles, the currency), loaded once and reloaded after a change.
-import { createContext, useContext } from 'react';
+import { createContext, useCallback, useContext, useRef } from 'react';
 import type { Household, Person } from './api';
 import { listOf } from './format';
 import { t } from './i18n';
@@ -18,6 +18,25 @@ export function useHousehold(): HouseholdCtx & { me: Person; who: (id: string) =
   // a page names people with `who(id)` and decides by `who(id).me`, never by comparing a word: since the sweep's last
   // part (slice 2.4) no sentence takes an English "You" or "Someone" put in from outside
   return { ...ctx, me: ctx.household.me, person, who };
+}
+
+/**
+ * The reader's own day, for a page that loads what the server counts on it (`daysUntil`, `nextDate`, `upcoming`, slice
+ * 3.5): `zone` is the zone it is counted in, so a page that reads its answer again when `zone` changes (the one this
+ * device sent after the page was drawn, or one chosen in the account sheet) shows the same days as the page's own
+ * helpers (`myToday()`), which follow the household's answer at once. `newest()`, called as a page asks, gives a test
+ * of whether that question is still the page's last: only the last one's answer is drawn, so one asked on the old zone
+ * and still on its way never lands over the new one (the load still ends, for whatever waits on it).
+ */
+export function useMyDay(): { zone: string; newest: () => () => boolean } {
+  const ctx = useContext(HouseholdContext);
+  if (!ctx) throw new Error('no household');
+  const asked = useRef(0);
+  const newest = useCallback(() => {
+    const mine = ++asked.current;
+    return () => mine === asked.current;
+  }, []);
+  return { zone: ctx.household.me.timeZone ?? ctx.household.timeZone, newest };
 }
 
 /** `who(id)` for a household: whether it is the reader, and their name ("Someone" in the page's language). */

@@ -9,8 +9,8 @@ import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, today } from '../format';
-import { useHousehold } from '../household';
+import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
+import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
@@ -19,7 +19,7 @@ import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, 
 import { Loading } from '../logo';
 import { knownWishes } from '../wish';
 import { WishForm } from '../wish-form';
-import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
+import { DrawCard, DrawForm, DrawRest, drawMayStart, useDraw, useManagesDraw } from '../draw';
 
 /** A celebration's draw, in a few words, for its row. */
 const drawLine = (c: Celebration) => {
@@ -31,7 +31,7 @@ const drawLine = (c: Celebration) => {
 };
 
 /** The months to show, "2026-12" first: a year from this one, longer when something is planned later. */
-export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today()): string[] {
+export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = myToday()): string[] {
   const last = upcoming.map((c) => c.nextDate.slice(0, 7)).sort().at(-1) ?? '';
   const out: string[] = [];
   let y = Number(now.slice(0, 4)), m = Number(now.slice(5, 7));
@@ -67,8 +67,13 @@ export function Celebrations() {
   const [list, setList] = useRows<List>();
   const [error, setError] = useState<string | null>(null);
   const { celebrate } = useAdding();
-  const load = useCallback(() => api<List>('/celebrations').then(setList, (e) => setError(message(e))), [setList]);
-  useEffect(() => { void load(); }, [load]);
+  // read again when the reader's day moves to another zone (useMyDay)
+  const { zone, newest } = useMyDay();
+  const load = useCallback(() => {
+    const last = newest();
+    return api<List>('/celebrations').then((l) => { if (last()) setList(l); }, (e) => { if (last()) setError(message(e)); });
+  }, [setList, newest]);
+  useEffect(() => { void load(); }, [load, zone]);
   const canAdd = me.role !== 'kid';
   usePlus(canAdd ? t('adding.newCelebration') : null, celebrate);
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -146,15 +151,18 @@ export function CelebrationView({ id }: { id: string }) {
   const [sheet, setSheet] = useState<PageSheet>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(page ? nameFor(page.celebration, me.id) : t('year.celebration'), h1);
+  const { zone, newest } = useMyDay();
   const load = useCallback(async () => {
+    const last = newest();
     try {
       const [p, l] = await Promise.all([api<CelebrationPage>(`/celebrations/${id}`), api<List>('/celebrations')]);
+      if (!last()) return;
       setAll(l.upcoming);
       setPage(p);
       setError(null);
-    } catch (e) { setError(message(e)); }
-  }, [id, setPage]);
-  useEffect(() => { void load(); }, [load]);
+    } catch (e) { if (last()) setError(message(e)); }
+  }, [id, setPage, newest]);
+  useEffect(() => { void load(); }, [load, zone]);
   const back = { to: '/celebrations', label: t('year.back') };
   if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><Notice kind="error">{error}</Notice></div></>;
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
@@ -183,7 +191,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const yours = title !== c.name;
   // On another day than their own nobody turns anything: the page's tile says it. On the birthday itself after an
   // earlier celebration the ages sent are next year's: under the happy birthday, this year's, as home says them.
-  const turns = happy && c.ownDate !== today() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
+  const turns = happy && c.ownDate !== myToday() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
@@ -197,7 +205,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   // A day someone chose or asks about is news; that one could be asked about is not, but for a birthday away from its day.
   const dayFirst = c.plans.length > 0 || c.birthdays.length > 0;
   // the rail only when there is a draw to show (or to set up, for its host)
-  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && c.upcoming && !c.birthdays.length)));
+  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && drawMayStart(c) && !c.birthdays.length)));
   return (
     <>
       <TopLine back={back} />

@@ -199,9 +199,11 @@ describe('the days the household counts', () => {
 
   it('the countdown says which day it is there, under the number', () => {
     vi.setSystemTime(new Date('2026-12-25T07:30:00.000Z')); // the 25th in Zurich, still the 24th in Los Angeles
+    // the reader's own zone is Los Angeles (their saved one, slice 3.5), so the count is theirs
+    setTimeZone('Europe/Zurich', null, 'America/Los_Angeles');
     act(() => root.render(h(Countdown, { id: 'c1', days: 6 })));
     expect(host.querySelector('.ks-reel-zone')?.textContent).toBe('It is already the 25th in Zurich.');
-    setDeviceZone('Europe/Zurich');
+    setTimeZone('Europe/Zurich', null, 'Europe/Zurich');
     act(() => root.render(h(Countdown, { id: 'c1', days: 5 })));
     expect(host.querySelector('.ks-reel-zone')).toBeNull();
   });
@@ -210,7 +212,7 @@ describe('the days the household counts', () => {
 describe('Family settings: the household\'s clock', () => {
   it('shows the server\'s zone and the batch hour, and saves the place name, which then names the clock', async () => {
     let hh = household();
-    const reload = async () => { hh = household({ placeName: 'Lakeside' }); setTimeZone(hh.timeZone, hh.placeName); };
+    const reload = async () => { hh = household({ placeName: 'Lakeside' }); setTimeZone(hh.timeZone, hh.placeName, 'America/Los_Angeles'); };
     inHousehold(h(HouseholdPage), hh, reload);
     await wait(0);
     const text = host.textContent ?? '';

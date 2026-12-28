@@ -98,7 +98,7 @@ describe('a decline asks first', () => {
 });
 
 describe('drawing the names asks first', () => {
-  const celebration = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo', 'p_robin'], nextDate: '2026-12-24', upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'once' } as unknown as Celebration;
+  const celebration = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo', 'p_robin'], nextDate: '2026-12-24', houseDate: '2026-12-24', upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'once' } as unknown as Celebration;
   const draw = (over: Partial<Draw> = {}) => ({
     celebrationId: 'c_santa', year: 2026, on: '2026-12-24', budgetMinor: null, kidsDraw: false, notLastYear: false, drawTogetherAt: null, revealOn: null,
     people: [anne, leo, robin, { id: 'p_x', name: 'Mo' }].map((p) => ({ id: p.id, name: p.name })), guests: [], exclusions: [], drawn: false, drawnAt: null, redrawnAt: null,
@@ -164,7 +164,7 @@ describe('the day to show who drew whom, checked in the form', () => {
   });
 
   it('the draw\'s sheet says it and sends nothing; its date field starts the day after', async () => {
-    const c = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo'], nextDate: '2026-12-24', recurrence: 'once' } as unknown as Celebration;
+    const c = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo'], nextDate: '2026-12-24', houseDate: '2026-12-24', recurrence: 'once' } as unknown as Celebration;
     render(h(DrawForm, { celebration: c, onDone: () => undefined }));
     const sw = document.getElementById([...document.querySelectorAll('label')].find((l) => l.textContent === 'Show who drew whom')!.htmlFor) as HTMLInputElement;
     await act(async () => { sw.click(); });
@@ -356,7 +356,7 @@ describe('Family settings: the currency', () => {
 });
 
 describe('a draw\'s budget from before the family\'s currency changed (slice 3.4)', () => {
-  const celebration = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo', 'p_robin'], nextDate: '2026-12-24', upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'once' } as unknown as Celebration;
+  const celebration = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne', 'p_leo', 'p_robin'], nextDate: '2026-12-24', houseDate: '2026-12-24', upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'once' } as unknown as Celebration;
   const draw = { celebrationId: 'c_santa', year: 2026, on: '2026-12-24', budgetMinor: 3000, budgetCurrency: 'EUR', kidsDraw: false, notLastYear: false, drawTogetherAt: null, revealOn: null,
     people: [anne, leo, robin].map((p) => ({ id: p.id, name: p.name })), guests: [], exclusions: [], drawn: false, drawnAt: null, redrawnAt: null,
     opened: 0, total: 3, over: false, revealed: false, canManage: true, canRedraw: true, mine: null, pairs: null } as unknown as Draw;

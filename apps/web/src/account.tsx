@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { api, DEFAULT_EDGE_NAME, message, Unreachable, type Language, type OneTimeLink, type Passkeys, type Settings, type SettingsPatch } from './api';
 import { currentZone, LANGUAGES } from '@keepsake/contracts';
 import { LANGUAGE_NAMES, READY } from '@keepsake/i18n';
-import { day, deviceZone, weekdayDate, zoneName } from './format';
+import { day, deviceZone, houseToday, weekdayDate, zoneName } from './format';
 import { useFreshSignIn } from './fresh';
 import { HouseholdContext, roleLabel, useHousehold } from './household';
 import { choosePersonLanguage, language, locale, rich, t, useLocale } from './i18n';
@@ -64,6 +64,40 @@ export function AboutYou({ onClose }: { onClose: () => void }) {
 }
 
 export { deviceZone, zoneName } from './format';
+
+/**
+ * What this device last found chosen by hand (its zone and the saved one, and on which day), kept across reloads so a
+ * zone chosen by hand is read once a day, not at every start; the next day it is read again, in case it was set back to
+ * automatic on another device without changing the zone.
+ */
+const ZONE_CHECKED = 'keepsake.zone-checked';
+const checkedToday = (key: string, on: string) => { try { return localStorage.getItem(ZONE_CHECKED) === `${on} ${key}`; } catch { return false; } };
+const markChecked = (key: string, on: string) => { try { localStorage.setItem(ZONE_CHECKED, `${on} ${key}`); } catch { /* private mode: read again at the next start */ } };
+/** Asked already since this page opened (whatever the answer): once per person, device zone and saved zone. */
+let zoneAsked: string | null = null;
+/**
+ * Keeps a person's saved zone in step with this device while it is automatic (ADR 0017, slice 3.5): where the zone the
+ * household's answer gives for them is not this device's, the settings are read again and this device's zone is sent,
+ * with `timeZoneAuto: true`, only while they still say automatic; so a zone chosen by hand (by them, or by a parent for
+ * a kid) on another device since is never overwritten. True when it sent one: the household is then read again, as
+ * the days it counts are the person's. A failure changes nothing, and is tried again at the next reload.
+ */
+export async function followDeviceZone(me: { id: string; timeZone?: string | null }, read: () => Promise<Settings>, save: (p: SettingsPatch) => Promise<unknown>, here = deviceZone(), on = houseToday()): Promise<boolean> {
+  if (!here || me.timeZone === here) return false;
+  const key = `${me.id} ${here} ${me.timeZone ?? ''}`;
+  if (zoneAsked === key || checkedToday(key, on)) return false;
+  zoneAsked = key;
+  try {
+    const s = await read();
+    if (!s.timeZoneAuto) markChecked(key, on);
+    if (!s.timeZoneAuto || s.timeZone === here) return false;
+    await save({ timeZone: here, timeZoneAuto: true });
+    return true;
+  } catch {
+    zoneAsked = null;
+    return false;
+  }
+}
 
 /**
  * The time zones the browser knows, grouped by region (`Europe`, `America`, …), each once under its current name (the
@@ -129,6 +163,8 @@ export function YourSettings() {
   });
   const chooseZone = (v: string) => run('zone')(async () => {
     setSettings(await patch(v ? { timeZone: v } : { timeZoneAuto: true, timeZone: deviceZone() ?? null }));
+    // the days counted (the countdown, "today", Year) are the person's from the household's next answer (slice 3.5)
+    void reload().catch(() => undefined);
     return t('toast.timeZoneSaved');
   });
   const chooseCurrency = (v: string) => run('currency')(async () => {

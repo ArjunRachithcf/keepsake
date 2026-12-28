@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { budgetAbout, dateTime, day, deviceZone, fromZoned, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
+import { budgetAbout, dateTime, day, deviceZone, fromZoned, houseToday, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
 import { decidersOf, useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, SR, Sheet, Switch, useConfirm, useBusy } from './ui';
@@ -34,6 +34,12 @@ export function kidsDrawWords(on: boolean, kids: string[]): string {
   if (!kids.length) return t('draw.kidsOnAll');
   return t('draw.kidsOn', { n: kids.length, names: listOf(kids) });
 }
+
+/**
+ * A draw may still be set up: its day has not come on the household's day (draws.ts `createDraw`, ADR 0017), whatever
+ * the reader's own day; so a reader whose day is behind is not offered one that would be refused.
+ */
+export const drawMayStart = (c: Pick<Celebration, 'houseDate'>, now = houseToday()): boolean => c.houseDate > now;
 
 /** Whether the viewer runs this celebration's draw (its host; an admin when it has none or its host is now a kid; never a kid). */
 export function useManagesDraw(c: Celebration): boolean {
@@ -129,7 +135,7 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
 
   if (d === null && !error) return null;
   if (d === 'none' || d === null) {
-    if (!manages || !celebration.upcoming) return error ? <Notice kind="error">{error}</Notice> : null;
+    if (!manages || !drawMayStart(celebration)) return error ? <Notice kind="error">{error}</Notice> : null;
     return (
       <Group title={t('draw.title')} footer={t('draw.foot')}>
         {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
@@ -409,7 +415,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   const ask = useConfirm();
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));
   const [o, setO] = useState<DrawOptions>(() => {
-    if (!draw) return defaultDrawOptions(celebration.people, kids, celebration.nextDate);
+    if (!draw) return defaultDrawOptions(celebration.people, kids, celebration.houseDate);
     const v = optionsOf(draw);
     return { ...v, budget: toMoneyText(draw.budgetMinor, draw.budgetCurrency ?? household.currency) };
   });
@@ -420,7 +426,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   const [busy, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const input = drawInput(o, budgetIn, { on: draw?.on ?? celebration.nextDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
+    const input = drawInput(o, budgetIn, { on: draw?.on ?? celebration.houseDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
     if (typeof input === 'string') { setError(input); return; }
     if (!draw?.over && !(await bigBudgetOk(ask, input, kept, budgetIn))) return;
     const before = draw ? optionsOf(draw) : null;
@@ -436,7 +442,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   };
   return (
     <form onSubmit={save} noValidate>
-      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.nextDate} kept={kept} />
+      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.houseDate} kept={kept} />
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{t(draw ? 'draw.save' : 'draw.setUp')}</button>
       {!draw && <p className="hint">{t('draw.whenSaid')}</p>}

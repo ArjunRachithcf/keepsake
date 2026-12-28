@@ -2383,7 +2383,7 @@ components:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
         timeZone:
-          description: 'Their IANA time zone (ADR 0017); null: the household''s. Only for themselves, their keepers and admins; absent for anyone else'
+          description: 'Their IANA time zone (ADR 0017); null: the household''s. The days they count are in it (the caller''s own: Celebration.daysUntil). Only for themselves, their keepers and admins; absent for anyone else'
           type: [string, 'null']
         currency:
           description: 'The currency they read amounts in (ISO 4217, ADR 0016); null: the household''s. Only for themselves, their keepers and admins; absent for anyone else'
@@ -2513,7 +2513,7 @@ components:
           type: [string, 'null']
         guestLinks: { type: boolean, description: 'Whether people outside the household can open a link here (ADR 0009): standalone, or an edge that lets guests in (KEEPSAKE_EDGE_GUESTS)' }
         calendarLinks: { type: boolean, description: 'Whether a calendar can follow a link here (ADR 0012): standalone, or an edge that lets calendars in (KEEPSAKE_EDGE_CALENDARS)' }
-        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device''s zone too where that shows another time (ADR 0017)' }
+        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every rule''s day is the day in it, while what the caller counts (a celebration''s next date and days until, the week a notice is new) is on their own (Person.timeZone, else this; ADR 0017); a clock time is written in it, and in the device''s zone too where that shows another time' }
         addFromLink: { type: boolean, description: 'Whether this server reads shop pages for "Add from a link" (ADR 0011: standalone does unless turned off; and egress is on)' }
         mode: { $ref: '#/components/schemas/Mode' }
         me: { $ref: '#/components/schemas/Person' }
@@ -2665,9 +2665,9 @@ components:
             - { $ref: '#/components/schemas/Language' }
             - { type: 'null' }
         timeZone:
-          description: 'An IANA time zone (ADR 0017); null: the household''s'
+          description: 'An IANA time zone (ADR 0017); null: the household''s. The days they count are in it (slice 3.5)'
           type: [string, 'null']
-        timeZoneAuto: { type: boolean, description: 'Whether the app keeps timeZone in step with the device''s (on by default)' }
+        timeZoneAuto: { type: boolean, description: 'Whether the app keeps timeZone in step with the device in use (on by default): the web sends the device''s zone, with timeZoneAuto true, only after reading this again, so a zone chosen by hand is never overwritten' }
         currency:
           description: 'The currency they read amounts in (ISO 4217, ADR 0016); null: the household''s'
           type: [string, 'null']
@@ -3452,7 +3452,7 @@ components:
         endsAt: { description: 'When a share link ends (null: no limit of its own)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         opensLeft: { type: [integer, 'null'], minimum: 0, description: 'How many more visits it opens after this one (null: any number)' }
         sharedBy: { type: [string, 'null'], description: 'A share link: the first name of whoever made it' }
-        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): every day is the day in it; a clock time is written in it, and in the device''s zone too where that shows another time (ADR 0017)' }
+        timeZone: { type: string, description: 'The household''s IANA time zone (KEEPSAKE_TZ): a guest''s every day is the day in it (a guest has no zone of their own); a clock time is written in it, and in the device''s zone too where that shows another time (ADR 0017)' }
         link: { $ref: '#/components/schemas/Id', description: 'The link''s id: the guest page names it in X-Keepsake-Link' }
         kind: { enum: [share, draw] }
         name: { type: [string, 'null'], description: 'The guest''s own name (claims wait for it)' }
@@ -3615,7 +3615,7 @@ components:
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, autoName, date, nextDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, poster, recurrence, birthdays, sameDay, canSplit, host, people, toApprove, canEdit]
+      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, poster, recurrence, birthdays, sameDay, canSplit, host, people, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, description: 'As the caller reads it: a birthday Keepsake names is written in the caller''s language (ADR 0015); any other name as typed' }
@@ -3626,13 +3626,14 @@ components:
             names and languages. A change that sends that name back, in any language, keeps it so; any other name is kept
             as typed.
         date: { $ref: '#/components/schemas/Day' }
-        nextDate: { $ref: '#/components/schemas/Day' }
+        nextDate: { $ref: '#/components/schemas/Day', description: 'The next time it comes from the caller''s own today (their time zone, else the household''s; ADR 0017): on their own birthday, it is today for them' }
+        houseDate: { $ref: '#/components/schemas/Day', description: 'The day it is celebrated the next time from the household''s today (ADR 0017), which every rule counts from (the day first offered for giving a gift for it, a day plan): nextDate, unless the caller''s own today is not the household''s and the two next times differ' }
         ownDate: { $ref: '#/components/schemas/Day', description: 'Its own day the next time it comes: nextDate, unless it is celebrated on another day this once' }
         time: { description: 'From when to when, when chosen with its day', anyOf: [{ $ref: '#/components/schemas/DaySlotTime' }, { type: 'null' }] }
-        canPlan: { type: boolean, description: 'The caller may ask for, or pick, the day to celebrate on' }
+        canPlan: { type: boolean, description: 'The caller may ask for, or pick, the day to celebrate on; only while the time it comes is the same on the caller''s day and the household''s, whose it is written for (ADR 0017)' }
         plans: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/DayPlan' }, description: 'The day asked about or chosen; two when one is kept from whoever''s birthday it is and they chose their own (the first counts)' }
-        daysUntil: { type: integer, description: 'From today in the household''s time zone to nextDate (negative: past)' }
-        upcoming: { type: boolean }
+        daysUntil: { type: integer, description: 'From the caller''s own today (their time zone, else the household''s; ADR 0017) to nextDate (negative: past)' }
+        upcoming: { type: boolean, description: 'daysUntil is 0 or more' }
         place: { type: [string, 'null'] }
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }

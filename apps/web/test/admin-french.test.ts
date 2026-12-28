@@ -15,7 +15,7 @@ import { CelebrationForm } from '../src/celebration-form';
 import { AddChild, KidSignIn } from '../src/child';
 import { DaySection } from '../src/days';
 import { DrawCard, DrawForm, DrawRest } from '../src/draw';
-import { addDays, setDeviceZone, setTimeZone, today } from '../src/format';
+import { addDays, setDeviceZone, setTimeZone, houseToday } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { LocaleProvider, setLocale, setReader } from '../src/i18n';
 import { LinksList, ShareLinks } from '../src/links';
@@ -71,13 +71,13 @@ const NOW = new Date().toISOString();
 const link = (over: Partial<GuestLink> = {}): GuestLink => ({
   id: 'l_1', kind: 'share', label: 'Marraine', guestName: 'Marraine Inès', person: { id: 'p_ada', name: 'Ada' }, celebration: null, lastDay: null,
   createdAt: NOW, openedAt: NOW, secondOpenedAt: NOW, revokedAt: null, reissuedAt: NOW, reissueCount: 2, endsAt: new Date(Date.now() + 9 * 86_400_000).toISOString(), maxOpens: 20,
-  opensUsed: 3, ended: null, askedOn: null, until: { day: addDays(today(), 7), celebration: 'L’anniversaire d’Ada', soon: [] }, holds: 1,
+  opensUsed: 3, ended: null, askedOn: null, until: { day: addDays(houseToday(), 7), celebration: 'L’anniversaire d’Ada', soon: [] }, holds: 1,
   madeBy: { id: 'p_robin', name: 'Robin' }, revokedBy: null, language: 'fr', currency: null, ...over,
 });
 const links = [
   link(),
   link({ id: 'l_2', label: 'Les voisins', ended: 'time', endsAt: new Date(Date.now() - 86_400_000).toISOString(), askedOn: null, holds: 2 }),
-  link({ id: 'l_3', kind: 'draw', label: 'Cousine Zoé', person: null, celebration: { id: 'c_noel', name: 'Père Noël secret' }, lastDay: addDays(today(), 20), revokedAt: NOW,
+  link({ id: 'l_3', kind: 'draw', label: 'Cousine Zoé', person: null, celebration: { id: 'c_noel', name: 'Père Noël secret' }, lastDay: addDays(houseToday(), 20), revokedAt: NOW,
     revokedBy: { id: 'p_anne', name: 'Anne' }, holds: 0 }),
 ];
 
@@ -124,8 +124,8 @@ const text = () => (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, 
  */
 const asked = (askedIds: string[], yes: string[], waiting: string[], canManage = false, maybe: string[] = []) => {
   const day = { id: 'd1', hidden: false, kids: true, open: true, askedBy: { id: 'p_robin', name: 'Robin' }, canManage, chosen: null, asked: askedIds, waiting,
-    reminded: false, answersFor: [], options: [{ id: 'o1', date: addDays(today(), 10), from: null, to: null, yes, maybe, no: [] }] } as unknown as DayPlan;
-  return { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: canManage, birthdays: [], ownDate: addDays(today(), 12), recurrence: 'once', people: askedIds, draw: null } as unknown as Celebration;
+    reminded: false, answersFor: [], options: [{ id: 'o1', date: addDays(houseToday(), 10), from: null, to: null, yes, maybe, no: [] }] } as unknown as DayPlan;
+  return { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: canManage, birthdays: [], ownDate: addDays(houseToday(), 12), recurrence: 'once', people: askedIds, draw: null } as unknown as Celebration;
 };
 const answers = async (c: Celebration, hh: Household, see: string) => {
   act(() => root.unmount());
@@ -200,10 +200,10 @@ describe('hosting and admin in French (slice 2.4)', () => {
     expect(english()).toEqual([]);
   });
 
-  const noel = { id: 'c_noel', name: 'Père Noël secret', people: ['p_anne', 'p_robin', 'p_leo', 'p_ada', 'p_sam'], nextDate: addDays(today(), 20), date: addDays(today(), 20),
+  const noel = { id: 'c_noel', name: 'Père Noël secret', people: ['p_anne', 'p_robin', 'p_leo', 'p_ada', 'p_sam'], nextDate: addDays(houseToday(), 20), date: addDays(houseToday(), 20),
     upcoming: true, host: { id: 'p_anne', name: 'Anne' }, recurrence: 'yearly', birthdays: [], draw: { mine: 'ready', drawn: true, opened: 2, total: 5 } } as unknown as Celebration;
   const draw = (over: Partial<Draw> = {}) => ({
-    celebrationId: 'c_noel', year: 2026, on: noel.nextDate, budgetMinor: 3000, kidsDraw: true, notLastYear: true, drawTogetherAt: null, revealOn: addDays(today(), 21),
+    celebrationId: 'c_noel', year: 2026, on: noel.nextDate, budgetMinor: 3000, kidsDraw: true, notLastYear: true, drawTogetherAt: null, revealOn: addDays(houseToday(), 21),
     people: people.map((p) => ({ id: p.id, name: p.name })), guests: ['Cousine Zoé'], exclusions: [[{ id: 'p_anne', name: 'Anne' }, { id: 'p_robin', name: 'Robin' }]],
     drawn: true, drawnAt: '2026-11-26T10:00:00Z', redrawnAt: null, opened: 2, total: 6, over: false, revealed: true, canManage: true, canRedraw: true,
     mine: null, pairs: [{ giver: { id: 'p_anne', name: 'Anne' }, receiver: null }], ...over,
@@ -239,8 +239,8 @@ describe('hosting and admin in French (slice 2.4)', () => {
     const option = (id: string, date: string, from: string | null, to: string | null, yes: string[], maybe: string[] = [], no: string[] = []) => ({ id, date, from, to, yes, maybe, no });
     const day = { id: 'd1', hidden: false, kids: true, open: true, askedBy: { id: 'p_robin', name: 'Robin' }, canManage: true, chosen: null,
       asked: ['p_anne', 'p_robin', 'p_leo', 'p_sam'], waiting: ['p_anne', 'p_leo'], reminded: false, answersFor: ['p_anne'],
-      options: [option('o1', addDays(today(), 10), '15:00', '18:00', ['p_robin', 'p_sam']), option('o2', addDays(today(), 11), null, null, ['p_robin'], ['p_sam'], [])] } as unknown as DayPlan;
-    const c = { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: true, birthdays: [], ownDate: addDays(today(), 12), recurrence: 'once', people: ['p_anne', 'p_robin'], draw: null } as unknown as Celebration;
+      options: [option('o1', addDays(houseToday(), 10), '15:00', '18:00', ['p_robin', 'p_sam']), option('o2', addDays(houseToday(), 11), null, null, ['p_robin'], ['p_sam'], [])] } as unknown as DayPlan;
+    const c = { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: true, birthdays: [], ownDate: addDays(houseToday(), 12), recurrence: 'once', people: ['p_anne', 'p_robin'], draw: null } as unknown as Celebration;
     await show(h(DaySection, { c, onChanged: async () => undefined }));
     expect(text()).toContain('Robin a demandé pour 2 jours. 2 sur 4 ont répondu.');
     expect(english()).toEqual([]);
@@ -300,7 +300,7 @@ describe('hosting and admin in French (slice 2.4)', () => {
   });
 
   it('a guest link made: how long it works, its language and currency, then the address once', async () => {
-    await show(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: { day: addDays(today(), 7), celebration: 'L’anniversaire d’Ada', soon: [] } }));
+    await show(h(ShareLinks, { personId: 'p_ada', name: 'Ada', usual: { day: addDays(houseToday(), 7), celebration: 'L’anniversaire d’Ada', soon: [] } }));
     expect(english()).toEqual([]);
     await press('Créer un lien');
     expect(english()).toEqual([]);
@@ -315,7 +315,7 @@ describe('hosting and admin in French (slice 2.4)', () => {
     expect(english()).toEqual([]);
     act(() => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement('div')));
-    await show(h(KidSignIn, { kid: { ...ada, invite: { createdAt: NOW, expiresAt: addDays(today(), 7) } } as never, onChanged: () => undefined }));
+    await show(h(KidSignIn, { kid: { ...ada, invite: { createdAt: NOW, expiresAt: addDays(houseToday(), 7) } } as never, onChanged: () => undefined }));
     expect(text()).toContain('Un lien attend Ada, jusqu’au');
     expect(english()).toEqual([]);
   });
@@ -324,7 +324,7 @@ describe('hosting and admin in French (slice 2.4)', () => {
 describe('a kid reads their draw and answers a day with "tu" (slice 2.4)', () => {
   const kid = { ...ada, id: 'p_ada' };
   const mine = (over = {}) => ({ opened: false, canOpen: true, receiver: null, receiverGuest: false, unreadable: false, sealed: false, ...over });
-  const noel = { id: 'c_noel', name: 'Père Noël secret', people: ['p_anne', 'p_ada', 'p_robin', 'p_sam'], nextDate: addDays(today(), 20), upcoming: true,
+  const noel = { id: 'c_noel', name: 'Père Noël secret', people: ['p_anne', 'p_ada', 'p_robin', 'p_sam'], nextDate: addDays(houseToday(), 20), upcoming: true,
     host: { id: 'p_anne', name: 'Anne' }, recurrence: 'yearly', birthdays: [], draw: { mine: 'ready', drawn: true, opened: 1, total: 4 } } as unknown as Celebration;
   const draw = (m: ReturnType<typeof mine>, over = {}) => ({ celebrationId: 'c_noel', year: 2026, on: noel.nextDate, budgetMinor: null, kidsDraw: true, notLastYear: false,
     drawTogetherAt: null, revealOn: null, people: [], guests: [], exclusions: null, drawn: true, drawnAt: NOW, redrawnAt: NOW, opened: 1, total: 4, over: false,
@@ -354,8 +354,8 @@ describe('a kid reads their draw and answers a day with "tu" (slice 2.4)', () =>
   it('a day: asked, then answered', async () => {
     const day = { id: 'd1', hidden: false, kids: true, open: true, askedBy: { id: 'p_anne', name: 'Anne' }, canManage: false, chosen: null,
       asked: ['p_anne', 'p_ada', 'p_sam'], waiting: ['p_ada'], reminded: false, answersFor: ['p_ada'],
-      options: [{ id: 'o1', date: addDays(today(), 10), from: '12:00', to: '15:00', yes: ['p_anne'], maybe: [], no: [] }] } as unknown as DayPlan;
-    const c = { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: false, birthdays: [], ownDate: addDays(today(), 12), recurrence: 'once', people: ['p_anne', 'p_ada'], draw: null } as unknown as Celebration;
+      options: [{ id: 'o1', date: addDays(houseToday(), 10), from: '12:00', to: '15:00', yes: ['p_anne'], maybe: [], no: [] }] } as unknown as DayPlan;
+    const c = { id: 'c1', name: 'Nouvel An', plans: [day], canPlan: false, birthdays: [], ownDate: addDays(houseToday(), 12), recurrence: 'once', people: ['p_anne', 'p_ada'], draw: null } as unknown as Celebration;
     await show(h(DaySection, { c, onChanged: async () => undefined }), household(kid));
     expect(text()).toContain('Quels jours peux-tu venir ?');
     expect(formal()).toEqual([]);
@@ -377,7 +377,7 @@ describe('a kid reads their draw and answers a day with "tu" (slice 2.4)', () =>
 
   it('a day chosen: their own birthday moved, and a day kept from someone else', async () => {
     const chosen = (birthday: string, hidden: boolean) => {
-      const own = addDays(today(), 12), on = addDays(today(), 14);
+      const own = addDays(houseToday(), 12), on = addDays(houseToday(), 14);
       const day = { id: 'd1', hidden, kids: true, open: false, askedBy: { id: 'p_anne', name: 'Anne' }, canManage: false, chosen: { date: on, from: null, to: null },
         asked: [], waiting: [], reminded: false, answersFor: [], options: [] } as unknown as DayPlan;
       return { id: 'c1', name: 'Anniversaire', plans: [day], canPlan: false, birthdays: [{ personId: birthday, turns: 9 }], ownDate: own, nextDate: on, recurrence: 'yearly',

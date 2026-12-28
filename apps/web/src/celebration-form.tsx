@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
-import { nextOn, today } from './format';
+import { nextOn, houseToday } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
@@ -76,7 +76,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const [drawing, setDrawing] = useState(false);
   const [draw, setDraw] = useState<DrawOptions>(() => defaultDrawOptions([], kids, ''));
   // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out).
-  const next = date ? nextOn(date, yearly, today(undefined, household.timeZone)) : '';
+  const next = date ? nextOn(date, yearly, houseToday(undefined, household.timeZone)) : '';
   // The draw's people follow the celebration's until the host picks them.
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
   const pick = (next: string[]) => {

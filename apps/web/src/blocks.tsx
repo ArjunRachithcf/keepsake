@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { play, SPRING } from './motion';
 import type { Celebration } from './api';
-import { inDays, listOf, longDay, nextOn, today } from './format';
+import { inDays, listOf, longDay, nextOn, myToday } from './format';
 import { t } from './i18n';
 import { Link } from './ui';
 
@@ -29,11 +29,11 @@ export const isOwnBirthday = (c: Pick<Celebration, 'birthdays'>, personId: strin
 /** Whether today is this person's birthday on it (a shared one too): its own day, not another day chosen to celebrate it.
  *  Celebrated earlier this year, its next own day is already next year's on the birthday itself (the server's
  *  `occurrence`); its date still says it is today. */
-export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'date' | 'recurrence' | 'birthdays'>, personId: string, now = today()) =>
+export const isBirthdayToday = (c: Pick<Celebration, 'ownDate' | 'date' | 'recurrence' | 'birthdays'>, personId: string, now = myToday()) =>
   c.birthdays.some((b) => b.personId === personId) && (c.ownDate === now || nextOn(c.date, c.recurrence === 'yearly', now) === now);
 /** The age this person turns today, on their birthday: the age sent is the one they turn on its next own day, a year
  *  on when it was celebrated earlier this year. */
-export function ageToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = today()): number | null {
+export function ageToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId: string, now = myToday()): number | null {
   const sent = turning(c, personId);
   if (sent === null) return null;
   const age = sent - (Number(c.ownDate.slice(0, 4)) - Number(now.slice(0, 4)));
@@ -41,7 +41,7 @@ export function ageToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, personId
 }
 /** On the reader's birthday celebrated earlier this year, the ages turned today, not next year's that are sent: "You
  *  turn 36 today" on their own, "Léo turns 30, you 36" on a shared one. */
-export function turnsToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, meId: string, who: (id: string) => { me: boolean; name: string }, now = today()): string {
+export function turnsToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, meId: string, who: (id: string) => { me: boolean; name: string }, now = myToday()): string {
   const birthdays = c.birthdays.map((b) => ({ ...b, turns: ageToday(c, b.personId, now) }));
   const mine = birthdays.length === 1 && birthdays[0]!.personId === meId ? birthdays[0]!.turns : undefined;
   if (mine !== undefined) return mine === null ? '' : t('birthday.todayTurns', { age: mine });
