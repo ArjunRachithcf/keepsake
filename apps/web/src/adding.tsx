@@ -1,5 +1,5 @@
-// The one plus (the tab bar's): on the front pages it asks a grown-up "a wish or a celebration?", and is a new wish for a
-// kid, who makes no celebrations. A page gives it its own meaning with usePlus: a wish on this list, "Suggest a wish for
+// The one plus (the tab bar's): on the front pages it asks a grown-up "a wish or a celebration?" (on Family, "or
+// someone?" too, slice 4.4), and is a new wish for a kid, who makes no celebrations. A page gives it its own meaning with usePlus: a wish on this list, "Suggest a wish for
 // Robin", a new celebration on the year.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, type Celebration } from './api';
@@ -17,7 +17,9 @@ import { WishForm } from './wish-form';
 export interface Plus { label: string; short?: string; run: () => void }
 interface Adding { plus: Plus; own: (p: Plus | null) => void; add: (forId?: string | null) => void; added: number;
   /** Opens a new celebration's form; it lands on its page, where `made` is its id until the page has `landed`. */
-  celebrate: () => void; made: string | null; landed: () => void }
+  celebrate: () => void; made: string | null; landed: () => void;
+  /** While a page offers it (Family), the plus's question has a third choice, "Someone", which runs this. */
+  someone: (run: (() => void) | null) => void }
 const AddingContext = createContext<Adding | null>(null);
 export const useAdding = () => useContext(AddingContext)!;
 
@@ -27,6 +29,14 @@ export function usePlus(label: string | null, run: () => void, short?: string) {
   const now = useRef(run);
   now.current = run;
   useEffect(() => { if (!label) return; own({ label, short, run: () => now.current() }); return () => own(null); }, [label, short, own]);
+}
+
+/** While this page is shown, a grown-up's plus also offers "Someone" (Family, slice 4.4), which runs `run`. */
+export function useSomeoneChoice(run: () => void) {
+  const { someone } = useAdding();
+  const now = useRef(run);
+  now.current = run;
+  useEffect(() => { someone(() => now.current()); return () => someone(null); }, [someone]);
 }
 
 /** The plus: its long label is its name at every width; with a short one, the stylesheet shows the long words from
@@ -52,6 +62,10 @@ export function AddingProvider({ children }: { children: ReactNode }) {
   const [celebrating, setCelebrating] = useState(false);
   const [made, setMade] = useState<string | null>(null);
   const celebrate = useCallback(() => setCelebrating(true), []);
+  // the page's "Someone", if it offers one: kept by reference, the choice shown while there is one
+  const someoneRun = useRef<(() => void) | null>(null);
+  const [offersSomeone, setOffersSomeone] = useState(false);
+  const someone = useCallback((run: (() => void) | null) => { someoneRun.current = run; setOffersSomeone(run !== null); }, []);
   const landed = useCallback(() => setMade(null), []);
   const kid = me.role === 'kid';
   // a new wish lands where one's list is shown: Wishes, a list of it, or one's own page on Family (which reloads on
@@ -64,9 +78,9 @@ export function AddingProvider({ children }: { children: ReactNode }) {
       setSheet({ celebrations: mine, for: forId !== undefined ? forId : mine[0]?.id ?? null });
     });
   }, [me.id]);
-  const value = useMemo(() => ({ plus: plus ?? (kid ? { label: t('plus.wish'), run: () => add() } : { label: t('adding.plus'), run: () => setAsking(true) }), own, add, added, celebrate, made, landed }),
+  const value = useMemo(() => ({ plus: plus ?? (kid ? { label: t('plus.wish'), run: () => add() } : { label: t('adding.plus'), run: () => setAsking(true) }), own, add, added, celebrate, made, landed, someone }),
     // the language is a dependency: the plus's words are written here
-    [plus, kid, add, added, celebrate, made, landed, language]);
+    [plus, kid, add, added, celebrate, made, landed, someone, language]);
   return (
     <AddingContext.Provider value={value}>
       {children}
@@ -74,6 +88,7 @@ export function AddingProvider({ children }: { children: ReactNode }) {
         <div className="ks-ask">
           <button type="button" onClick={() => { setAsking(false); add(); }}><Icon name="plus" /><span><b>{t('adding.wish')}</b>{t('adding.wishSub')}</span></button>
           <button type="button" className="is-day" onClick={() => { setAsking(false); celebrate(); }}><Icon name="plus" /><span><b>{t('adding.celebration')}</b>{t('adding.celebrationSub')}</span></button>
+          {offersSomeone && !kid && <button type="button" className="is-someone" onClick={() => { setAsking(false); someoneRun.current?.(); }}><Icon name="plus" /><span><b>{t('adding.someone')}</b>{t('adding.someoneSub')}</span></button>}
         </div>
       </Sheet>
       <Sheet title={t('adding.newCelebration')} open={celebrating} onClose={() => setCelebrating(false)}>

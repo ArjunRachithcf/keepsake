@@ -1,14 +1,14 @@
 // Family settings, for admins (spec §4, board 5b; the path stays /household): the currency, the time zone (set on the
 // server) and the name of the household's place that clock times give (ADR 0017), the people (each row opens their
-// page and sums them up, with when they last opened Keepsake and, where an action is missing, why; kids' parents,
-// one-time sign-in links shown right under whom they are for, signing out and resetting passkeys; under HomersLab
-// inviting someone at the edge, when it gives its address), the circles that decide who sees whom (slice 4.2), every
+// page and sums them up, with where they live, when they last opened Keepsake and, where an action is missing, why;
+// kids' parents, one-time sign-in links shown right under whom they are for, signing out and resetting passkeys; "Add
+// someone", slice 4.4: a child, or a grown-up who signs in, standalone with their link and under HomersLab through the
+// edge's invitation when it gives its address), the circles that decide who sees whom (slice 4.2), every
 // guest link, and the sheet's one-time import.
 // Removing someone is on their own page, which their row opens.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type Household, type OneTimeLink, type PasskeyReset, type Person } from '../api';
+import { api, DEFAULT_EDGE_NAME, message, type Celebration, type Household, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
-import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
 import { batchClock, birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
 import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
@@ -22,6 +22,8 @@ import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 import { OddPrices } from '../odd-prices';
 import { CirclesSection, keepsKids } from '../circles';
+import { useParentTick } from '../parents';
+import { AddSomeone } from '../someone';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -43,8 +45,8 @@ export function currencyChange(n: number, before: string, after: string): string
 }
 
 /**
- * The line under someone's name on Family settings (slice 1.12): "Kid · no account · Parents: Anne · birthday 3 May
- * 2018". No account: standalone, no passkey yet; under HomersLab, a kid added here (the one person an admin may remove
+ * The line under someone's name on Family settings (slice 1.12): "Kid · no account · Parents: Anne · lives in Reykjavík
+ * · birthday 3 May 2018" (where they live from their home's place, slice 4.4). No account: standalone, no passkey yet; under HomersLab, a kid added here (the one person an admin may remove
  * there, `canRemove`), whom the edge does not know.
  */
 export function personSummary(p: Person, h: Pick<Household, 'me' | 'people' | 'mode'>): string {
@@ -54,7 +56,9 @@ export function personSummary(p: Person, h: Pick<Household, 'me' | 'people' | 'm
   const ids = p.role === 'kid' ? decidersOf(p, h.people).ids : [];
   const parents = p.role !== 'kid' ? null : !p.managers.length ? t('parents.none')
     : ids.length ? t('parents.line', { names: parentNames(ids, h.me.id, h, t('parents.you')) }) : t('parents.noneLeft');
-  return [roleLabel(p), account, parents, p.birthday ? t('settings.birthday', { date: birthdayText(p.birthday) }) : null].filter(Boolean).join(' · ');
+  // where they live, from their home's place (slice 4.4)
+  const lives = p.livesIn ? t('settings.livesIn', { place: p.livesIn }) : null;
+  return [roleLabel(p), account, parents, lives, p.birthday ? t('settings.birthday', { date: birthdayText(p.birthday) }) : null].filter(Boolean).join(' · ');
 }
 
 /**
@@ -84,9 +88,7 @@ export function HouseholdPage() {
    */
   const [under, setUnder] = useState<{ person: string; link?: OneTimeLink; say?: () => string } | null>(null);
   const [birthday, setBirthday] = useState<Person | null>(null);
-  const [child, setChild] = useState(false);
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<Person['role']>('adult');
+  const [adding, setAdding] = useState(false);
   const [currency, setCurrency] = useState(household.currency ?? '');
   const [place, setPlace] = useState(household.placeName ?? '');
   const [links, setLinks] = useState<number | null>(null);
@@ -123,35 +125,18 @@ export function HouseholdPage() {
   };
 
   /**
-   * A kid's parents, one tick at a time (slice 1.4): asked first, since a parent says yes to the kid's wishes and answers
-   * for them (and the one made a parent is told), then "Saved."
+   * A kid's parents, one tick at a time (slice 1.4): asked first, then "Saved." (parents.tsx, which the kid's page uses
+   * too, slice 4.4). A no leaves the page as it was: no reload, and an error already said stays said.
    */
-  const tickParent = async (kid: Person, g: Person, on: boolean) => {
-    const you = g.id === me.id;
-    const next = on ? [...kid.managers, g.id] : kid.managers.filter((m) => m !== g.id);
-    const p = { name: g.name, kid: kid.name };
-    const extra = on && kid.managers.length === 0 ? ` ${t('parents.first')}` : !on && next.length === 0 ? ` ${t('parents.last')}` : '';
-    const yes = await ask(on
-      ? { title: t(you ? 'parents.makeTitleYou' : 'parents.makeTitle', p), body: t(you ? 'parents.makeBodyYou' : 'parents.makeBody', p) + extra,
-        confirm: t(you ? 'parents.makeYesYou' : 'parents.makeYes', p), dismiss: t('parents.no') }
-      : { title: t(you ? 'parents.dropTitleYou' : 'parents.dropTitle', p), body: t(you ? 'parents.dropBodyYou' : 'parents.dropBody', p) + extra,
-        confirm: t('parents.dropYes'), dismiss: t('parents.no') });
-    if (!yes) return;
-    void run(async () => { await api(`/people/${kid.id}/managers`, { method: 'PUT', body: { managerIds: next } }); toast({ text: t('toast.saved') }); });
-  };
-
-  /** Adds someone; a name like a guest's by link is asked about first (their claims would read alike). */
-  const add = async () => {
-    const n = name.trim();
+  const tick = useParentTick();
+  const tickParent = (kid: Person, g: Person, on: boolean) => void (async () => {
     try {
-      await api('/people', { method: 'POST', body: { name: n, role } });
-    } catch (e) {
-      if (!refused(e, 409, 'member_name_guest_like')) throw e;
-      if (!(await ask({ title: t('newPerson.anywayTitle', { name: n }), body: t('household.anywayBody', { name: n }), confirm: t('newPerson.anywayYes', { name: n }), dismiss: t('newPerson.changeName') }))) return;
-      await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
-    }
-    setName('');
-  };
+      if (!(await tick(kid, g, on))) return;
+      setError(null);
+      await reload();
+    } catch (e) { setError(message(e)); }
+  })();
+
   /** A one-time sign-in link; with one waiting, the new one ends it. */
   const invite = async (p: Person) => {
     if (p.invite && !(await ask({ title: t('signInLink.newTitle', { name: p.name }), body: t('signInLink.newBody'), confirm: t('signInLink.newYes'), dismiss: t('signInLink.notNow') }))) return;
@@ -230,22 +215,10 @@ export function HouseholdPage() {
         </Sec>
 
         <Sec title={t('household.people')} sub={standalone ? t('household.peopleSub') : t('household.peopleSubEdge', { edge })}>
-          {standalone && (
-            <ul className="group glass">
-              <li className="row">
-                <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(add); }}>
-                  <label className="sr-only" htmlFor={`${id}-name`}>{t('household.name')}</label>
-                  <input className="input" id={`${id}-name`} placeholder={t('household.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" />
-                  <label className="sr-only" htmlFor={`${id}-role`}>{t('household.role')}</label>
-                  <select className="select" style={{ width: 140, height: 36, flex: 'none' }} id={`${id}-role`} value={role} onChange={(e) => setRole(e.target.value as Person['role'])}>
-                    <option value="adult">{t('role.adult')}</option><option value="admin">{t('role.admin')}</option>
-                  </select>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>{t('household.add')}</button>
-                </form>
-              </li>
-            </ul>
-          )}
-          <ul className="group glass"><AddRow label={t('child.title')} onClick={() => setChild(true)} /></ul>
+          {/* one way to add anyone (slice 4.4): a child, or a grown-up who signs in (standalone with their link, under
+              HomersLab through the edge's invitation) */}
+          <ul className="group glass"><AddRow label={t('someone.title')} onClick={() => setAdding(true)} /></ul>
+          {/* the edge's invitation stays a row of its own here too, as it was before the chooser */}
           {!standalone && household.inviteUrl && <InviteRow url={household.inviteUrl} edgeName={edge} />}
           <ul className="group glass lead-md ks-people">
             {household.people.map((p) => {
@@ -279,7 +252,7 @@ export function HouseholdPage() {
                           <p className="row-sub wrap" id={`${id}-${p.id}-parents`}>{t('settings.parentsHint', { kid: p.name })}</p>
                           <span className="ks-checks-row">
                             {grownUps.map((g) => (
-                              <Check key={g.id} label={g.id === me.id ? t('settings.you', { name: g.name }) : g.name} checked={p.managers.includes(g.id)} onChange={(on) => void tickParent(p, g, on)} />
+                              <Check key={g.id} label={g.id === me.id ? t('settings.you', { name: g.name }) : g.name} checked={p.managers.includes(g.id)} onChange={(on) => tickParent(p, g, on)} />
                             ))}
                           </span>
                         </fieldset>
@@ -329,7 +302,7 @@ export function HouseholdPage() {
           <ImportWizard celebrations={celebrations} />
         </Sec>
       </div>
-      <AddChild open={child} onClose={() => setChild(false)} onAdded={() => { setChild(false); void reload(); }} />
+      <AddSomeone open={adding} onClose={() => setAdding(false)} onAdded={() => void reload()} />
       <Sheet title={birthday?.id === me.id ? t('birthday.yours') : t('household.birthdayOf', { name: birthday?.name ?? '' })} open={birthday !== null} onClose={() => setBirthday(null)}>
         {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
       </Sheet>

@@ -33,7 +33,9 @@ const household = (over: Record<string, unknown> = {}) => ({
 
 let root: Root;
 let calls: { method: string; url: string; body: unknown }[];
+let reloads = 0;
 beforeEach(() => {
+  reloads = 0;
   document.body.innerHTML = '';
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   calls = [];
@@ -46,7 +48,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); dismissToast(); });
 
 const render = (el: ReturnType<typeof h>, hh = household()) =>
-  act(() => root.render(h(HouseholdContext.Provider, { value: { household: hh, reload: async () => undefined } }, h(ConfirmHost, null, el))));
+  act(() => root.render(h(HouseholdContext.Provider, { value: { household: hh, reload: async () => { reloads++; } } }, h(ConfirmHost, null, el))));
 const button = (label: string | RegExp) => {
   const b = [...document.querySelectorAll('button')].find((x) => (typeof label === 'string' ? x.textContent?.trim() === label : label.test(x.textContent ?? '')));
   if (!b) throw new Error(`no button ${label}`);
@@ -184,10 +186,13 @@ describe('Family settings: a kid\'s parents', () => {
     expect(page()).toContain('Robin says yes before a wish joins Ada’s list, answers questions for Ada and can change Ada’s list. Robin is told.');
     await press('Not now');
     expect(sent()).toEqual([]);
+    // a no leaves the page as it was: the household is not read again (slice 4.4 review)
+    expect(reloads).toBe(0);
     await tick('Robin');
     await press('Make Robin a parent');
     expect(sent()).toEqual([{ method: 'PUT', url: '/api/people/p_ada/managers', body: { managerIds: ['p_leo', 'p_robin'] } }]);
     expect(currentToast()?.text).toBe('Saved.');
+    expect(reloads).toBe(1);
   });
 
   it('taking the only parent off says the admins then do it', async () => {

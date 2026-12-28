@@ -213,9 +213,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - The tests' households (`test/helpers.ts`) insert people directly, so they are in no circle; 4.1b, the first slice to
   read circles, puts them in (below).
 - **Open for later slices.** New people join every circle that takes them, whoever adds them, so two later slices must
-  choose instead: 4.4 (a child joins the adder's home) has to place a child added through `addPerson` in the adder's
-  home and not in another home that takes new people, which the one-home rule would otherwise stop; and 8.3 (a host
-  chooses circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
+  choose instead. 4.4 (a child joins the adder's home) did: a child added through `addPerson` goes in the adder's home
+  first and not in another home that takes new people (see "As built in 4.4" below). Still open: 8.3 (a host chooses
+  circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
   group gift's givers and raised sum count a share by someone the viewer does not see was 4.1b's to settle (below).
 
 ## As built in 4.1b
@@ -426,6 +426,40 @@ kid may do to their own list, and that a kid can record a gift of their own with
   and the note, a kid does not) and `apps/server/test/parcel-note.test.ts` (a property test: for circles drawn at
   random, each grown-up's household holds exactly the notes of the homes they share a circle with someone of, and no
   other answer to anyone, kids, a guest and the signed-out included, holds one).
+
+## As built in 4.4
+
+- **A child lives where whoever adds them lives.** `POST /children` places the child in the adder's home when they have
+  one (`addPerson(db, input, home)`), before the circles that take new people are joined, so a home that takes new
+  people does not take them too (the one-home rule; 4.1a's open point for 4.4). With no home of the adder, the child
+  joins what takes new people as anyone new does, a home included. All of it is one transaction with the child, so a
+  refused child leaves no membership. Who may add a child is unchanged (every grown-up, with the guardian
+  confirmation; open question 9 was answered as recommended).
+- **"Add someone"** (`apps/web/src/someone.tsx`): one chooser under "Manage" on Family, under the plus on Family (the
+  plus asks a grown-up "a wish, a celebration or someone?" there; a kid's plus stays a wish) and on Family settings,
+  where it replaces the inline add form and "Add a child" (the edge's "Invite someone" keeps its row). It offers a
+  child (the add-child form as before) and a grown-up who signs in: standalone, for an admin, a name (an admin too if
+  ticked) and then the one-time sign-in link, shown in the sheet; under HomersLab, for an admin, the edge's invitation
+  in a new tab, in the admin's language. Where the reader cannot add a grown-up the choice is shown without a press
+  and says why and whom to ask: standalone "Only admins add grown-ups. Ask Anne.", under HomersLab "Grown-ups join the
+  family with Hearth, invited by an admin." (or, to an admin with no invitation address, that they appear once they sign in).
+  Someone without an account is not offered yet: it needs kept people (4.5), which adds it to the same chooser.
+- **Parents** (Family answer 4): shown to everyone who sees the kid, naming only the parents they see (`managers` stays
+  filtered, 4.1b); with none seen the group is hidden to a reader who is not an admin. Changed by admins only, now on the
+  kid's page too: an admin's Change or Choose opens a sheet with a tick per grown-up, the same ticks, questions and
+  notice as under the kid's row in Family settings (`apps/web/src/parents.tsx`). The row names the kid when none is
+  chosen ("No parents chosen for Ada yet"), with the footnote that the admins keep the list until then. No server
+  change: `PUT /people/{id}/managers` stays admins only.
+- **"What {name} sees"**, on a person's page for an admin, never their own: whom they see (everyone, for an admin;
+  otherwise the people they share a circle with and the kids they keep, by name, from the household an admin reads,
+  which holds every circle whole), where they live, and the language, time zone and currency they read Keepsake in
+  (the family's when unset), as `Person` already sends them to admins. In words, not a live view as them; the footnote
+  names the co-celebrant grant, which it does not count. Family settings rows say "lives in {place}" from the home's
+  place. No answer was widened.
+- **Tests**: `apps/server/test/children.test.ts` (the child's circles: the adder's home, what takes new people but a
+  second home, nothing left by a refusal) and `apps/web/test/add-someone.test.ts` (the chooser in both modes and for
+  each reader, the plus, the grown-up's form and link, Family settings, "lives in", "What {name} sees"), with the
+  parents' sheet in `apps/web/test/person-page.test.ts`.
 
 ## Consequences
 

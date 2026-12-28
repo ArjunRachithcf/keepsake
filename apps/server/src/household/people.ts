@@ -69,11 +69,17 @@ function adminsWithPasskey(db: Db, except: string): number {
 
 export interface PersonInput { name: string; role: Role }
 
-export function addPerson(db: Db, i: PersonInput): Person {
+/**
+ * Someone new, in the circles that take new people. `home`, when given, is the home they live in from the start (a
+ * child joins the home of whoever adds them, slice 4.4): they are placed in it first, so a home that takes new people
+ * does not take them as well (a person is in at most one home, ADR 0018).
+ */
+export function addPerson(db: Db, i: PersonInput, home?: string): Person {
   const at = new Date().toISOString();
   const p = { id: ulid(), name: i.name.trim(), role: i.role, createdAt: at, adminSince: i.role === 'admin' ? at : null };
   db.transaction((tx) => {
     tx.insert(t.person).values(p).run();
+    if (home) tx.insert(t.circleMember).values({ circleId: home, personId: p.id, steward: 0 }).run();
     // New people join the circles that take them (ADR 0018): on the day circles ship, the one holding everyone.
     joinAutoCircles(asDb(tx), p.id);
   });

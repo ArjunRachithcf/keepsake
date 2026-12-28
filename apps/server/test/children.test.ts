@@ -98,3 +98,50 @@ describe('under HomersLab', () => {
     expect(db.select().from(t.person).where(eq(t.person.id, nora.id)).get()).toBeUndefined();
   });
 });
+
+describe('where a new child lives (slice 4.4, ADR 0018)', () => {
+  // People here are in no circle, but whom a test places (the migration's "Family" circle takes new people).
+  const NOW = '2026-11-01T10:00:00.000Z';
+  const circlesOf = (id: string) => db.select({ id: t.circleMember.circleId }).from(t.circleMember).where(eq(t.circleMember.personId, id)).all().map((r) => r.id).sort();
+  const add = (o: { id: string; kind: 'home' | 'kin'; autoJoin?: boolean; place?: string; members?: string[] }) => {
+    db.insert(t.circle).values({ id: o.id, name: o.id, kind: o.kind, autoJoin: o.autoJoin ? 1 : 0, place: o.place ?? null, createdAt: NOW }).run();
+    for (const personId of o.members ?? []) db.insert(t.circleMember).values({ circleId: o.id, personId, steward: 0 }).run();
+  };
+  const family = () => db.select({ id: t.circle.id }).from(t.circle).where(eq(t.circle.autoJoin, 1)).all().map((c) => c.id);
+  beforeEach(async () => {
+    await built.app.close();
+    db = household({ joinsCircles: false });
+    built = await buildApp(standalone(), db, { webauthn: fakeWebAuthn() });
+  });
+
+  it('joins the home of whoever adds them, and the circles that take new people, but a home that takes them too', async () => {
+    const auto = family();
+    add({ id: 'ci_robins', kind: 'home', place: 'Reykjavík', members: ['p_robin'] });
+    add({ id: 'ci_open_home', kind: 'home', autoJoin: true, members: ['p_alex'] });
+    add({ id: 'ci_abroad', kind: 'kin', autoJoin: true });
+    const r = await send('p_robin', 'POST', '/children', NORA);
+    expect(r.statusCode, r.body).toBe(201);
+    expect(circlesOf(r.json().id)).toEqual([...auto, 'ci_abroad', 'ci_robins'].sort());
+    expect(r.json().livesIn).toBe('Reykjavík');
+  });
+
+  it('with no home of the adder, joins what takes new people, a home that does included, as anyone new', async () => {
+    const auto = family();
+    add({ id: 'ci_open_home', kind: 'home', autoJoin: true, members: ['p_alex'] });
+    const r = await send('p_robin', 'POST', '/children', NORA);
+    expect(r.statusCode, r.body).toBe(201);
+    expect(circlesOf(r.json().id)).toEqual([...auto, 'ci_open_home'].sort());
+  });
+
+  it('a child refused once the person and the memberships are written leaves none of them behind', async () => {
+    // A birthday after the pinned day is refused by setBirthday, inside the transaction and after addPerson has put the
+    // child in Robin's home and the circles that take new people: the whole of it has to roll back.
+    add({ id: 'ci_robins', kind: 'home', members: ['p_robin'] });
+    add({ id: 'ci_abroad', kind: 'kin', autoJoin: true });
+    const before = [people(), db.select().from(t.circleMember).all().length];
+    const r = await send('p_robin', 'POST', '/children', { ...NORA, birthday: '2027-06-04' });
+    expect(r.statusCode, r.body).toBe(400);
+    expect(r.json()).toMatchObject({ code: 'birthday_has_come' });
+    expect([people(), db.select().from(t.circleMember).all().length]).toEqual(before);
+  });
+});

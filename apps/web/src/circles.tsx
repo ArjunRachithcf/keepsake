@@ -4,11 +4,13 @@
 // who is in it, who keeps it, whether new people join it). A circle's stewards set who is in it from Family. An admin
 // reads "In: Home, Relatives abroad · Change" on a person's page. A giver reads where parcels for someone go on their
 // page, with Copy: the server sends a note only to the grown-ups who may read it (`Household.parcels`), never to a kid,
-// a guest or anyone signed out, so nothing here decides who reads it.
+// a guest or anyone signed out, so nothing here decides who reads it. An admin reads "What {name} sees" on a person's
+// page (slice 4.4): whom they see, and where and how they read Keepsake, in words.
 import { useEffect, useId, useState } from 'react';
 import { api, message, type Circle, type CircleKind, type Household, type Parcel, type Person } from './api';
+import { LANGUAGE_NAMES } from '@keepsake/i18n';
 import { useHousehold } from './household';
-import { listOf } from './format';
+import { listOf, zoneName } from './format';
 import { rich, t } from './i18n';
 import { Icon } from './icons';
 import { toast } from './toast';
@@ -383,6 +385,53 @@ export function ParcelGroup({ person }: { person: Pick<Person, 'id' | 'name'> })
           </span>
         )}
       </li>
+    </Group>
+  );
+}
+
+/**
+ * Whom someone sees (ADR 0018 `sees`), from an admin's household, which holds every circle whole: everyone, for an
+ * admin; otherwise whoever shares a circle with them and the kids they keep (a kid they are a parent of; a kid keeps no
+ * one). The people of a celebration they share and nothing else are left out: that grant is narrower (one
+ * celebration's wishes, near its day) and is said in words beside it.
+ */
+export function seenByPerson(p: Pick<Person, 'id' | 'role'>, h: Pick<Household, 'people' | 'circles'>): Person[] | 'everyone' {
+  if (p.role === 'admin') return 'everyone';
+  const together = new Set(circlesOf(h).filter((c) => c.members.some((m) => m.personId === p.id)).flatMap((c) => c.members.map((m) => m.personId)));
+  const keeps = (x: Person) => p.role !== 'kid' && x.role === 'kid' && x.managers.includes(p.id);
+  return h.people.filter((x) => x.id !== p.id && (together.has(x.id) || keeps(x)));
+}
+
+/**
+ * "What {name} sees" on someone's page, for an admin (slice 4.4; persona review 3.9: no preview of what a relative
+ * sees): whom they see, where they live, and the language, time zone and currency they read Keepsake in, which only
+ * admins and their keepers are sent. In words, not a live view as them: nothing here is their screen.
+ */
+export function WhatTheySee({ person }: { person: Person }) {
+  const { household } = useHousehold();
+  // the household's copy of them, which a change of circles or parents reloads (the page's own answer waits for the page)
+  const p = household.people.find((x) => x.id === person.id) ?? person;
+  const seen = household.circles ? seenByPerson(p, household) : null;
+  // a language's own name carries its language, so a screen reader says it as written (slice 4.4 review)
+  const value = (v: string, lang?: string) => <span className="row-value" style={{ whiteSpace: 'normal' }} lang={lang}>{v}</span>;
+  const row = (key: string, label: string, v: string, lang?: string) => <li key={key} className="row"><span className="row-main"><span className="row-label">{label}</span></span>{value(v, lang)}</li>;
+  const language = p.language === undefined ? null : p.language ? LANGUAGE_NAMES[p.language] : t('sees.languageUnset');
+  const zone = p.timeZone === undefined ? null : p.timeZone ? zoneName(p.timeZone) : t('sees.family', { what: zoneName(household.timeZone) });
+  const currency = p.currency === undefined ? null : p.currency ?? (household.currency ? t('sees.family', { what: household.currency }) : t('sees.currencyUnset'));
+  return (
+    <Group title={t('sees.title', { name: p.name })} footer={t('sees.foot', { name: p.name })}>
+      {seen !== null && (
+        <li className="row ks-sees">
+          <span className="row-main">
+            <span className="row-label">{t('sees.who')}</span>
+            <span className="row-sub wrap">{seen === 'everyone' ? t('sees.everyone') : t('sees.people', { n: seen.length, names: listOf(seen.map((x) => x.name)) })}</span>
+          </span>
+        </li>
+      )}
+      {p.livesIn && row('lives', t('sees.livesIn'), p.livesIn)}
+      {language !== null && row('language', t('sees.language'), language, p.language || undefined)}
+      {zone !== null && row('zone', t('sees.zone'), zone)}
+      {currency !== null && row('currency', t('sees.currency'), currency)}
     </Group>
   );
 }
