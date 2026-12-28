@@ -157,7 +157,7 @@ describe('the price field', () => {
   afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
   const me = { id: 'p_anne', name: 'Anne', role: 'adult', managers: [], signsIn: true };
-  const household = { me, people: [me], currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'UTC' } as unknown as Household;
+  const household = { me, people: [me], currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'UTC', converts: [] } as unknown as Household;
   const santa = { id: 'c_santa', name: 'Secret Santa', people: ['p_anne'], nextDate: '2026-12-24', draw: { year: 2026 } } as unknown as Celebration;
   const button = (name: RegExp) => [...document.querySelectorAll('button')].find((b) => name.test(b.textContent ?? '')) as HTMLButtonElement;
   const input = () => document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
@@ -294,6 +294,134 @@ describe('the price field', () => {
     type(input(), '1500');
     await save();
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 1500, priceCurrency: 'JPY' });
+  });
+
+  describe('with exchange rates (slice 3.3a)', () => {
+    const rated = { ...household, converts: ['CHF', 'EUR', 'INR', 'JPY', 'USD'] } as unknown as Household;
+    beforeEach(() => { localStorage.clear(); });
+    const offer = () => document.querySelector('.ks-offer');
+
+    it('marks in the currency list the currencies that convert, and says what the mark means; none without rates', async () => {
+      await open(null, { hh: rated });
+      act(() => chip().click());
+      expect(page()).toContain('Marked ≈: others see about what it is in their own currency.');
+      const item = (code: string) => [...document.querySelectorAll<HTMLButtonElement>('.ks-curs-list button')].find((b) => b.textContent?.includes(`(${code})`))!;
+      expect(item('INR').classList.contains('is-converting')).toBe(true);
+      expect(item('INR').textContent).toContain('(others see about what it is in theirs)');
+      expect(item('GBP').classList.contains('is-converting')).toBe(false);
+      act(() => root.render(h('div')));
+      await open();
+      act(() => chip().click());
+      expect(page()).not.toContain('Marked ≈');
+      expect(document.querySelectorAll('.ks-curs-list .is-converting')).toHaveLength(0);
+    });
+
+    it('offers the currency a price is first typed in as the typist\'s own, once, and saves it when taken', async () => {
+      await open(null, { hh: rated });
+      expect(offer()).toBeNull();
+      type(input(), '₹1,299');
+      expect(offer()?.textContent).toContain('Is INR your currency? Prices in other currencies can show about what they are in INR, just for you.');
+      await act(async () => { button(/^Show me INR$/).click(); });
+      expect(calls.find((c) => c.url.endsWith('/me/settings'))).toMatchObject({ method: 'PATCH', body: { currency: 'INR' } });
+      expect(offer()).toBeNull();
+      expect(document.activeElement).toBe(input());
+      await save();
+      expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 129900, priceCurrency: 'INR' });
+      // asked once on this device: not again
+      act(() => root.render(h('div')));
+      await open(null, { hh: rated });
+      type(input(), '45 €');
+      expect(offer()).toBeNull();
+    });
+
+    it('is not offered again once declined, or seen and passed by with Save', async () => {
+      await open(null, { hh: rated });
+      type(input(), '₹1,299');
+      act(() => button(/^No, thanks$/).click());
+      expect(offer()).toBeNull();
+      expect(calls.some((c) => c.url.endsWith('/me/settings'))).toBe(false);
+      localStorage.clear();
+      act(() => root.render(h('div')));
+      await open(null, { hh: rated });
+      type(input(), '₹1,299');
+      expect(offer()).not.toBeNull();
+      await save();
+      act(() => root.render(h('div')));
+      await open(null, { hh: rated });
+      type(input(), '₹1,299');
+      expect(offer()).toBeNull();
+    });
+
+    it('is not offered to someone who chose a currency, for the one they read, for one that does not convert, or for a shop\'s price', async () => {
+      for (const [hh, typed] of [
+        [{ ...rated, me: { ...me, currency: 'EUR' } }, '₹1,299'],
+        [rated, '1,299'],
+        [rated, 'CHF 20'],
+        [rated, '£20'],
+        [household, '₹1,299'],
+      ] as const) {
+        await open(null, { hh: hh as unknown as Household });
+        type(input(), typed);
+        expect(offer(), typed).toBeNull();
+        act(() => root.render(h('div')));
+      }
+      // a shop's own price in rupees was typed by nobody
+      const link = 'https://shop.example/p/a-shawl-12345678';
+      preview = { link, name: 'A shawl', priceMinor: 129900, priceCurrency: 'INR', pagePrice: { currency: 'INR', amountMinor: 129900 } };
+      await open(null, { hh: { ...rated, addFromLink: true } as unknown as Household, said: link });
+      expect(input().value).toBe('1299');
+      expect(chip().textContent).toBe('INR');
+      expect(offer()).toBeNull();
+    });
+
+    it('is not offered when a wish priced in another currency is opened to change something else, and is once its price is changed', async () => {
+      const wish = { id: 'w_shawl', personId: 'p_anne', name: 'A shawl', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 129900, priceCurrency: 'INR', state: 'listed' } as unknown as Wish;
+      const edit = async () => { render(h(WishForm, { personId: 'p_anne', wish, celebrations: [santa], onDone: () => undefined }), rated); await wait(20); };
+      await edit();
+      expect(input().value).toBe('1299');
+      expect(offer()).toBeNull();
+      type(document.querySelector<HTMLTextAreaElement>('textarea.is-name')!, 'A red shawl');
+      expect(offer()).toBeNull();
+      await act(async () => { button(/^Save$/).click(); });
+      await wait(10);
+      expect(calls.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/wishes/w_shawl', body: { name: 'A red shawl', priceMinor: 129900, priceCurrency: 'INR' } });
+      // saving it did not use up the one time it is asked on this device
+      act(() => root.render(h('div')));
+      await edit();
+      type(input(), '1,499');
+      expect(offer()?.textContent).toContain('Is INR your currency?');
+    });
+
+    it('does not break the form when the household answer has no list of converting currencies', async () => {
+      const { converts: _, ...older } = rated as unknown as Record<string, unknown>;
+      await open(null, { hh: older as unknown as Household });
+      type(input(), '₹1,299');
+      expect(input().value).toBe('₹1,299');
+      expect(offer()).toBeNull();
+    });
+
+    it('shows a price in another currency with about what it is in the reader\'s, and the rate\'s day when it is old', async () => {
+      const row = (approx: unknown, gift = true) => act(() => root.render(h(HouseholdContext.Provider, { value: { household: rated, reload: async () => undefined } }, h('ul', null, h(WishRow, {
+        wish: { id: 'w_new', personId: gift ? 'p_bo' : 'p_anne', name: 'A shawl', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 129900, priceCurrency: 'INR', state: 'listed', canEdit: false, canApprove: false, addedBy: null, picture: null,
+          ...(gift ? { gift: { claimed: 0, left: 1, given: false, claims: [], group: null, mine: null } } : {}), ...(approx ? { approx } : {}) } as unknown as Wish,
+        celebrations: [], onChanged: () => undefined,
+      })))));
+      row({ amountMinor: 1200, currency: 'CHF', rateOf: null });
+      expect(document.querySelector('.row-sub')?.textContent?.replace(/[\u00a0\u202f]/g, ' ')).toBe('₹1,299 · about CHF 12 · Any time');
+      row({ amountMinor: 1200, currency: 'CHF', rateOf: '2026-12-12' });
+      expect(page()).toContain('₹1,299 · about CHF 12 (rate of 12 Dec)');
+      // its own person reads the price at the side, and the "about" under the name
+      row({ amountMinor: 1200, currency: 'CHF', rateOf: null }, false);
+      expect(document.querySelector('.ks-wish-price')?.textContent?.replace(/[\u00a0\u202f]/g, ' ')).toBe('₹1,299');
+      expect(document.querySelector('.row-sub')?.textContent?.replace(/[\u00a0\u202f]/g, ' ')).toBe('about CHF 12 · Any time');
+      row(null);
+      expect(page()).not.toContain('about');
+      await setLocale('fr');
+      try {
+        row({ amountMinor: 1200, currency: 'CHF', rateOf: '2026-12-12' });
+        expect(page()).toContain('environ 12 CHF (taux du 12 déc.)');
+      } finally { await setLocale('en'); }
+    });
   });
 
   it('a price in another currency is asked about against that currency, never the draw\'s budget in francs', async () => {

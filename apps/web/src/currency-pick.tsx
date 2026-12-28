@@ -1,7 +1,8 @@
 // The currency a price is typed in (slice 3.1, ADR 0016): the chip beside a wish's price opens this list, searched by
 // name or code, the currencies the person most likely means first (the one shown, the household's, their own). Every
-// code the browser knows is offered, as the server checks the same list (money/currencies.ts). Which of them convert
-// to "about" amounts is marked once rates arrive (slice 3.2).
+// code the browser knows is offered, as the server checks the same list (money/currencies.ts). The ones with an
+// exchange rate (`Household.converts`, slice 3.3a) are marked ≈: a price in one of them shows others "about" what it
+// is in their own currency; any other shows its price alone.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currencyOptions } from './account';
 import { language, locale, t, useLocale } from './i18n';
@@ -14,10 +15,12 @@ const found = (label: string, words: string[]) => {
   return words.every((w) => own.some((x) => x.startsWith(w)));
 };
 
-export function CurrencyList({ id, value, first, onPick, onClose }: {
+export function CurrencyList({ id, value, first, converts = [], onPick, onClose }: {
   id: string; value: string | null;
   /** Offered at the top before anything is searched, in this order (nulls and repeats skipped). */
   first: readonly (string | null | undefined)[];
+  /** The currencies with an exchange rate, marked ≈ (none before the first rates, or with rates off: no mark at all). */
+  converts?: readonly string[];
   onPick: (code: string) => void; onClose: () => void;
 }) {
   useLocale();
@@ -37,9 +40,14 @@ export function CurrencyList({ id, value, first, onPick, onClose }: {
       <label className="sr-only" htmlFor={`${id}-q`}>{t('price.currencySearch')}</label>
       <input className="ks-box ks-curs-search" id={`${id}-q`} ref={search} type="search" value={q} maxLength={40} autoComplete="off"
         placeholder={t('price.currencySearch')} onChange={(e) => setQ(e.target.value)} />
+      {converts.length > 0 && <p className="ks-step-hint ks-curs-legend">{t('price.convertsLegend')}</p>}
       <ul className="ks-curs-list">
         {shown.map((o) => (
-          <li key={o.code}><button type="button" aria-pressed={o.code === value} onClick={() => onPick(o.code)}>{o.label}</button></li>
+          <li key={o.code}>
+            <button type="button" aria-pressed={o.code === value} className={converts.includes(o.code) ? 'is-converting' : undefined} onClick={() => onPick(o.code)}>
+              {o.label}{converts.includes(o.code) && <span className="sr-only"> {t('price.convertsMark')}</span>}
+            </button>
+          </li>
         ))}
       </ul>
       {!shown.length && <p className="ks-step-hint" role="status">{t('price.currencyNotFound', { typed: q.trim() })}</p>}

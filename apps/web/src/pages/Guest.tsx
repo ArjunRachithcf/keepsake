@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, keepFailure, message, refused, setGuestLink, type AskedQuestion, type Failure, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
+import { aboutMoney, batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
 import { GiftLine } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -364,7 +364,9 @@ const toName = () => {
 function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; occasions: GuestOccasion[]; currency: string | null; named: boolean; onChanged: () => void }) {
   // a price in the currency it was typed in (slice 3.1); the household's only for an answer from before it
   const priceIn = wish.priceCurrency ?? currency;
-  const meta = [wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
+  const price = wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null;
+  // and about what it is in the currency the guest reads prices in (slice 3.3a)
+  const meta = [price, price && wish.approx ? aboutMoney(wish.approx) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   const taken = takenByOthers(wish.gift);
   return (

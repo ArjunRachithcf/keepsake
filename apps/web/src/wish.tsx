@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api, message, type Celebration, type Person, type Wish } from './api';
 import { nameFor } from './blocks';
-import { host, shortMoney } from './format';
+import { aboutMoney, host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { decidersOf, useHousehold, type Who } from './household';
 import { Icon, Star } from './icons';
@@ -70,6 +70,8 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
   const meta = [
     wish.mostWanted && !wish.gift ? t('wish.mostWanted') : null,
     wish.gift ? price : null,
+    // about what it is in the reader's own currency (slice 3.3a), under the name where the price sits at the side
+    price && wish.approx ? aboutMoney(wish.approx) : null,
     wish.quantity > 1 ? t('wish.quantity', { n: wish.quantity }) : null,
     showFor && !mine ? forName : null,
     grp ? (grp.givers.length ? t('wish.groupGivers', { n: grp.givers.length }) : t('wish.group')) : null,

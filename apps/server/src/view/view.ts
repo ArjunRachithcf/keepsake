@@ -57,6 +57,8 @@ import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
 import { oddCandidates, oddListOpen, oddRelabelled } from '../money/odd-prices';
+import { approxOf } from '../money/approx';
+import { converts, loadRates } from '../money/rates';
 
 /** Each answer with the request it was built for (the seam lets it out on that request only). */
 const VIEWED = new WeakMap<object, object>();
@@ -202,7 +204,7 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
 /** How many prices "Prices that look like another currency" lists at once (slice 3.1). */
 const MAX_ODD_SHOWN = 100;
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin' | 'rates'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -223,6 +225,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** The viewer's language (ADR 0015): the names Keepsake gives (a birthday's, "Someone") are written in it. */
   const lang = languageOf(viewer.language);
   const nameOf = (p: Pick<Person, 'name'>) => personName(lang, p.name);
+  /** The exchange rates kept (none with rates off), and what a price is about in the viewer's currency (slice 3.3a). */
+  const rates = lazy(() => loadRates(db, { rates: cfg.rates === true }));
+  const readsIn = lazy(() => viewer.currency ?? currency(db));
+  const approx = (w: Wish) => approxOf(rates(), w.priceMinor, w.priceCurrency, readsIn(), instant);
   const ref = (id: string | null): api.PersonRef | null => {
     const p = id ? people().get(id) : undefined;
     return p ? { id: p.id, name: nameOf(p) } : null;
@@ -373,7 +379,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     createdAt: w.createdAt, updatedAt: w.updatedAt,
     canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
   });
-  const wish = ({ w, gift: g }: Seen): api.Wish => (g ? { ...wishOf(w), gift: g } : wishOf(w));
+  /** A wish with, after its gifts, about what its price is in the viewer's currency (slice 3.3a); absent, not null, without one. */
+  const wish = ({ w, gift: g }: Seen): api.Wish => {
+    const a = approx(w);
+    return { ...wishOf(w), ...(g ? { gift: g } : {}), ...(a ? { approx: a } : {}) };
+  };
   const wishes = (rows: Wish[]) => seen(rows).sort(byPosition).map(wish);
   const listOf = (personId: string, f: ListFor) => onList(present(seen(wishesOf(db, [personId]))), f).sort(byPosition).map(wish);
 
@@ -771,6 +781,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // (grown-ups only; the only answer that carries a parcel note).
       circles: circlesSeen().map(circle),
       parcels: parcelsFor(db, viewer).map((x) => ({ circle: x.circleId, place: x.place, note: x.note, people: x.people })),
+      // The currencies with an exchange rate (slice 3.3a), which the currency list beside a price marks.
+      converts: [...new Set(['EUR', ...rates().keys()])].filter((c) => converts(rates(), c)).sort(),
     }),
     /** The circles the viewer may read (slice 4.1c), as the household lists them. */
     circles: (): Viewed<api.Circles> => answer({ circles: circlesSeen().map(circle) }),
@@ -1052,7 +1064,7 @@ const linkLanguage = (l: GuestLink): api.Language | null => (LANGUAGES as readon
  * days their wishes are for and that person's own birthday (`occasions`, slice 1.10), no ideas, nothing else of the
  * household.
  */
-export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'>, l: GuestLink, owner: object, shown?: unknown) {
+export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'rates'>>, l: GuestLink, owner: object, shown?: unknown) {
   const answer = marker(owner);
   const instant = new Date();
   const now = today(cfg.timezone, instant);
@@ -1066,6 +1078,16 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
    * one of the five, the link's language; without that, English.
    */
   const lang = languageOf((LANGUAGES as readonly unknown[]).includes(shown) ? shown as api.Language : l.language);
+  let read: { rates: ReturnType<typeof loadRates>; readsIn: string | null } | undefined;
+  /**
+   * About what a price is in the currency the guest reads prices in, the link's, else the household's (slice 3.3a),
+   * from the exchange rates kept (both read once for the answer; no rates with rates off).
+   */
+  const approx = (w: Wish) => {
+    read ??= { rates: loadRates(db, { rates: cfg.rates === true }), readsIn: l.currency ?? currency(db) };
+    const a = approxOf(read.rates, w.priceMinor, w.priceCurrency, read.readsIn, instant);
+    return a ? { approx: a } : {};
+  };
 
   /** Whom a list's person sees (circles.ts): a group gift's givers on their list are counted among them only (slice 4.1b). */
   const seenOf = new Map<string, ReadonlySet<string>>();
@@ -1101,6 +1123,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
     quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w), addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
+    ...approx(w),
   });
   /** The wishes the page lists: reached, and not given in full. */
   const listed = (reach: ReturnType<typeof reachNow>) => {

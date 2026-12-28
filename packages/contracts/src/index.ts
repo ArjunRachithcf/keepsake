@@ -30,6 +30,7 @@ export type Profile = S['Profile'];
 export type ProfileInput = S['ProfileInput'];
 export type WishState = S['WishState'];
 export type Wish = S['Wish'];
+export type Approx = S['Approx'];
 export type WishInput = S['WishInput'];
 export type WishPatch = S['WishPatch'];
 export type Poster = S['Poster'];
