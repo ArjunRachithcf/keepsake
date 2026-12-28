@@ -684,8 +684,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
-         * @description It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after each removal), and for a wish that is not removed or not among the 100 most recently removed that the caller is shown. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
+         * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were; or brings back a declined one
+         * @description A declined wish (slice 5.1a) comes back for whoever sees it under "Said no" (whoever could have said yes or no to it: never its suggester, nor a kid for their own wish a parent said no to), in the state it was declined from: a suggestion waits for a yes again, a kid's wish waits for a parent again (listed, if its person is no longer a kid; 409 `list_full` when the list already holds 300), at the end of the list; for a celebration its person is no longer in, any time. Anyone else gets the 404 of a missing wish. A removed wish: It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after each removal), and for a wish that is not removed or not among the 100 most recently removed that the caller is shown. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
          */
         post: operations["restoreWish"];
         delete?: never;
@@ -724,7 +724,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** No to a suggestion or a kid's wish (it is removed) */
+        /**
+         * No to a suggestion or a kid's wish (it is kept, to bring back)
+         * @description Whoever may approve it (`canApprove`). It is gone at once as a wish for everyone, its suggester included, and kept for 30 days under "Said no" (`saidNo` on the caller's home and on a kid's page) for whoever could have said yes or no to it, who may bring it back (`POST /wishes/{wishId}/restore`, also the Undo after a no). The word, when one comes, is kept for the suggester; nothing carries it yet. Without a body, no word.
+         */
         post: operations["declineWish"];
         delete?: never;
         options?: never;
@@ -2287,6 +2290,10 @@ export interface components {
             /** @description That batch, as an instant; now when today's is due but has not run yet */
             at: components["schemas"]["DateTime"];
         };
+        DeclineInput: {
+            /** @description A word for the suggester (plain text); null or absent: none */
+            word?: string | null;
+        };
         NoticesReadInput: {
             /** @description The notice followed; without it, all of the caller's */
             id?: components["schemas"]["Id"];
@@ -3015,6 +3022,21 @@ export interface components {
             keeps: boolean;
             /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
+            /** @description What was said no to on this kid's list (suggestions, and the kid's own wishes), the 100 most recently declined first, kept 30 days, to bring back: only for whoever could have said yes or no to each (a kid's parents; never the suggester), and only when there is one; absent otherwise, and always on one's own page (home has it) */
+            saidNo?: components["schemas"]["DeclinedWish"][];
+        };
+        /** @description A suggestion or a kid's wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no */
+        DeclinedWish: {
+            id: components["schemas"]["Id"];
+            name: string;
+            person: components["schemas"]["PersonRef"];
+            /** @description What it was for; null for any time */
+            celebration: components["schemas"]["CelebrationRef"] | null;
+            /** @description true: someone else's suggestion; false: the kid's own wish, said no to by a parent */
+            suggestion: boolean;
+            /** @description Who said no; null if they are no longer here or not seen by the caller */
+            declinedBy: components["schemas"]["PersonRef"] | null;
+            declinedOn: components["schemas"]["Day"];
         };
         RemovedWish: {
             id: components["schemas"]["Id"];
@@ -3044,6 +3066,8 @@ export interface components {
             toApprove: components["schemas"]["Wish"][];
             /** @description The caller's suggestions for others, still waiting */
             suggested: components["schemas"]["Wish"][];
+            /** @description What the caller may bring back of what was said no to (slice 5.1a): suggestions for them, and for a kid they look after the suggestions and the kid's own wishes; the 100 most recently declined first, kept 30 days; absent when there is none */
+            saidNo?: components["schemas"]["DeclinedWish"][];
             /** @description Gifts the caller received, and for a kid's parent the kid's, after their celebration, with the givers who chose to be named */
             thanks: components["schemas"]["Thanks"][];
             /** @description Gifts the caller gave, after their celebration: where they put their name on each */
@@ -4490,7 +4514,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeclineInput"];
+            };
+        };
         responses: {
             /** @description Declined */
             204: {
@@ -4499,6 +4527,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

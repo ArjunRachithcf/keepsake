@@ -14,6 +14,7 @@ import { TogetherAsks } from '../same-day';
 import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { knownWishes, WishRow } from '../wish';
+import { SaidNoGroup } from '../said-no';
 import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
 import { t } from '../i18n';
@@ -252,6 +253,7 @@ export function MyWishes({ list: open }: { list?: string }) {
             {home.suggested.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} />)}
           </Group>
         )}
+        {home.saidNo && home.saidNo.length > 0 && <SaidNoGroup wishes={home.saidNo} onChanged={load} />}
       </div>
       <nav className="ks-blocks" aria-label={t('wishes.lists')}>
         {fresh && <Block to="/wishes/received" tone="teal" title={received} large={home.thanks.length} sub={wrapped.length ? t('wishes.wrapped', { n: wrapped.length }) : waiting ? t('wishes.toThank', { n: waiting }) : t('wishes.allThanked')} />}

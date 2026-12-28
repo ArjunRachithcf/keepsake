@@ -453,10 +453,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch); settled(0); },
       // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away.
       remove: (r: Req, id: string) => changed(removeWish(db, me(r), id)),
-      /** "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; it may come back as any time (`settled`). */
+      /**
+       * "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; and "Bring back" (slice 5.1a): a declined
+       * one waits for a yes again. Either may come back as any time (`settled`).
+       */
       restore: (r: Req, id: string) => { restoreWish(db, me(r), id); settled(0); },
       approve: (r: Req, id: string) => { approveWish(db, me(r), id); changed(0); },
-      decline: (r: Req, id: string) => changed(declineWish(db, me(r), id)),
+      /** No to a suggestion or a kid's waiting wish (slice 5.1a): kept as declined, with an optional word for the suggester. */
+      decline: (r: Req, id: string, word: string | null) => changed(declineWish(db, me(r), id, word)),
       order: (r: Req, personId: string, ids: string[]) => orderWishes(db, me(r), personId, ids, (id) => viewOf(r).orderable(id)),
     },
     /** "Prices that look like another currency" (slice 3.1, money/odd-prices.ts): admins relabel one, or say the rest are right. */

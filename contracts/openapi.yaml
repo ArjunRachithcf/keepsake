@@ -867,8 +867,13 @@ paths:
     post:
       tags: [wishes]
       operationId: restoreWish
-      summary: Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were
+      summary: Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were; or brings back a declined one
       description: >-
+        A declined wish (slice 5.1a) comes back for whoever sees it under "Said no" (whoever could have said yes or no
+        to it: never its suggester, nor a kid for their own wish a parent said no to), in the state it was declined
+        from: a suggestion waits for a yes again, a kid's wish waits for a parent again (listed, if its person is no
+        longer a kid; 409 `list_full` when the list already holds 300), at the end of the list; for a celebration its
+        person is no longer in, any time. Anyone else gets the 404 of a missing wish. A removed wish:
         It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always
         listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who
         does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after
@@ -910,9 +915,20 @@ paths:
     post:
       tags: [wishes]
       operationId: declineWish
-      summary: No to a suggestion or a kid's wish (it is removed)
+      summary: No to a suggestion or a kid's wish (it is kept, to bring back)
+      description: >-
+        Whoever may approve it (`canApprove`). It is gone at once as a wish for everyone, its suggester included, and kept
+        for 30 days under "Said no" (`saidNo` on the caller's home and on a kid's page) for whoever could have said yes
+        or no to it, who may bring it back (`POST /wishes/{wishId}/restore`, also the Undo after a no). The word, when
+        one comes, is kept for the suggester; nothing carries it yet. Without a body, no word.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeclineInput' }
       responses:
         '204': { description: Declined }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3034,6 +3050,12 @@ components:
         on: { $ref: '#/components/schemas/Day', description: 'The household day of the morning batch that brings the reminder: the longest lead before it among the caller''s week (when in it) and their "Remind me"s about its people (one notice tells them all), or the next batch when that is nearer' }
         at: { $ref: '#/components/schemas/DateTime', description: 'That batch, as an instant; now when today''s is due but has not run yet' }
 
+    DeclineInput:
+      type: object
+      additionalProperties: false
+      properties:
+        word: { type: [string, 'null'], minLength: 1, maxLength: 200, description: 'A word for the suggester (plain text); null or absent: none' }
+
     NoticesReadInput:
       type: object
       additionalProperties: false
@@ -3952,6 +3974,24 @@ components:
           description: 'Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise'
           type: array
           items: { $ref: '#/components/schemas/RemovedWish' }
+        saidNo:
+          description: 'What was said no to on this kid''s list (suggestions, and the kid''s own wishes), the 100 most recently declined first, kept 30 days, to bring back: only for whoever could have said yes or no to each (a kid''s parents; never the suggester), and only when there is one; absent otherwise, and always on one''s own page (home has it)'
+          type: array
+          items: { $ref: '#/components/schemas/DeclinedWish' }
+
+    DeclinedWish:
+      description: 'A suggestion or a kid''s wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no'
+      type: object
+      additionalProperties: false
+      required: [id, name, person, celebration, suggestion, declinedBy, declinedOn]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        person: { $ref: '#/components/schemas/PersonRef' }
+        celebration: { description: 'What it was for; null for any time', anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
+        suggestion: { type: boolean, description: 'true: someone else''s suggestion; false: the kid''s own wish, said no to by a parent' }
+        declinedBy: { description: 'Who said no; null if they are no longer here or not seen by the caller', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        declinedOn: { $ref: '#/components/schemas/Day' }
 
     RemovedWish:
       type: object
@@ -3980,5 +4020,9 @@ components:
         suggestions: { type: array, description: 'Suggestions for the caller, waiting for their yes', items: { $ref: '#/components/schemas/Wish' } }
         toApprove: { type: array, description: 'Kids'' wishes and suggestions waiting for the caller as their manager', items: { $ref: '#/components/schemas/Wish' } }
         suggested: { type: array, description: 'The caller''s suggestions for others, still waiting', items: { $ref: '#/components/schemas/Wish' } }
+        saidNo:
+          description: 'What the caller may bring back of what was said no to (slice 5.1a): suggestions for them, and for a kid they look after the suggestions and the kid''s own wishes; the 100 most recently declined first, kept 30 days; absent when there is none'
+          type: array
+          items: { $ref: '#/components/schemas/DeclinedWish' }
         thanks: { type: array, description: 'Gifts the caller received, and for a kid''s parent the kid''s, after their celebration, with the givers who chose to be named', items: { $ref: '#/components/schemas/Thanks' } }
         gave: { type: array, description: 'Gifts the caller gave, after their celebration: where they put their name on each', items: { $ref: '#/components/schemas/Gave' } }

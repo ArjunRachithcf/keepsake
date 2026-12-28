@@ -257,6 +257,7 @@ export const FIELDS = [
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
   'hidden', 'kids',
   'kind', 'autoJoin', 'parcelNote', 'members',
+  'word',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 

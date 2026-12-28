@@ -28,7 +28,7 @@ import { seesCelebration } from '../celebrations/seen';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
 import { latestDraws, isRevealed, participantsOf, sealedMates } from '../draws/draws';
 import { KEEP_DAYS, noticeId, pruneNotices, tell } from '../notices/notices';
-import { purgeRemoved } from '../wishes/wishes';
+import { purgeDeclined, purgeRemoved } from '../wishes/wishes';
 
 /** A celebration's own people are reminded this many days before it. */
 export const REMIND_DAYS = 7;
@@ -137,6 +137,7 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
 
     pruneNotices(db, addDays(day, -KEEP_DAYS));
     purgeRemoved(db, now);
+    purgeDeclined(db, now);
     db.insert(t.jobRun).values({ name: JOB, day, at: now.toISOString() }).onConflictDoNothing().run();
   });
   return [...told];

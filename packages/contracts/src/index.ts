@@ -45,6 +45,7 @@ export type CelebrationPage = S['CelebrationPage'];
 export type PersonList = S['PersonList'];
 export type PersonPage = S['PersonPage'];
 export type RemovedWish = S['RemovedWish'];
+export type DeclinedWish = S['DeclinedWish'];
 export type Home = S['Home'];
 export type ClaimState = S['ClaimState'];
 export type GroupState = S['GroupState'];

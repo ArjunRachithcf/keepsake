@@ -728,6 +728,8 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-wish .ks-wish-actions { gap: 0 18px; margin-top: 0; }
 .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { min-height: 44px; padding: 0; background: none; color: var(--k-link); }
 [class*="tone-"] .ks-wish .ks-wish-actions .btn:not(.btn-primary):not(.btn-icon) { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+/* No sits at the far end of the row's actions, away from Yes (slice 5.1a): on its own line's end when they wrap */
+.ks-wish .ks-wish-actions .ks-wish-no { margin-inline-start: auto; }
 .ks-page .ks-taken { font-size: 1rem; line-height: 1.3125; color: var(--k-link); margin-top: 2px; }
 .ks-page .ks-taken.is-other { color: var(--k-mute); }
 .ks-wish.is-taken .row-title { color: var(--k-mute); }

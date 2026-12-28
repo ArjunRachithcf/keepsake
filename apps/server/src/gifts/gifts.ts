@@ -149,8 +149,9 @@ function computeRevealed(db: Db, today: string): Revealed {
     const g = gifts.get(w.id)!;
     // A wish a kid removed (slice 1.13) reveals nothing new while it is removed: only what its person already had (a
     // latched gift) still counts, so what the kid reads is the same whether or not anyone gave more of it since. Put
-    // back, it reveals as any wish does.
-    const had = (x: Given) => isOver(w, x, cal, today) && (w.state !== 'removed' || x.revealedOn !== null);
+    // back, it reveals as any wish does. So does a declined one (slice 5.1a: a kid's wish that went back to a parent
+    // with a new picture after someone claimed it, and that the parent said no to), until it is brought back.
+    const had = (x: Given) => isOver(w, x, cal, today) && ((w.state !== 'removed' && w.state !== 'declined') || x.revealedOn !== null);
     const done: Given[] = g.group ? (had(g.group) ? [g.group] : []) : g.claims.filter(had);
     if (!done.length) continue;
     if (g.group && !g.group.revealedOn) latch.groups.push(g.group.wishId);

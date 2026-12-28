@@ -91,6 +91,40 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   page says "Names are hidden until the draw is shown on {date}." when viewer and person are in the same live draw;
   the draw's rules do not change.
 
+## As built in 5.1a
+
+- Migration `suggestions` adds `wish.decided_at`, `wish.decided_by` (a person, `ON DELETE SET NULL`), `wish.decline_word`
+  and `wish.declined_from` (`suggested` or `awaiting_parent`). `hold_for` is not in it: it comes with 5.1c, the slice
+  that uses it (a column per slice, as the plan's rules say).
+- `declineWish` (`wishes/wishes.ts`), for whoever may approve (`canApprove`, unchanged): the wish takes state `declined`
+  with when, by whom, the state it was declined from and the optional word (`POST /wishes/{id}/decline { word? }`,
+  plain text up to 200 characters; no body is no word, as every client sent before), and an audit row
+  (`wish_declined`, which 4.6b's `kid_did` points at). A kid's own wish a parent says no to keeps its row too, not only a
+  suggestion, so the Undo works on both. `approveWish` also records when and by whom.
+- **A declined wish is never sent as a wish.** `canSee` keeps returning false for it, for everyone, its suggester
+  included, who sees it vanish exactly as before. Whoever could have said yes or no to it in the state it was declined
+  from (`seesDeclined`: `canApprove` on that state, and `sees` its person) reads it as a `DeclinedWish` (id, name, whose,
+  what it was for, whether it was a suggestion, who said no, the day): on their home (`Home.saidNo`: their own and their
+  kids') and on a kid's page (`PersonPage.saidNo`), each present only when there is one. For a suggestion that is its
+  person (a kid who said no alone included) and a kid's parents; for a kid's own waiting wish, the parents only. It
+  never names who suggested it (a kid must not learn it, ADR 0018) nor carries the word. No answer carries the state, so
+  this does not wait a release after 0.8, as for `removed`.
+- `POST /wishes/{id}/restore` also brings a declined wish back ("Bring back" and the toast's Undo), for those same
+  people only (anyone else, the suggester included, gets the 404 of a missing wish): back in the state it was declined
+  from, undecided and with no word, at the end of the list, audited (`wish_brought_back`). A kid's waiting wish needs
+  room on the list (409 `list_full`) and comes back listed once its person is a grown-up, when no one could have said yes
+  or no to it any more and so nobody lists it; a wish for a celebration its person left comes back as any time.
+- Kept 30 days after the no (`purgeDeclined`, with the morning batch), and at most the 100 most recently declined per
+  person (the oldest goes with the next no), which is also what "Said no" lists.
+- A declined wish that carries a gift (a kid's listed and claimed wish sent back to a parent by a new picture, ADR
+  0013, then said no to) reveals nothing new while declined, as a removed one (`computeRevealed`): it is not latched as
+  received and nobody is asked to say thank you, until it is brought back.
+- The web: Decline is sent at once (the confirm of 1.4 is gone) and a toast "Said no to {wish}." with Undo stays 10
+  seconds; Decline sits at the far end of the row's actions, away from Approve; a kid reads it as "Not really my thing"
+  ("Pas trop mon truc"). The "Said no" group is on the home screen and on a kid's page, each row with "Bring back". The
+  word is not asked for on screen yet: nothing reads it before 5.1b's `suggestion_declined`, so a box offering to tell
+  the suggester something would promise what nobody delivers; 5.1b adds it with the notice.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

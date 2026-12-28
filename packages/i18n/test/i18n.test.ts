@@ -198,7 +198,7 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     'signIn.', 'enrol.', 'passkey.', 'askBirthday.', 'birthdayForm.', 'shell.',
     // 2.3: daily use, with the keys of the shared pieces it shows (the plus, toasts, notices, a person's parents)
     'tab.', 'plus.', 'toast.', 'removed.', 'suggest.', 'suggested.', 'notice.', 'received.', 'photos.', 'person.', 'parents.', 'family.',
-    'signOut.', 'wishForm.', 'wish.', 'price.', 'account.', 'glass.', 'motion.', 'zone.', 'role.', 'decline.', 'birthday.', 'wishes.', 'next.',
+    'signOut.', 'wishForm.', 'wish.', 'price.', 'account.', 'glass.', 'motion.', 'zone.', 'role.', 'saidNo.', 'birthday.', 'wishes.', 'next.',
     'countdown.', 'sameDay.', 'remind.', 'unwrap.', 'made.', 'adding.', 'thanks.', 'lists.', 'coming.', 'year.',
     // 2.4: the draw, the day to celebrate on, guest links, a celebration's form, adding a child, the import, Family settings
     'draw.', 'days.', 'links.', 'celebrationForm.', 'child.', 'newPerson.', 'signInLink.', 'import.', 'household.', 'settings.', 'currency.', 'budget.'];
