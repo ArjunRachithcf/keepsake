@@ -12,12 +12,12 @@ import { en } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import type { Celebration, Household, Wish } from '../src/api';
 import { You } from '../src/account';
-import { AddingProvider } from '../src/adding';
+import { AddingProvider, useAdding } from '../src/adding';
 import { comingLine, listsWords } from '../src/blocks';
 import { setDeviceZone, setTimeZone } from '../src/format';
 import { HouseholdContext } from '../src/household';
-import { setLocale, setReader } from '../src/i18n';
-import { Celebrations, CelebrationView } from '../src/pages/Celebrations';
+import { LocaleProvider, setLocale, setReader, t } from '../src/i18n';
+import { Celebrations, CelebrationView, moreLine } from '../src/pages/Celebrations';
 import { Family } from '../src/pages/Family';
 import { andMore, MyWishes } from '../src/pages/MyWishes';
 import { Person } from '../src/pages/Person';
@@ -65,7 +65,7 @@ const wish = (id: string, name: string, over: Partial<Wish> = {}) => ({ id, pers
   quantity: 1, note: null, mostWanted: false, picture: null, state: 'listed', addedBy: null, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
   canEdit: true, canApprove: false, gift: null, ...over }) as unknown as Wish;
 const noel = { id: 'c_noel', name: 'Noël', autoName: false, date: '2026-12-24', nextDate: '2026-12-24', ownDate: '2026-12-24', time: null, canPlan: false, plans: [],
-  daysUntil: 28, upcoming: true, place: 'Matran', poster: null, recurrence: 'yearly', birthdays: [], sameDay: [], canSplit: false, host: { id: 'p_robin', name: 'Robin' },
+  daysUntil: 28, upcoming: true, place: 'Reykjavík', poster: null, recurrence: 'yearly', birthdays: [], sameDay: [], canSplit: false, host: { id: 'p_robin', name: 'Robin' },
   people: ['p_anne', 'p_robin', 'p_ada'], toApprove: 1, canEdit: true, draw: { mine: 'ready', drawn: true, opened: 1, total: 3 } } as unknown as Celebration;
 const birthdayOf = (p: { id: string; name: string }, date: string, turns: number) => ({ ...noel, id: `c_${p.id}`, name: `L’anniversaire ${p.name === 'Anne' ? 'd’Anne' : `de ${p.name}`}`,
   autoName: true, date, nextDate: date, ownDate: date, daysUntil: 16, place: null, host: null, draw: null, toApprove: 0, people: [p.id],
@@ -174,6 +174,7 @@ async function day(me: typeof anne, check: (where: string) => void) {
     { id: 'k2', label: 'Mac', createdAt: '2026-10-01T00:00:00Z', lastUsedAt: null, backedUp: true, invitedBy: null }] };
   again(); await show(me, h(You, { onSignOut: () => undefined }));
   check('passkeys');
+  expect(document.body.textContent).toMatch(/Utilisée le 25\snov\./);
   await press(kid ? /^Me déconnecter partout/ : /^Se déconnecter partout/); check('everywhere'); await shut();
   await press(/^Retirer/); check('remove a passkey'); await shut();
 }
@@ -224,5 +225,44 @@ describe('daily use in French (slice 2.3)', () => {
     const name = (id: string) => ({ [ids.a]: 'Anne', [ids.r]: 'Robin' })[id] ?? 'Quelqu’un';
     expect(listsWords({ name: 'x', people: ['p_robin', 'p_anne'], birthdays: [{ personId: 'p_robin', turns: null }, { personId: 'p_anne', turns: null }] }, 'p_ada', name).title).toBe('Ce qui ferait plaisir à Robin et Anne');
     expect(listsWords({ name: 'x', people: ['p_robin', 'p_ada'], birthdays: [{ personId: 'p_robin', turns: null }, { personId: 'p_ada', turns: null }] }, 'p_ada', name).title).toBe('Ce qui vous ferait plaisir, à vous et à Robin');
+    // twins on one birthday: a kid reads it with "toi", and no "vous", the plural one included (final review)
+    setReader({ kid: true });
+    expect(listsWords({ name: 'x', people: ['p_robin', 'p_ada'], birthdays: [{ personId: 'p_robin', turns: null }, { personId: 'p_ada', turns: null }] }, 'p_ada', name).title).toBe('Ce qui ferait plaisir à toi et à Robin');
+    setReader({ kid: false });
+  });
+
+  // final review: the line under a celebration's day was put together, its first part lowercased and the whole line's
+  // first letter raised, which a language whose nouns keep a capital (German) cannot survive
+  it('the line under a celebration\'s day changes no letter\'s case: the part that opens it has its own form', async () => {
+    expect(moreLine(noel, '', 'p_anne')).toBe('Reykjavík, chaque année, Robin reçoit');
+    expect(moreLine({ ...noel, place: null, host: { id: 'p_anne', name: 'Anne' } }, '', 'p_anne')).toBe('Chaque année, vous recevez');
+    expect(moreLine({ ...noel, place: null, recurrence: 'once', host: { id: 'p_anne', name: 'Anne' } } as Celebration, '', 'p_anne')).toBe('Vous recevez');
+    expect(moreLine({ ...noel, place: 'chez nous' }, 'Fête ses 8 ans', 'p_anne')).toBe('Fête ses 8 ans, chez nous, chaque année, Robin reçoit');
+    setReader({ kid: true });
+    expect(moreLine({ ...noel, place: null, host: { id: 'p_ada', name: 'Ada' } }, '', 'p_ada')).toBe('Chaque année, tu reçois');
+    setReader({ kid: false });
+    await setLocale('en');
+    try {
+      expect(moreLine({ ...noel, place: null, host: { id: 'p_anne', name: 'Anne' } }, '', 'p_anne')).toBe('Every year, you host');
+      expect(moreLine({ ...noel, place: null, recurrence: 'once', host: null } as Celebration, 'Turns 8', 'p_anne')).toBe('Turns 8');
+      // the pseudo-locale's capitals are accented letters: lowercasing the age part would show here
+      await setLocale('pseudo');
+      routes['/celebrations/c_p_ada'] = { celebration: { ...adas, recurrence: 'yearly' }, lists: [] };
+      await show(anne, h(CelebrationView, { id: 'c_p_ada' }));
+      expect(document.querySelector('.ks-block-title .ks-regular')?.textContent).toBe(`${t('birthday.turns', { age: 8 })}, ${t('year.everyYear', { first: 'no' })}`);
+    } finally { await setLocale('fr'); }
+  });
+
+  // final review: the plus's words are written by AddingProvider, so a language switch draws them again
+  it('the plus changes language with the page', async () => {
+    await setLocale('en');
+    try {
+      const Label = () => h('span', { id: 'plus' }, useAdding().plus.label);
+      act(() => root.render(h(LocaleProvider, null, h(HouseholdContext.Provider, { value: { household: household(anne), reload: async () => undefined } }, h(AddingProvider, null, h(Label))))));
+      await wait();
+      expect(document.getElementById('plus')?.textContent).toBe('Add');
+      await act(async () => { await setLocale('fr'); });
+      expect(document.getElementById('plus')?.textContent).toBe('Ajouter');
+    } finally { await setLocale('fr'); }
   });
 });

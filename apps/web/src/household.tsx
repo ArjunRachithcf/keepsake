@@ -15,10 +15,10 @@ export function useHousehold(): HouseholdCtx & { me: Person; who: (id: string) =
   if (!ctx) throw new Error('no household');
   const person = (id: string) => ctx.household.people.find((p) => p.id === id);
   const who = (id: string) => whoIn(ctx.household, id);
-  // `name` writes the reader as "You" for the English sentences it still goes into (since slice 2.3, only hosting's:
-  // days.tsx and draw.tsx): a page decides by `who(id).me`, never by comparing the word. It stays English until the
-  // sweep's last part (2.4) makes each of those sentences a message of its own, so no French "Vous" (nor "Quelqu’un")
-  // lands in an English sentence meanwhile.
+  // `name` writes the reader as "You" for the English sentences it still goes into (since slice 2.3, only days.tsx's;
+  // draw.tsx's DrawOptions has a local `name` of its own, "Someone" in English, for 2.4 to replace too): a page decides
+  // by `who(id).me`, never by comparing the word. It stays English until the sweep's last part (2.4) makes each of
+  // those sentences a message of its own, so no French "Vous" (nor "Quelqu’un") lands in an English sentence meanwhile.
   return { ...ctx, me: ctx.household.me, person, who, name: (id) => nameIn(ctx.household, id) };
 }
 

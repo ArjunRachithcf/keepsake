@@ -121,6 +121,21 @@ export function Celebrations() {
 
 type PageSheet = 'wish' | 'edit' | 'draw' | null;
 
+/**
+ * The line under a celebration's day: the ages turned, the place, "every year", who hosts, joined by commas. Each part
+ * comes from the catalogue as written (the place as typed): a part that can open the line has a {first} form that
+ * starts with a capital, and no letter's case is changed here, so a language whose nouns keep a capital keeps it.
+ */
+export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, turns: string, meId: string): string {
+  const parts: string[] = [];
+  const first = () => (parts.length ? 'no' : 'yes');
+  if (turns) parts.push(turns);
+  if (c.place) parts.push(c.place);
+  if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
+  if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: c.host.name }));
+  return parts.join(', ');
+}
+
 export function CelebrationView({ id }: { id: string }) {
   const { me, person } = useHousehold();
   const go = useGo();
@@ -173,7 +188,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
   const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
-  const more = [turns ? (c.birthdays.length > 1 ? turns : turns.toLowerCase()) : null, c.place, c.recurrence === 'yearly' ? t('year.everyYear') : null, c.host ? (c.host.id === meId ? t('year.youHost') : t('year.hosts', { name: c.host.name })) : null].filter(Boolean).join(', ');
+  const more = moreLine(c, turns, meId);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
   const back = { to: '/celebrations', label: t('year.back') };
@@ -190,7 +205,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         <Balls />
         <div className="ks-inner">
           <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{title}</Large></h1>
-          <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more.charAt(0).toUpperCase() + more.slice(1)}</span></>}</p>
+          <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more}</span></>}</p>
           {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
             yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? (inIt ? t('year.repeatsYours') : t('year.repeatsOf', { name: who(c.birthdays[0]!.personId).name })) : t('year.repeats') } : undefined} />}
           {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>{rich(c.birthdays.length ? 'year.change' : 'year.changeOrRemove', { name: c.name }, { sr: (x) => <span key="sr" className="sr-only">{x}</span> })}</button>}

@@ -211,6 +211,16 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     expect(fr.messages['claim.taken']).toBe('C’est noté\u00a0: vous offrez «\u00a0{wish}\u00a0» à {name}.');
   });
 
+  // slice 2.3 final review: a kid variant is there to say "tu"; one that still says "vous" (a plural one, to twins
+  // on one birthday) fails the kid's day in French, and a screen reader hears whole French after a copy
+  it('French kid variants never say "vous", "votre" or "vos", the plural "vous" included', () => {
+    const formal = Object.entries(fr.messages).filter(([k, m]) => k.endsWith('@kid') && /(^|[^\p{L}])(vous|votre|vos|vôtre)([^\p{L}]|$)/iu.test(m ?? '')).map(([k]) => k);
+    expect(formal).toEqual([]);
+    expect(text(fr.messages['lists.whatYouAnd@kid']!, { names: 'Léo' }, 'fr')).toBe('Ce qui ferait plaisir à toi et à Léo');
+    expect(text(fr.messages['made.copied']!, {}, 'fr')).toBe('Copié, l’adresse');
+    expect(text(fr.messages['account.passkeyUsed']!, { date: '25 nov.' }, 'fr')).toBe('Utilisée le 25 nov.');
+  });
+
   // slice 2.5 final review: "de" is French for before a first name; free text such as a link's label ("les voisins")
   // gives "de les voisins", so a label is quoted instead
   it('French puts "de" (the {…, de} filter) only before a first name', () => {

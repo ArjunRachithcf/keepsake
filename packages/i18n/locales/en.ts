@@ -1278,9 +1278,10 @@ const messages = {
   'year.removeBody': 'Its wishes stay, for any time. Its draw goes with it.',
   'year.removeYes': 'Remove {name}',
   'year.removeNo': 'Keep it',
-  // a celebration's page: the line under its day, its parts joined by commas, the first with a capital
-  'year.everyYear': 'every year',
-  'year.youHost': 'you host',
+  // a celebration's page: the line under its day, its parts joined by commas; {first} is yes for the line's first
+  // part, which starts with a capital (the page changes no letter's case: a language's nouns keep theirs)
+  'year.everyYear': '{first, select, yes {Every year} other {every year}}',
+  'year.youHost': '{first, select, yes {You host} other {you host}}',
   'year.hosts': '{name} hosts',
   // "Add to calendar" for a yearly celebration: the whole day, every year
   'year.repeatsYours': 'Repeats on your own day, all day',
