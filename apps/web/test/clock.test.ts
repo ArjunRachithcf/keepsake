@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Household } from '../src/api';
 import { countedIn } from '../src/countdown';
 import { defaultDrawOptions, DrawFields, drawInput } from '../src/draw';
-import { addDays, batchAt, batchDaily, batchPromise, clockAt, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, throughDay, toZoned, until, yourClock } from '../src/format';
+import { addDays, batchAt, batchDaily, batchPromise, clockAt, clockOf, dayEnd, clockDiffers, dateTime, fromZoned, placeName, setDeviceZone, setTimeZone, slotTime, throughDay, toZoned, until, yourClock } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader, t } from '../src/i18n';
 
@@ -218,6 +218,29 @@ describe('a celebration\'s times and the countdown', () => {
     expect(slotTime({ from: null, to: null }, '2026-12-24')).toBe(' to ');
     setDeviceZone('Europe/Zurich');
     expect(slotTime({ from: '14:30', to: '19:00' }, '2026-12-24')).toBe('14:30 to 19:00');
+  });
+  it('a celebration in its own zone: its times there, named by the place typed for it or its zone\'s city (slice 3.8)', async () => {
+    setTimeZone('Europe/Zurich', 'Lakeside');
+    const tokyo = { timeZone: 'Asia/Tokyo', place: null };
+    setDeviceZone('Atlantic/Reykjavik');
+    expect(clockOf(tokyo)).toEqual({ zone: 'Asia/Tokyo', place: 'Tokyo' });
+    expect(slotTime({ from: '18:00', to: '21:00' }, '2026-12-24', clockOf(tokyo))).toBe('09:00 to 12:00 for you (18:00 to 21:00 in Tokyo)');
+    expect(slotTime({ from: '18:00', to: '21:00' }, '2026-12-24', clockOf({ ...tokyo, place: 'Grandma’s garden' }))).toBe('09:00 to 12:00 for you (18:00 to 21:00 in Grandma’s garden)');
+    // into the night there; the day before here
+    expect(slotTime({ from: '07:00', to: '01:00' }, '2026-12-24', clockOf(tokyo))).toBe('23 Dec, 22:00 to 16:00 for you (07:00 to 01:00 in Tokyo)');
+    expect(clockDiffers('2026-12-24T09:00:00.000Z', clockOf(tokyo))).toBe(true);
+    // on this device's own clock: once, as typed
+    setDeviceZone('Asia/Tokyo');
+    expect(slotTime({ from: '18:00', to: '21:00' }, '2026-12-24', clockOf(tokyo))).toBe('18:00 to 21:00');
+    expect(clockDiffers('2026-12-24T09:00:00.000Z', clockOf(tokyo))).toBe(false);
+    // none, the household's own, or a name no browser knows: the household's clock and place
+    for (const c of [null, { timeZone: null, place: 'Hut' }, { timeZone: 'Europe/Zurich', place: 'Hut' }, { timeZone: 'Mars/Olympus', place: null }]) {
+      expect(clockOf(c)).toEqual({ zone: 'Europe/Zurich', place: 'Lakeside' });
+    }
+    expect(slotTime({ from: '18:00', to: '21:00' }, '2026-12-24', clockOf(null))).toBe('25 Dec, 02:00 to 05:00 for you (18:00 to 21:00 in Lakeside)');
+    setDeviceZone('Atlantic/Reykjavik');
+    await setLocale('fr');
+    expect(slotTime({ from: '18:00', to: '21:00' }, '2026-12-24', clockOf(tokyo))).toBe('de 09:00 à 12:00 pour vous (de 18:00 à 21:00 à Tokyo)');
   });
   it('a giving day ends at the household\'s midnight, said on this device\'s clock with no date', () => {
     setTimeZone('Europe/Zurich');

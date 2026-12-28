@@ -1,9 +1,11 @@
-// A celebration's form (spec §4): its name, day, place and whom it is for, ticked one by one or a group at a time, and for
+// A celebration's form (spec §4): its name, day, place, time zone and whom it is for, ticked one by one or a group at a time, and for
 // a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
+import { currentZone } from '@keepsake/contracts';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
-import { nextOn, houseToday } from './format';
+import { ZoneOptions } from './account';
+import { nextOn, houseToday, placeName, zoneName } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
@@ -52,6 +54,28 @@ export function namesBirthday(name: string, family: readonly string[]): boolean 
   return family.map(plain).some((p) => p !== '' && (of === p || of.startsWith(`${p} `) || of.startsWith(`${p},`)));
 }
 
+/**
+ * A celebration's own zone as the server keeps it: its current name, or '' where it is the household's. A new one starts
+ * from its host's this way.
+ */
+export const ownZone = (zone: string | null | undefined, house: string): string => (zone && currentZone(zone) !== currentZone(house) ? currentZone(zone) : '');
+
+/**
+ * What a celebration's times will say, before it is saved: "18:00 in {place}"; a time already chosen keeps its hour
+ * there, and whoever it concerns is told (the server). The household's zone picked from the list is the household's:
+ * stored as none and named by the household's place (slice 3.8 review, 5). On someone else's birthday, whoever's it is
+ * sees the zone too (review, 2).
+ */
+export function zoneHintOf(o: { zone: string; house: string; place: string; celebration?: Pick<Celebration, 'time' | 'timeZone' | 'birthdays'>; meId: string }): string {
+  const own = ownZone(o.zone, o.house);
+  const c = o.celebration;
+  return [
+    own ? t('celebrationForm.timeZoneOwn', { place: o.place.trim() || zoneName(own) }) : t('celebrationForm.timeZoneSame'),
+    c?.time && own !== (c.timeZone ?? '') ? t('celebrationForm.timeZoneKeeps', { time: c.time.from }) : null,
+    c?.birthdays.length && !c.birthdays.some((b) => b.personId === o.meId) ? t('celebrationForm.timeZoneSeen') : null,
+  ].filter(Boolean).join(' ');
+}
+
 /** The names many families start from, in the reader's language; the last comes with its draw. */
 const COMMON = ['celebrationForm.christmas', 'celebrationForm.easter', 'celebrationForm.secretSanta'] as const satisfies readonly MessageKey[];
 
@@ -64,6 +88,9 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const called = namesBirthday(name, household.people.map((p) => p.name));
   const [date, setDate] = useState(celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
+  // Its own zone (ADR 0017, slice 3.8): a new one starts at its host's where that is not the household's, shown here
+  // before it is saved (the server never copies it); '' is the household's.
+  const [zone, setZone] = useState(() => (celebration ? celebration.timeZone ?? '' : ownZone(me.timeZone, household.timeZone)));
   const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
@@ -92,9 +119,10 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     if (!touchedYearly) setYearly(isYearly(n) || n.trim() === '');
   };
   const groups = groupsOf(household.people);
+  const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, timeZone: zone || null };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
@@ -132,6 +160,12 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>}
         <Field label={t('celebrationForm.place')} id={`${id}-p`} hint={t('celebrationForm.optional')}><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
       </div>
+      <Field label={t('celebrationForm.timeZone')} id={`${id}-z`} hint={zoneHint}>
+        <select className="select" id={`${id}-z`} value={zone} onChange={(e) => setZone(e.target.value)} aria-describedby={`${id}-z-hint`}>
+          <option value="">{t('celebrationForm.timeZoneFamily', { place: placeName() })}</option>
+          <ZoneOptions keep={zone || null} />
+        </select>
+      </Field>
       {/* a birthday stays yearly, and theirs */}
       {!birthday && <Switch label={t('celebrationForm.yearly')} hint={t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>

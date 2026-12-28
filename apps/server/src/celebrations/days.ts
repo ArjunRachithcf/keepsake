@@ -82,6 +82,25 @@ export function waitingOn(db: Db, c: Celebration, p: DayPlan): string[] {
   return p.open ? askedOf(db, c, p).filter((id) => done.some((d) => !d.has(id))) : [];
 }
 
+/**
+ * Whom a change of the celebration's own zone is news to (slice 3.8 review, 1): a time chosen, or times asked about,
+ * keep their hour on its new clock, so the moment they name moves. Told as when it was chosen (`day_set`: whoever it
+ * concerns) or asked (`day_asked`: whoever is asked, with their parents); only for days still to come, and never whom a
+ * plan is hidden from (`concerned`).
+ */
+export function zoneNews(db: Db, c: Celebration, today: string): { set: string[]; asked: string[] } {
+  const set = new Set<string>();
+  const asked = new Set<string>();
+  for (const p of plansOf(db, c.id)) {
+    const all = concerned(db, c, p);
+    if (p.date && p.fromTime && p.date >= today) for (const id of all) set.add(id);
+    else if (p.open && optionsOf(db, p.id).some((o) => o.fromTime && o.date >= today)) {
+      for (const id of withParents(db, askedOf(db, c, p))) if (all.includes(id)) asked.add(id);
+    }
+  }
+  return { set: [...set], asked: [...asked] };
+}
+
 export const mayPlan = (db: Db, me: Person, c: Celebration): boolean => me.role !== 'kid' && (c.birthdayOf !== null || canChange(me, c));
 export const managesPlan = (me: Person, c: Celebration, p: DayPlan): boolean => me.role !== 'kid' && (p.askedBy === me.id || canChange(me, c));
 

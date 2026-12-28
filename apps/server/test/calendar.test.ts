@@ -170,7 +170,7 @@ describe('one celebration', () => {
 
   it('names and places cannot add lines, and long ones are folded at 75 bytes', () => {
     const name = `Tea; cake, \\ and\r\nATTENDEE:x ${'é'.repeat(80)}`;
-    const ics = calendarText([{ uid: 'u', name, day: '2028-02-29', time: null, place: 'A\nBEGIN:VALARM', url: null, yearly: true }], 'UTC', new Date(NOW));
+    const ics = calendarText([{ uid: 'u', name, day: '2028-02-29', time: null, timeZone: null, place: 'A\nBEGIN:VALARM', url: null, yearly: true }], 'UTC', new Date(NOW));
     expect(ics).not.toMatch(/^(ATTENDEE|BEGIN:VALARM)/m);
     expect(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75 && !l.includes('\n'))).toBe(true);
     expect(ics.replace(/\r\n /g, '')).toContain(`SUMMARY:Tea\\; cake\\, \\\\ and ATTENDEE:x ${'é'.repeat(80)}\r\n`);

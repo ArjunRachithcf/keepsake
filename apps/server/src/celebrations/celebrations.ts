@@ -7,6 +7,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { seenBy } from '../household/circles';
 import type { Person } from '../household/people';
+import { ianaZone } from './dates';
 
 export type Celebration = typeof t.celebration.$inferSelect;
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const;
@@ -14,7 +15,15 @@ export type Poster = (typeof POSTERS)[number];
 
 export interface CelebrationInput {
   name: string; date: string; place: string | null; poster: Poster; recurrence: 'none' | 'yearly'; people: string[];
+  /** Its own IANA zone (slice 3.8, ADR 0017), as validate.ts resolves it; null: the household's. */
+  timeZone: string | null;
 }
+
+/**
+ * A celebration's own zone as stored: null when it is the household's (`houseZone`, KEEPSAKE_TZ), so that one in the
+ * household's place follows the household's clock and only one held elsewhere names its own.
+ */
+export const ownZone = (zone: string | null | undefined, houseZone: string): string | null => (zone && zone !== (ianaZone(houseZone) ?? houseZone) ? zone : null);
 
 /** Every celebration there is to see: a birthday merged into another is not one of its own (birthdays.ts). */
 export function allCelebrations(db: Db): Celebration[] {
@@ -78,14 +87,14 @@ export function canChange(me: Pick<Person, 'id' | 'role'>, c: Pick<Celebration, 
 /** A grown-up hosts at most this many celebrations (Gate routes, Info: as wishes, links, ideas and guests are capped). */
 export const MAX_HOSTED = 100; // the message says it
 
-export function addCelebration(db: Db, me: Person, i: CelebrationInput): Celebration {
+export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZone: string): Celebration {
   if (me.role === 'kid') throw new Refused(403, 'hosts_grown_up');
   const hosted = db.select({ id: t.celebration.id }).from(t.celebration).where(eq(t.celebration.hostId, me.id)).all().length;
   if (hosted >= MAX_HOSTED) throw new Refused(409, 'celebrations_full');
   const people = checkPeople(db, me, i.people);
   const id = ulid();
   db.transaction((tx) => {
-    tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString() }).run();
+    tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone) }).run();
     for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p }).run();
   });
   return getCelebration(db, id)!;
@@ -100,7 +109,7 @@ export function clearDays(db: Db, id: string): void {
 export const changesDays = (c: Celebration, patch: { date?: string; recurrence?: 'none' | 'yearly' }) =>
   (patch.date !== undefined && patch.date !== c.date) || (patch.recurrence !== undefined && patch.recurrence !== c.recurrence);
 
-export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>): Celebration {
+export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>, houseZone: string): Celebration {
   const c = mustGetCelebration(db, id);
   if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
   const people = patch.people ? checkPeople(db, me, patch.people, peopleOf(db, id)) : null;
@@ -111,6 +120,8 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Partial<C
       place: patch.place === undefined ? c.place : patch.place?.trim() || null,
       poster: patch.poster ?? c.poster,
       recurrence: patch.recurrence ?? c.recurrence,
+      // A slot time already chosen keeps its wall-clock time in the new zone (it is "18:00 there", days.ts).
+      timeZone: patch.timeZone === undefined ? c.timeZone : ownZone(patch.timeZone, houseZone),
     }).where(eq(t.celebration.id, id)).run();
     if (changesDays(c, patch)) clearDays(tx as unknown as Db, id);
     if (people) {

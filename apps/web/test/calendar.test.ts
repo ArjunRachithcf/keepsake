@@ -16,6 +16,11 @@ describe('calendar addresses', () => {
   it('a time is the household’s, into the night too', () => {
     expect(q(googleEvent({ ...e, time: { from: '18:00', to: '02:00' } }, 'Europe/Zurich'))).toMatchObject({ dates: '20261231T180000/20270101T020000', ctz: 'Europe/Zurich' });
   });
+  it('a celebration in its own time zone hands Google its zone, not the household’s; a whole day stays a whole day (slice 3.8)', () => {
+    expect(q(googleEvent({ ...e, time: { from: '18:00', to: '21:00' }, timeZone: 'Asia/Tokyo' }, 'Europe/Zurich'))).toMatchObject({ dates: '20261231T180000/20261231T210000', ctz: 'Asia/Tokyo' });
+    expect(q(googleEvent({ ...e, timeZone: 'Asia/Tokyo' }, 'Europe/Zurich'))).not.toHaveProperty('ctz');
+    expect(q(googleEvent({ ...e, time: { from: '18:00', to: '21:00' }, timeZone: null }, 'Europe/Zurich')).ctz).toBe('Europe/Zurich');
+  });
   it('every year; 29 February on the month’s last day', () => {
     expect(q(googleEvent({ ...e, yearly: true }, undefined)).recur).toBe('RRULE:FREQ=YEARLY');
     expect(q(googleEvent({ ...e, date: '2028-02-29', yearly: true }, undefined)).recur).toContain('BYMONTHDAY=-1');

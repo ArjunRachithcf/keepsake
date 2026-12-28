@@ -23,7 +23,8 @@ import { addDays, atHour, occurrence, onYear } from './dates';
 import { asSeenBy, timeOn } from './days';
 
 export interface FeedInput { celebrations: boolean; birthdays: boolean; giftDays: boolean }
-export interface CalendarEvent { uid: string; name: string; day: string; time: { from: string; to: string } | null; place: string | null; url: string | null; yearly?: boolean }
+/** `timeZone`: whose clock `time` is on, the celebration's own (slice 3.8); null for the household's. */
+export interface CalendarEvent { uid: string; name: string; day: string; time: { from: string; to: string } | null; timeZone: string | null; place: string | null; url: string | null; yearly?: boolean }
 
 const row = (db: Db, personId: string) => db.select().from(t.calendarFeed).where(eq(t.calendarFeed.personId, personId)).get();
 const flags = (i: FeedInput) => ({ celebrations: i.celebrations ? 1 : 0, birthdays: i.birthdays ? 1 : 0, giftDays: i.giftDays ? 1 : 0 });
@@ -73,7 +74,7 @@ export interface Shown { sees: (c: Celebration) => boolean; name: (c: Celebratio
 function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: string, shown: Shown): CalendarEvent[] {
   const seen = asSeenBy(db, c, me.id);
   const name = shown.name(c);
-  const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name, day, time: timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c) });
+  const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name, day, time: timeOn(db, me, c, on, day), timeZone: c.timeZone, place: c.place, url: addressOf(origin, c) });
   if (c.recurrence === 'none') return c.date >= addDays(today, -366) ? [{ ...event(c.date, c.date), uid: c.id }] : [];
   const year = Number(today.slice(0, 4));
   return [year - 1, year, year + 1, year + 2].map((y) => onYear(c.date, y)).filter((on) => on >= c.date && on >= addDays(today, -366))
@@ -93,7 +94,7 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string, vi
   const days = f.giftDays ? db.select({ on: t.claim.giveOn }).from(t.claim).where(and(eq(t.claim.giverId, me.id), isNotNull(t.claim.giveOn), gte(t.claim.giveOn, today))).all().map((x) => x.on!) : [];
   return [
     ...shown.flatMap((c) => timesOf(db, me, c, today, origin, view)),
-    ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: WORDS[languageOf(me.language)].giftDay, day, time: null, place: null, url: null })),
+    ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: WORDS[languageOf(me.language)].giftDay, day, time: null, timeZone: null, place: null, url: null })),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.uid.localeCompare(b.uid));
 }
 
@@ -101,11 +102,11 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string, vi
 export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean, view: Shown): CalendarEvent {
   const { on, day } = occurrence(asSeenBy(db, c, me.id), today);
   const every = yearly && c.recurrence === 'yearly';
-  return { uid: `${c.id}-file`, name: view.name(c), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };
+  return { uid: `${c.id}-file`, name: view.name(c), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), timeZone: c.timeZone, place: c.place, url: addressOf(origin, c), yearly: every };
 }
 
 /** A draw's celebration for one of its guests: what their page says of it (`name`, as their page reads it), all day, without the household's address of it. */
-export const guestEvent = (c: Celebration, day: string, name: string): CalendarEvent => ({ uid: `${c.id}-file`, name, day, time: null, place: c.place, url: null });
+export const guestEvent = (c: Celebration, day: string, name: string): CalendarEvent => ({ uid: `${c.id}-file`, name, day, time: null, timeZone: null, place: c.place, url: null });
 
 /** Text as RFC 5545 wants it: its own marks escaped, no line of its own. */
 const text = (s: string) => s.replace(/[\\;,]/g, (m) => `\\${m}`).replace(/[\p{Cc}]+/gu, ' ');
@@ -125,8 +126,13 @@ function folded(line: string): string {
 const plainDay = (day: string) => day.replaceAll('-', '');
 const instantText = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
 
+/**
+ * One entry. A time of day is a wall-clock time on the celebration's own clock, else the household's (`timeZone`), and is
+ * written as the instant it is (UTC), so every calendar shows it at its reader's hour; a day stays a whole day wherever
+ * it is read (ADR 0017).
+ */
 function eventLines(e: CalendarEvent, timeZone: string, now: Date): string[] {
-  const at = (day: string, hm: string) => atHour(day, Number(hm.slice(0, 2)), timeZone, Number(hm.slice(3)));
+  const at = (day: string, hm: string) => atHour(day, Number(hm.slice(0, 2)), e.timeZone ?? timeZone, Number(hm.slice(3)));
   // To a time before the one it starts at: into the night.
   const when = e.time
     ? [`DTSTART:${instantText(at(e.day, e.time.from))}`, `DTEND:${instantText(at(e.time.to > e.time.from ? e.day : addDays(e.day, 1), e.time.to))}`]

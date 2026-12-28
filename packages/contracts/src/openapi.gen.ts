@@ -2748,6 +2748,8 @@ export interface components {
             /** @description daysUntil is 0 or more */
             upcoming: boolean;
             place: string | null;
+            /** @description Its own IANA time zone (ADR 0017, slice 3.8), shown on purpose to everyone who sees it: `time` and the times of its day plans are wall-clock times there, and its calendar entries use it. Null: the household's (KEEPSAKE_TZ). */
+            timeZone: string | null;
             poster: components["schemas"]["Poster"];
             recurrence: components["schemas"]["Recurrence"];
             /** @description Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration */
@@ -2968,6 +2970,8 @@ export interface components {
             poster: components["schemas"]["Poster"];
             recurrence: components["schemas"]["Recurrence"];
             people: components["schemas"]["Id"][];
+            /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
+            timeZone?: string | null;
         };
         CelebrationPatch: {
             name?: string;
@@ -2976,6 +2980,8 @@ export interface components {
             poster?: components["schemas"]["Poster"];
             recurrence?: components["schemas"]["Recurrence"];
             people?: components["schemas"]["Id"][];
+            /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
+            timeZone?: string | null;
         };
         Celebrations: {
             upcoming: components["schemas"]["Celebration"][];

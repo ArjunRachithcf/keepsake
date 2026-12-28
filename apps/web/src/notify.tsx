@@ -280,7 +280,7 @@ export function RemindMe({ personId, name, days, celebrations, onChanged }: { pe
             <span className="row-sub wrap">{!next ? t('remind.none', { name })
               : batchOverdue(next.on, next.at) ? t('remind.nextSoon', { celebration: next.celebration.name, date: longDay(next.date) })
                 : t('remind.next', { when: batchAt(next.on, next.at), celebration: next.celebration.name, date: longDay(next.date) })}</span>
-            {c && <span className="row-actions"><AddToCalendar label={t('remind.toCalendar')} className="btn btn-sm" event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`} /></span>}
+            {c && <span className="row-actions"><AddToCalendar label={t('remind.toCalendar')} className="btn btn-sm" event={{ name: c.name, date: c.nextDate, time: c.time, timeZone: c.timeZone, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`} /></span>}
           </span>
         </li>
       )}

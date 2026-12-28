@@ -162,6 +162,13 @@
       "when": 1798457946726,
       "tag": "0022_fx_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798472466374,
+      "tag": "0023_celebration_zone",
+      "breakpoints": true
     }
   ]
 }
