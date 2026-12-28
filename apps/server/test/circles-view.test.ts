@@ -169,6 +169,35 @@ describe('what the view leaves out is never lost, and what it grants works (revi
     expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_robin', 'p_alex'] })).status).toBe(200);
   });
 
+  it('1b: a host who takes out someone they see takes out an exclusion of theirs the host could not see too (review of 4.1b, third round, 1)', async () => {
+    at(OUTSIDE);
+    const exclusions = () => db.select().from(t.drawExclusion).where(eq(t.drawExclusion.drawId, 'd_swap')).all();
+    type Draw = { exclusions: { id: string }[][] };
+    expect(((await send('p_sam', 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw).exclusions).toEqual([]);
+    expect(exclusions()).toHaveLength(1);
+    // The form as sent, with the exclusions it showed (none): Robin leaves, Uma stays, Robin–Uma goes with Robin.
+    const r1 = await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_alex'], exclusions: [] });
+    expect(r1.status, r1.body).toBe(200);
+    expect(drawPeople()).toEqual(['p_alex', 'p_sam', 'p_uma']);
+    expect(exclusions()).toEqual([]);
+    // Back as it was, then only the people sent: the same.
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_alex', 'p_robin'] })).status).toBe(200);
+    const robin = db.select().from(t.drawParticipant).where(eq(t.drawParticipant.personId, 'p_robin')).all().find((p) => p.drawId === 'd_swap')!;
+    db.insert(t.drawExclusion).values({ drawId: 'd_swap', a: robin.id, b: 'dp_swap_p_uma' }).run();
+    const r2 = await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_alex'] });
+    expect(r2.status, r2.body).toBe(200);
+    expect(drawPeople()).toEqual(['p_alex', 'p_sam', 'p_uma']);
+    expect(exclusions()).toEqual([]);
+    // While both stay, the exclusion the host could not see stays through a save of either kind.
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_alex', 'p_robin'] })).status).toBe(200);
+    const back = db.select().from(t.drawParticipant).where(eq(t.drawParticipant.personId, 'p_robin')).all().find((p) => p.drawId === 'd_swap')!;
+    db.insert(t.drawExclusion).values({ drawId: 'd_swap', a: back.id, b: 'dp_swap_p_uma' }).run();
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_robin'] })).status).toBe(200);
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_robin', 'p_alex'], exclusions: [] })).status).toBe(200);
+    expect(drawPeople()).toEqual(['p_alex', 'p_robin', 'p_sam', 'p_uma']);
+    expect(exclusions().map((e) => [e.a, e.b].sort())).toEqual([[back.id, 'dp_swap_p_uma'].sort()]);
+  });
+
   it('2: the wish a co-celebrant\'s page lists opens, shows its picture and can be claimed, inside the window only', async () => {
     at(OUTSIDE);
     expect((await send('p_robin', 'GET', '/api/wishes/w_quinn_lantern/picture')).status).toBe(404);

@@ -261,10 +261,12 @@ kid may do to their own list, and that a kid can record a gift of their own with
   holds every such write to it.
 - **What the view leaves out is never lost.** A celebration's and a draw's forms send their people (and a draw's
   exclusions) back whole, as they were shown: whom the caller does not see stays in them, and so does an exclusion with
-  them in it (`circles.ts` `keepUnseen`). A kid's parents are set by admins only, who see everyone. A shared birthday's
-  form sends back the name it was shown, which names only the people of it the caller sees: that name, in any
-  language, is still the one Keepsake gives it (`isGivenName` with the caller's seen set), so saving the form neither
-  stores it as a name of its own nor shows its person's name to the other.
+  them in it (`circles.ts` `keepUnseen`), but only while everyone in it stays in the draw: taking out someone the caller
+  sees takes out an exclusion of theirs the caller could not see too, as leaving the celebration does (`dropLeavers`).
+  A kid's parents are set by admins only, who see everyone. A shared birthday's form sends back the name it was shown,
+  which names only the people of it the caller sees: that name, in any language, is still the one Keepsake gives it
+  (`isGivenName` with the caller's seen set), so saving the form neither stores it as a name of its own nor shows its
+  person's name to the other.
 - **A kid's `managers` lists only the parents the viewer sees**, so it is empty for a viewer who sees the kid and none
   of their parents. Web `decidersOf` reads an empty list as "no parent set, the admins decide": once circles are shaped
   (4.2) that would tell such a viewer something wrong, so 4.2's wording must not say who decides when `managers` is

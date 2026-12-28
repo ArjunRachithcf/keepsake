@@ -5,10 +5,10 @@
 // `giverSees`). A home also says where its people live and where parcels go (`homeOf`, `parcelFor`).
 //
 // Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
-// `seenBy`; a giver is told whom they drew, by name), wishes.ts `canSee` (with `coCelebrant` given the day), asking,
-// ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c behind
-// celebrations, the calendar feed, draws, guest names and the import, with the circles API. With everyone in the one
-// circle the migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
+// `seenBy`; a receiver the giver does not see reads as someone who left), wishes.ts `canSee` (with `coCelebrant` given
+// the day), asking, ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c
+// behind celebrations, the calendar feed, draws, guest names and the import, with the circles API. With everyone in the
+// one circle the migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
