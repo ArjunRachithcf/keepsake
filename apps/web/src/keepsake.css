@@ -1458,11 +1458,16 @@ dialog.ks-dialog .sheet { overflow: clip; }
 /* ------------------------------------------------------------------ starting a celebration: the plus's question, the
    year's own slot, the front page when nothing is planned, groups ticked in one tap, and where a new one lands */
 .ks-ask { display: grid; gap: 10px; }
-.ks-ask button { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 1rem; line-height: 1.3125; text-align: start; cursor: pointer; }
+.ks-ask button, .ks-ask a, .ks-ask .is-off { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border: 0; border-radius: 24px; background: var(--k-key); color: inherit; font: inherit; font-size: 1rem; line-height: 1.3125; text-align: start; cursor: pointer; }
 .ks-ask .icon { box-sizing: border-box; width: 48px; height: 48px; padding: 12px; border-radius: 50%; background: #1B6E66; color: #FFFFFF; stroke-width: 2.4; }
 .ks-ask .is-day .icon { background: #5B45D9; }
+/* "Add someone" (slice 4.4): the grown-up's way is a link to the edge's invitation in a new tab, or, where the reader
+   cannot take it, the same box with the reason and no press */
+.ks-ask a { text-decoration: none; }
+.ks-ask .is-off { cursor: default; }
+.ks-ask .is-off .icon { background: none; color: var(--k-mute); box-shadow: inset 0 0 0 2px currentColor; }
 .ks-ask b { display: block; font-size: 1.1875rem; line-height: 1.2632; letter-spacing: -0.02em; }
-.ks-ask button:active, .ks-year-add button:active { transform: scale(0.98); }
+.ks-ask button:active, .ks-ask a:active, .ks-year-add button:active { transform: scale(0.98); }
 .ks-year-add { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; padding-bottom: 6px; align-items: center; }
 .ks-year-add button { grid-column: 2; display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 11px 14px; border: 2px dashed var(--k-mute); border-radius: 20px; background: none; color: var(--k-link); font: inherit; font-size: 1.0625rem; line-height: 1.2353; font-weight: 700; text-align: start; cursor: pointer; }
 .ks-year-add .icon { flex: none; width: 20px; height: 20px; stroke-width: 2.6; }
@@ -1477,7 +1482,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
 @media (max-width: 420px) { .ks-year-add button { gap: 6px; padding: 9px 10px; font-size: 1rem; line-height: 1.3125; letter-spacing: -0.02em; } }
 @media (max-width: 360px) { .ks-year-add button { flex-direction: column; align-items: flex-start; gap: 2px; } }
 @media (min-width: 641px) { .ks-year-add { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; } }
-@media (max-width: 280px) { .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ks-year-add button { grid-column: 1; } .ks-ask button { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 280px) { .ks-year-add { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ks-year-add button { grid-column: 1; } .ks-ask :is(button, a, .is-off) { grid-template-columns: minmax(0, 1fr); } }
 /* the year in one column where two would break its words: at 280 px or less above, and wherever the year is narrow for
    the size of its words (a larger text size or the browser's own), measured in the year's em (slice 0.7c) */
 .ks-year { container: year / inline-size; }
@@ -1637,6 +1642,8 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-days-best,
   .ks-days-option,
   .ks-ask button,
+  .ks-ask a,
+  .ks-ask .is-off,
   .ks-ask b,
   .ks-year-add button,
   .ks-year-add p,

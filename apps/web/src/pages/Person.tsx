@@ -2,8 +2,8 @@
 // keeper (the person, a kid's parent) changes it, anyone else suggests. A giver claims and chips in on each wish
 // (gift.tsx); the server sends the gifts to givers only. Givers also see the person's answers (and ask anonymously)
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
-// admin removes someone here, on their own page, and reads and changes their circles (slice 4.2); a grown-up the
-// server sends it to reads where parcels for them go. On a desktop: the list on the left, the rest beside it.
+// admin removes someone here, on their own page, reads and changes their circles (slice 4.2) and a kid's parents, and
+// reads "What {name} sees" (slice 4.4); a grown-up the server sends it to reads where parcels for them go. On a desktop: the list on the left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
@@ -29,7 +29,8 @@ import { toast } from '../toast';
 import { rich, t } from '../i18n';
 import { SavingSelect } from '../account';
 import { languageOptions } from '../language-pick';
-import { ParcelGroup, PersonCircles } from '../circles';
+import { ParcelGroup, PersonCircles, WhatTheySee } from '../circles';
+import { ParentsSheet } from '../parents';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person, who } = useHousehold();
@@ -158,8 +159,9 @@ export function Person({ id }: { id: string }) {
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
-          {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} />}
+          {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} onChanged={load} />}
           {me.role === 'admin' && household.circles && <PersonCircles person={p} />}
+          {me.role === 'admin' && !self && <WhatTheySee person={p} />}
           {hasProfile ? (
             <Group title={t('profile.title')} head={page.keeps ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => setSheet('profile')}>{t('person.profileChange')}</button> : undefined}>
               {pr.sizes.map((s) => <li key={`s-${s.label}`} className="row"><span className="row-main"><span className="row-label">{s.label}</span></span><span className="row-value">{s.value}</span></li>)}
@@ -291,16 +293,17 @@ function KidPhotos({ kid, onChanged }: { kid: PersonPage['person']; onChanged: (
 /**
  * A kid's parents, for everyone who sees the kid's page (slice 1.8): who keeps the kid's list and says yes to what
  * others suggest, or, with none chosen, that the admins do; said as "you" to the reader who keeps the list, and to the
- * kid on their own page about "your list". Read-only here: admins choose them in Family settings, which an admin
- * reaches from here.
+ * kid on their own page about "your list". Admins choose them right here, in a sheet (slice 4.4, Family answer 4), as
+ * under the kid's row in Family settings; to everyone else it is read-only.
  */
-function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
-  const { me, household, who } = useHousehold();
-  const go = useGo();
+function ParentsGroup({ kid, onChanged }: { kid: PersonPage['person']; onChanged: () => Promise<unknown> }) {
+  const { me, household, who, reload } = useHousehold();
+  const [open, setOpen] = useState(false);
   const d = decidersOf(kid, household.people);
   // parents chosen, whether or not any of them is still a grown-up (`who` is `anyone` when none is)
   const chosen = kid.managers.length > 0;
-  const change = me.role === 'admin' ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => go('/household')}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
+  const admin = me.role === 'admin';
+  const change = admin ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => setOpen(true)}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
   const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
   // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"
   const own = kid.id === me.id;
@@ -313,9 +316,12 @@ function ParentsGroup({ kid }: { kid: PersonPage['person'] }) {
     : names ? (own ? t('parents.footOwn', { who: d.who, names }) : keeper ? t('parents.footKeeper', keepers) : t('parents.foot', { kid: kid.name, who: d.who }))
     : own ? t('parents.footNoneOwn', { who: d.who }) : keeper ? t('parents.footNoneKeeper', keepers) : t('parents.footNone', { kid: kid.name, who: d.who });
   return (
-    <Group title={t('parents.title')} head={change} footer={foot}>
-      <li className="row"><span className="row-main"><span className="row-label">{names ?? t(left ? 'parents.noneLeft' : 'parents.none')}</span></span></li>
-    </Group>
+    <>
+      <Group title={t('parents.title')} head={change} footer={foot}>
+        <li className="row"><span className="row-main"><span className="row-label">{names ?? (left ? t('parents.noneLeft') : own ? t('parents.none') : t('parents.noneFor', { kid: kid.name }))}</span></span></li>
+      </Group>
+      {admin && <ParentsSheet kid={kid} open={open} onClose={() => setOpen(false)} onChanged={() => Promise.all([reload(), onChanged()])} />}
+    </>
   );
 }
 

@@ -200,11 +200,15 @@ const messages = {
   // parents were chosen, but none of them is a grown-up any more: nobody keeps the list until an admin chooses again
   'parents.noneLeft': 'No parents at the moment',
   'parents.footNoneLeft': 'Admins choose parents in Family settings.',
+  // a kid with no parents chosen, on the kid's page to anyone but the kid (slice 4.4)
+  'parents.noneFor': 'No parents chosen for {kid} yet',
+  // an admin's sheet on a kid's page (slice 4.4): the same ticks as under the kid's row in Family settings
+  'parents.sheetTitle': '{kid}’s parents',
   // an admin's button beside the title, to Family settings; the label is its whole name for a screen reader
   'parents.change': 'Change',
   'parents.choose': 'Choose',
-  'parents.changeLabel': 'Change {kid}’s parents in Family settings',
-  'parents.chooseLabel': 'Choose {kid}’s parents in Family settings',
+  'parents.changeLabel': 'Change {kid}’s parents',
+  'parents.chooseLabel': 'Choose {kid}’s parents',
   // Family (pages/Family.tsx, slice 1.7): the line under the title, or with nobody else here, the empty state and, for
   // an admin, where people are added (<link> goes to Family settings)
   'family.sub': 'Pick someone to see what they’d like. Next birthday first.',
@@ -220,7 +224,6 @@ const messages = {
   'family.manage': 'Manage',
   // the row that adds a child, open to every grown-up (spec, 2026-12-25); {mode} is standalone (a Keepsake of its own,
   // where a child may get a sign-in) or other
-  'family.addChildSub': '{mode, select, standalone {With or without their own phone} other {For their parents and legal guardians}}',
   'family.settings': 'Family settings',
   'family.settingsSub': 'People, circles, parents, guest links and currency',
   // the add-child form's title (child.tsx), on the Family row that opens it too
@@ -233,6 +236,8 @@ const messages = {
   'settings.you': '{name} (you)',
   'settings.noAccount': 'no account',
   'settings.passkey': 'signs in with a passkey',
+  // where they live, from their home's place (slice 4.4)
+  'settings.livesIn': 'lives in {place}',
   'settings.birthday': 'birthday {date}',
   // when they last opened Keepsake, as the server says it (never a day): recently is a visit in the 4 whole weeks
   // before this week, judged as of Monday (a visit this week counts from next Monday); never shows nothing
@@ -1230,7 +1235,7 @@ const messages = {
   // Family settings (pages/HouseholdPage.tsx), with what the slices before already put in the catalogue (settings.*,
   // currency.*, household.*); {name} is someone's name, {edge} the edge's name, {date} a day ("Fri, 25 Dec 2026")
   'household.people': 'People',
-  'household.peopleSub': 'Add someone, then make them a one-time sign-in link. It appears right where you made it.',
+  'household.peopleSub': 'Add someone: a child, or a grown-up with the one-time sign-in link you send them. A new link for someone appears right under them.',
   'household.peopleSubEdge': 'People and roles come from {edge}. Children can be added here, and kids’ parents are set here.',
   'household.anywayBody': 'A guest by link is called {name} too, so their claims would read alike.',
   'household.cancelBody': 'It stops working at once, whoever has it. {name} and their wishes stay; you can make a new link any time.',
@@ -1245,9 +1250,6 @@ const messages = {
   'household.resetApproved': '{admin} said yes: press Reset passkeys again from {when, select, tomorrow {tomorrow} other {{from}}} to reset them. {name} is told, and can call it off until then.',
   'household.resetAsked': 'Asked: press Reset passkeys again from {when, select, tomorrow {tomorrow} other {{from}}} to reset them, or sooner, an hour after another admin presses it too. {name}, the other admins and the people of their draws are told; {name} can call it off.',
   'household.anotherAdmin': 'Another admin',
-  'household.name': 'Name',
-  'household.role': 'Role',
-  'household.add': 'Add',
   'household.linkMade': 'Link made {made}, works until {until}',
   'household.newLink': 'Make a new link<sr> for {name}</sr>',
   'household.makeLink': 'Make a sign-in link<sr> for {name}</sr>',
@@ -1651,6 +1653,22 @@ const messages = {
   'adding.celebrationSub': 'A day for the family, with or without drawing names',
   'adding.newCelebration': 'New celebration',
   'adding.newWish': 'New wish',
+  // on Family, a grown-up's plus offers someone too (slice 4.4)
+  'adding.someone': 'Someone',
+  'adding.someoneSub': 'A child, or a grown-up who signs in',
+  // "Add someone" (slice 4.4, someone.tsx): under "Manage" on Family, under the plus there, and on Family settings
+  'someone.title': 'Add someone',
+  'someone.sub': 'A child, or a grown-up who signs in',
+  'someone.child': 'A child',
+  'someone.childSub': 'Only their parent or legal guardian adds them. Signing in can wait.',
+  'someone.grownUp': 'A grown-up who signs in',
+  'someone.grownUpLink': 'You get a one-time link to send them, to set up their passkey.',
+  'someone.grownUpAsk': '{who, select, none {Only admins add grown-ups.} other {Only admins add grown-ups. Ask {names}.}}',
+  'someone.grownUpEdgeNone': 'Grown-ups appear here once they sign in with {edge}.',
+  'someone.grownUpEdgeAsk': '{who, select, none {Grown-ups join with {edge}, invited by an admin.} other {Grown-ups join with {edge}, invited by an admin. Ask {names}.}}',
+  'someone.admin': 'An admin too',
+  'someone.adminHint': 'Admins change family settings and see everyone.',
+  'someone.linkLater': '{name} has no sign-in link yet. Make one in Family settings.',
   // ---- wish.tsx
   // a wish as a row (wish.tsx): its tag, then the line under its name, parts joined by " · "
   'wish.suggestion': 'Suggestion',
@@ -1984,6 +2002,19 @@ const messages = {
   'person.circlesChangeLabel': 'Change {name}’s circles',
   'person.circlesTitle': '{name}’s circles',
   'person.circlesFoot': 'You see someone when you share a circle with them. Admins shape circles in Family settings.',
+  // "What {name} sees" on a person's page, for admins (slice 4.4): in words, not a view as them
+  'sees.title': 'What {name} sees',
+  'sees.who': 'Sees',
+  'sees.everyone': 'Everyone: admins see the whole family.',
+  'sees.people': '{n, plural, =0 {Nobody else yet} one {# person: {names}} other {# people: {names}}}',
+  'sees.livesIn': 'Lives in',
+  'sees.language': 'Language',
+  'sees.languageUnset': 'Not chosen yet',
+  'sees.zone': 'Time zone',
+  'sees.currency': 'Prices in',
+  'sees.family': 'The family’s: {what}',
+  'sees.currencyUnset': 'Not set yet',
+  'sees.foot': 'A summary in words, not {name}’s screen. Around a celebration they share with people outside their circles, they also read those people’s wishes for it.',
   'parcels.title': 'Where parcels go',
   'parcels.foot': 'For posting a gift to {name}. Only grown-ups who share a circle with someone of {name}’s home read this, never kids or guests.',
 } as const;

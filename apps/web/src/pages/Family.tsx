@@ -1,11 +1,11 @@
 // Family (spec §4): a block per person, whoever celebrates next first and largest, with how many wishes they have and
 // how many wait for your yes. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
-// "Manage": adding a child, for a circle's stewards who is in it, and for admins Family settings. Only the people the
+// "Manage": adding someone (a child, or a grown-up who signs in: slice 4.4, also under the plus), for a circle's
+// stewards who is in it, and for admins Family settings. Only the people the
 // reader sees are here (ADR 0018); in two or more circles, a chip row shows one circle at a time (slice 4.2).
 import { useEffect, useRef, useState } from 'react';
-import { useAdding } from '../adding';
+import { useAdding, useSomeoneChoice } from '../adding';
 import { api, DEFAULT_EDGE_NAME, type Celebration, type Home, type Person, type PersonPage } from '../api';
-import { AddChild } from '../child';
 import { Icon } from '../icons';
 import { useGo } from '../router';
 import { Block, comingLine, isOwnDay, type Tone } from '../blocks';
@@ -15,6 +15,7 @@ import { rich, t } from '../i18n';
 import { Chips, Group, Link, Notice, usePageTitle } from '../ui';
 import { KeptCircles, myCircles } from '../circles';
 import { knownWishes } from '../wish';
+import { AddSomeone } from '../someone';
 
 /** Everyone else's colours, in turn; never `soft`, which is yours (your page, the account's "About you"). */
 export const TONES: Tone[] = ['violet', 'teal', 'deep'];
@@ -54,6 +55,8 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(t('tab.family'), h1);
+  // a grown-up's plus asks "a wish, a celebration or someone?" here
+  useSomeoneChoice(() => setAdding(true));
   const others = household.people.filter((p) => p.id !== me.id);
   const ids = others.map((p) => p.id).join(' ');
   // read again when the reader's day moves to another zone (useMyDay); an answer from before that never lands
@@ -122,9 +125,9 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
         </Group>
         {me.role !== 'kid' && (
           <Group title={t('family.manage')}>
-            {/* every grown-up may add a child (spec, 2026-12-25), so it stays here for all of them */}
+            {/* every grown-up may add a child (spec, 2026-12-25), so "Add someone" stays here for all of them */}
             <li><button type="button" className="row row-link" onClick={() => setAdding(true)}>
-              <span className="row-main"><span className="row-title">{t('child.title')}</span><span className="row-sub wrap">{t('family.addChildSub', { mode: household.mode === 'standalone' ? 'standalone' : 'other' })}</span></span>{chev}
+              <span className="row-main"><span className="row-title">{t('someone.title')}</span><span className="row-sub wrap">{t('someone.sub')}</span></span>{chev}
             </button></li>
             <KeptCircles />
             {admin && <li><Link to="/household" className="row row-link">
@@ -133,7 +136,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
           </Group>
         )}
       </div>}
-      <AddChild open={adding} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); go(`/family/${id}`); }} />
+      {me.role !== 'kid' && <AddSomeone open={adding} onClose={() => setAdding(false)} onAdded={(id) => go(`/family/${id}`)} />}
     </>
   );
 }

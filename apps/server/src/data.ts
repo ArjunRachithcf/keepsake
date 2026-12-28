@@ -25,7 +25,7 @@ import {
   addPerson, currency, editPerson, getPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
-import { addCircle, editCircle, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
+import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
 import { seesCelebration } from './celebrations/seen';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
@@ -370,6 +370,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       /**
        * A child, by any grown-up who says they are the parent or legal guardian (the route refuses without it): the
        * child, their parents (whoever adds them always is one) and their birthday, all or nothing. Audited like anyone added.
+       * The child lives in the adder's home when they have one (slice 4.4, ADR 0018), and joins the circles that take new
+       * people as anyone new does, but another home.
        */
       addChild: (r: Req, i: { name: string; birthday: string; managerIds: string[] }, confirmed: boolean) => {
         const by = me(r);
@@ -380,7 +382,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (i.managerIds.some((m) => !seen.has(m))) throw new Refused(400, 'manager_not_in_household');
         if (!confirmed) checkMemberName(db, by, i.name);
         return atomically(() => {
-          const p = addPerson(db, { name: i.name, role: 'kid' });
+          // the child lives where whoever adds them lives (slice 4.4): in their home, when they have one
+          const p = addPerson(db, { name: i.name, role: 'kid' }, homeOf(db, by.id)?.id);
           setManagers(db, p.id, [by.id, ...i.managerIds]);
           setBirthday(db, by, p.id, i.birthday, day());
           db.insert(t.audit).values({ id: ulid(), at: p.createdAt, actorId: by.id, action: 'person_created', subjectId: p.id }).run();

@@ -3761,7 +3761,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Added, with their birthday; the caller is one of their parents */
+            /** @description Added, with their birthday; the caller is one of their parents. They live in the caller's home when the caller has one (slice 4.4), and join the circles that take new people but another home */
             201: {
                 headers: {
                     [name: string]: unknown;

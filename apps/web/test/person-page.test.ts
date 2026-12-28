@@ -14,6 +14,7 @@ import { setLocale, setReader } from '../src/i18n';
 import { Family } from '../src/pages/Family';
 import { Person } from '../src/pages/Person';
 import { Nav } from '../src/router';
+import { ConfirmHost } from '../src/ui';
 import { WishForm } from '../src/wish-form';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -427,20 +428,59 @@ describe('a kid’s parents', () => {
     text = await show(anne, h(Person, { id: 'p_tom' }));
     expect(text).toContain('Until parents are chosen, you keep Tom’s list and say yes to the wishes others suggest.');
     expect(text).not.toContain('the admin keeps');
+    // the row names the kid (slice 4.4), and choosing them is right here
+    expect(text).toContain('No parents chosen for Tom yet');
     const choose = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose')!;
-    expect(choose.getAttribute('aria-label')).toBe('Choose Tom’s parents in Family settings');
+    expect(choose.getAttribute('aria-label')).toBe('Choose Tom’s parents');
   });
 
   it('an admin’s button is named as one whole sentence, “Change” where parents are chosen, in French too', async () => {
     routes['/people/p_ada'] = page(ada);
     await show(anne, h(Person, { id: 'p_ada' }));
     let change = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Change')!;
-    expect(change.getAttribute('aria-label')).toBe('Change Ada’s parents in Family settings');
+    expect(change.getAttribute('aria-label')).toBe('Change Ada’s parents');
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     await setLocale('fr');
     await show(anne, h(Person, { id: 'p_ada' }));
     change = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Changer')!;
-    expect(change.getAttribute('aria-label')).toBe('Changer les parents d’Ada dans les réglages de la famille');
+    expect(change.getAttribute('aria-label')).toBe('Changer les parents d’Ada');
+  });
+
+  it('an admin changes them right on the kid’s page (slice 4.4): a tick per grown-up, asked first, then saved and read again', async () => {
+    routes['/people/p_ada'] = page(ada);
+    const sent: { url: string; body: unknown }[] = [];
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { sent.push({ url, body: JSON.parse(String(init.body)) }); return { status: 200, ok: true, type: 'basic', json: async () => ({}) }; }
+      return before(url, init);
+    });
+    let reloads = 0;
+    setReader({ kid: false });
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(anne), reload: async () => { reloads++; } } }, h(ConfirmHost, null, h(AddingProvider, null, h(Person, { id: 'p_ada' }))))));
+    await wait(30);
+    const pages = () => asked.filter((u) => u.startsWith('/api/people/p_ada')).length;
+    const pagesBefore = pages();
+    await press('Change');
+    const sheet = [...document.querySelectorAll('dialog')].find((d) => d.querySelector('h2')?.textContent === 'Ada’s parents')!;
+    expect(sheet).toBeTruthy();
+    const boxes = [...sheet.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((b) => [b.labels?.[0]?.textContent, b.checked])).toEqual([['Anne (you)', true], ['Robin', true], ['Léo', false]]);
+    await act(async () => { boxes[2]!.click(); });
+    await wait(10);
+    expect(document.body.textContent).toContain('Make Léo a parent of Ada?');
+    expect(sent).toEqual([]);
+    await press('Make Léo a parent');
+    await wait(10);
+    expect(sent).toEqual([{ url: '/api/people/p_ada/managers', body: { managerIds: ['p_anne', 'p_robin', 'p_leo'] } }]);
+    expect(reloads).toBe(1);
+    expect(pages()).toBeGreaterThan(pagesBefore);
+  });
+
+  it('a grown-up who is no admin reads them only: no button, no sheet', async () => {
+    routes['/people/p_ada'] = page(ada, { keeps: true });
+    await show(robin, h(Person, { id: 'p_ada' }));
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Change' || b.textContent === 'Choose')).toBe(false);
+    expect([...document.querySelectorAll('dialog h2')].map((x) => x.textContent)).not.toContain('Ada’s parents');
   });
 
   it('on the kid’s own page, are said to the kid, about their list', async () => {

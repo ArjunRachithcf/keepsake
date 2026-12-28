@@ -419,7 +419,13 @@ Amends §2 "Adults ... see everyone else's".
   "About you", 4.8; a kid's own change is kept now, and telling parents comes with 4.6).
 - "Add a child" stays open to every grown-up under "Manage", with the guardian wording (the 2026-12-25 line after §10); the
   child joins the adder's home circle. Whether to narrow it is decided once circles are in use.
-- "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account.
+- "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account. Built (slice
+  4.4): under "Manage" and the plus on Family and on Family settings; a child for every grown-up; a grown-up for an
+  admin (standalone with their one-time link, under HomersLab through the edge's invitation), and to anyone else why
+  not and whom to ask; someone without an account comes with kept people (4.5).
+- A kid's parents are shown to everyone who sees the kid and changed by admins, on the kid's page too (slice 4.4). An
+  admin reads "What {name} sees" on someone's page: whom they see, where they live, and their language, time zone and
+  currency, in words, not as their screen.
 
 ## 16. Kids and parent notices (decided 2026-12-25; ADR 0018)
 

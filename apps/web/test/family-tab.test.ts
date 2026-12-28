@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // The Family tab's quick wins (slice 1.7): a line that says what the tab is for; an empty state that tells an admin
 // where people are added; three colours for everyone else, never the soft one that is the reader's own; "You" and
-// "Manage" under headings of their own after the people, clear of the tab bar, with "Add a child" for every grown-up
-// and Family settings for admins; someone who is not an admin opening /household lands on Family, at /family, told
+// "Manage" under headings of their own after the people, clear of the tab bar, with "Add someone" (a child or a
+// grown-up who signs in, slice 4.4) for every grown-up and Family settings for admins; someone who is not an admin opening /household lands on Family, at /family, told
 // whom to ask; and the add-child form's one title, its "Parents" label and "You" as a ticked box that stays ticked.
 import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -126,12 +126,12 @@ describe('the colours of the blocks', () => {
 });
 
 describe('"You" and "Manage"', () => {
-  it('come after the people, each under its heading: your own page, then adding a child and, for an admin, Family settings', async () => {
+  it('come after the people, each under its heading: your own page, then adding someone and, for an admin, Family settings', async () => {
     await show(anne, [anne, robin, ada]);
     expect(headings()).toEqual(['You', 'Manage']);
     expect(rows('You')).toEqual([{ title: 'About you', sub: 'Sizes, likes and birthday', href: '/family/p_anne', tag: 'A' }]);
     expect(rows('Manage')).toEqual([
-      { title: 'Add a child', sub: 'For their parents and legal guardians', href: null, tag: 'BUTTON' },
+      { title: 'Add someone', sub: 'A child, or a grown-up who signs in', href: null, tag: 'BUTTON' },
       { title: 'Family settings', sub: 'People, circles, parents, guest links and currency', href: '/household', tag: 'A' },
     ]);
     // after the people, not among them: the blocks' list holds people only
@@ -140,29 +140,35 @@ describe('"You" and "Manage"', () => {
     expect(nav.compareDocumentPosition(document.querySelector('.ks-family-more')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('"Add a child" stays for every grown-up (spec, 2026-12-25); Family settings only for admins; a kid sees no "Manage"', async () => {
+  it('"Add someone", and so adding a child, stays for every grown-up (spec, 2026-12-25); Family settings only for admins; a kid sees no "Manage"', async () => {
     await show(robin, [anne, robin, ada]);
     expect(headings()).toEqual(['You', 'Manage']);
-    expect(rows('Manage').map((r) => r.title)).toEqual(['Add a child']);
+    expect(rows('Manage').map((r) => r.title)).toEqual(['Add someone']);
     await show(robin, [anne, robin], h(Family), { mode: 'standalone' });
-    expect(rows('Manage')[0]!.sub).toBe('With or without their own phone');
+    expect(rows('Manage')[0]!.sub).toBe('A child, or a grown-up who signs in');
     await show(ada, [anne, robin, ada]);
     expect(headings()).toEqual(['You']);
+    expect(document.body.textContent).not.toContain('Add someone');
     expect(document.body.textContent).not.toContain('Add a child');
   });
 
-  it('the row opens the add-child form', async () => {
+  it('the row opens the chooser, whose child opens the add-child form', async () => {
     await show(robin, [anne, robin]);
     await act(async () => { document.querySelector<HTMLButtonElement>('.ks-family-more button.row')!.click(); });
     await wait(10);
-    expect(document.querySelector('dialog form')).not.toBeNull();
+    const chooser = document.querySelector('.ks-someone')!;
+    expect(chooser.closest('dialog')!.querySelector('h2')!.textContent).toBe('Add someone');
+    await act(async () => { chooser.querySelector<HTMLButtonElement>('button.is-child')!.click(); });
+    await wait(10);
+    expect([...document.querySelectorAll('dialog[open] h2')].map((x) => x.textContent)).toContain('Add a child');
+    expect(document.querySelector('dialog form .ks-child-guardian')).not.toBeNull();
   });
 
   it('in French, a kid reads “Toi”', async () => {
     await setLocale('fr');
     await show(anne, [anne, robin]);
     expect(headings()).toEqual(['Vous', 'Gérer']);
-    expect(rows('Gérer').map((r) => r.title)).toEqual(['Ajouter un enfant', 'Réglages de la famille']);
+    expect(rows('Gérer').map((r) => r.title)).toEqual(['Ajouter quelqu’un', 'Réglages de la famille']);
     await show(ada, [anne, ada]);
     expect(headings()).toEqual(['Toi']);
   });
@@ -292,12 +298,12 @@ describe('the add-child form', () => {
     expect(posts).toEqual([]);
   });
 
-  it('is offered on Family settings under the same words, in French too', async () => {
+  it('is offered on Family settings through the same chooser, in French too', async () => {
     await setLocale('fr');
     await show(anne, [anne, robin], h(HouseholdPage));
     const rowsNamed = [...document.querySelectorAll('.row-label')].map((x) => x.textContent);
-    expect(rowsNamed).toContain('Ajouter un enfant');
-    expect(rowsNamed).not.toContain('Add a child');
+    expect(rowsNamed).toContain('Ajouter quelqu’un');
+    expect(rowsNamed).not.toContain('Add someone');
   });
 
   it('in French', async () => {
