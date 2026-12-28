@@ -225,12 +225,14 @@ describe('what the view leaves out is never lost, and what it grants works (revi
     const umas = await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`);
     expect((umas.json() as Draw).mine).toMatchObject({ receiver: null, receiverGuest: false, unreadable: false });
     expect(umas.body).not.toMatch(/p_sam|p_robin|p_alex|Sam|Robin|Alex/);
-    // Whoever drew Uma reads her the same way; whoever drew someone they see, by name.
-    for (const p of ['p_sam', 'p_robin', 'p_alex']) {
-      const mine = ((await send(p, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw).mine;
-      if (mine.receiver) expect(mine.receiver.id, p).not.toBe('p_uma');
-      else expect(p === 'p_alex', p).toBe(false);
-    }
+    // Whoever drew Uma reads her the same way, but Alex (an admin sees everyone); whoever drew someone they see, by name.
+    const read = async (p: string) => ((await send(p, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw).mine.receiver;
+    const alexs = await read('p_alex');
+    expect(alexs).not.toBeNull();
+    const others = [await read('p_sam'), await read('p_robin')];
+    for (const r of others) expect(r?.id).not.toBe('p_uma');
+    // Someone drew Uma: Alex by name, or one of Sam and Robin, who reads nobody.
+    expect(others.filter((r) => r === null).length).toBe(alexs!.id === 'p_uma' ? 0 : 1);
     db.update(t.draw).set({ revealedAt: '2026-12-10' }).where(eq(t.draw.id, 'd_swap')).run();
     for (const who of ['p_uma', 'p_sam', 'p_robin']) {
       const d = (await send(who, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
