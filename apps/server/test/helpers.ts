@@ -112,6 +112,8 @@ const PARAMS: Record<string, Record<string, string>> = {
   addIdea: { personId: 'p_sam' }, removeIdea: { ideaId: 'i_sam' },
   revokeLink: { linkId: 'l_robin' }, reissueLink: { linkId: 'l_leo' }, keepLink: { linkId: 'l_leo' }, editLink: { linkId: 'l_leo' }, shareLink: { personId: 'p_sam' }, inviteGuest: { celebrationId: 'c_xmas' },
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
+  // circles (slice 4.1c): the one everyone is in is renamed; routes.contract.test.ts adds two more, one to remove
+  editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
   guestClaim: { wishId: 'w_sam_book' }, guestEditClaim: { wishId: 'w_sam_book' }, guestUnclaim: { wishId: 'w_sam_book' },
 };
@@ -161,6 +163,8 @@ const BODIES: Record<string, unknown> = {
   setReminder: { days: 7 },
   writeThanks: { text: 'Thank you, the mug is lovely' },
   previewLink: { url: 'https://shop.example/a-kite' },
+  addCircle: { name: 'Cousins', kind: 'kin' }, editCircle: { name: 'Everyone', autoJoin: true },
+  setCircleMembers: { members: [{ personId: 'p_sam', steward: true }, { personId: 'p_robin', steward: false }] },
 };
 
 export function request(o: SpecOp) {

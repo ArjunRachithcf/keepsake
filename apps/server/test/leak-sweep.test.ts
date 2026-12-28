@@ -1,27 +1,21 @@
 // The leak sweep (test/leak-sweep.ts; ADR 0018): two circles that share nobody, every GET as each member of one and as a
 // guest of each, inside and outside the window of the one yearly celebration two of them share; each answer to circle A
 // also against a twin household where circle B never was, which catches counts and sums. It runs on every change: what
-// still leaks is held to KNOWN, a list that 4.1b (the view layer and `canSee`) shortened and 4.1c (the calendar feed,
-// with celebrations, draws, reminders, guest names and the import behind it) empties. A new leak fails, also a new kind
-// of leak in an operation already listed, and so does a closed one still listed. The parcel note fails wherever it
-// appears, whatever the list says.
+// still leaks was held to KNOWN, a list that 4.1b (the view layer and `canSee`) shortened and 4.1c (the calendar feed)
+// emptied. A new leak fails, also a new kind of leak in an operation once listed. The parcel note fails wherever it
+// appears but in the household's answer to the grown-ups of its home.
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app';
-import { differences, LANTERN, PARCEL_NOTE, SWAP, sweep, twoCircles, type Leak } from './leak-sweep';
+import { differences, LANTERN, PARCEL_NOTE, READS_PARCELS, SWAP, sweep, twoCircles, type Leak } from './leak-sweep';
 import { ORIGIN, sessionCookie, standalone } from './helpers';
 
 /**
- * What leaks after 4.1b, by operation and what: `names: <kind>` (an id or name of a person, wish, celebration, link,
- * question, idea or circle of the other side), `answers unlike a made-up id` (a URL naming something of the other
- * side's), or `differs at <path>` (an answer to circle A that is not the twin's, without circle B: a count, a sum, a
- * list one longer). Everything the view layer answers leaks nothing (4.1b: the people the viewer sees, `ref()` null for
- * anyone else, `mustSee` before a person page, `canSee`, a celebration seen through its people; the people of a
- * celebration, its plans, its draw and a group gift's givers counted after leaving out whom the viewer does not see).
+ * What leaks after 4.1c: nothing. Kept as a list, by operation and what (`names: <kind>`, `answers unlike a made-up id`,
+ * `differs at <path>`), so a later slice that must let something through says so here, with the slice that closes it.
+ * 4.1b closed the view layer, 4.1c the calendar feed (`feedEvents` keeps to the celebrations its reader sees, named as
+ * they read them).
  */
-const KNOWN: Record<string, string[]> = {
-  // 4.1c: the calendar feed reads every celebration and birthday (celebrations/calendar.ts `feedEvents`).
-  readCalendar: ['differs at (body)', 'names: celebration', 'names: person'],
-};
+const KNOWN: Record<string, string[]> = {};
 
 /** 20 days before the lantern festival (30 December): inside its window. */
 const INSIDE = new Date('2026-12-10T09:00:00.000Z');
@@ -39,11 +33,11 @@ describe('the leak sweep', () => {
   afterAll(() => { vi.useRealTimers(); });
 
   for (const [name, at, inside] of [['inside the lantern festival\'s window', INSIDE, true], ['outside it', OUTSIDE, false]] as const) {
-    it(`${name}: finds what leaks of the other circle, and nothing beyond what 4.1b and 4.1c are to close`, async () => {
+    it(`${name}: finds nothing of the other circle`, async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: at });
       const leaks = await sweep(twoCircles(), inside, twoCircles('A'));
       for (const l of leaks) seen.add(key(l));
-      // Where parcels go reaches nobody, listed or not.
+      // Where parcels go reaches nobody but the household's answer to the grown-ups of its home, listed or not.
       expect(leaks.filter((l) => l.detail === PARCEL_NOTE)).toEqual([]);
       expect(unlisted(leaks)).toEqual([]);
       // The co-celebrant grant names nobody outside its page and window (the sweep allows it only there): Quinn's
@@ -51,6 +45,25 @@ describe('the leak sweep', () => {
       expect(leaks.filter((l) => l.viewer === 'p_robin' && /quinn/i.test(l.detail))).toEqual([]);
     }, 120_000);
   }
+
+  it('where parcels go is in the household\'s answer to the grown-ups of its home, and in no answer to anyone else', async () => {
+    const db = twoCircles();
+    const built = await buildApp(standalone(), db, {});
+    await built.app.ready();
+    try {
+      for (const who of ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone', 'p_quinn', 'p_uma', 'p_kai']) {
+        const r = await built.app.inject({ method: 'GET', url: '/api/household', headers: { origin: ORIGIN, cookie: sessionCookie(db, who) } });
+        const parcels = (r.json() as { parcels: { note: string; place: string | null; people: string[] }[] }).parcels;
+        // Alex, the admin, as one of the home (being an admin is not enough: test/circles-callers.test.ts); never a kid.
+        expect(parcels.map((x) => x.note), who).toEqual(READS_PARCELS.includes(who) || who === 'p_alex' ? [PARCEL_NOTE] : []);
+        for (const x of parcels) expect([x.place, [...x.people].sort()]).toEqual(['Lakeside', ['p_alex', 'p_gone', 'p_leo', 'p_mia', 'p_robin', 'p_sam']]);
+        const c = await built.app.inject({ method: 'GET', url: '/api/circles', headers: { origin: ORIGIN, cookie: sessionCookie(db, who) } });
+        expect(c.body, who).not.toContain(PARCEL_NOTE);
+      }
+    } finally {
+      await built.app.close();
+    }
+  }, 60_000);
 
   it('every leak listed is still found (a closed one comes off the list)', () => {
     expect([...listed].filter((k) => !seen.has(k))).toEqual([]);

@@ -16,6 +16,10 @@ export type EnrolStart = S['EnrolStart'];
 export type SignInStart = S['SignInStart'];
 export type OneTimeLink = S['OneTimeLink'];
 export type Household = S['Household'];
+export type Circle = S['Circle'];
+export type CircleKind = S['CircleKind'];
+export type Circles = S['Circles'];
+export type Parcel = S['Parcel'];
 export type Passkey = S['Passkey'];
 export type Passkeys = S['Passkeys'];
 export type PasskeyReset = S['PasskeyReset'];
@@ -55,6 +59,8 @@ export type DrawPatch = S['DrawPatch'];
 
 export const MODES = ['homerslab', 'standalone'] as const satisfies readonly Health['mode'][];
 export const ROLES = ['admin', 'adult', 'kid'] as const satisfies readonly Role[];
+/** A circle's kinds (ADR 0018): a home (where its people live, where parcels go) or kin. */
+export const CIRCLE_KINDS = ['home', 'kin'] as const satisfies readonly CircleKind[];
 /**
  * The languages Keepsake reads in (ADR 0015), in the picker's order: the whole list a language setting accepts. Adding
  * one adds its code here, to `Language` in contracts/openapi.yaml, and a catalogue; the check below keeps the two lists equal.

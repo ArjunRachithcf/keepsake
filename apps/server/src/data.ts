@@ -14,7 +14,7 @@ import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
@@ -25,7 +25,7 @@ import {
   addPerson, currency, editPerson, getPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
-import { keepUnseen, seenBy, sees } from './household/circles';
+import { addCircle, editCircle, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
 import { seesCelebration } from './celebrations/seen';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
@@ -373,6 +373,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       addChild: (r: Req, i: { name: string; birthday: string; managerIds: string[] }, confirmed: boolean) => {
         const by = me(r);
         if (by.role === 'kid') throw new Refused(403, 'child_by_grown_up');
+        // The other parents named with the child are people the adder sees (ADR 0018, slice 4.1c): anyone else is
+        // someone not in the household, as setManagers says of an unknown id.
+        const seen = seenBy(db, by);
+        if (i.managerIds.some((m) => !seen.has(m))) throw new Refused(400, 'manager_not_in_household');
         if (!confirmed) checkMemberName(db, by, i.name);
         return atomically(() => {
           const p = addPerson(db, { name: i.name, role: 'kid' });
@@ -506,7 +510,13 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     links: {
       share: (r: Req, personId: string, label: string, limits?: Limits, reading?: Reading) => {
         guestsOn();
-        const made = createShareLink(db, me(r), personId, label, cfg.timezone, limits, undefined, reading);
+        // Someone the caller does not see (ADR 0018, slice 4.1c) is someone not in the household; who else may make a
+        // link (a shared circle with each person on it) is slice 7.7's. Only circles: a link is no write on someone's
+        // draw, so a caller whose draws are sealed still makes one for a draw-mate, as before (review of 4.1c, 3).
+        const by = me(r);
+        const them = getPerson(db, personId);
+        if (them && !sees(db, by, them)) throw new Refused(404, 'no_such_person');
+        const made = createShareLink(db, by, personId, label, cfg.timezone, limits, undefined, reading);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token, getLink(db, made.id)?.language));
       },
       /** A personal draw link: the guest joins the draw in the same transaction (a re-draw once drawn). */
@@ -544,6 +554,16 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (!p) throw new Refused(404, 'not_found');
         return viewFor(db, cfg, p, fastifyRequestOf(r)).calendarFile();
       },
+    },
+    /**
+     * Circles (household/circles.ts, ADR 0018, slice 4.1c): admins make, change and remove them; an admin or a circle's
+     * stewards set who is in it. Each returns the circle's id for the view layer (or nothing).
+     */
+    circles: {
+      add: (r: Req, i: CircleInput) => addCircle(db, me(r), i).id,
+      edit: (r: Req, id: string, patch: Partial<CircleInput>) => editCircle(db, me(r), id, patch).id,
+      remove: (r: Req, id: string) => { removeCircle(db, me(r), id); },
+      setMembers: (r: Req, id: string, members: Member[]) => { setMembers(db, me(r), id, members); },
     },
     /** The sheet import (import/import.ts): admins only, checked there too. */
     imports: {
@@ -714,7 +734,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const by = onCelebration(r, id);
         onCelebration(r, withId);
         const told = togetherBirthdays(db, by, id, withId, day());
-        if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id) });
+        // An ask is shown only to whoever sees whose each birthday of the asking one is (view.ts `seenTogether`), so
+        // nobody else is pushed for it (review of 4.1c, 1).
+        const whose = told?.kind === 'birthday_asked' ? birthdaysIn(db, mustGetCelebration(db, told.id)).map((b) => b.birthdayOf!) : [];
+        if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id && whose.every((w) => sees(db, mustGetPerson(db, p), mustGetPerson(db, w)))) });
         return changed(undefined);
       }),
       dropAsk: (r: Req, id: string, withId: string) => { const by = onCelebration(r, id); onCelebration(r, withId); dropBirthdayAsk(db, by, id, withId); },

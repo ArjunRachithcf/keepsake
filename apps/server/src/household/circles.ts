@@ -7,12 +7,14 @@
 // Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
 // `seenBy`; a receiver the giver does not see reads as someone who left), wishes.ts `canSee` (with `coCelebrant` given
 // the day), asking, ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c
-// behind celebrations, the calendar feed, draws, guest names and the import, with the circles API. With everyone in the
-// one circle the migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
+// behind who joins a celebration or a draw, who is drawn together (draws.ts `checked`, `apart`), the calendar feed, the
+// morning's reminders, member and guest names, the import's buyers, share links and a child's parents, with the circles
+// API (routes/circles.ts; `circlesSeenBy`, `parcelsFor`). With everyone in the one circle the migration made, every
+// answer is what it was, with the circles added (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
-import type { Language } from '@keepsake/contracts';
+import { LANGUAGES, type Language } from '@keepsake/contracts';
 import type { Celebration } from '../celebrations/celebrations';
 import { addDays, daysBetween, occurrence } from '../celebrations/dates';
 import type { Db } from '../db/open';
@@ -28,6 +30,14 @@ export interface Member { personId: string; steward: boolean }
 type Viewer = Pick<Person, 'id' | 'role'>;
 
 // --- Reading ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The circles a viewer may read (slice 4.1c): every one for an admin, who makes and changes them; anyone else the ones
+ * they are in, whose people they all see. Never a circle's parcel note (`parcelsFor` says who reads one).
+ */
+export function circlesSeenBy(db: Db, viewer: Viewer): Circle[] {
+  return viewer.role === 'admin' ? allCircles(db) : circlesOf(db, viewer.id);
+}
 
 /** Every circle: homes first, then by name (the circle holding everyone, unnamed, first of the kin). */
 export function allCircles(db: Db): Circle[] {
@@ -110,8 +120,8 @@ export function seenBy(db: Db, viewer: Viewer): Set<string> {
 /**
  * A full list of people sent back by someone who was shown only the people they see (view.ts `people()`): the list as
  * sent, and the ones of `existing` they do not see, kept (review of 4.1b, 1). A celebration's or a draw's form sends its
- * people whole, so leaving out whom the viewer could not see would remove them. Adding someone unseen is not refused
- * here (4.1c: who can be added to a celebration or a draw).
+ * people whole, so leaving out whom the viewer could not see would remove them. Adding someone unseen is refused where
+ * the list is checked (celebrations.ts `checkPeople`, draws.ts `checked`, slice 4.1c).
  */
 export function keepUnseen(db: Db, viewer: Viewer, sent: readonly string[], existing: readonly string[]): string[] {
   const seen = seenBy(db, viewer);
@@ -175,6 +185,27 @@ export function parcelFor(db: Db, viewer: Viewer, personId: string): { circleId:
     .innerJoin(ofHome, eq(ofHome.personId, other.personId))
     .where(and(eq(t.circleMember.personId, viewer.id), eq(ofHome.circleId, home.id))).limit(1).get();
   return reaches ? { circleId: home.id, place: home.place, note: home.parcelNote } : null;
+}
+
+/**
+ * Every home's "Where parcels go" a viewer may read (ADR 0018): `parcelFor` for each home at once, with the people of it
+ * they see. A grown-up who shares a circle with someone of the home (its own people included); being an admin is not
+ * enough; never a kid. Empty for anyone else. Never logged or put in a notice, push, feed or guest answer.
+ */
+export function parcelsFor(db: Db, viewer: Viewer): { circleId: string; place: string | null; note: string; people: string[] }[] {
+  if (viewer.role === 'kid') return [];
+  const together = new Set(db.selectDistinct({ id: other.personId }).from(t.circleMember).innerJoin(other, eq(other.circleId, t.circleMember.circleId))
+    .where(eq(t.circleMember.personId, viewer.id)).all().map((r) => r.id));
+  const out: { circleId: string; place: string | null; note: string; people: string[] }[] = [];
+  let seen: Set<string> | undefined;
+  for (const home of allCircles(db).filter((c) => c.kind === 'home' && c.parcelNote)) {
+    const members = membersOf(db, home.id).map((m) => m.personId);
+    // Someone of the home shares a circle with the viewer: everyone the viewer shares a circle with, they see.
+    if (!members.some((id) => together.has(id))) continue;
+    const sight = (seen ??= seenBy(db, viewer));
+    out.push({ circleId: home.id, place: home.place, note: home.parcelNote!, people: members.filter((id) => sight.has(id)) });
+  }
+  return out;
 }
 
 // --- Changing circles (admins; a circle's stewards for its members) -------------------------------------------------
@@ -243,6 +274,9 @@ export function addCircle(db: Db, me: Viewer, i: CircleInput): Circle {
 export function editCircle(db: Db, me: Viewer, id: string, patch: Partial<CircleInput>): Circle {
   adminOnly(me);
   const c = mustGetCircle(db, id);
+  // The circle the migration made is unnamed, read as "Family" in each reader's language: a form that sends back the
+  // name it was shown leaves it unnamed, so it still reads in each language (slice 4.1c).
+  if (c.name === '' && patch.name !== undefined && LANGUAGES.some((l) => WORDS[l].family === patch.name!.trim())) patch = { ...patch, name: undefined };
   const v = settled(db, id, { ...c, autoJoin: c.autoJoin === 1 }, patch);
   if (v.kind === 'home' && c.kind !== 'home' && inAnotherHome(db, membersOf(db, id).map((m) => m.personId), id).length) throw new Refused(409, 'circle_one_home');
   db.transaction((tx) => {

@@ -54,7 +54,7 @@ export const REFUSALS = {
   profile_not_yours: 'only the person (or a kid\'s manager) keeps their profile',
   settings_change_not_yours: 'only the person (or whoever keeps them) changes their settings',
   settings_read_not_yours: 'only the person (or whoever keeps them) sees their settings',
-  // circles (ADR 0018, slice 4.1a: the module's; the routes that send them come with 4.1c)
+  // circles (ADR 0018, slice 4.1a: the module's; the routes that send them, /api/circles, since 4.1c)
   no_such_circle: 'no such circle',
   circle_admins_stewards: 'an admin or one of the circle\'s stewards only',
   circle_stewards_by_admin: 'only an admin changes who keeps a circle',
@@ -151,6 +151,7 @@ export const REFUSALS = {
   no_draw: 'this celebration has no draw',
   draw_host_only: 'only the celebration\'s host runs its draw',
   draw_people_in_celebration: 'people: someone is not in the celebration',
+  draw_people_apart: 'people: everyone in a draw has to see each other, and some of them share no circle',
   draw_kids: 'people: a kid draws only when kids draw too',
   exclusion_pairs: 'exclusions: two different people of the draw each',
   reveal_on_after: 'revealOn: a day after the celebration, or never',
@@ -252,6 +253,7 @@ export const FIELDS = [
   'endpoint', 'days', 'url', 'id',
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
   'hidden', 'kids',
+  'kind', 'autoJoin', 'parcelNote', 'members',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 
@@ -284,6 +286,7 @@ export const FIELD_PROBLEMS = {
   one_of_or_null: ['one of @, or null', 'values'],
   time_zone_or_null: ['an IANA time zone such as Europe/Zurich, or null'],
   currency_or_null: ['an ISO 4217 code such as CHF, or null'],
+  members: ['up to # people, each { personId, steward }', 'max'],
 } as const satisfies Record<string, readonly [string, ...string[]]>;
 export type Problem = keyof typeof FIELD_PROBLEMS;
 

@@ -26,6 +26,7 @@ import { guestRoutes } from './routes/guest';
 import { importRoutes } from './routes/import';
 import { calendarRoutes } from './routes/calendar';
 import { noticeRoutes } from './routes/notices';
+import { circleRoutes } from './routes/circles';
 import { createEgress, type Egress } from './net/egress';
 import { Pusher, webPushTransport, type Transport } from './push/push';
 import { usableVapid } from './push/keys';
@@ -121,6 +122,7 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
     systemRoutes(router, data);
     authRoutes(router, cfg, data, webauthn, challenges);
     householdRoutes(router, cfg, data);
+    circleRoutes(router, data);
     settingsRoutes(router, data);
     wishRoutes(router, data);
     giftRoutes(router, data);

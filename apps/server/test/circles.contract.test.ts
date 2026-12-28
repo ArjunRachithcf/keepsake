@@ -2,8 +2,10 @@
 // people, every row is kept, and every answer to every seeded viewer is byte for byte what the release before gave
 // (__answers__/money-columns.json, read and never rewritten, as later slices changed it on purpose: `sinceSnapshot`).
 // From 4.1b the view layer reads circles: with everyone in the one circle nothing changes, and however they are shaped
-// each viewer's household is exactly the people they see, and where parcels go is in no answer.
+// each viewer's household is exactly the people they see, and where parcels go is only in the household's answer to the
+// grown-ups of its home (slice 4.1c).
 import { readFileSync } from 'node:fs';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
@@ -69,12 +71,17 @@ describe('circles', () => {
         db.insert(t.circleMember).values({ circleId: `ci_${p}`, personId: p }).run();
       }
     }],
-  ])('however the circles are shaped (%s), each viewer\'s household is whom they see, and the parcel note is in no answer', async (_what, shape) => {
+  ])('however the circles are shaped (%s), each viewer\'s household is whom they see, and the parcel note is only in the household\'s answer to the grown-ups of its home', async (_what, shape) => {
     const { db, done } = migrated();
     try {
       shape(db);
       const all = await answers(db);
-      expect(JSON.stringify(all)).not.toContain(NOTE);
+      // Slice 4.1c: the household's `parcels`, to a grown-up who shares a circle with someone of the home (Alex and
+      // Sam, its grown-ups, in the second shape); no other answer, viewer or guest.
+      const reads = new Set(db.select({ id: t.circleMember.personId }).from(t.circleMember).innerJoin(t.circle, eq(t.circle.id, t.circleMember.circleId))
+        .where(eq(t.circle.parcelNote, NOTE)).all().map((r) => r.id).filter((id) => getPerson(db, id)!.role !== 'kid'));
+      const carrying = Object.entries(all).filter(([, v]) => JSON.stringify(v).includes(NOTE)).map(([k]) => k).sort();
+      expect(carrying).toEqual([...reads].map((p) => `${p} /api/household`).sort());
       for (const p of PEOPLE) {
         const listed = (all[`${p} /api/household`] as { body: { people: { id: string }[] } }).body.people.map((x) => x.id).sort();
         expect(listed, p).toEqual([...seenBy(db, getPerson(db, p)!)].sort());

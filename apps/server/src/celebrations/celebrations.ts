@@ -5,6 +5,7 @@ import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
+import { seenBy } from '../household/circles';
 import type { Person } from '../household/people';
 
 export type Celebration = typeof t.celebration.$inferSelect;
@@ -52,11 +53,20 @@ export function isIn(db: Db, celebrationId: string, personId: string): boolean {
     .where(and(eq(t.celebrationPerson.celebrationId, celebrationId), eq(t.celebrationPerson.personId, personId))).get());
 }
 
-function checkPeople(db: Db, ids: string[]): string[] {
+/**
+ * A celebration's people as sent, checked: someone of the household each, and (ADR 0018, slice 4.1c) whoever joins it
+ * now someone the caller sees: a host only adds people they already see. Whoever is in it already stays, seen or not
+ * (data.ts keeps whom the form could not show, circles.ts `keepUnseen`). Someone unseen is refused as someone not in
+ * the household, so nothing says they exist.
+ */
+function checkPeople(db: Db, me: Pick<Person, 'id' | 'role'>, ids: string[], already: readonly string[] = []): string[] {
   const unique = [...new Set(ids)];
   if (!unique.length) throw new Refused(400, 'people_at_least_one');
   const found = db.select({ id: t.person.id }).from(t.person).where(inArray(t.person.id, unique)).all();
   if (found.length !== unique.length) throw new Refused(400, 'people_not_in_household');
+  const was = new Set(already);
+  const seen = seenBy(db, me);
+  if (unique.some((id) => !was.has(id) && !seen.has(id))) throw new Refused(400, 'people_not_in_household');
   return unique;
 }
 
@@ -72,7 +82,7 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput): Celebra
   if (me.role === 'kid') throw new Refused(403, 'hosts_grown_up');
   const hosted = db.select({ id: t.celebration.id }).from(t.celebration).where(eq(t.celebration.hostId, me.id)).all().length;
   if (hosted >= MAX_HOSTED) throw new Refused(409, 'celebrations_full');
-  const people = checkPeople(db, i.people);
+  const people = checkPeople(db, me, i.people);
   const id = ulid();
   db.transaction((tx) => {
     tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString() }).run();
@@ -93,7 +103,7 @@ export const changesDays = (c: Celebration, patch: { date?: string; recurrence?:
 export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>): Celebration {
   const c = mustGetCelebration(db, id);
   if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
-  const people = patch.people ? checkPeople(db, patch.people) : null;
+  const people = patch.people ? checkPeople(db, me, patch.people, peopleOf(db, id)) : null;
   db.transaction((tx) => {
     tx.update(t.celebration).set({
       name: patch.name?.trim() ?? c.name,

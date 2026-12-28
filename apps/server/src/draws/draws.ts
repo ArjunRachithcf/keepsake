@@ -155,26 +155,50 @@ function managing(db: Db, me: Person, celebrationId: string): Celebration {
   return c;
 }
 
-/** The input checked against the celebration and the household; returns it with duplicates gone. */
-function checked(db: Db, c: Celebration, i: DrawInput, d: Pick<Draw, 'year' | 'occasionOn'> & { id?: string; drawnAt?: string | null }): DrawInput {
+/**
+ * The input checked against the celebration and the household; returns it with duplicates gone. Circles (ADR 0018,
+ * slice 4.1c): what the form showed the host is checked, and what it kept without showing them (the people of the draw
+ * and their exclusions the host does not see, `editDraw`) is taken as it was, so nobody is refused over something they
+ * could not see. Whoever joins the draw now is someone the host sees, and someone who sees, and is seen by, everyone
+ * else in it the host sees (both ways, as `apart` reads it): no giver draws someone they do not see. Whom the host does
+ * not see, and people whose circles part them later, are kept apart when the names are drawn (`apart`, in `prepare`).
+ */
+function checked(db: Db, me: Pick<Person, 'id' | 'role'>, c: Celebration, i: DrawInput, d: Pick<Draw, 'year' | 'occasionOn'> & { id?: string; drawnAt?: string | null }): DrawInput {
   const inCelebration = new Set(peopleOf(db, c.id));
+  const was = new Set(d.id ? participantsOf(db, [d.id]).map((p) => p.personId) : []);
   // Someone in a drawn draw who has since become a kid stays in it until its day ("Kids draw too" decides who joins a
   // draw, not who leaves one already drawn; ADR 0004).
-  const already = new Set(d.id && d.drawnAt ? participantsOf(db, [d.id]).map((p) => p.personId) : []);
+  const already = new Set(d.drawnAt ? was : []);
+  const seen = seenBy(db, me);
   const people = [...new Set(i.people)];
+  const persons = new Map<string, Person>();
   for (const id of people) {
     const p = getPerson(db, id);
     if (!p || !inCelebration.has(id)) throw new Refused(400, 'draw_people_in_celebration');
-    if (p.role === 'kid' && !i.kidsDraw && !already.has(id)) throw new Refused(400, 'draw_kids');
+    if (!was.has(id) && !seen.has(id)) throw new Refused(400, 'draw_people_in_celebration');
+    // A kid the host does not see was in it before and stays: the form never showed them (review of 4.1b, open for 4.1c).
+    if (p.role === 'kid' && !i.kidsDraw && !already.has(id) && seen.has(id)) throw new Refused(400, 'draw_kids');
+    persons.set(id, p);
   }
-  const seen = new Set<string>();
+  // Who joins now, against everyone else in it the host sees: a refusal names nobody, and nothing of whom they do not see.
+  // `seenBy` once for each of them, as `apart` does, not `sees` for every pair: a draw holds up to 100 people.
+  const shown = people.filter((id) => seen.has(id));
+  const joining = shown.filter((x) => !was.has(x));
+  if (joining.length) {
+    const sight = new Map(shown.map((id) => [id, seenBy(db, persons.get(id)!)]));
+    const together = (a: string, b: string) => sight.get(a)!.has(b) && sight.get(b)!.has(a);
+    for (const id of joining) if (shown.some((o) => o !== id && !together(id, o))) throw new Refused(400, 'draw_people_apart');
+  }
+  const pairs = new Set<string>();
   const exclusions: [string, string][] = [];
   for (const [a, b] of i.exclusions) {
     if (a === b || !people.includes(a) || !people.includes(b)) throw new Refused(400, 'exclusion_pairs');
     const k = [a, b].sort().join();
-    if (!seen.has(k)) { seen.add(k); exclusions.push([a, b]); }
+    if (!pairs.has(k)) { pairs.add(k); exclusions.push([a, b]); }
   }
-  if (exclusions.length > MAX_EXCLUSIONS) throw Refused.field('exclusions', 'pairs', MAX_EXCLUSIONS);
+  // The most a draw takes counts the exclusions the host sees; those kept unseen were counted when they were made (and a
+  // draw's 100 people bound them anyway).
+  if (exclusions.filter(([a, b]) => seen.has(a) && seen.has(b)).length > MAX_EXCLUSIONS) throw Refused.field('exclusions', 'pairs', MAX_EXCLUSIONS);
   if (i.revealOn !== null && i.revealOn <= occasionOf(c, d)) throw new Refused(400, 'reveal_on_after');
   return { ...i, people, exclusions };
 }
@@ -230,7 +254,7 @@ export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInp
   // A one-off moved into the next year must not let a new draw take the place of one whose names are drawn.
   const latest = latestDraw(db, c.id);
   if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'draw_exists');
-  const input = checked(db, c, i, d0);
+  const input = checked(db, me, c, i, d0);
   const budget = budgetCurrency(db, input.budgetMinor, null);
   const id = ulid();
   db.transaction((tx0) => {
@@ -293,7 +317,8 @@ export function canRedraw(db: Db, me: Person, c: Celebration, d: Draw, today: st
   try { mayChangePairs(db, me, c, d, today); return true; } catch { return false; }
 }
 
-const BLOCKED: Record<Blocker, Code> = {
+const BLOCKED: Record<Blocker | 'apart', Code> = {
+  apart: 'draw_people_apart',
   too_few: 'draw_too_few',
   too_few_last_year: 'draw_too_few_last_year',
   too_many: 'draw_too_many',
@@ -360,17 +385,43 @@ function cryptoRandom(): (n: number) => number {
 }
 
 /** The new pairs under the rules as they are in the database now, or the rule that blocks them. */
-function prepare(db: Db, d: Draw, ring: Keyring): { pairs: Map<string, string> } | { blocked: Blocker } {
+function prepare(db: Db, d: Draw, ring: Keyring): { pairs: Map<string, string> } | { blocked: Blocker | 'apart' } {
   // Everyone in it: the household's people and the guests who joined by a personal link (M4), under the same rules.
   const ps = participantsOf(db, [d.id]).sort((a, b) => a.id.localeCompare(b.id));
   const ids = ps.map((p) => p.id);
-  const exclusions = exclusionsOf(db, d.id).map((e) => [e.a, e.b] as const);
-  // Feasibility from the participants and the exclusions alone; last year's pairs only once it is decided.
+  const set = exclusionsOf(db, d.id).map((e) => [e.a, e.b] as const);
+  const kept = apart(db, ps);
+  const exclusions = [...set, ...kept];
+  // Feasibility from the participants and the exclusions alone; last year's pairs only once it is decided. Kept apart
+  // by circles, a draw the host's own rules allow is refused with a rule of its own, which names nobody.
   const f = feasible(ids, { exclusions, notLastYear: d.notLastYear === 1 });
-  if (!f.ok) return { blocked: f.rule };
+  if (!f.ok) return { blocked: kept.length && feasible(ids, { exclusions: set, notLastYear: d.notLastYear === 1 }).ok ? 'apart' : f.rule };
   const rules: Rules = { exclusions, notLastYear: d.notLastYear === 1, lastYear: lastYearOf(db, ring, d, ps) };
   const until = Date.now() + DRAW_BUDGET_MS;
   try { return { pairs: drawNames(ids, rules, cryptoRandom(), { outOfTime: () => Date.now() > until }) }; } catch (e) { if (e instanceof DrawError) return { blocked: e.rule }; throw e; }
+}
+
+/**
+ * The pairs of a draw's people who do not see each other (ADR 0018, slice 4.1c), as participant ids: never drawn to each
+ * other, as an exclusion is, but never stored or shown, so nothing tells the host of them. The form already refuses
+ * someone who joins apart from anyone the host sees (`checked`); these are the rest: whom the host does not see, and
+ * people whose circles parted them since they joined. While everyone is in one circle there are none. A guest of the
+ * draw (a personal link) is no one's to see: no pair with them is kept apart.
+ */
+function apart(db: Db, ps: Participant[]): (readonly [string, string])[] {
+  // `seenBy` once each (exactly the people `sees` is true for), not `sees` for every pair: a draw holds up to 100 people.
+  const people = ps.filter((p) => p.kind === 'person' && p.personId).flatMap((p) => {
+    const who = getPerson(db, p.personId!);
+    return who ? [{ id: p.id, personId: who.id, seen: seenBy(db, who) }] : [];
+  });
+  const out: (readonly [string, string])[] = [];
+  for (let i = 0; i < people.length; i++) {
+    for (let j = i + 1; j < people.length; j++) {
+      const a = people[i]!, b = people[j]!;
+      if (!a.seen.has(b.personId) || !b.seen.has(a.personId)) out.push([a.id, b.id]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -388,7 +439,7 @@ function commit(db: Db, me: Person, d: Draw, key: Buffer, pairs: Map<string, str
 }
 
 /** A refused try: audited (outside any transaction that is rolled back), then refused naming the rule. */
-function refuse(db: Db, me: Person, d: Draw, rule: Blocker): never {
+function refuse(db: Db, me: Person, d: Draw, rule: Blocker | 'apart'): never {
   audit(db, me.id, 'draw_refused', d.id);
   throw new Refused(409, BLOCKED[rule]);
 }
@@ -397,7 +448,7 @@ const often = (db: Db, d: Draw) => {
   if (runsToday(db, d) >= RUNS_A_DAY) throw new Refused(409, 'drawn_often_today');
   db.insert(t.drawTry).values({ id: ulid(), celebrationId: d.celebrationId, year: d.year, at: ts() }).run();
 };
-class Blocked { constructor(readonly rule: Blocker) {} }
+class Blocked { constructor(readonly rule: Blocker | 'apart') {} }
 
 const needKey = (ring: Keyring | null): Buffer => {
   if (!ring?.current) throw new Refused(409, 'sealing_key_missing');
@@ -411,7 +462,9 @@ export function runDraw(db: Db, me: Person, celebrationId: string, today: string
   if (!d) throw new Refused(404, 'no_draw');
   mayChangePairs(db, me, c, d, today);
   // Kids only with "Kids draw too", as roles are now; someone who became a kid after the draw was made stays (ADR 0004).
-  if (!d.drawnAt && !d.kidsDraw && participantsOf(db, [d.id]).some((p) => p.personId && getPerson(db, p.personId)?.role === 'kid')) {
+  // As the form checks it (`checked`): a kid the host does not see was in it before and stays.
+  const seen = seenBy(db, me);
+  if (!d.drawnAt && !d.kidsDraw && participantsOf(db, [d.id]).some((p) => p.personId && seen.has(p.personId) && getPerson(db, p.personId)?.role === 'kid')) {
     throw new Refused(400, 'draw_kids');
   }
   const k = needKey(ring);
@@ -450,7 +503,7 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
       patch = { ...patch, exclusions: before.exclusions.filter((e) => !hidden(e) || stays(e)) };
     }
   }
-  const next = checked(db, c, { ...before, ...patch }, d);
+  const next = checked(db, me, c, { ...before, ...patch }, d);
   const budget = budgetCurrency(db, next.budgetMinor, d);
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])
     === JSON.stringify(k === 'people' ? [...before.people].sort() : k === 'exclusions' ? before.exclusions.map((e) => [...e].sort().join()).sort() : before[k]);

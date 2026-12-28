@@ -12,8 +12,8 @@
 // (`twoCircles('A')`): any difference, outside the co-celebrant grant, is a leak, reported by where in the answer it is.
 // A draw and a group gift that people of both circles are in make sure there is something to count.
 //
-// The sweep runs from 4.1a on: `sweep` reports what leaks, and the test holds that to a list that only 4.1b and 4.1c
-// shorten, until it is empty (test/leak-sweep.test.ts). From 4.1b the view layer reads circles. Fictional names only.
+// The sweep runs from 4.1a on: `sweep` reports what leaks, and the test held that to a list that 4.1b and 4.1c
+// shortened; since 4.1c it is empty (test/leak-sweep.test.ts). From 4.1b the view layer reads circles. Fictional names only.
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app';
 import { hashToken } from '../src/auth/tokens';
@@ -38,8 +38,13 @@ export const GUESTS = { gA: { link: 'l_sam', token: GUEST_TOKEN }, gB: { link: '
 const UMA_CALENDAR = 'U'.repeat(43);
 /** The yearly celebration that is not a birthday and is all Robin (A) and Quinn (B) share: 30 December. */
 export const LANTERN = 'c_lantern';
-/** Never seeded, logged or sent (ADR 0018): no answer to anyone carries it. */
+/**
+ * Never seeded, logged or sent (ADR 0018): the one answer that carries it is the household's (`parcels`, slice 4.1c), to
+ * the grown-ups of circle A, the home it is for (`READS_PARCELS`); no other answer, viewer or guest gets it.
+ */
 export const PARCEL_NOTE = 'PARCEL-NOTE-of-the-household';
+/** The grown-ups who share a circle with someone of circle A's home (its own grown-ups; Alex, its admin, is not swept). */
+export const READS_PARCELS = ['p_sam', 'p_robin', 'p_gone'];
 export const CIRCLE_A = 'ci_household';
 export const CIRCLE_B = 'ci_abroad';
 
@@ -171,6 +176,8 @@ function found(body: string, other: Side): string[] {
  */
 function allowed(db: Db, viewer: string, url: string, inside: boolean, other: Side): { ok: Set<string>; co: boolean } {
   const ok = new Set<string>();
+  // Where parcels go: in the household's answer, to a grown-up of the home it is for (slice 4.1c), and nowhere else.
+  if (url === '/api/household' && READS_PARCELS.includes(viewer)) ok.add(PARCEL_NOTE);
   for (const w of promised(db, viewer)) if (other.ids.has(w.id)) { ok.add(w.id); ok.add(w.name); }
   // The wish a co-celebrant's page lists is that wish's own too: its picture (and a claim on it, not a GET).
   const pic = /^\/api\/wishes\/([^/?]+)\/picture$/.exec(url);

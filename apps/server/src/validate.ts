@@ -308,3 +308,16 @@ export function settingsPatch(body: unknown): { language?: Language | null; time
   }
   return out;
 }
+
+/** Who is in a circle (slice 4.1c): up to `max` of `{ personId, steward }`, each an id and true or false. */
+export function circleMembers(b: Body, max: number): { personId: string; steward: boolean }[] {
+  const v = b.members;
+  if (v === undefined) return bad('members', 'required');
+  const ok = (m: unknown): m is { personId: string; steward: boolean } => {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+    const o = m as Record<string, unknown>;
+    return Object.keys(o).every((k) => k === 'personId' || k === 'steward') && isId(o.personId) && typeof o.steward === 'boolean';
+  };
+  if (!Array.isArray(v) || v.length > max || !v.every(ok)) return bad('members', 'members', max);
+  return v.map((m) => ({ personId: m.personId, steward: m.steward }));
+}

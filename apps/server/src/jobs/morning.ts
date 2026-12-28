@@ -22,7 +22,9 @@ import { addDays, atHour, daysBetween, nextDay, today } from '../celebrations/da
 import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { revealed } from '../gifts/gifts';
-import { household, managesKid, type Person } from '../household/people';
+import { getPerson, household, managesKid, type Person } from '../household/people';
+import { seenBy } from '../household/circles';
+import { seesCelebration } from '../celebrations/seen';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
 import { latestDraws, isRevealed, participantsOf, sealedMates } from '../draws/draws';
 import { KEEP_DAYS, noticeId, pruneNotices, tell } from '../notices/notices';
@@ -96,13 +98,22 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
         add([ownerId]);
       } else add(tell(db, [ownerId], 'remind', c, on, { aboutId, toldOn: day }));
     };
+    // Circles (ADR 0018, slice 4.1c): a celebration reminds only whoever sees it (a birthday of someone in another circle
+    // that has them among its people, as data from before circles can, does not), and a "Remind me" only while its owner
+    // still sees whom it is about; one about someone their circles parted from them waits, and comes again if they meet.
+    const seen = new Map<string, Set<string>>();
+    const seenOf = (id: string) => seen.get(id) ?? seen.set(id, seenBy(db, byId.get(id)!)).get(id)!;
     for (const c of celebrations) {
       // Each as they know it: a day kept from whoever's birthday it is never moves their reminder (days.ts).
       const nextOf = (id: string) => nextDay(asSeenBy(db, c, id), day);
-      const its = (cPeople.get(c.id) ?? []).filter((id) => byId.has(id));
-      for (const id of its) if (within(day, nextOf(id), REMIND_DAYS)) remind(id, c.id, nextOf(id), null);
+      const all = cPeople.get(c.id) ?? [];
+      const sees = (id: string) => seesCelebration(db, byId.get(id)!, c, { seen: seenOf(id), people: all });
+      const its = all.filter((id) => byId.has(id));
+      for (const id of its) if (within(day, nextOf(id), REMIND_DAYS) && sees(id)) remind(id, c.id, nextOf(id), null);
       for (const r of reminders) {
-        if (its.includes(r.aboutId) && byId.has(r.personId) && within(day, nextOf(r.personId), r.days)) remind(r.personId, c.id, nextOf(r.personId), r.aboutId);
+        if (its.includes(r.aboutId) && byId.has(r.personId) && within(day, nextOf(r.personId), r.days) && seenOf(r.personId).has(r.aboutId) && sees(r.personId)) {
+          remind(r.personId, c.id, nextOf(r.personId), r.aboutId);
+        }
       }
     }
 
@@ -152,7 +163,11 @@ export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, o
   const ran = db.select().from(t.jobRun).where(and(eq(t.jobRun.name, JOB), eq(t.jobRun.day, day))).get() !== undefined;
   const first = ran ? addDays(day, 1) : day;
   const cPeople = peopleByCelebration(db);
-  const mine = db.select().from(t.reminder).where(eq(t.reminder.personId, ownerId)).all().filter((r) => counts(r.aboutId));
+  // As the batch above: only celebrations the owner sees, and their "Remind me"s about people they still see (slice 4.1c).
+  const owner = getPerson(db, ownerId);
+  if (!owner) return null;
+  const sees = seenBy(db, owner);
+  const mine = db.select().from(t.reminder).where(eq(t.reminder.personId, ownerId)).all().filter((r) => counts(r.aboutId) && sees.has(r.aboutId));
   const told = (c: string, date: string) => {
     const n = db.select({ aboutId: t.notice.aboutId }).from(t.notice).where(eq(t.notice.id, noticeId(ownerId, 'remind', c, date))).get();
     return n !== undefined && (n.aboutId === null || counts(n.aboutId));
@@ -160,7 +175,7 @@ export function nextReminder(db: Db, cfg: Pick<Config, 'timezone'>, now: Date, o
   let best: NextReminder | null = null;
   for (const c of allCelebrations(db)) {
     const its = cPeople.get(c.id) ?? [];
-    if (!its.includes(aboutId)) continue;
+    if (!its.includes(aboutId) || !sees.has(aboutId) || !seesCelebration(db, owner, c, { seen: sees, people: its })) continue;
     // One notice a celebration and time (its id names no one): whichever lead is longest tells it, for all of them.
     const lead = Math.max(days, its.includes(ownerId) ? REMIND_DAYS : 0, ...mine.filter((r) => its.includes(r.aboutId)).map((r) => r.days));
     const seen = asSeenBy(db, c, ownerId);
