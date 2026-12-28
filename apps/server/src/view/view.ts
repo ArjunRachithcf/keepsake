@@ -34,7 +34,7 @@ import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKi
 import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
-import { settingsOf } from '../household/settings';
+import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
@@ -207,7 +207,14 @@ const MAX_ODD_SHOWN = 100;
 export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin' | 'rates'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
-  const now = today(cfg.timezone, instant);
+  // Two days, by name (ADR 0017, slice 3.5); no helper here takes "today" without saying whose.
+  /** The household's day: every rule reads it (what is revealed, over, hidden by a live draw, inside a window, a link's end). */
+  const houseDay = today(cfg.timezone, instant);
+  /**
+   * The viewer's own day, in their zone (`dayZoneOf`): only what they read of it, a celebration's next date, its days
+   * until and whether it is still to come, the "New" of a notice; their own birthday comes on their own day. Never a rule.
+   */
+  const myDay = today(dayZoneOf(viewer, cfg.timezone), instant);
   // Read when the first answer is built, not when the view is made: a route may change things in between
   // (`view(req).wish(editWish(...))` makes the view first).
   const lazy = <T>(f: () => T) => { let v: T | undefined; return () => (v ??= f()); };
@@ -296,7 +303,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * any of their wishes) names no giver to anyone but the giver: "Sam claimed Robin's wish" would say "Sam drew Robin".
    * The counts stay, so nobody buys twice. This depends on who is in which draw, never on who drew whom.
    */
-  const live = lazy(() => unrevealedDraws(db, now));
+  const live = lazy(() => unrevealedDraws(db, houseDay));
   /**
    * Reset and not confirmed yet on the new device (Gate routes M1, re-attack R2): to the viewer, the draw is sealed, and
    * so is what they did for the people of their draws: their own claims, shares, ideas, questions and gifts given to
@@ -343,11 +350,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       } : null,
       mine: mine ? (() => {
         // The day as this viewer knows it: a shared birthday's other person may give here, and have it kept from them.
-        const occ = occasionOf(w, mine.dated.givenOn ?? now, shownCalendar());
+        const occ = occasionOf(w, mine.dated.givenOn ?? houseDay, shownCalendar());
         const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== shownCalendar().byId.get(occ.celebrationId)?.movedTo;
         // Given: the reveal never moves earlier than the occasion kept when it was given.
         if (!kept && mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
-        return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: myClaim && !g.group ? myClaim.giveOn : null };
+        return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), houseDay), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: myClaim && !g.group ? myClaim.giveOn : null };
       })() : null,
       // "Share the cost with others" on the list itself (slice 3.3c, ADR 0016): a wish `startGroup` would take (listed,
       // nobody claimed it, no group gift yet) at a price worth sharing for this viewer, read in their currency where a
@@ -360,7 +367,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const calendar = lazy(() => calendarOf(db));
   const shownCalendar = lazy(() => calendarOf(db, (c) => asSeenBy(db, c, viewer.id)));
   // What the household has received: the same work whatever is hidden from this viewer (gifts/gifts.ts `revealed`).
-  const received = lazy(() => revealed(db, now).received);
+  const received = lazy(() => revealed(db, houseDay).received);
   /**
    * The first step of every list: only what the viewer may see, as they see it (a removed wish its giver still sees, as
    * it read before: `asBefore`; never to a sealed viewer, whose own gifts read as anyone's), and gifts read only for the
@@ -370,7 +377,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * `canSee` for this viewer, today: the co-celebrant grant reaches a wish its celebration's page lists (and so that
    * wish's own answer, its picture and a claim on it), never a list of its person's (`mustSee` keeps their pages shut).
    */
-  const mayRead = (w: Wish) => canSee(db, viewer, w, { seen: seenIds(), today: now });
+  const mayRead = (w: Wish) => canSee(db, viewer, w, { seen: seenIds(), today: houseDay });
   const sees = (w: Wish) => mayRead(w) && !(w.state === 'removed' && sealedFor(w.personId));
   const seen = (rows: Wish[]): Seen[] => {
     const shown = rows.filter((w) => sees(w)).map(asBefore);
@@ -419,7 +426,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const coSeen = (c: Celebration): Map<string, Person> => {
     const its = (celebrationPeople().get(c.id) ?? []).filter((id) => !seesPerson(id));
     return new Map(its.flatMap((id) => {
-      const p = coCelebrant(db, viewer, id, c, now) ? getPerson(db, id) : undefined;
+      const p = coCelebrant(db, viewer, id, c, houseDay) ? getPerson(db, id) : undefined;
       return p ? [[id, p] as const] : [];
     }));
   };
@@ -462,13 +469,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const xs = answersOf(db, o.id);
         return { id: o.id, date: o.date, from: o.fromTime, to: o.toTime, yes: of(xs, 'yes'), maybe: of(xs, 'maybe'), no: of(xs, 'no') };
       }) : [],
-      asked: sees ? asked : [], waiting: sees ? waitingOn(db, c, p).filter(seesPerson) : [], reminded: p.remindedOn === now,
+      asked: sees ? asked : [], waiting: sees ? waitingOn(db, c, p).filter(seesPerson) : [], reminded: p.remindedOn === houseDay,
       answersFor: sees ? asked.filter((id) => id === viewer.id || managesKid(db, viewer, people().get(id)!)) : [],
     };
   };
   /** Another birthday on the same day, as one that could be celebrated together: whose each is, and who asked. */
   const together = (s: SameDay): api.SameDay => ({
-    mine: s.mine.id, id: s.other.id, name: celebrationName(s.other), date: occurrence(asSeenBy(db, s.mine, viewer.id), now).on, ask: s.ask, both: s.both,
+    mine: s.mine.id, id: s.other.id, name: celebrationName(s.other), date: occurrence(asSeenBy(db, s.mine, viewer.id), myDay).on, ask: s.ask, both: s.both,
     ours: birthdaysIn(db, s.mine).map((b) => b.birthdayOf!).filter(seesPerson), theirs: birthdaysIn(db, s.other).map((b) => b.birthdayOf!),
   });
   /** Another birthday to celebrate together, only when the viewer sees whose each of it is (slice 4.1b). */
@@ -491,13 +498,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * not see (slice 4.1b). `co`: on its page, its co-celebrants too (`coSeen`), with no age.
    */
   const celebration = (c: Celebration, approvals = waiting(), co: ReadonlyMap<string, Person> = new Map()): api.Celebration => {
-    const { on, day: next } = occurrence(asSeenBy(db, c, viewer.id), now);
-    const days = daysBetween(now, next);
-    const plans = plansFor(db, viewer, c, now);
+    // The next time it comes and how far off, on the viewer's own day (ADR 0017); its plans are that time's.
+    const shown = asSeenBy(db, c, viewer.id);
+    const { on, day: next } = occurrence(shown, myDay);
+    const days = daysBetween(myDay, next);
+    const plans = plansFor(db, viewer, c, myDay);
     const chosen = plans.find((p) => p.date === next);
+    // Planning writes the household's time it comes (data.ts): offered only while that is the one shown, so a viewer
+    // whose day is already past it, or not yet at it, is never asked about another year's.
+    const plansThisTime = occurrence(shown, houseDay).on === on;
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
-      canPlan: mayPlan(db, viewer, c) && days >= 0, plans: plans.map((p) => dayPlan(c, p)),
+      canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, ...namingOf(c), date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
       poster: c.poster, recurrence: c.recurrence,
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
@@ -542,7 +554,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * it is a week after (open for 4.1c, ADR 0018).
    */
   const shareUntil = (personId: string): api.ShareUntil => {
-    const { day, celebration: c, soon } = shareEnds(db, personId, now);
+    const { day, celebration: c, soon } = shareEnds(db, personId, houseDay);
     return {
       day, celebration: c && seesCelebration(c) ? celebrationName(c) : null,
       soon: soon.filter((x) => seesCelebration(x.c)).map((x) => ({ name: celebrationName(x.c), day: x.on })),
@@ -588,12 +600,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       if (sealedFor(row.personId)) throw new Refused(404, 'no_such_wish');
       const owner = people().get(row.personId);
       const reader = row.personId === viewer.id || (owner !== undefined && managesKid(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
-      if (reader && revealed(db, now).over.some((o) => o.wishId === row.id) && mayRead(asBefore(row))) return asBefore(row);
+      if (reader && revealed(db, houseDay).over.some((o) => o.wishId === row.id) && mayRead(asBefore(row))) return asBefore(row);
     }
-    return seeWish(db, viewer, id, now);
+    return seeWish(db, viewer, id, houseDay);
   };
   const thanksList = (): api.Thanks[] => {
-    const xs = thanksFor(db, viewer, now);
+    const xs = thanksFor(db, viewer, houseDay);
     const sent = thankYouFor(db, xs.map((x) => x.wishId));
     return xs.flatMap((x) => {
       const row = getWish(db, x.wishId);
@@ -607,7 +619,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       }];
     });
   };
-  const thankedList = (): api.ThankedYou[] => (viewer.role === 'kid' ? [] : thankedBy(db, viewer.id, now).flatMap((x) => {
+  const thankedList = (): api.ThankedYou[] => (viewer.role === 'kid' ? [] : thankedBy(db, viewer.id, houseDay).flatMap((x) => {
     const row = getWish(db, x.wishId);
     const w = row && hadIt(row);
     if (!w || !mayRead(w) || sealedFor(w.personId)) return [];
@@ -626,8 +638,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return m;
   });
   // New for a week at most (slice 1.6): the day it is told and six more; an older notice nobody marked seen is earlier
-  // news, not "New" for weeks.
-  const oldest = addDays(now, -NEW_DAYS);
+  // news, not "New" for weeks. The week is the viewer's own (ADR 0017): what they read, never a rule.
+  const oldest = addDays(myDay, -NEW_DAYS);
   const noticeOf = (n: Notice): api.Notice[] => {
     const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null };
     switch (n.kind) {
@@ -668,7 +680,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so.
       case 'day_asked': case 'day_set': {
         const c = getCelebration(db, n.subjectId);
-        const ps = c && seesCelebration(c) ? plansFor(db, viewer, c, now) : [];
+        const ps = c && seesCelebration(c) ? plansFor(db, viewer, c, myDay) : [];
         return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: celebrationName(c) } }] : [];
       }
       // While the ask waits for the viewer's yes; once they are one celebration with whoever they asked.
@@ -850,7 +862,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         // kid's; and the gifts the viewer gave, to put their name on.
         thanks: thanksList(),
         thanked: thankedList(),
-        gave: viewer.role === 'kid' ? [] : gaveBy(db, viewer.id, now).flatMap((x) => {
+        gave: viewer.role === 'kid' ? [] : gaveBy(db, viewer.id, houseDay).flatMap((x) => {
           const row = getWish(db, x.wishId);
           return (row && !sealedFor(row.personId) ? seen([hadIt(row)]) : []).filter((s) => s.gift)
             .map((s) => ({ wish: wish(s), celebration: celebrationRef(x.celebrationId), on: x.on, named: x.named }));
@@ -923,7 +935,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const hidden = (pid: string) => { const p = byId.get(pid); return p !== undefined && !counted(p); };
       const manages = managesDraw(viewer, c, hostRoleOf(db, c));
       const mine = ps.find(isMine);
-      const revealed = revealedNow(db, c, d, now);
+      const revealed = revealedNow(db, c, d, houseDay);
       // A row that does not open with the keys here (a lost or rotated key) is only its own giver's problem.
       // Reset and not confirmed yet on the new device (Gate routes M1): the draw stays sealed to them, pairs included.
       const sealed = viewer.drawsSealedAt !== null;
@@ -948,9 +960,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
           : null,
         drawn: d.drawnAt !== null, drawnAt: manages ? d.drawnAt : null, redrawnAt: d.redrawnAt,
         opened: shown.filter((p) => p.openedAt).length, total: shown.length,
-        over: dayHasCome(c, d, now), revealed,
+        over: dayHasCome(c, d, houseDay), revealed,
         canManage: manages,
-        canRedraw: manages && canRedraw(db, viewer, c, d, now),
+        canRedraw: manages && canRedraw(db, viewer, c, d, houseDay),
         // The viewer's own receiver, a guest or a person they see: someone they do not see reads as someone who left the
         // draw (`pref`). ADR 0018 grants two narrow things beside `sees`, and a draw is neither; 4.1c's draw membership
         // decides who may be drawn together, so that no giver is left with nobody (review of 4.1b, second round, 3).
@@ -1013,9 +1025,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     calendarMade: (url: string): Viewed<api.CalendarLinkMade> => answer({ link: feedOf(db, viewer.id)!, url: str(url) }),
     /** What the viewer's calendar reads: the dates they may see (celebrations/calendar.ts), nothing about gifts or draws. */
     // Only the celebrations they see, each named as they read it (ADR 0018, slice 4.1c).
-    calendarFile: () => answer({ ics: calendarText(feedEvents(db, viewer, now, cfg.origin ?? '', { sees: seesCelebration, name: celebrationName }), cfg.timezone, instant) }),
+    calendarFile: () => answer({ ics: calendarText(feedEvents(db, viewer, houseDay, cfg.origin ?? '', { sees: seesCelebration, name: celebrationName }), cfg.timezone, instant) }),
     /** One celebration for the viewer's calendar: the next time it comes, or every year on its own day. */
-    celebrationFile: (id: string, yearly: boolean) => answer({ ics: calendarText([oneEvent(db, viewer, mustSeeCelebration(shownAs(db, id)), now, cfg.origin ?? '', yearly, { sees: seesCelebration, name: celebrationName })], cfg.timezone, instant) }),
+    celebrationFile: (id: string, yearly: boolean) => answer({ ics: calendarText([oneEvent(db, viewer, mustSeeCelebration(shownAs(db, id)), houseDay, cfg.origin ?? '', yearly, { sees: seesCelebration, name: celebrationName })], cfg.timezone, instant) }),
     /** Whether this server sends pushes, and its public key for the browser's subscription. */
     push: (): Viewed<api.PushInfo> => {
       const v = cfg.egress === false ? null : usableVapid({ vapidKey: cfg.vapidKey ?? null });
@@ -1086,7 +1098,8 @@ const linkLanguage = (l: GuestLink): api.Language | null => (LANGUAGES as readon
 export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'rates'>>, l: GuestLink, owner: object, shown?: unknown) {
   const answer = marker(owner);
   const instant = new Date();
-  const now = today(cfg.timezone, instant);
+  // A guest reads the household's day (ADR 0017): they have no zone here; their page names their device's clock times.
+  const houseDay = today(cfg.timezone, instant);
   const ring = keyring(cfg);
   let cal: ReturnType<typeof calendarOf> | undefined;
   const calendar = () => (cal ??= calendarOf(db));
@@ -1132,10 +1145,10 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       mine: mine ? (() => {
         // The day as the list's person knows it: a day kept from them is not in a link they could open themselves.
         const seen = calendarOf(db, (c) => asSeenBy(db, c, w.personId));
-        const occ = occasionOf(w, mine.givenOn ?? now, seen);
+        const occ = occasionOf(w, mine.givenOn ?? houseDay, seen);
         const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== seen.byId.get(occ.celebrationId)?.movedTo;
         if (!kept && mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
-        return { state: mine.state, named: false, over: isOver(w, mine, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: mine.giveOn };
+        return { state: mine.state, named: false, over: isOver(w, mine, calendar(), houseDay), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: mine.giveOn };
       })() : null,
       // A guest starts no group gift (ADR 0009).
       shareOffered: false,
@@ -1180,13 +1193,13 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     if (place) return [{ id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), birthday: false }];
     const who = mustGetPerson(db, reach.personId);
     const seen = calendarOf(db, (c) => asSeenBy(db, c, who.id));
-    const used = new Set(rows.map((w) => occasionOf(w, now, seen).celebrationId));
-    const last = addDays(now, GIVE_AHEAD_DAYS);
+    const used = new Set(rows.map((w) => occasionOf(w, houseDay, seen).celebrationId));
+    const last = addDays(houseDay, GIVE_AHEAD_DAYS);
     return seen.ofPerson(who.id).flatMap((c) => {
       const birthday = birthdaysIn(db, c).some((b) => b.birthdayOf === who.id);
       if (c.birthdayOf ? !birthday : !used.has(c.id)) return [];
-      const date = nextDay(c, now);
-      if (date < now || date > last) return [];
+      const date = nextDay(c, houseDay);
+      if (date < houseDay || date > last) return [];
       return [{ id: c.id, name: birthday ? birthdayName(lang, [who.name]) : shownName(db, c, lang), date, birthday }];
     }).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   };

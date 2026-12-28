@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { en } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import type { AskedQuestion, GuestPage, Wish } from '../src/api';
-import { addDays, setDeviceZone, today } from '../src/format';
+import { addDays, setDeviceZone, houseToday } from '../src/format';
 import { setLocale } from '../src/i18n';
 import { Guest } from '../src/pages/Guest';
 import { currentToast, dismissToast } from '../src/toast';
@@ -45,7 +45,7 @@ function pageWords(): string[] {
 }
 const english = () => [...new Set(pageWords().filter((w) => ENGLISH.has(w)))];
 
-const now = today();
+const now = houseToday();
 const noel = { id: 'c_noel', name: 'Noël', date: addDays(now, 28), birthday: false };
 const anniv = { id: 'c_ada', name: 'L’anniversaire d’Ada', date: addDays(now, 60), birthday: true };
 const gift = (over: object = {}) => ({ claimed: 0, left: 1, given: false, claims: [], group: null, mine: null, ...over });

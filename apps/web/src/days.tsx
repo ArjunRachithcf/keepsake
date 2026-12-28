@@ -2,7 +2,7 @@
 // birthday's own person is not to know is never sent to them (the server's celebrations/days.ts); nothing here hides it.
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type DayPlan, type DaySlot } from './api';
-import { addDays, clockDiffers, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, placeName, shortWeekday, slotTime, today, weekHeads } from './format';
+import { addDays, clockDiffers, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, placeName, shortWeekday, slotTime, houseToday, weekHeads } from './format';
 import { useHousehold } from './household';
 import { rich, t, type MessageKey } from './i18n';
 import { Icon } from './icons';
@@ -146,7 +146,7 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
   const theirs = useTheirs(c);
   const them = { names: theirs.names, n: theirs.n };
   const confirm = useConfirm();
-  const now = today();
+  const now = houseToday();
   const first = c.recurrence === 'yearly' && addDays(c.ownDate, -NEAR) > now ? addDays(c.ownDate, -NEAR) : now;
   const last = c.recurrence === 'yearly' ? addDays(c.ownDate, NEAR) : addDays(now, AHEAD);
   const before: DaySlot[] = (plan?.open || (plan && !plan.chosen) ? plan.options : plan?.chosen ? [plan.chosen] : []).filter((s) => s.date >= first && s.date <= last);

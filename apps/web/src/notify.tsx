@@ -3,7 +3,7 @@
 // here, through the API, as the person.
 import { useCallback, useEffect, useId, useState } from 'react';
 import { api, message, type Celebration, type Notice as NoticeT, type Notices, type PushInfo, type Reminder, type Thanks } from './api';
-import { batchAt, batchDaily, batchOverdue, dateTime, day, inDays, longDay, today } from './format';
+import { batchAt, batchDaily, batchOverdue, dateTime, day, inDays, longDay, myToday } from './format';
 import { AddToCalendar } from './calendar';
 import { toast } from './toast';
 import { useAccount } from './account';
@@ -23,8 +23,8 @@ export const ACCOUNT = '#account';
 const toCelebration = (c: NoticeT['celebration']) => (c ? `/celebrations/${c.id}` : '/celebrations');
 const toPerson = (p: NoticeT['person']) => (p ? `/family/${p.id}` : '/family');
 const someone = (p: NoticeT['person']) => p?.name ?? t('person.someone');
-/** Whole days from the household's today to a day (negative: past). */
-const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) / 86_400_000);
+/** Whole days from the reader's own today to a day (ADR 0017: the day the server counts `daysUntil` from) (negative: past). */
+const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(myToday())) / 86_400_000);
 
 /**
  * A notice's sentence and where it leads: every kind leads somewhere (slice 1.6), a page or the account sheet (`ACCOUNT`).

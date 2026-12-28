@@ -8,6 +8,7 @@ import type { Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
+import { ianaZone } from '../celebrations/dates';
 import { keeps, mustGetPerson, type Person } from './people';
 
 export interface Settings {
@@ -27,6 +28,14 @@ export function settingsOf(p: Person): Settings {
     nightPush: p.nightPush === 1, kidNotices: p.kidNotices === 1,
   };
 }
+
+/**
+ * The zone a person reads their own day in (ADR 0017, slice 3.5): their own (the device's while automatic, which the
+ * web keeps in step, or one chosen by hand, by them or their keeper), else the household's. A kept person who never
+ * signs in has only what their keeper chose, else the household's. Display only (`myDay` in view.ts): every rule reads
+ * the household's day, until slice 3.6 gives some of them the person's held zone.
+ */
+export const dayZoneOf = (p: Pick<Person, 'timeZone'>, household: string): string => (p.timeZone ? ianaZone(p.timeZone) : null) ?? household;
 
 /** Changes someone's settings, as `me`: their own, or a person they keep. Returns the person's id. */
 export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch): string {

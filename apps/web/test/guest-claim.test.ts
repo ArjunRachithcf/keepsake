@@ -7,7 +7,7 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuestOccasion, Wish } from '../src/api';
-import { addDays, longDay, today } from '../src/format';
+import { addDays, longDay, houseToday } from '../src/format';
 import { GiftLine } from '../src/gift';
 import { claimable, Guest, takenByOthers } from '../src/pages/Guest';
 import { currentToast, dismissToast } from '../src/toast';
@@ -37,7 +37,7 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.un
 
 const buttons = () => [...document.querySelectorAll('button')];
 const button = (name: RegExp) => buttons().find((b) => name.test(b.textContent ?? '')) as HTMLButtonElement;
-const now = today();
+const now = houseToday();
 const xmas: GuestOccasion = { id: 'c_xmas', name: 'Christmas', date: addDays(now, 28), birthday: false };
 const bday: GuestOccasion = { id: 'c_ada', name: 'Ada’s birthday', date: addDays(now, 60), birthday: true };
 const easter: GuestOccasion = { id: 'c_easter', name: 'Easter', date: addDays(now, 140), birthday: false };

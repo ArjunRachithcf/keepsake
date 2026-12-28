@@ -7,7 +7,7 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GuestLink, Household, ShareUntil } from '../src/api';
-import { addDays, today } from '../src/format';
+import { addDays, houseToday } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { HouseholdPage } from '../src/pages/HouseholdPage';
 import { setLocale } from '../src/i18n';
@@ -26,7 +26,7 @@ const household = (over: Record<string, unknown> = {}) => ({
 }) as unknown as Household;
 
 const NOW = new Date().toISOString();
-const usual = (over: Partial<ShareUntil> = {}): ShareUntil => ({ day: addDays(today(), 7), celebration: 'Ada’s birthday', soon: [], ...over });
+const usual = (over: Partial<ShareUntil> = {}): ShareUntil => ({ day: addDays(houseToday(), 7), celebration: 'Ada’s birthday', soon: [], ...over });
 const link = (over: Partial<GuestLink> = {}): GuestLink => ({
   id: 'l_1', kind: 'share', label: 'Godmother', guestName: null, person: { id: 'p_ada', name: 'Ada' }, celebration: null, lastDay: null,
   createdAt: NOW, openedAt: null, secondOpenedAt: null, revokedAt: null, reissuedAt: null, reissueCount: 0, endsAt: null, maxOpens: 20,
@@ -219,8 +219,8 @@ describe('the end a new link gets', () => {
   };
 
   it('warns when the usual end comes before a celebration in the next 30 days, and 30 days puts it right', async () => {
-    const xmas = addDays(today(), 20);
-    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(today(), 0) }, { name: 'Christmas', day: xmas }] }));
+    const xmas = addDays(houseToday(), 20);
+    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(houseToday(), 0) }, { name: 'Christmas', day: xmas }] }));
     expect(page()).toMatch(/This ends before Christmas on \d+ \w+\. Choose a later end\?/);
     const later = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Make it 30 days')!;
     await act(async () => { later.click(); });
@@ -243,7 +243,7 @@ describe('the end a new link gets', () => {
   });
 
   it('30 days from a link of your own keeps the number of opens chosen', async () => {
-    await open(usual({ day: addDays(today(), 40), soon: [{ name: 'Christmas', day: addDays(today(), 10) }] }));
+    await open(usual({ day: addDays(houseToday(), 40), soon: [{ name: 'Christmas', day: addDays(houseToday(), 10) }] }));
     await choose('Your own');
     const once = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Once')!;
     await act(async () => { once.click(); });
@@ -258,18 +258,18 @@ describe('the end a new link gets', () => {
   });
 
   it('says nothing when no celebration comes after the end, nor for a quick look', async () => {
-    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(today(), 0) }] }));
+    await open(usual({ soon: [{ name: 'Ada’s birthday', day: addDays(houseToday(), 0) }] }));
     expect(page()).not.toContain('This ends before');
     await act(async () => { root.unmount(); });
     const host = document.createElement('div'); document.body.innerHTML = ''; document.body.append(host); root = createRoot(host);
-    await open(usual({ soon: [{ name: 'Christmas', day: addDays(today(), 3) }], day: addDays(today(), 1) }));
+    await open(usual({ soon: [{ name: 'Christmas', day: addDays(houseToday(), 3) }], day: addDays(houseToday(), 1) }));
     expect(page()).toContain('This ends before Christmas');
     await choose('A quick look');
     expect(page()).not.toContain('This ends before');
   });
 
   it('a link of your own for 7 days, with a celebration in 10: the day it ends and the warning', async () => {
-    await open(usual({ day: addDays(today(), 40), celebration: 'Ada’s birthday', soon: [{ name: 'Christmas', day: addDays(today(), 10) }] }));
+    await open(usual({ day: addDays(houseToday(), 40), celebration: 'Ada’s birthday', soon: [{ name: 'Christmas', day: addDays(houseToday(), 10) }] }));
     expect(page()).not.toContain('This ends before');
     await choose('Your own');
     expect(page()).toContain('This ends before Christmas');

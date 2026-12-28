@@ -2,7 +2,7 @@
 // Three plain boxes rather than the phone's date wheel: nobody should have to spin back to 1948.
 import { useEffect, useId, useState } from 'react';
 import { api, keepFailure, message, type Failure, type Person } from './api';
-import { monthNames, today } from './format';
+import { monthNames, houseToday } from './format';
 import { useHousehold } from './household';
 import { Field, Notice, tabTitle, useBusy, Balls } from './ui';
 import { Logo } from './logo';
@@ -11,7 +11,7 @@ import { choosePersonLanguage, t, useLocale } from './i18n';
 import { AuthFoot } from './language-pick';
 
 /** What the three boxes say as the API's birthday (YYYY-MM-DD), or why not, in the page's language. */
-export function readBirthday(day: string, month: string, year: string, now = today()): { birthday: string } | { error: string } {
+export function readBirthday(day: string, month: string, year: string, now = houseToday()): { birthday: string } | { error: string } {
   if (!day || !month) return { error: t('birthdayForm.dayMonth') };
   if (!year.trim()) return { error: t('birthdayForm.yearToo') };
   const y = year.trim();

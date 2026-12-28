@@ -1,9 +1,10 @@
 // The days until the next celebration. Once a day the number rolls over from yesterday's; on the day itself the header is
-// deep teal and orbs go up behind it. What has rolled is kept on this device. The days are the household's: where this
-// device's day is another, a line under the number says which day it is there (ADR 0017).
+// deep teal and orbs go up behind it. What has rolled is kept on this device. The days are the reader's own, as the
+// server counts `daysUntil` (ADR 0017, slice 3.5): where the household's day is another, a line under the number says
+// which day it is there.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Large } from './blocks';
-import { deviceZone, inDays, placeName, timeZone, today } from './format';
+import { houseToday, inDays, myToday, placeName, timeZone } from './format';
 import { t } from './i18n';
 import { play, still } from './motion';
 
@@ -12,20 +13,20 @@ const KEY = 'keepsake.rolled';
 export const untilWords = (n: number) => (n > 1 ? t('countdown.days', { n }) : inDays(n));
 
 /** Whether today's number has not been shown yet on this device; from now on it has. */
-export function firstToday(id: string, now = today()): boolean {
+export function firstToday(id: string, now = myToday()): boolean {
   try { const v = `${now} ${id}`; if (localStorage.getItem(KEY) === v) return false; localStorage.setItem(KEY, v); return true; } catch { return false; }
 }
 
 const SIZE = { max: 88, wide: 180 };
 
 /**
- * Where this device's day is not the household's (ADR 0017): "It is already the 25th in Zurich." (or "still"), the
- * household's day said as it is there, which stays true whichever day the count follows; null where the days are one.
+ * Where the reader's own day is not the household's (ADR 0017): "It is already the 25th in Zurich." (or "still"), the
+ * household's day said as it is there; null where the days are one.
  */
 export function countedIn(now = new Date()): string | null {
   const zone = timeZone();
-  const theirs = today(now);
-  const mine = today(now, deviceZone() ?? zone);
+  const theirs = houseToday(now);
+  const mine = myToday(now);
   if (!zone || mine === theirs) return null;
   return t(theirs > mine ? 'clock.alreadyThere' : 'clock.stillThere', { day: Number(theirs.slice(8)), place: placeName() });
 }

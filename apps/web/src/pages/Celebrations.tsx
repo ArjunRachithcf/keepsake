@@ -9,7 +9,7 @@ import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, today } from '../format';
+import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
 import { useHousehold } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -31,7 +31,7 @@ const drawLine = (c: Celebration) => {
 };
 
 /** The months to show, "2026-12" first: a year from this one, longer when something is planned later. */
-export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = today()): string[] {
+export function monthsOf(upcoming: Pick<Celebration, 'nextDate'>[], now = myToday()): string[] {
   const last = upcoming.map((c) => c.nextDate.slice(0, 7)).sort().at(-1) ?? '';
   const out: string[] = [];
   let y = Number(now.slice(0, 4)), m = Number(now.slice(5, 7));
@@ -183,7 +183,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const yours = title !== c.name;
   // On another day than their own nobody turns anything: the page's tile says it. On the birthday itself after an
   // earlier celebration the ages sent are next year's: under the happy birthday, this year's, as home says them.
-  const turns = happy && c.ownDate !== today() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
+  const turns = happy && c.ownDate !== myToday() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);

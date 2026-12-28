@@ -4,7 +4,7 @@
 import { setTimeZone } from './format';
 import { useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { AddingProvider, PlusButton, useAdding } from './adding';
-import { api, keepFailure, message, type AuthSession, type Failure, type Household } from './api';
+import { api, keepFailure, message, type AuthSession, type Failure, type Household, type Settings, type SettingsPatch } from './api';
 import { HouseholdContext } from './household';
 import { AskBirthday, needsBirthday } from './birthday';
 import { Celebrations, CelebrationView } from './pages/Celebrations';
@@ -18,7 +18,7 @@ import { Nav, pathOf, place, useRouter, type Route } from './router';
 import { ConfirmHost, Link, Notice, Balls } from './ui';
 import { hop, Loading, Logo, Mark } from './logo';
 import { unsubscribeThisDevice, useKeepSubscription } from './notify';
-import { AccountContext, AccountSheet } from './account';
+import { AccountContext, AccountSheet, followDeviceZone } from './account';
 import { useTilt } from './tilt';
 import { Toasts } from './toast';
 import { applyPersonLanguage, chooseLanguage, LocaleProvider, signedOutLanguage, t, useLocale, type MessageKey } from './i18n';
@@ -50,10 +50,13 @@ function Keepsake() {
   const [account, setAccount] = useState(false);
 
   const reload = useCallback(async () => {
-    const h = await api<Household>('/household');
+    let h = await api<Household>('/household');
     // their language (a choice made on this device while signed out is saved to them first), before anything is drawn in it
     await applyPersonLanguage(h.me, (language) => api('/me/settings', { method: 'PATCH', body: { language } }));
-    setTimeZone(h.timeZone, h.placeName);
+    // their zone follows this device while it is automatic (slice 3.5), and the days counted then are this device's
+    const moved = await followDeviceZone(h.me, () => api<Settings>('/me/settings'), (body: SettingsPatch) => api('/me/settings', { method: 'PATCH', body }));
+    if (moved) h = await api<Household>('/household');
+    setTimeZone(h.timeZone, h.placeName, h.me.timeZone ?? null);
     setHousehold(h);
   }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and

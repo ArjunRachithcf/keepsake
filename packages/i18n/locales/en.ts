@@ -408,7 +408,7 @@ const messages = {
   'account.timeZone': 'Time zone',
   // {zone} is this device's time zone, written as its main city
   'account.timeZoneAuto': 'Automatic ({zone})',
-  'account.timeZoneFoot': 'Saved with your account. Automatic takes the time zone of the device you choose it on.',
+  'account.timeZoneFoot': 'Saved with your account. Your days follow it: the countdown, “today” and your own birthday. Automatic follows the device you are using.',
   'account.pricesIn': 'Show prices in',
   'account.pricesInFamily': 'The family’s currency ({currency})',
   'account.pricesInFamilyUnset': 'The family’s currency',

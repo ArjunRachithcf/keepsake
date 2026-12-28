@@ -7,7 +7,7 @@
 // Where the edge lets no guest in (household.guestLinks), no link is made.
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type Language, type LinkLimitsInput, type LinkReadingInput, type ShareUntil } from './api';
-import { addDays, ago, day, longDay, mediumDate, throughDay, today, until } from './format';
+import { addDays, ago, day, longDay, mediumDate, throughDay, houseToday, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
 import { AddRow, Chips, Field, Group, MadeLink, Notice, SR, Sheet, useBusy, useConfirm } from './ui';
@@ -48,7 +48,7 @@ const DAY_MS = 86_400_000;
  * tomorrow, so the last whole day it works is today.
  */
 const lastDay = (l: LinkLimitsInput, usual: ShareUntil) =>
-  (!l.lasts || l.lasts === 'celebration' ? usual.day : l.lasts === '24h' ? today() : addDays(today(), DAYS[l.lasts]));
+  (!l.lasts || l.lasts === 'celebration' ? usual.day : l.lasts === '24h' ? houseToday() : addDays(houseToday(), DAYS[l.lasts]));
 /** When it ends, in words: the instant for a 24-hour link, else the household's midnight ending its last day. */
 const endsIn = (l: LinkLimitsInput, usual: ShareUntil) => (l.lasts === '24h' ? until(new Date(Date.now() + DAY_MS).toISOString()) : throughDay(lastDay(l, usual)));
 

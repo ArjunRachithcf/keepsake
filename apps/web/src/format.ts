@@ -9,20 +9,31 @@ import { locale, t } from './i18n';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-// Every day is the household's (KEEPSAKE_TZ, from the household or a guest's page), never the device's: "You drew the
-// names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are. Every clock time names its zone
-// (ADR 0017, slice 1.2): where the device's zone shows another time, both are written, "19:00 for you (15:30 in
-// Zurich)", and a time is typed in the device's zone (`fromZoned`). Every function also takes a zone of its own, which
-// wins over the household's.
+// Two zones (ADR 0017, slice 3.5). The household's (KEEPSAKE_TZ, from the household or a guest's page) is every rule's
+// day: "You drew the names · 26 Nov" is the household's 26 Nov, as the days of its celebrations are, and a day chosen
+// to give on or ask about is one of its days (`houseToday`). The reader's own (their saved zone, the device's while it is
+// automatic; the household's for a guest) is the day they live on: the countdown, "today" on a birthday, how far off a
+// notice's day is (`myToday`), as the server's `daysUntil` is. Every clock time names its zone (slice 1.2): where the
+// device's zone shows another time, both are written, "19:00 for you (15:30 in Zurich)", and a time is typed in the
+// device's zone (`fromZoned`). Every function also takes a zone of its own, which wins over the household's.
 let zone: string | undefined;
+/** The reader's own zone (their saved one), or undefined for a guest and before it is known: then the household's. */
+let mine: string | undefined;
 /** The name the admin typed for the household's place (`place_name`), or null for its zone's main city. */
 let placeTyped: string | null = null;
-/** The household's time zone, once it is known (an unknown name leaves the device's), and the name of its place. */
-export function setTimeZone(tz: string | null | undefined, place: string | null = null) {
-  try { if (tz) new Intl.DateTimeFormat('en-GB', { timeZone: tz }); zone = tz ?? undefined; } catch { zone = undefined; }
+const known = (tz: string | null | undefined) => { try { if (tz) new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz ?? undefined; } catch { return undefined; } };
+/**
+ * The household's time zone, once it is known (an unknown name leaves the device's), the name of its place, and the
+ * reader's own zone (the person's saved one; none for a guest, who reads the household's day).
+ */
+export function setTimeZone(tz: string | null | undefined, place: string | null = null, reader: string | null = null) {
+  zone = known(tz);
+  mine = known(reader);
   placeTyped = place?.trim() || null;
 }
 export const timeZone = () => zone;
+/** The zone the reader's own day is in: theirs, else the household's (else the device's). */
+export const myZone = () => mine ?? zone;
 
 /** A time zone as a person reads it: its main city ("Atlantic/Reykjavik" is Reykjavik; "America/Argentina/Buenos_Aires" is Buenos Aires, Argentina). */
 export const zoneName = (tz: string) => tz.split('/').slice(1).reverse().join(', ').replace(/_/g, ' ') || tz.replace(/_/g, ' ');
@@ -163,7 +174,7 @@ const batchOf = (on: string) => fromZoned(`${on}T${two(BATCH_HOUR)}:00`, zone);
  */
 export function batchDaily(now = new Date()): string {
   if (!zone) return batchClock();
-  const z = zonesDiffer(batchOf(today(now)));
+  const z = zonesDiffer(batchOf(houseToday(now)));
   if (!z) return batchClock();
   const ahead = Date.UTC(z.mine.y, z.mine.m, z.mine.day) - Date.UTC(z.theirs.y, z.theirs.m, z.theirs.day);
   const key = ahead < 0 ? 'clock.bothDayBefore' : ahead > 0 ? 'clock.bothDayAfter' : 'clock.both';
@@ -196,7 +207,7 @@ export const batchOverdue = (on: string, instant: string) => zone !== undefined 
  * server's `deliveryOf`). "Tomorrow at 08:00." where that is this device's tomorrow too, else the day said.
  */
 export function batchPromise(now = new Date()): string {
-  const on = addDays(today(now), 1);
+  const on = addDays(houseToday(now), 1);
   if (!zone) return t('clock.batchTomorrow', { time: batchClock() });
   const when = batchOf(on);
   const z = zonesDiffer(when);
@@ -271,24 +282,24 @@ export function throughDay(d: string, write: (d: string) => string = (x) => long
  */
 export function until(iso: string, now = new Date(), tz?: string): string {
   const p = at(iso, tz);
-  const on = (x: Date) => longDay(today(x, tz), today(now, tz));
+  const on = (x: Date) => longDay(houseToday(x, tz), houseToday(now, tz));
   if (p.h === 0 && p.min === 0) {
     if (tz) return on(new Date(Date.parse(iso) - 1));
-    return throughDay(today(new Date(Date.parse(iso) - 1)), (d) => longDay(d, today(now)), iso);
+    return throughDay(houseToday(new Date(Date.parse(iso) - 1)), (d) => longDay(d, houseToday(now)), iso);
   }
   if (Date.parse(iso) - now.getTime() > 2 * 86_400_000) return on(new Date(iso));
   if (tz) return t('format.dateTime', { date: on(new Date(iso)), time: clock(p) });
-  return twoClocks(iso, (x) => longDay(`${x.y}-${two(x.m + 1)}-${two(x.day)}`, today(now)));
+  return twoClocks(iso, (x) => longDay(`${x.y}-${two(x.m + 1)}-${two(x.day)}`, houseToday(now)));
 }
 /** "today", "yesterday", or "on 26 Nov". */
 export function ago(d: string, now = new Date(), tz?: string): string {
-  const on = d.length === 10 ? d : today(new Date(d), tz);
-  const back = Math.round((Date.parse(today(now, tz)) - Date.parse(on)) / 86_400_000);
+  const on = d.length === 10 ? d : houseToday(new Date(d), tz);
+  const back = Math.round((Date.parse(houseToday(now, tz)) - Date.parse(on)) / 86_400_000);
   return back === 0 || back === 1 ? inDays(-back) : t('format.on', { date: day(on, now, tz) });
 }
 
 /** "24 December" (and its year when it is not this one or the next few months): a day written large. */
-export function longDay(d: string, now = today(), tz?: string): string {
+export function longDay(d: string, now = houseToday(), tz?: string): string {
   const far = Math.abs(Date.parse(d.slice(0, 10)) - Date.parse(now)) > 300 * 86_400_000;
   return written(at(d, tz), far ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' });
 }
@@ -314,8 +325,10 @@ export function weekHeads(): string[] {
     return /^\p{Script=Latin}/u.test(short) ? short.slice(0, 2) : dtf(locale(), { weekday: 'narrow', timeZone: 'UTC' }).format(noon);
   });
 }
-/** The household's today (or the zone's), as YYYY-MM-DD. */
-export function today(now = new Date(), tz?: string): string { const p = at(now, tz); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
+/** The household's today (or the zone's), as YYYY-MM-DD: the day every rule reads. */
+export function houseToday(now = new Date(), tz?: string): string { const p = at(now, tz); return `${p.y}-${two(p.m + 1)}-${two(p.day)}`; }
+/** The reader's own today, as YYYY-MM-DD (ADR 0017): the day the server's `daysUntil` counts from; never a rule's. */
+export const myToday = (now = new Date()): string => houseToday(now, mine);
 /**
  * A celebration's next day on or after `from`, as the server works it out (celebrations/dates.ts `nextDate`): its date,
  * or for a yearly one typed in the past this year's day, or next year's once that has passed (29 February on the 28th).

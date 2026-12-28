@@ -4,7 +4,7 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Household, Wish } from '../src/api';
-import { addDays, longDay, monthDays, setTimeZone, today } from '../src/format';
+import { addDays, longDay, monthDays, setTimeZone, houseToday } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { linkIn, nameInLink } from '../src/shop-link';
 import { Sheet } from '../src/ui';
@@ -46,7 +46,7 @@ describe('the calendar', () => {
   });
   it('is the household\'s day, not the device\'s', () => {
     setTimeZone('Europe/Zurich');
-    try { expect(today(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01'); } finally { setTimeZone(null); }
+    try { expect(houseToday(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01'); } finally { setTimeZone(null); }
   });
   it('writes a far day with its year', () => {
     expect(longDay('2027-01-02', '2026-12-24')).toBe('2 January');
@@ -200,7 +200,7 @@ describe('saving on an expired session (ADR 0014)', () => {
 
 describe('When will you give it?', () => {
   const wish = (gift: object) => ({ id: 'w_kite', personId: 'p_robin', name: 'A kite', gift: { claims: [], mine: null, ...gift } }) as unknown as Wish;
-  const open = (w: Wish, guest = false) => act(() => root.render(h(WhenSheet, { open: true, onClose: () => undefined, onDone: () => { calls.push({ method: 'done', url: '', body: null }); }, wish: w, to: 'Robin', occasion: { name: 'Christmas', date: addDays(today(), 3) }, guest })));
+  const open = (w: Wish, guest = false) => act(() => root.render(h(WhenSheet, { open: true, onClose: () => undefined, onDone: () => { calls.push({ method: 'done', url: '', body: null }); }, wish: w, to: 'Robin', occasion: { name: 'Christmas', date: addDays(houseToday(), 3) }, guest })));
 
   it('takes the gift, then says the day it starts at', async () => {
     answer = async () => ({ status: 200 });
@@ -208,7 +208,7 @@ describe('When will you give it?', () => {
     act(() => button(/^Give it on/).click()); await wait(10);
     expect(calls).toEqual([
       { method: 'PUT', url: '/api/wishes/w_kite/claim', body: { quantity: 1 } },
-      { method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { giveOn: addDays(today(), 3) } },
+      { method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { giveOn: addDays(houseToday(), 3) } },
       { method: 'done', url: '', body: null },
     ]);
   });
@@ -220,7 +220,7 @@ describe('When will you give it?', () => {
   });
   it('changes or clears the day of a gift that is mine, without taking it again', async () => {
     answer = async () => ({ status: 200 });
-    open(wish({ claims: [{ mine: true, state: 'claimed' }], mine: { giveOn: addDays(today(), 5) } })); await wait(20);
+    open(wish({ claims: [{ mine: true, state: 'claimed' }], mine: { giveOn: addDays(houseToday(), 5) } })); await wait(20);
     act(() => button(/know the day yet/).click()); await wait(10);
     expect(calls[0]).toEqual({ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { giveOn: null } });
   });
@@ -234,9 +234,9 @@ describe('When will you give it?', () => {
   it('offers no day that has passed', async () => {
     answer = async () => ({ status: 200 });
     open(wish({})); await wait(20);
-    expect(button(/^The month before/).disabled).toBe(addDays(today(), 3).slice(0, 7) === today().slice(0, 7));
+    expect(button(/^The month before/).disabled).toBe(addDays(houseToday(), 3).slice(0, 7) === houseToday().slice(0, 7));
     for (const b of document.querySelectorAll<HTMLButtonElement>('.ks-cal-grid button')) {
-      const past = Number(b.textContent) < Number(today().slice(8)) && addDays(today(), 3).slice(0, 7) === today().slice(0, 7);
+      const past = Number(b.textContent) < Number(houseToday().slice(8)) && addDays(houseToday(), 3).slice(0, 7) === houseToday().slice(0, 7);
       if (past) expect(b.disabled, b.getAttribute('aria-label')!).toBe(true);
     }
   });

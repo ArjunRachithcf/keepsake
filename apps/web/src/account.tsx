@@ -65,6 +65,31 @@ export function AboutYou({ onClose }: { onClose: () => void }) {
 
 export { deviceZone, zoneName } from './format';
 
+/** What this device last checked (its zone and the saved one), so a zone chosen by hand is not read again at every reload. */
+let zoneChecked: string | null = null;
+/**
+ * Keeps a person's saved zone in step with this device while it is automatic (ADR 0017, slice 3.5): where the zone the
+ * household's answer gives for them is not this device's, the settings are read again and this device's zone is sent,
+ * with `timeZoneAuto: true`, only while they still say automatic; so a zone chosen by hand (by them, or by a parent for
+ * a kid) on another device since is never overwritten. True when it sent one: the household is then read again, as
+ * the days it counts are the person's. A failure changes nothing, and is tried again at the next reload.
+ */
+export async function followDeviceZone(me: { id: string; timeZone?: string | null }, read: () => Promise<Settings>, save: (p: SettingsPatch) => Promise<unknown>, here = deviceZone()): Promise<boolean> {
+  if (!here || me.timeZone === here) return false;
+  const key = `${me.id} ${here} ${me.timeZone ?? ''}`;
+  if (zoneChecked === key) return false;
+  zoneChecked = key;
+  try {
+    const s = await read();
+    if (!s.timeZoneAuto || s.timeZone === here) return false;
+    await save({ timeZone: here, timeZoneAuto: true });
+    return true;
+  } catch {
+    zoneChecked = null;
+    return false;
+  }
+}
+
 /**
  * The time zones the browser knows, grouped by region (`Europe`, `America`, …), each once under its current name (the
  * one the server saves: Ho Chi Minh, not Saigon), with UTC (which browsers leave out of the list) and `keep` among them.
@@ -129,6 +154,8 @@ export function YourSettings() {
   });
   const chooseZone = (v: string) => run('zone')(async () => {
     setSettings(await patch(v ? { timeZone: v } : { timeZoneAuto: true, timeZone: deviceZone() ?? null }));
+    // the days counted (the countdown, "today", Year) are the person's from the household's next answer (slice 3.5)
+    void reload().catch(() => undefined);
     return t('toast.timeZoneSaved');
   });
   const chooseCurrency = (v: string) => run('currency')(async () => {

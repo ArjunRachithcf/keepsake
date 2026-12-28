@@ -256,19 +256,23 @@ describe('a celebration\'s times and the countdown', () => {
     setTimeZone(null);
     expect(throughDay('2026-12-26')).toBe('26 décembre');
   });
-  it('the countdown says which day it is in the household\'s place where the device\'s day is another', async () => {
-    setTimeZone('Europe/Zurich');
-    setDeviceZone('Australia/Adelaide');
+  it('the countdown says which day it is in the household\'s place where the reader\'s own day is another (slice 3.5)', async () => {
+    setTimeZone('Europe/Zurich', null, 'Australia/Adelaide');
     const late = new Date('2026-12-24T20:00:00.000Z'); // 21:00 on the 24th in Zurich, 06:30 on the 25th in Adelaide
     expect(countedIn(late)).toBe('It is still the 24th in Zurich.');
     expect(countedIn(new Date('2026-12-24T12:00:00.000Z'))).toBeNull();
-    setDeviceZone('America/Los_Angeles');
+    setTimeZone('Europe/Zurich', null, 'America/Los_Angeles');
     const early = new Date('2026-12-25T07:30:00.000Z'); // 08:30 on the 25th in Zurich, 23:30 on the 24th in Los Angeles
     expect(countedIn(early)).toBe('It is already the 25th in Zurich.');
     await setLocale('fr');
     expect(countedIn(early)).toBe('On est déjà le 25 à Zurich.');
     expect(countedIn(new Date('2027-01-01T07:30:00.000Z'))).toBe('On est déjà le 1er à Zurich.');
-    setDeviceZone('Europe/Zurich');
+    setTimeZone('Europe/Zurich', null, 'Europe/Zurich');
+    expect(countedIn(late)).toBeNull();
+    // the days are the person's saved zone's, not the device's: a device elsewhere alone moves no day (a guest's page,
+    // or a zone chosen by hand), it only names clock times
+    setDeviceZone('Australia/Adelaide');
+    setTimeZone('Europe/Zurich');
     expect(countedIn(late)).toBeNull();
   });
 });
