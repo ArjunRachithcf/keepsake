@@ -161,6 +161,43 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - `RemovedWish.removedOn` is the household's day, as every other day in an answer until 3.5 splits `myDay` from
   `houseDay` (ADR 0017); that slice moves it with the rest.
 
+## As built in 4.1a
+
+- Migration `circles` adds `circle` (`kind` `home` or `kin`, CHECKed; `place` and `parcel_note` only on a home,
+  CHECKed as `circle_home_only`; `auto_join`) and `circle_member` (`steward`; both foreign keys `ON DELETE CASCADE`, so
+  removing a person or a circle removes the memberships and nothing else). It seeds one `kin` circle, id `family`, with
+  `auto_join` on and everyone in it, nobody its steward. Its name is empty: read as "Family" in each reader's language
+  (`words.ts`, as an unnamed person reads "Someone"), until an admin names it. It is dated as the household's first
+  person, or in a new install the release's day, never the moment of migrating, so two copies of a database stay
+  alike.
+- `household/circles.ts` holds the rule and nothing calls it for an answer yet. `sees` and `seenBy` (the ids `sees` is
+  true for, at once); `coCelebrant`, true for two people of one celebration that is neither a birthday nor merged into
+  one, inside its window (`inCoCelebrantWindow`: from 60 days before the day it is celebrated on, moved this once or not,
+  to 7 after; the household's day until 3.5); `homeOf`, `livesIn` and `parcelFor` (a grown-up who shares a circle with
+  someone of the home; being an admin is not enough); and the changes, each audited (`circle_created`,
+  `circle_changed`, `circle_removed`, `circle_members_set`): an admin makes, changes and removes circles and sets
+  anyone's membership and the stewards; a steward sets the members of their circle among the people they see (anyone
+  else is refused as someone not in the household, so nothing says they exist) and cannot change who stewards it.
+  Stewards are grown-ups: someone who becomes a kid stops being one. A person stays in one home whichever way they
+  would join a second (members, a kin circle made a home, new people joining), and at most one home takes new people.
+  The refusals have codes; the routes that send them, and their catalogue keys, come with 4.1c.
+- **New people join the circles that take them from 4.1a on**, where a person is added: an admin's or a parent's
+  addition, the edge's first request (the plan's 4.1c "first sync"), and the setup link's first admin. Otherwise anyone
+  added between this release and 4.1b would be in no circle, and 4.1b would hide them from everyone.
+- **No answer changes**: `test/circles.contract.test.ts` runs the release before's household through `circles` and
+  compares every answer to every seeded viewer with the snapshot, then empties the circles, splits them into two homes
+  with a parcel note, and gives everyone a circle of their own: the same bytes each time, and the note in none.
+- **The leak sweep** (`test/leak-sweep.ts`) builds two circles that share nobody, with something of each side in every
+  place a person shows, and two people who share only a yearly celebration that is not a birthday. Every GET of the
+  contract runs as each member of each circle but the admin, and as a guest of each, inside and outside that
+  celebration's window: no id or name of the other side may appear, and a URL naming something of the other side must
+  answer exactly as one naming nothing. Only the co-celebrants' page of their celebration, inside the window, may show
+  each other and each other's wish for it. Until 4.1b and 4.1c, the operations that still leak are listed in
+  `test/leak-sweep.test.ts`; each slice removes what it closes, and the test fails on a new leak and on a closed one
+  still listed.
+- The tests' households (`test/helpers.ts`) insert people directly, so they are in no circle; 4.1b, the first slice to
+  read circles, puts them in.
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

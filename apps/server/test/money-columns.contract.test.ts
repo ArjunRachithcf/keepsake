@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open';
-import { answers, copyRows, everyRow, folder, seeded, sinceSnapshot } from './answers';
+import { answers, copyRows, everyRow, folder, seeded, SINCE_0017, sinceSnapshot } from './answers';
 
 /** The last migration before `money_columns`. */
 const BEFORE = 15;
@@ -27,8 +27,8 @@ describe('money_columns', () => {
       raw.close();
       const db = openDb(file);
       // enum_rebuild (0017) comes after it in drizzle/ and adds question.kind, kid_removal (0018) wish.removed_at,
-      // removed_by and removed_from, opened_week (0019) person.seen_week_before: left out too.
-      expect(everyRow(db.$client, { ...NEW_COLUMNS, wish: [...NEW_COLUMNS.wish!, 'removed_at', 'removed_by', 'removed_from'], question: ['kind'], person: ['seen_week_before'] })).toEqual(before);
+      // removed_by and removed_from, opened_week (0019) person.seen_week_before, circles (0020) its two tables: left out too.
+      expect(everyRow(db.$client, { ...NEW_COLUMNS, ...SINCE_0017, wish: [...NEW_COLUMNS.wish!, ...SINCE_0017.wish!], question: ['kind'] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       // Every amount has the household's currency; no amount, no currency.
       expect(db.$client.prepare('select id, price_minor, price_currency from wish where price_minor is not null or price_currency is not null order by id').all()).toEqual(

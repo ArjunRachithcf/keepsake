@@ -54,6 +54,14 @@ export const REFUSALS = {
   profile_not_yours: 'only the person (or a kid\'s manager) keeps their profile',
   settings_change_not_yours: 'only the person (or whoever keeps them) changes their settings',
   settings_read_not_yours: 'only the person (or whoever keeps them) sees their settings',
+  // circles (ADR 0018, slice 4.1a: the module's; the routes that send them come with 4.1c)
+  no_such_circle: 'no such circle',
+  circle_admins_stewards: 'an admin or one of the circle\'s stewards only',
+  circle_stewards_by_admin: 'only an admin changes who keeps a circle',
+  circle_steward_grown_up: 'a circle\'s stewards are grown-ups',
+  circle_one_home: 'someone is in another home already: a person lives in one home',
+  circle_one_auto_home: 'one home at most takes new people',
+  circle_home_only: 'place and parcelNote: for a home only',
   // wishes
   no_such_wish: 'no such wish',
   image_jpeg: 'image: a small JPEG picture',
