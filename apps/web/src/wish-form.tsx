@@ -115,6 +115,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   // wish keeps the one it has. Null: the page's (a price read from it), else the household's, else the typist's own.
   const [picked, setPicked] = useState<string | null>(wish?.priceCurrency ?? null);
   const [picking, setPicking] = useState(false);
+  // the price typed, or its currency chosen, in this form: a wish opened to change its note was typed by nobody here,
+  // so "Is ₹ your currency?" waits for its price to be changed (3.3a review)
+  const [priceTouched, setTouched] = useState(false);
   // the chip takes the focus back when its list closes, the price box once "Which currency is “$”?" is answered: the
   // control the focus was on is gone, and it would fall to the top of the sheet (3.1 review)
   const chip = useRef<HTMLButtonElement>(null);
@@ -164,7 +167,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const currency = typeof resolved === 'string' ? resolved : box;
   // "Is ₹ your currency?" (slice 3.3a): once, under the price, while it is typed in another currency than the one read
   const [offerDone, setOfferDone] = useState(offeredHere);
-  const offer = !offerDone && !asking && offersOwn({ typed: typedPrice !== null && Boolean(named), currency, mine: me.currency ?? null, family: household.currency, converts: household.converts });
+  const offer = !offerDone && !asking && offersOwn({ typed: priceTouched && typedPrice !== null && Boolean(named), currency, mine: me.currency ?? null, family: household.currency, converts: household.converts ?? [] });
   const answerOffer = async (yes: boolean) => {
     markOffered(); setOfferDone(true); priceBox.current?.focus();
     if (!yes || !currency) return;
@@ -299,14 +302,14 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             <span aria-hidden="true">{currency && !asking ? currency : t('price.currencyShort')}</span><Icon name="chevronDown" />
           </button>
           <input id={`${id}-price`} ref={priceBox} inputMode="decimal" value={price} placeholder={currency ? t('price.placeholder', { currency }) : t('price.placeholderAny')} autoComplete="off" maxLength={24}
-            onChange={(e) => { if (fromPage && !picked) setPicked(pageCurrency); setPrice(e.target.value); setError(null); }} />
+            onChange={(e) => { if (fromPage && !picked) setPicked(pageCurrency); setPrice(e.target.value); setTouched(true); setError(null); }} />
         </div>
         {asking && (
           <div className="ks-which">
             <p className="ks-step-hint" id={`${id}-which`}>{t('price.which', { sign: asking.sign })}</p>
             <div className="ks-pick is-many" role="group" aria-labelledby={`${id}-which`}>
               {/* named by the code it shows (voice control says "click USD"); the currency's name is its description */}
-              {asking.ask.map((c) => <button key={c} type="button" title={currencyName(c)} onClick={() => { setPicked(c); setPrice(withoutMark(price)); setError(null); priceBox.current?.focus(); }}>{c}</button>)}
+              {asking.ask.map((c) => <button key={c} type="button" title={currencyName(c)} onClick={() => { setPicked(c); setPrice(withoutMark(price)); setTouched(true); setError(null); priceBox.current?.focus(); }}>{c}</button>)}
             </div>
           </div>
         )}
@@ -321,7 +324,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         )}
         {picking && (
           <CurrencyList id={`${id}-curs`} value={currency} first={[currency, household.currency, me.currency, wish?.priceCurrency]} converts={household.converts} onClose={() => { setPicking(false); chip.current?.focus(); }}
-            onPick={(c) => { setPicked(c); setPicking(false); if (named?.names) setPrice(withoutMark(price)); setError(null); chip.current?.focus(); }} />
+            onPick={(c) => { setPicked(c); setPicking(false); if (named?.names) setPrice(withoutMark(price)); setTouched(true); setError(null); chip.current?.focus(); }} />
         )}
         <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}
           fromShop={household.addFromLink && !pasted && /^https:/i.test(ownLink) ? async () => {

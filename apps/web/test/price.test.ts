@@ -365,6 +365,39 @@ describe('the price field', () => {
         expect(offer(), typed).toBeNull();
         act(() => root.render(h('div')));
       }
+      // a shop's own price in rupees was typed by nobody
+      const link = 'https://shop.example/p/a-shawl-12345678';
+      preview = { link, name: 'A shawl', priceMinor: 129900, priceCurrency: 'INR', pagePrice: { currency: 'INR', amountMinor: 129900 } };
+      await open(null, { hh: { ...rated, addFromLink: true } as unknown as Household, said: link });
+      expect(input().value).toBe('1299');
+      expect(chip().textContent).toBe('INR');
+      expect(offer()).toBeNull();
+    });
+
+    it('is not offered when a wish priced in another currency is opened to change something else, and is once its price is changed', async () => {
+      const wish = { id: 'w_shawl', personId: 'p_anne', name: 'A shawl', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 129900, priceCurrency: 'INR', state: 'listed' } as unknown as Wish;
+      const edit = async () => { render(h(WishForm, { personId: 'p_anne', wish, celebrations: [santa], onDone: () => undefined }), rated); await wait(20); };
+      await edit();
+      expect(input().value).toBe('1299');
+      expect(offer()).toBeNull();
+      type(document.querySelector<HTMLTextAreaElement>('textarea.is-name')!, 'A red shawl');
+      expect(offer()).toBeNull();
+      await act(async () => { button(/^Save$/).click(); });
+      await wait(10);
+      expect(calls.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/wishes/w_shawl', body: { name: 'A red shawl', priceMinor: 129900, priceCurrency: 'INR' } });
+      // saving it did not use up the one time it is asked on this device
+      act(() => root.render(h('div')));
+      await edit();
+      type(input(), '1,499');
+      expect(offer()?.textContent).toContain('Is INR your currency?');
+    });
+
+    it('does not break the form when the household answer has no list of converting currencies', async () => {
+      const { converts: _, ...older } = rated as unknown as Record<string, unknown>;
+      await open(null, { hh: older as unknown as Household });
+      type(input(), '₹1,299');
+      expect(input().value).toBe('₹1,299');
+      expect(offer()).toBeNull();
     });
 
     it('shows a price in another currency with about what it is in the reader\'s, and the rate\'s day when it is old', async () => {

@@ -96,7 +96,7 @@ describe('a wish\'s price, about in each reader\'s currency', () => {
     expect((await hatOf(h, 'alex')).approx).toEqual({ amountMinor: 4600, currency: 'CHF', rateOf: dayBefore(12) });
   });
 
-  it('is absent without a rate, with rates off, and for a currency the bank does not publish', async () => {
+  it('is absent without a rate, with rates off, and for a currency without a rate kept', async () => {
     h = await makeHome(ON);
     priceHat(h);
     expect(await hatOf(h, 'alex')).not.toHaveProperty('approx');

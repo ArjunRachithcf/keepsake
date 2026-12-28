@@ -409,9 +409,11 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-curs-list button { display: block; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; background: none; color: inherit; font: inherit; font-size: 1rem; line-height: 1.375; text-align: start; cursor: pointer; }
 .ks-curs-list li + li button { border-top: 1px solid var(--k-rule); }
 .ks-curs-list button[aria-pressed="true"] { font-weight: 700; color: var(--k-link); }
-/* a currency with an exchange rate (slice 3.3a): "≈" at the line's end, its words for screen readers in the button */
+/* a currency with an exchange rate (slice 3.3a): "≈" at the line's end, its words for screen readers in the button;
+   the mark itself has empty alt text, so it is not read as "almost equal to" before them (the first line is for
+   browsers without alt text in `content`) */
 .ks-curs-list button.is-converting { display: flex; align-items: baseline; gap: 8px; }
-.ks-curs-list button.is-converting::after { content: "≈"; margin-inline-start: auto; color: var(--k-mute); font-weight: 600; }
+.ks-curs-list button.is-converting::after { content: "≈"; content: "≈" / ""; margin-inline-start: auto; color: var(--k-mute); font-weight: 600; }
 .ks-curs-legend { margin: 8px 0 0; }
 .ks-curs + .ks-step-hint, .ks-curs > .ks-step-hint { padding-top: 8px; }
 
