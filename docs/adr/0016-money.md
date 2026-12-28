@@ -123,11 +123,29 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   `KEEPSAKE_RATES_HOST` is one host name like a shop's (no scheme, port, path or IP address) and is held to the egress
   rules like any other: a copy of the service must be on a public address, so one on the home network is refused.
   The HomersLab manifest names it as its own key, `network.rates_egress` (as push has `push_egress`), never in the
-  shops' list. Nothing reads `convert` yet: the "about" amounts are 3.3's, and so is marking in the currency list which
+  shops' list. Nothing read `convert` in 3.2: the "about" amounts are 3.3's, and so is marking in the currency list which
   currencies convert (slice 3.3a) (3.1 left it to "once rates exist"): marking it before any amount converts on screen would promise
   what nobody sees yet.
 - **Old or no rate.** A rate fetched today: "about EUR 8". An older one: "about EUR 8 (rate of 12 Dec)". None, or
   egress off: the original price only.
+- **As built in 3.3a.** `Wish.approx` (`Approx { amountMinor, currency, rateOf }`) is built in `view.ts` for each
+  reader, in every answer that carries a wish (a guest's page too), by `money/approx.ts`: the reader's currency is
+  their own (`person.currency`), else the household's; for a guest, the link's (`guest_link.currency`, which the guest
+  may change), else the household's. It is absent, not null, without a price, in the reader's own currency, with no
+  reader currency at all, when either currency has no rate, with rates off (rows kept from before are not read), and
+  when the figure rounds to nothing (¥40 in francs). `convert` gives the exact figure; `roughly` rounds it to whole
+  units below 200 (`WHOLE_BELOW`) and to three significant figures from 200 on (CHF 46.25 is "about CHF 46", ₹4,967.53
+  "about ₹4,970"), in integers. `rateOf` is the older rate's bank day when the rate is not fresh (the rule of 3.2),
+  else null. The page writes it after the price, "₹1,299 · about CHF 12" or "about CHF 12 (rate of 12 Dec)", on a
+  giver's line and under the name where the price sits at the side; never in a sum, a rule, a notice or a push.
+  `Household.converts` lists the currencies with a rate (EUR among them, in code order; empty with rates off), and
+  the currency list beside a price marks them "≈", with a line saying what the mark means and the same words for
+  screen readers in each marked button. Someone who has chosen no currency of their own and types a price (not a
+  shop's) in another currency that converts is asked once, under the price: "Is INR your currency? Prices in other
+  currencies can show about what they are in INR, just for you." ("Show me INR" saves it as theirs, `PATCH
+  /api/me/settings`; "No, thanks" does not). Once means once on that device (`localStorage`), answered or passed by
+  with Save: the ledger gives no column for it, and asking again on a new device is harmless. Draw budgets (3.3b)
+  and group gifts (3.3c) get their "about" amounts in their own slices.
 - **Draw budgets** start in the household currency and keep their own afterwards (`budget_currency`, 3.4); each
   participant sees "About EUR 50 (about ¥8,000 for you)".
 - **Group gifts** are in the wish's currency; each share is in it too, with `approx` for the reader. "The gift costs"

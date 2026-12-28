@@ -334,7 +334,10 @@ Amends §3's "household currency, no default" for a wish's price.
   "45 €" does). A target is in its wish's currency and a budget starts in the household currency (below).
 - Each person, and each guest link, has a currency to read in; amounts in another currency show "about EUR 8" from a
   daily rate (all rates against EUR, one request a day), "(rate of 12 Dec)" when older, and the original price alone
-  when there is no rate or egress is off.
+  when there is no rate or egress is off. From 3.3a a wish's price does ("₹1,299 · about CHF 12" under its name),
+  rounded to whole units below 200 and to three significant figures above; the currency list beside a price marks
+  with "≈" the currencies that convert; someone who reads the household's currency and types a price in another that
+  converts is asked once, on that device, whether it is theirs ("Is INR your currency?").
 - Draw budgets start in the household currency and keep theirs when it changes (3.4); group gifts in the wish's currency.
 - Changing the household currency changes only where new prices and draw budgets start (3.4). The admin is asked
   first: "The 37 prices and budgets already here stay in EUR. New prices and draw budgets start in SEK." (the number

@@ -297,6 +297,13 @@ const messages = {
   'price.which': 'Which currency is “{sign}”?',
   'price.whichFirst': 'Say which currency “{sign}” is first.',
   'price.currencyFirst': 'Choose the currency of the price first.',
+  'price.about': 'about {amount}',
+  'price.aboutDated': 'about {amount} (rate of {day})',
+  'price.convertsLegend': 'Marked ≈: others see about what it is in their own currency.',
+  'price.convertsMark': '(others see about what it is in theirs)',
+  'price.offer': 'Is {code} your currency? Prices in other currencies can show about what they are in {code}, just for you.',
+  'price.offerYes': 'Show me {code}',
+  'price.offerNo': 'No, thanks',
   // a draw's budget (draw.tsx), the same way
   'budget.notANumber': 'The budget is a number, like 30 or 30.50.',
   'budget.otherCurrency': 'Budgets here are in {currency}. Type the budget in {currency}.',

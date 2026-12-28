@@ -1877,6 +1877,8 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description The currencies a price can be shown "about" in another currency from (ADR 0016, slice 3.3a): those with an exchange rate kept, EUR among them, in code order; empty with rates off or before the first rates came. The currency list beside a price marks them */
+            converts: string[];
             /** @description The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in; homes first */
             circles: components["schemas"]["Circle"][];
             /** @description Where parcels go (ADR 0018), for each home whose note the caller may read: a grown-up who shares a circle with someone of that home (its own people included); being an admin is not enough; empty for a kid. The only answer that carries a parcel note: never a notice, a push, a feed or a guest answer */
@@ -2098,6 +2100,17 @@ export interface components {
             canApprove: boolean;
             /** @description Only for a giver (not its person, not a kid): absent, not null, for everyone else, whatever the gifts are */
             gift?: components["schemas"]["Gift"];
+            /** @description About what its price is in the reader's currency (ADR 0016, slice 3.3a): a person's own (`Person.currency`), else the household's; a guest's link's, else the household's. Absent, not null, without a price, when the price is already in that currency, when either currency has no exchange rate or rates are off, and when it rounds to nothing. A hint, never a price: nothing stores or decides by it */
+            approx?: components["schemas"]["Approx"];
+        };
+        /** @description An amount converted for its reader with the exchange rates kept (ADR 0016) and rounded as a hint: to whole units below 200, to three significant figures from 200 on */
+        Approx: {
+            /** @description In minor units of `currency`, already rounded */
+            amountMinor: number;
+            /** @description The reader's currency */
+            currency: string;
+            /** @description The European Central Bank's day of the rate when it is not recent ("about CHF 14 (rate of 12 Dec)"); null when it is */
+            rateOf: components["schemas"]["Day"] | null;
         };
         /** @enum {unknown} */
         ClaimState: "claimed" | "bought" | "given";

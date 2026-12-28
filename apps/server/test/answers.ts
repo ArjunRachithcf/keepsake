@@ -237,6 +237,9 @@ export function sinceSnapshot(snapshot: string): string {
     // Slice 3.4: a draw names its budget's currency (after `budgetMinor`), to its members and on a guest's page, francs
     // in `seeded`; `amounts` counts only amounts in the household currency, every one of them in `seeded`.
     if ('budgetMinor' in o && ('kidsDraw' in o || 'openedCount' in o) && !('budgetCurrency' in o)) after(o, 'budgetMinor', 'budgetCurrency', o.budgetMinor === null ? null : 'CHF');
+    // Slice 3.3a: the household's answer lists the currencies with an exchange rate (after `parcels`): none, as no rate
+    // is kept in `seeded`, so no wish has an "about" amount either.
+    if ('addFromLink' in o && 'parcels' in o && !('converts' in o)) o.converts = [];
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

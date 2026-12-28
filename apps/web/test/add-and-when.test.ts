@@ -77,7 +77,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
 const me = { id: 'p_alex', name: 'Alex', role: 'adult', managers: [], signsIn: true };
-const household = { me, people: [me, { ...me, id: 'p_robin', name: 'Robin' }], currency: 'CHF', addFromLink: true, mode: 'standalone', timeZone: 'UTC' } as unknown as Household;
+const household = { me, people: [me, { ...me, id: 'p_robin', name: 'Robin' }], currency: 'CHF', addFromLink: true, mode: 'standalone', timeZone: 'UTC', converts: [] } as unknown as Household;
 const xmas = { id: 'c_xmas', name: 'Christmas', people: ['p_alex'], nextDate: '2026-12-24' } as unknown as Celebration;
 const button = (name: RegExp) => [...document.querySelectorAll('button')].find((b) => name.test(b.getAttribute('aria-label') ?? b.textContent ?? '')) as HTMLButtonElement;
 const field = (label: RegExp) => {

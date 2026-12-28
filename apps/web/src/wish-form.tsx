@@ -77,6 +77,20 @@ export function suggestionAbout(owner: Pick<Person, 'role' | 'managers'> | undef
   return names.length ? t('suggest.aboutKid', { kid, who: d.who, names: eitherOf(names) }) : t('suggest.aboutKidAnyone', { kid });
 }
 
+/** "Is ₹ your currency?" asked once on this device (slice 3.3a): answered, or seen and passed by with Save. */
+const OFFERED = 'ks-own-currency-offered';
+const offeredHere = () => { try { return localStorage.getItem(OFFERED) === '1'; } catch { return false; } };
+const markOffered = () => { try { localStorage.setItem(OFFERED, '1'); } catch { /* private mode: asked again next time */ } };
+
+/**
+ * Whether to offer a typist the currency they just typed a price in as their own (slice 3.3a, ADR 0016): to someone
+ * who has chosen none (they read the household's, or nothing yet), for a price they typed (not the shop's) in another
+ * currency that converts, so the "about" amounts it would give them exist.
+ */
+export function offersOwn(o: { typed: boolean; currency: string | null; mine: string | null; family: string | null; converts: readonly string[] }): boolean {
+  return o.typed && o.currency !== null && o.mine === null && o.currency !== o.family && o.converts.includes(o.currency);
+}
+
 /** Add a wish for `personId` (yourself, a kid you manage, or a suggestion), or change `wish`. Goes in a full Sheet. */
 export function WishForm({ personId, wish, celebrations, initialFor, onDone, answering, used }: {
   personId: string; wish?: Wish; celebrations: Celebration[]; initialFor?: string | null; onDone: () => void;
@@ -88,7 +102,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   /** "Add a wish instead": the new wish answers this question. */
   answering?: string;
 }) {
-  const { household, me, person, who } = useHousehold();
+  const { household, me, person, who, reload } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const id = useId();
@@ -148,6 +162,18 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const resolved = named ? currencyOf(named, box, [household.currency, me.currency]) : box;
   const asking = resolved !== null && typeof resolved === 'object' ? resolved : null;
   const currency = typeof resolved === 'string' ? resolved : box;
+  // "Is ₹ your currency?" (slice 3.3a): once, under the price, while it is typed in another currency than the one read
+  const [offerDone, setOfferDone] = useState(offeredHere);
+  const offer = !offerDone && !asking && offersOwn({ typed: typedPrice !== null && Boolean(named), currency, mine: me.currency ?? null, family: household.currency, converts: household.converts });
+  const answerOffer = async (yes: boolean) => {
+    markOffered(); setOfferDone(true); priceBox.current?.focus();
+    if (!yes || !currency) return;
+    try {
+      await api('/me/settings', { method: 'PATCH', body: { currency } });
+      toast({ text: t('toast.pricesInSaved', { currency }) });
+      void reload().catch(() => undefined);
+    } catch (e) { setError(message(e)); }
+  };
 
   const [allLists, setAllLists] = useState(false);
   // "More lists…" leaves as the rest come in: the focus goes to the first of the lists rather than to the page
@@ -174,6 +200,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     if (typed === undefined) return setError(t('price.notANumber'));
     if (typed && asking) return setError(t('price.whichFirst', { sign: asking.sign }));
     if (typed && !currency) return setError(t('price.currencyFirst'));
+    if (offer) markOffered();
     const priceMinor = typed ? typed.minor : null;
     const fields = {
       name: name.trim(), link: link.trim() || null, quantity, note: note.trim() || null, mostWanted,
@@ -283,8 +310,17 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             </div>
           </div>
         )}
+        {offer && currency && (
+          <div className="ks-which ks-offer">
+            <p className="ks-step-hint" id={`${id}-offer`}>{t('price.offer', { code: currency })}</p>
+            <div className="ks-pick" role="group" aria-labelledby={`${id}-offer`}>
+              <button type="button" onClick={() => void answerOffer(true)}>{t('price.offerYes', { code: currency })}</button>
+              <button type="button" onClick={() => void answerOffer(false)}>{t('price.offerNo')}</button>
+            </div>
+          </div>
+        )}
         {picking && (
-          <CurrencyList id={`${id}-curs`} value={currency} first={[currency, household.currency, me.currency, wish?.priceCurrency]} onClose={() => { setPicking(false); chip.current?.focus(); }}
+          <CurrencyList id={`${id}-curs`} value={currency} first={[currency, household.currency, me.currency, wish?.priceCurrency]} converts={household.converts} onClose={() => { setPicking(false); chip.current?.focus(); }}
             onPick={(c) => { setPicked(c); setPicking(false); if (named?.names) setPrice(withoutMark(price)); setError(null); chip.current?.focus(); }} />
         )}
         <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}

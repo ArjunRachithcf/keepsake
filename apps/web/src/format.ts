@@ -4,7 +4,7 @@
 // the parts are put day, month, year. The few words around them ("on 26 Nov", "14:30 to 19:00") are catalogue
 // messages, never pieces joined here.
 import { BATCH_HOUR, askedOver, currentZone } from '@keepsake/contracts';
-import type { Celebration } from './api';
+import type { Approx, Celebration } from './api';
 import { locale, t } from './i18n';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -391,6 +391,15 @@ export function currencyName(code: string): string {
 
 /** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
 export const shortMoney = (minor: number, currency: string) => money(minor, currency, minor % 10 ** fractionDigits(currency) !== 0);
+
+/**
+ * "about CHF 46", or "about CHF 46 (rate of 12 Dec)" when the rate is not recent: a hint beside a price in another
+ * currency than the reader's (slice 3.3a, ADR 0016), already rounded by the server. Never a price.
+ */
+export function aboutMoney(a: Approx): string {
+  const amount = shortMoney(a.amountMinor, a.currency);
+  return a.rateOf ? t('price.aboutDated', { amount, day: dayMonthShort(a.rateOf) }) : t('price.about', { amount });
+}
 
 /** A price as someone typed it: its minor units, and the currency it names ("€20": EUR), if it names one. */
 export interface TypedPrice {
