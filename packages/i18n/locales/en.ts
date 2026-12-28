@@ -1565,6 +1565,16 @@ const messages = {
   'notice.birthdayJoinedAny': 'It’s a yes: one celebration for both birthdays',
   'notice.targetRaised': 'The target of a group gift for {name} went up',
   'notice.samePerson': '{account} joined with a name like {name}’s: are they the same person?',
+  // slice 4.6a: to a kid's parents, the kid ({kid}) removed a wish ({wish}) from their list; "Any" when the wish is not
+  // named. Its two buttons: put it back on the list, or leave it off ("Fine", which only marks the notice seen)
+  'notice.kidRemoved': '{kid} removed {wish} from their list',
+  'notice.kidRemovedAny': '{kid} removed a wish from their list',
+  'notice.fine': 'Fine',
+  'notice.fineLabel': 'Fine: {wish} stays off {kid}’s list',
+  // slice 4.6a: to someone giving a wish ({wish}) to a kid ({name}), at the morning batch: the kid took it off their list.
+  // The gift is not lost: they still see the wish, to give it anyway or let it go
+  'notice.claimLost': '{name} took {wish} off their list: give it anyway, or let it go',
+  'notice.claimLostAny': '{name} took a wish you are giving off their list',
   // the notices' group on My wishes: {n} how many are new; its button; the earlier ones, read or older than a week
   'notice.new': 'New · {n}',
   'notice.markSeen': 'Mark seen',

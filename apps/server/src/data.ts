@@ -53,6 +53,7 @@ import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from '
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
+import { claimLostTold, kidDidTold } from './notices/kid-did';
 import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
@@ -200,6 +201,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
   // "The same person?" (slice 4.5): the kept person's keepers and the admins, while the account still waits.
   pusher.resolve('same_person', (id) => samePersonAsked(db, id));
+  // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
+  pusher.resolve('kid_did', (id) => kidDidTold(db, id));
+  pusher.resolve('claim_lost', (id) => claimLostTold(db, id));
   /** A change that may draw names, draw them again or clear them: the draw's people (but whoever did it) are told. */
   // The change and its pending row in one transaction: kept or lost together (PR #12 third review, L3).
   const atomically = <T>(f: () => T): T => db.transaction(() => f());
@@ -505,8 +509,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       add: (r: Req, personId: string, i: WishInput) => changed(addWish(db, me(r), personId, i).id),
       // A wish moved out of a draw guest's reach takes their only-made claim along (review L-a).
       edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch); settled(0); },
-      // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away.
-      remove: (r: Req, id: string) => changed(removeWish(db, me(r), id)),
+      // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away. Its
+      // parents are told at the next tick and its givers at the morning batch (slice 4.6a), both rows written with it.
+      remove: (r: Req, id: string) => changed(removeWish(db, me(r), id, (a) => { tellLater('kid_did', a); tellLater('claim_lost', a); })),
       /**
        * "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; and "Bring back" (slice 5.1a): a declined
        * one waits for a yes again. Either may come back as any time (`settled`).

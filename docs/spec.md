@@ -449,6 +449,9 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   keeps a wish listed, but a kid's new picture still sends it back to a parent (ADR 0013), so that part stays open; a
   parent may correct a kid's birthdate; a kid who grows up keeps their own removed wishes for 30 days. The notices
   (parents, givers) come with 4.6 (ADR 0018).
+- Then (4.6a, 2026-12-29): the kid's parents (the admins when none is set) are told at the next tick, each unless
+  they turned their kid notices off, with "Put it back" and "Fine" on the notice; whoever has a gift on it is told at
+  the morning batch, unless it was put back by then.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

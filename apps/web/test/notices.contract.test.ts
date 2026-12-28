@@ -35,7 +35,7 @@ const household = { me: anne, people: [anne, leo], currency: 'CHF', addFromLink:
 const isMe = (id: string | undefined) => id === 'p_anne';
 const xmas = { id: 'c_x', name: 'Christmas' };
 const n = (kind: Notice['kind'], over: Partial<Notice> = {}) =>
-  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, ...over }) as Notice;
+  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: kind === 'kid_did' ? 'removed' : null, ...over }) as Notice;
 
 let root: Root;
 let calls: { url: string; method: string; body: unknown }[];
@@ -159,6 +159,34 @@ describe('following a notice marks it read', () => {
     expect(document.querySelector('a[href="/"]')).toBeNull();
     expect(document.body.textContent).toContain('New · 1');
     expect(document.querySelector('a[href="/wishes/received"]')).not.toBeNull();
+  });
+});
+
+describe('a kid acted alone (slice 4.6a)', () => {
+  const kid = { id: 'p_leo', name: 'Léo' };
+  const kite = { id: 'w_kite', name: 'A dragon kite' };
+  it('to a parent: what the kid removed, on the kid\'s page; to a giver: give it anyway or let it go; a `did` this release does not know says nothing', async () => {
+    expect(noticeText(n('kid_did', { person: kid, wish: kite }), isMe)).toEqual({ text: 'Léo removed A dragon kite from their list', to: '/family/p_leo' });
+    expect(noticeText(n('claim_lost', { person: kid, wish: kite }), isMe)).toEqual({ text: 'Léo took A dragon kite off their list: give it anyway, or let it go', to: '/family/p_leo' });
+    expect(noticeText(n('kid_did', { person: kid, wish: kite, did: 'edited' as unknown as Notice['did'] }), isMe)).toBeNull();
+    await setLocale('fr');
+    expect(noticeText(n('kid_did', { person: kid, wish: kite }), isMe)!.text).toBe('Léo a retiré «\u00a0A dragon kite\u00a0» de sa liste');
+    expect(noticeText(n('claim_lost', { person: kid, wish: kite }), isMe)!.text).toBe('Léo a retiré «\u00a0A dragon kite\u00a0» de sa liste\u00a0: offrez-le quand même, ou laissez tomber');
+  });
+  it('"Put it back" lists it again and marks the notice seen; "Fine" only marks it seen', async () => {
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_kite', person: kid, wish: kite }), n('kid_did', { id: 'n_ball', person: kid, wish: { id: 'w_ball', name: 'A ball' } })], unread: 2 };
+    answers['/wishes/w_kite/restore'] = { id: 'w_kite', state: 'listed' };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    await act(async () => button('Put it back: A dragon kite, on Léo’s list').click());
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body])).toEqual([['/api/wishes/w_kite/restore', undefined], ['/api/notices/read', { id: 'n_kite' }]]);
+    expect(currentToast()?.text).toBe('A dragon kite is back on Léo’s list.');
+    await act(async () => button('Fine: A ball stays off Léo’s list').click());
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/wishes/w_kite/restore', '/api/notices/read', '/api/notices/read']);
+    expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ id: 'n_ball' });
   });
 });
 

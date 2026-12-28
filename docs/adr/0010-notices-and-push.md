@@ -129,3 +129,9 @@ in the app (`notify.tsx`).
 session (at most once an hour), for the admins' Family settings; sessions still decide who is pushed there, since one
 idle for 7 days ends, and its device's subscription with it, long before the mark is 30 days old. Under HomersLab
 nothing changes.
+
+**Amended** (2026-12-29, slice 4.6a, ADR 0018): two more things a person may know make a notice. `kid_did`: a kid of
+theirs did something alone (first, removed a wish), to the kid's parents (the admins when none is set) whose
+`kid_notices` is on, at the next tick, which tells nothing of a gift since it goes alike whether or not anyone gives the
+wish. `claim_lost`: a wish they have a gift on left its kid's list, to its givers, a batch kind (`BATCH_KINDS`), never
+at the next tick, so the kid who removed it cannot see whose phone lights up.

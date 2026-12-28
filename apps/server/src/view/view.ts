@@ -38,6 +38,7 @@ import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { auditRow, kidDid, removalOf } from '../notices/kid-did';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -693,7 +694,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   // news, not "New" for weeks. The week is the viewer's own (ADR 0017): what they read, never a rule.
   const oldest = addDays(myDay, -NEW_DAYS);
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -784,6 +785,26 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const a = getPerson(db, n.subjectId);
         const kept = a?.joinCandidateOf ? people().get(a.joinCandidateOf) : undefined;
         return a && kept && answersSame(db, viewer, kept) && a.id !== viewer.id ? [{ ...base, person: ref(kept.id), by: { id: a.id, name: nameOf(a) } }] : [];
+      }
+      // A kid did something alone (slice 4.6a, ADR 0018), told to their parents: what, by its audit row. A wish they
+      // removed, while that removal holds and the viewer still lists it under "Removed by" (`removedFor`: they keep the
+      // kid); put back by another parent, or gone, it points at nothing and is dropped. A `did` of a later slice's is
+      // added here with its own rule.
+      case 'kid_did': {
+        const a = auditRow(db, n.subjectId);
+        if (!a || kidDid(a) !== 'removed') return [];
+        const w = removalOf(db, a);
+        const kid = w ? people().get(w.personId) : undefined;
+        if (!w || !kid || !removedFor(db, viewer, kid.id, instant).some((x) => x.id === w.id)) return [];
+        return [{ ...base, did: 'removed' as const, person: ref(kid.id), wish: { id: w.id, name: w.name } }];
+      }
+      // A wish the viewer has a gift on left its kid's list (slice 4.6a), told at the morning batch: while that removal
+      // holds and they still see it as a wish (`sees`: their gift on it, never sealed), so they can give it or let it go.
+      case 'claim_lost': {
+        const a = auditRow(db, n.subjectId);
+        const w = a && removalOf(db, a);
+        if (!w || !sees(w)) return [];
+        return [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name } }];
       }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {

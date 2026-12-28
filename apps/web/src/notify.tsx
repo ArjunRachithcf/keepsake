@@ -2,7 +2,7 @@
 // writing a thank-you. A push itself says only "Something new in Keepsake" (public/sw.js); what it was about is read
 // here, through the API, as the person.
 import { useCallback, useEffect, useId, useState } from 'react';
-import { api, message, type Celebration, type Notice as NoticeT, type Notices, type PushInfo, type Reminder, type Thanks } from './api';
+import { api, message, type Celebration, type Notice as NoticeT, type Notices, type PushInfo, type Reminder, type Thanks, type Wish } from './api';
 import { batchAt, batchDaily, batchOverdue, dateTime, day, inDays, longDay, myToday } from './format';
 import { AddToCalendar } from './calendar';
 import { toast } from './toast';
@@ -17,6 +17,8 @@ import { rich, t, useLocale } from './i18n';
 /** A kind this release does not know yet renders nothing (slice 0.8): a newer server may send one to a shell the service
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
 const unknownKind = (_kind: never): null => null;
+/** The same for what a kid did (`kid_did`, slice 4.6a): later releases name more things a kid does alone. */
+const unknownDid = (_did: never): null => null;
 
 /** Where a notice about one's own sign-in leads: the account sheet (passkeys, signing out), not a page. */
 export const ACCOUNT = '#account';
@@ -91,6 +93,16 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
     // slice 4.5: someone signed up with a kept person's name; the kept person's page asks whether they are the same
     case 'same_person': return { text: t('notice.samePerson', { account: n.by?.name ?? t('person.someone'), name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 4.6a: to a kid's parents, what the kid did alone (on the kid's page, under "Removed by", it can be put back)
+    case 'kid_did': {
+      switch (n.did) {
+        case 'removed': return { text: n.wish ? t('notice.kidRemoved', { kid: someone(n.person), wish: n.wish.name }) : t('notice.kidRemovedAny', { kid: someone(n.person) }), to: toPerson(n.person) };
+        case null: return null;
+        default: return unknownDid(n.did);
+      }
+    }
+    // slice 4.6a: a wish the reader is giving left its kid's list; the kid's page still shows it to them, to give or let go
+    case 'claim_lost': return { text: n.wish ? t('notice.claimLost', { name: someone(n.person), wish: n.wish.name }) : t('notice.claimLostAny', { name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
   }
 }
@@ -134,6 +146,8 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
         };
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
+        // A wish your kid removed (slice 4.6a), while the notice is new: put it back, or leave it off ("Fine" marks it seen).
+        const removed = n.kind === 'kid_did' && n.did === 'removed' && n.wish && n.person && !n.read ? { wish: n.wish, kid: n.person } : null;
         const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />
           : n.person ? <Avatar id={n.person.id} name={n.person.name} /> : <Icon name="bell" className="icon icon-md" />}</span>;
         const text = <span className="row-main"><span className="row-title wrap">{said.text}</span><span className="row-sub">{day(n.on)}</span></span>;
@@ -147,6 +161,27 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
                   : api('/me/reset/confirm', { method: 'POST' })).catch(() => undefined).then(load)}>
                   {t(n.kind === 'reset_asked' ? 'notice.callOff' : 'notice.wasMe')}
                 </button>
+              </span>
+            </li>
+          );
+        }
+        if (removed) {
+          // seen once it is back: a refusal (a full list) leaves the notice new, and the kid's page can still put it back
+          const putBack = async () => {
+            try {
+              const back = await api<Wish>(`/wishes/${removed.wish.id}/restore`, { method: 'POST' });
+              follow();
+              // one removed while it waited comes back waiting for the reader's yes, as on the kid's page
+              toast({ text: t(back.state === 'awaiting_parent' ? 'removed.backWaitingToast' : 'removed.backToast', { wish: removed.wish.name, name: removed.kid.name }) });
+            } catch (e) { toast({ text: message(e) }); }
+            await load();
+          };
+          return (
+            <li key={n.id} className="row" data-row={n.id}>
+              {lead}{text}
+              <span className="row-trail">
+                <button type="button" className="btn btn-sm" aria-label={t('removed.putBackLabel', { wish: removed.wish.name, name: removed.kid.name })} onClick={() => void putBack()}>{t('removed.putBack')}</button>
+                <button type="button" className="btn btn-sm btn-plain" aria-label={t('notice.fineLabel', { wish: removed.wish.name, kid: removed.kid.name })} onClick={() => { follow(); void load(); }}>{t('notice.fine')}</button>
               </span>
             </li>
           );

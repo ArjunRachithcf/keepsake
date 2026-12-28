@@ -416,7 +416,8 @@ export const AUDIT_ACTIONS = [
   'sessions_ended',
   // A guest link kept longer by whoever may make it, and a guest's ask for that (ADR 0009, 2026-12-25).
   'link_kept', 'link_asked',
-  // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): 4.6a's `kid_did` notice points at the first.
+  // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): `kid_did` and `claim_lost` (slice 4.6a) point
+  // at the first.
   'wish_kid_removed', 'wish_put_back',
   // A suggestion or a kid's waiting wish said no to, and one brought back (slice 5.1a): 4.6b's `kid_did` points at the first.
   'wish_said_no', 'wish_brought_back',
@@ -777,9 +778,12 @@ export const idea = sqliteTable('idea', {
  * sharers, at the batch: Q3). `day_asked` and `day_set`: which day to celebrate on, and the day chosen (days.ts).
  * `link_asked`: a guest asked for a new link (to whoever made it). `birthday_asked`, `birthday_joined`: someone born on
  * the same day would like one celebration, and the yes to it (birthdays.ts). `same_person`: a new account's name matched
- * a kept person's, "the same person?", to their keepers and the admins (slice 4.5, household/kept.ts).
+ * a kept person's, "the same person?", to their keepers and the admins (slice 4.5, household/kept.ts). `kid_did`
+ * (slice 4.6a, ADR 0018): a kid did something alone that their parents are told of (its subject is the audit row; first
+ * a removed wish), at the next tick; `claim_lost` (slice 4.6a): a wish the reader has a gift on left its kid's list, at
+ * the morning batch.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

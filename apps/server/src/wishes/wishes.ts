@@ -10,7 +10,8 @@
 // - A kid's removal of their own wish keeps it, and its claims, as state 'removed' (slice 1.13, ADR 0018): gone for the
 //   kid and every non-giver at once, the same whether or not anyone claimed it; whoever has a gift on it keeps seeing
 //   it as it read before ("a promise never vanishes"); their keepers see it under "Removed by {kid}" and may put it
-//   back. Anyone else's removal deletes, as before.
+//   back. The kid's parents are told at the next tick, its givers at the morning batch (slice 4.6a, notices/kid-did.ts).
+//   Anyone else's removal deletes, as before.
 // - A no to a suggestion or a kid's waiting wish keeps it, as state 'declined' (slice 5.1a, ADR 0019): gone at once
 //   for everyone, its suggester included; whoever could have said yes or no to it sees it under "Said no" for 30 days
 //   (`declinedFor`) and may bring it back (`restoreWish`), which is also the Undo of the toast.
@@ -278,8 +279,10 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
  * waiting wish is kept too: a kid's new picture sends a listed wish back to a parent (ADR 0013), so deleting waiting
  * ones would get round "Put it back". At most `MAX_REMOVED_SHOWN` with no gift on them are kept per person (the oldest
  * go), so adding and removing in a loop leaves no more than a keeper's page lists. Anyone else's removal deletes it.
+ * `told`: called with a kid's removal's audit row inside its transaction, for the notices that point at it (slice 4.6a:
+ * `kid_did` to the parents, `claim_lost` to its givers), handed over whether or not anyone has a gift on it.
  */
-export function removeWish(db: Db, me: Person, id: string): void {
+export function removeWish(db: Db, me: Person, id: string, told: (auditId: string) => void = () => undefined): void {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_remove_not_yours');
   if (me.role === 'kid' && me.id === w.personId && (w.state === 'listed' || w.state === 'awaiting_parent')) {
@@ -287,8 +290,10 @@ export function removeWish(db: Db, me: Person, id: string): void {
     db.transaction((tx0) => {
       const tx = asDb(tx0);
       tx.update(t.wish).set({ state: 'removed', removedAt: now, removedBy: me.id, removedFrom, updatedAt: now }).where(eq(t.wish.id, id)).run();
-      tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_kid_removed', subjectId: id }).run();
+      const auditId = ulid();
+      tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_kid_removed', subjectId: id }).run();
       keepRemovedWithin(tx, w.personId);
+      told(auditId);
     });
     return;
   }
