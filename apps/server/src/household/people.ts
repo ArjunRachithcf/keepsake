@@ -10,6 +10,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import type { Identity, Role } from '../identity';
 import { isCurrency } from '../money/currencies';
+import { joinAutoCircles, noKidStewards } from './circles';
 
 export type Person = typeof t.person.$inferSelect;
 
@@ -71,7 +72,11 @@ export interface PersonInput { name: string; role: Role }
 export function addPerson(db: Db, i: PersonInput): Person {
   const at = new Date().toISOString();
   const p = { id: ulid(), name: i.name.trim(), role: i.role, createdAt: at, adminSince: i.role === 'admin' ? at : null };
-  db.insert(t.person).values(p).run();
+  db.transaction((tx) => {
+    tx.insert(t.person).values(p).run();
+    // New people join the circles that take them (ADR 0018): on the day circles ship, the one holding everyone.
+    joinAutoCircles(asDb(tx), p.id);
+  });
   return getPerson(db, p.id)!;
 }
 
@@ -103,6 +108,8 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
     // Someone who stops being a kid has no managers; a kid manages nobody.
     if (role !== 'kid') tx.delete(t.manager).where(eq(t.manager.kidId, id)).run();
     if (role === 'kid') tx.delete(t.manager).where(eq(t.manager.managerId, id)).run();
+    // A circle's stewards are grown-ups (ADR 0018).
+    if (role === 'kid') noKidStewards(asDb(tx), id);
     if (role !== 'kid' && p.role === 'kid') settleKidWishes(asDb(tx), id);
     // An admin who stops being one takes their unused invites along (Philobiblos ADR 0010): otherwise they could still
     // put a passkey on someone else's account with one.
@@ -201,7 +208,10 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
   if (!existing) {
     // A name nobody gave is empty: it reads "Someone" in each reader's language (view.ts, words.ts; ADR 0015).
     const p = { id: ulid(), externalId: id.externalId, name: id.name ?? '', role: id.role, createdAt: now.toISOString(), lastSeenAt: now.toISOString(), adminSince: id.role === 'admin' ? now.toISOString() : null };
-    db.insert(t.person).values(p).run();
+    db.transaction((tx) => {
+      tx.insert(t.person).values(p).run();
+      joinAutoCircles(asDb(tx), p.id);
+    });
     return getPerson(db, p.id)!;
   }
   // A request through the edge is the only sign Keepsake has that someone is still in the household (Gate surprise L5).

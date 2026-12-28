@@ -6,6 +6,7 @@ import type { Db } from '../db/open';
 import { asDb } from '../db/open';
 import * as t from '../db/schema';
 import { getPerson, mustGetPerson, setupNeeded, wasAdmin, type Person } from '../household/people';
+import { joinAutoCircles } from '../household/circles';
 import { openRecovery, removeSetupLink, spendInvites, useInvite, type Invite } from './invites';
 import type { Config } from '../config';
 import { Refused } from '../errors';
@@ -54,6 +55,7 @@ export function enrol(db: Db, cfg: Pick<Config, 'dataDir' | 'keysDir'>, o: { inv
         if (!o.newPersonId) return;
         personId = o.newPersonId;
         tx.insert(t.person).values({ id: personId, name: name ?? 'Admin', role: 'admin', createdAt: now, adminSince: now }).run();
+        joinAutoCircles(asDb(tx), personId);
         tx.insert(t.audit).values({ id: ulid(), at: now, actorId: personId, action: 'person_created', subjectId: personId }).run();
       } else {
         personId = invite.personId;

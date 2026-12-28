@@ -497,11 +497,15 @@ function rebuildSql(db: Database.Database, table: string): string[] {
     `ALTER TABLE \`__new_${table}\` RENAME TO \`${table}\`;`, 'PRAGMA foreign_keys=ON;', ...indexes];
 }
 
-/** Every row of every table, in a fixed order (the database's content, whatever its row ids). */
+/**
+ * Every row of every table, in a fixed order (the database's content, whatever its row ids); the columns in `leaveOut`
+ * left out, and a whole table for `['*']`.
+ */
 function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}): Record<string, string[]> {
   const tables = db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%' order by name").all() as { name: string }[];
   const out: Record<string, string[]> = {};
   for (const { name } of tables) {
+    if (leaveOut[name]?.includes('*')) continue;
     const rows = (db.prepare(`select * from "${name}"`).all() as Record<string, unknown>[]).map((r) => {
       for (const c of leaveOut[name] ?? []) delete r[c];
       return JSON.stringify(r, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v));
@@ -517,10 +521,11 @@ function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}
  */
 const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
 /**
- * Columns that migrations after 0017 add, empty on every row they find, and those later ones fill: left out when 0016,
- * 0017 and 0018 are compared.
+ * Columns that migrations after 0017 add, empty on every row they find, and those later ones fill, and the tables
+ * circles (0020) adds and fills (its own test: test/circles.contract.test.ts): left out when 0016, 0017 and 0018 are
+ * compared.
  */
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!] };
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!], circle: ['*'], circle_member: ['*'] };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
@@ -582,6 +587,10 @@ function seedChildren(c: Database.Database) {
   c.prepare("insert into day_plan (id, celebration_id, for_date, was, asked_by, created_at) values ('pl1','c1','2026-12-24','2026-12-24','p2',?)").run(at);
   c.prepare("insert into day_option (id, plan_id, date) values ('o1','pl1','2026-12-23')").run();
   c.prepare("insert into day_answer (option_id, person_id, answer) values ('o1','p2','yes')").run();
+  // In a circle (circles, 0020), where the database has them: a link to person, kept by a rebuild.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'circle_member'").get() as { n: number }).n) {
+    c.prepare("insert into circle_member (circle_id, person_id, steward) values ('family','p1',1),('family','k1',0)").run();
+  }
 }
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
@@ -608,6 +617,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0017_enum_rebuild': { sha256: 'ce71b8440bef26b637649c9f551b279d181f32d54bfc53993f6d9ee893ee85da', when: 1798227047497 },
   '0018_kid_removal': { sha256: 'bb08c4f8530909d24944d43b64a00c5da8f84ccb4b122782e4f62f88ab0cbfdd', when: 1798273188659 },
   '0019_opened_week': { sha256: '1c53fc916f22b90e2aef651aa8236af385474839cd0724548066561113e1c529', when: 1798339878923 },
+  '0020_circles': { sha256: '4c14734293e44f007ed2d0eefcf7590cee579d1a1265c92e1e737764fe94c1c6', when: 1798431081015 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

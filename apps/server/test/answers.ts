@@ -78,11 +78,15 @@ export function copyRows(from: Db, to: Database.Database, dir: string): void {
   to.pragma('foreign_keys = ON');
 }
 
-/** Every row of every table (the columns in `leaveOut` left out: the ones a migration adds), in a fixed order. */
+/**
+ * Every row of every table (the columns in `leaveOut` left out: the ones a migration adds; `['*']` leaves out a whole
+ * table a migration adds), in a fixed order.
+ */
 export function everyRow(db: Database.Database, leaveOut: Record<string, string[]> = {}): Record<string, string[]> {
   const tables = db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%' order by name").all() as { name: string }[];
   const out: Record<string, string[]> = {};
   for (const { name } of tables) {
+    if (leaveOut[name]?.includes('*')) continue;
     const rows = (db.prepare(`select * from "${name}"`).all() as Record<string, unknown>[]).map((r) => {
       for (const c of leaveOut[name] ?? []) delete r[c];
       return JSON.stringify(r, (_k, v: unknown) => (Buffer.isBuffer(v) ? v.toString('hex') : v));
@@ -93,6 +97,16 @@ export function everyRow(db: Database.Database, leaveOut: Record<string, string[
 }
 
 export const PEOPLE = ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone'];
+
+/** The tables and columns of the migrations after 0017, left out when a release before them is compared with now. */
+export const SINCE_0017: Record<string, string[]> = {
+  // kid_removal (0018)
+  wish: ['removed_at', 'removed_by', 'removed_from'],
+  // opened_week (0019)
+  person: ['seen_week_before'],
+  // circles (0020): the circle holding everyone, and everyone in it (test/circles.contract.test.ts)
+  circle: ['*'], circle_member: ['*'],
+};
 
 /** Every answer a GET gives each seeded person and Sam's guest (pictures left out: they hold no amount or state). */
 export async function answers(db: Db): Promise<Record<string, unknown>> {

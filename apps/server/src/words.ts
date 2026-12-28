@@ -1,7 +1,8 @@
 // The few words the server itself writes (ADR 0015, slice 0.5), in each of the five languages: a birthday's name while
-// Keepsake names it, "Gift day" in the calendar feed, and "Someone" for a person the edge gave no name. Everything else
-// a person reads is the page's, from its catalogue (refusals go as codes: errors.ts). Data stays in English codes; what
-// people type is never translated.
+// Keepsake names it, "Gift day" in the calendar feed, "Someone" for a person the edge gave no name, and "Family" for the
+// circle holding everyone until an admin names it (ADR 0018, slice 4.1a). Everything else a person reads is the page's,
+// from its catalogue (refusals go as codes: errors.ts). Data stays in English codes; what people type is never
+// translated.
 //
 // A name is never inflected (docs/i18n.md): French elides "de" before a vowel ("d'Anne"), the only filter there is (before a vowel or an h);
 // German, Hindi and Malayalam keep the name plain ("Geburtstag von Anne", "Anne का जन्मदिन", "പിറന്നാൾ: Anne"). None of
@@ -30,14 +31,16 @@ interface Words {
   giftDay: string;
   /** A person nobody named. */
   someone: string;
+  /** The circle holding everyone, as the migration made it, until an admin names it (ADR 0018). */
+  family: string;
 }
 
 export const WORDS: Record<Language, Words> = {
-  en: { birthday: (n) => `${n}’s birthday`, sharedBirthday: 'Our shared birthday', giftDay: 'Gift day', someone: 'Someone' },
-  fr: { birthday: (n) => `L’anniversaire ${deFr(n)}`, sharedBirthday: 'Notre anniversaire commun', giftDay: 'Cadeau à offrir', someone: 'Quelqu’un' },
-  de: { birthday: (n) => `Geburtstag von ${n}`, sharedBirthday: 'Unser gemeinsamer Geburtstag', giftDay: 'Geschenktag', someone: 'Jemand' },
-  hi: { birthday: (n) => `${n} का जन्मदिन`, sharedBirthday: 'हमारा साझा जन्मदिन', giftDay: 'उपहार का दिन', someone: 'कोई' },
-  ml: { birthday: (n) => `പിറന്നാൾ: ${n}`, sharedBirthday: 'നമ്മുടെ പിറന്നാൾ', giftDay: 'സമ്മാനം നൽകുന്ന ദിവസം', someone: 'ഒരാൾ' },
+  en: { birthday: (n) => `${n}’s birthday`, sharedBirthday: 'Our shared birthday', giftDay: 'Gift day', someone: 'Someone', family: 'Family' },
+  fr: { birthday: (n) => `L’anniversaire ${deFr(n)}`, sharedBirthday: 'Notre anniversaire commun', giftDay: 'Cadeau à offrir', someone: 'Quelqu’un', family: 'Famille' },
+  de: { birthday: (n) => `Geburtstag von ${n}`, sharedBirthday: 'Unser gemeinsamer Geburtstag', giftDay: 'Geschenktag', someone: 'Jemand', family: 'Familie' },
+  hi: { birthday: (n) => `${n} का जन्मदिन`, sharedBirthday: 'हमारा साझा जन्मदिन', giftDay: 'उपहार का दिन', someone: 'कोई', family: 'परिवार' },
+  ml: { birthday: (n) => `പിറന്നാൾ: ${n}`, sharedBirthday: 'നമ്മുടെ പിറന്നാൾ', giftDay: 'സമ്മാനം നൽകുന്ന ദിവസം', someone: 'ഒരാൾ', family: 'കുടുംബം' },
 };
 
 /** The 60 characters a celebration's name has; one person's name is cut at 40 first, as Keepsake always did. */

@@ -67,6 +67,46 @@ export const manager = sqliteTable('manager', {
   managerId: text('manager_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.kidId, t.managerId] }), check('manager_not_self', sql`${t.kidId} <> ${t.managerId}`)]);
 
+/** A home (where some of the family live, with a place and where parcels go) or a group of kin (ADR 0018, Model R). */
+export const CIRCLE_KINDS = ['home', 'kin'] as const;
+export type CircleKind = (typeof CIRCLE_KINDS)[number];
+/** The circle the `circles` migration made, holding everyone, with new people joining it (ADR 0018). */
+export const FAMILY_CIRCLE = 'family';
+
+/**
+ * A named circle of people (ADR 0018, slice 4.1): you see a person if you share a circle with them
+ * (household/circles.ts). Admins make and change circles; a circle's stewards change its members. An empty name is
+ * read as "Family" in each reader's language (words.ts): the name the migration gives the circle holding everyone.
+ */
+export const circle = sqliteTable('circle', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: CIRCLE_KINDS }).notNull(),
+  /** New people join it when they arrive (an admin's choice; on for the circle the migration made). */
+  autoJoin: integer('auto_join').notNull().default(0),
+  /** A home's place, read as where its people live ("Lives in"); null for kin, or not said. */
+  place: text('place'),
+  /**
+   * A home's "Where parcels go" (free text): for grown-ups who share a circle with someone of the home only; never
+   * seeded, logged, in a notice, a push, a feed or a guest answer (ADR 0018, docs/security.md).
+   */
+  parcelNote: text('parcel_note'),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  check('circle_kind', sql.raw(`kind IN (${quoted(CIRCLE_KINDS)})`)),
+  check('circle_home_only', sql`${t.kind} = 'home' OR (${t.place} IS NULL AND ${t.parcelNote} IS NULL)`),
+]);
+
+/**
+ * Who is in a circle, and who keeps it (`steward`: a grown-up who may change its members). A person is in at most one
+ * home: checked in code (household/circles.ts), as the rule spans rows.
+ */
+export const circleMember = sqliteTable('circle_member', {
+  circleId: text('circle_id').notNull().references(() => circle.id, { onDelete: 'cascade' }),
+  personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  steward: integer('steward').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.circleId, t.personId] }), index('circle_member_person').on(t.personId)]);
+
 /**
  * Household settings that are not security settings (those come from the environment only, spec §10). Keys:
  * `currency` (ISO 4217, people.ts), `place_name` (the name the admin types for the household's place, "15:30 in
@@ -336,6 +376,8 @@ export const AUDIT_ACTIONS = [
   'wish_kid_removed', 'wish_put_back',
   // An admin changed a kid's parents, or a grown-up added a child with other parents (slice 1.4): `parent_made` points at it.
   'managers_changed',
+  // Circles decide who sees whom (ADR 0018, slice 4.1a): every change to one, and to who is in it, is kept.
+  'circle_created', 'circle_changed', 'circle_removed', 'circle_members_set',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

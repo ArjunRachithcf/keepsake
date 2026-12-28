@@ -72,6 +72,8 @@ describe('the first admin', () => {
     expect(res.cookies.find((c) => c.name === '__Host-keepsake_session')).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict', path: '/' });
     expect(existsSync(file)).toBe(false);
     expect((await app.inject({ url: '/api/household', headers: { cookie: cookieOf(res) } })).json().me.role).toBe('admin');
+    // The first admin joins the circle that takes new people, as everyone after them (ADR 0018, slice 4.1a).
+    expect(db.select({ circleId: t.circleMember.circleId, steward: t.circleMember.steward }).from(t.circleMember).all()).toEqual([{ circleId: t.FAMILY_CIRCLE, steward: 0 }]);
     expect((await post('/api/auth/enrol/options', { token, name: 'Mallory' })).statusCode).toBe(401);
     expect(ensureSetupLink(db, cfg)).toBeNull();
   });

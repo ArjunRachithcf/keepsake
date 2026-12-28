@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { answers, copyRows, everyRow, folder, PEOPLE, seeded, sinceSnapshot } from './answers';
+import { answers, copyRows, everyRow, folder, PEOPLE, seeded, SINCE_0017, sinceSnapshot } from './answers';
 
 /** The last migration before `enum_rebuild`. */
 const BEFORE = 16;
@@ -41,9 +41,9 @@ describe('enum_rebuild', () => {
   it('keeps every row and every answer of the release before, and makes every question anonymous', async () => {
     const { db, before, done } = migrated();
     try {
-      // question.kind is 0017's; wish.removed_at, removed_by and removed_from come with kid_removal (0018), and
-      // person.seen_week_before with opened_week (0019), empty on every row.
-      expect(everyRow(db.$client, { question: ['kind'], wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before'] })).toEqual(before);
+      // question.kind is 0017's; wish.removed_at, removed_by and removed_from come with kid_removal (0018),
+      // person.seen_week_before with opened_week (0019), empty on every row, and the circle tables with circles (0020).
+      expect(everyRow(db.$client, { question: ['kind'], ...SINCE_0017 })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       expect(new Set(db.select({ kind: t.question.kind }).from(t.question).all().map((q) => q.kind))).toEqual(new Set(['anonymous']));
       expect(JSON.stringify(await answers(db), null, 1)).toBe(SNAPSHOT);
