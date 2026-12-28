@@ -31,7 +31,7 @@ import { addDays, daysBetween, nextDay, occurrence, today } from '../celebration
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
-import { circleName, circlesOf, circlesSeenBy, coCelebrant, livesIn, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
+import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
@@ -234,6 +234,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** The circles the viewer may read (ADR 0018, slice 4.1c): all for an admin, else the ones they are in. */
   const circlesSeen = lazy(() => circlesSeenBy(db, viewer));
   const circleIdsSeen = lazy(() => new Set(circlesSeen().map((c) => c.id)));
+  /** Each person's circles, every circle in its order, read once for all the people an answer lists. */
+  const circlesByPerson = lazy(() => {
+    const all = allCircles(db);
+    const m = new Map<string, Circle[]>();
+    const of = new Map<string, Set<string>>();
+    for (const r of db.select().from(t.circleMember).all()) of.set(r.personId, (of.get(r.personId) ?? new Set()).add(r.circleId));
+    for (const [personId, ids] of of) m.set(personId, all.filter((c) => ids.has(c.id)));
+    return m;
+  });
   /** A circle as the viewer reads it: its people they see (all of it, as they are in it, unless an admin), never its parcel note. */
   const circle = (c: Circle): api.Circle => ({
     id: c.id, name: circleName(c, lang), kind: c.kind, autoJoin: c.autoJoin === 1, place: c.place,
@@ -243,8 +252,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const person = (p: Person): api.Person => ({
     id: p.id, name: nameOf(p), role: p.role,
     // Their circles the viewer may read, and where they live, from their home's place (slice 4.1c).
-    circles: circlesOf(db, p.id).filter((c) => circleIdsSeen().has(c.id)).map((c) => c.id),
-    livesIn: livesIn(db, p.id),
+    circles: (circlesByPerson().get(p.id) ?? []).filter((c) => circleIdsSeen().has(c.id)).map((c) => c.id),
+    livesIn: (circlesByPerson().get(p.id) ?? []).find((c) => c.kind === 'home')?.place ?? null,
     managers: p.role === 'kid' ? managersOf(db, p.id).filter(seesPerson) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
