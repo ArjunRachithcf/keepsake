@@ -512,7 +512,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, ...namingOf(c), date: c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place,
+      id: c.id, ...namingOf(c), date: c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
       poster: c.poster, recurrence: c.recurrence,
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
       sameDay: sameDay(db, viewer, c).filter(seenTogether).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId),

@@ -2,7 +2,7 @@
 // birthday's own person is not to know is never sent to them (the server's celebrations/days.ts); nothing here hides it.
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type DayPlan, type DaySlot } from './api';
-import { addDays, clockDiffers, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, placeName, shortWeekday, slotTime, houseToday, weekHeads } from './format';
+import { addDays, clockDiffers, clockOf, dayMonthShort, daysText, listOf, longDay, longWeekday, monthDays, monthName, shortWeekday, slotTime, houseToday, timeZone, weekHeads, type Clock } from './format';
 import { useHousehold } from './household';
 import { rich, t, type MessageKey } from './i18n';
 import { Icon } from './icons';
@@ -27,10 +27,13 @@ const PARTS = [
 ] as const satisfies readonly { label: MessageKey; from: string; to: string }[];
 type Part = (typeof PARTS)[number]['label'] | 'days.allDay' | 'days.ownTime';
 const partOf = (t: Time): Part => (t.from === null ? 'days.allDay' : PARTS.find((p) => p.from === t.from && p.to === t.to)?.label ?? 'days.ownTime');
-/** "Afternoon, 15:00 to 18:00"; given the day, both clocks where this device's reads another time (ADR 0017). */
-const timeText = (time: Time, date?: string) => {
+/**
+ * "Afternoon, 15:00 to 18:00", on the celebration's clock (`c`, slice 3.8); given the day, both clocks where this
+ * device's reads another time (ADR 0017).
+ */
+const timeText = (time: Time, date: string | undefined, c: Clock) => {
   const p = partOf(time);
-  return p === 'days.allDay' ? t(p) : p === 'days.ownTime' ? slotTime(time, date) : t('days.partTime', { part: t(p), time: slotTime(time, date) });
+  return p === 'days.allDay' ? t(p) : p === 'days.ownTime' ? slotTime(time, date, c) : t('days.partTime', { part: t(p), time: slotTime(time, date, c) });
 };
 /** A sentence that starts with a name or a day, given its first capital (a script without capitals keeps its letter). */
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -132,7 +135,7 @@ function Chosen({ c, p, onChange }: { c: Celebration; p: DayPlan; onChange: () =
     <section className="ks-days-set" aria-label={t('days.setLabel')}>
       <div className={`ks-days-tiles${moved ? '' : ' is-one'}`}>
         {moved && <div><span>{t(c.birthdays.length ? 'days.bornOn' : 'days.ownDay')}</span><b>{dayMonthShort(c.ownDate)}</b><span>{age ? t('days.turns', { weekday: longWeekday(c.ownDate), age }) : longWeekday(c.ownDate)}</span></div>}
-        <div className="is-set"><span>{counts ? t('days.celebrating') : t('days.chose', { names: theirs.names, n: theirs.n })}</span><b>{dayMonthShort(s.date)}</b><span>{s.from ? t('days.weekdayTime', { weekday: shortWeekday(s.date), time: slotTime(s, s.date) }) : t('days.weekdayAllDay', { weekday: shortWeekday(s.date) })}</span></div>
+        <div className="is-set"><span>{counts ? t('days.celebrating') : t('days.chose', { names: theirs.names, n: theirs.n })}</span><b>{dayMonthShort(s.date)}</b><span>{s.from ? t('days.weekdayTime', { weekday: shortWeekday(s.date), time: slotTime(s, s.date, clockOf(c)) }) : t('days.weekdayAllDay', { weekday: shortWeekday(s.date) })}</span></div>
       </div>
       {hint && <p className="ks-step-hint">{hint}</p>}
       {p.canManage && !p.open && <button type="button" className="ks-days-change" onClick={onChange}>{t('days.change')}</button>}
@@ -211,12 +214,12 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
         <h3 className="ks-step-title">{t('days.fromWhen')}</h3>
         {many ? <div className="ks-step-row is-switch"><Switch label={t('days.sameTime')} hint={same ? t('days.daysList', { days: daysText(picks) }) : t('days.tapDay')} checked={same} onChange={(v) => { setSame(v); setEditing(null); setError(null); }} /></div>
           : <p className="ks-step-sub">{dayOf(picks[0]!)}</p>}
-        {same || !many ? <TimePick value={all} onChange={(v) => { setAll(v); setError(null); }} /> : picks.map((d) => (
+        {same || !many ? <TimePick clock={clockOf(c)} value={all} onChange={(v) => { setAll(v); setError(null); }} /> : picks.map((d) => (
           <div key={d} className="ks-days-time">
             <button type="button" className="ks-step-row" aria-expanded={editing === d} onClick={() => setEditing(editing === d ? null : d)}>
-              <span className="ks-step-main"><b>{dayOf(d)}</b><span>{timeText(timeOf(d), d)}</span></span><Icon name="chevronRight" />
+              <span className="ks-step-main"><b>{dayOf(d)}</b><span>{timeText(timeOf(d), d, clockOf(c))}</span></span><Icon name="chevronRight" />
             </button>
-            {editing === d && <TimePick value={timeOf(d)} onChange={(v) => { setTimes({ ...times, [d]: v }); setError(null); }} />}
+            {editing === d && <TimePick clock={clockOf(c)} value={timeOf(d)} onChange={(v) => { setTimes({ ...times, [d]: v }); setError(null); }} />}
           </div>
         ))}
       </div>
@@ -322,12 +325,13 @@ function useStroke(days: string[], paint?: (d: string, on: boolean) => void) {
   };
 }
 
-function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => void }) {
+/** A time of day, typed on the celebration's clock (`clock`: its own zone, else the household's), which the field names where it is not this device's, or is a place of its own. */
+function TimePick({ clock, value, onChange }: { clock: Clock; value: Time; onChange: (t: Time) => void }) {
   const id = useId();
   // "Own time" stays chosen while it happens to be a part of the day.
   const [own, setOwn] = useState(partOf(value) === 'days.ownTime');
   const on: Part = own ? 'days.ownTime' : partOf(value);
-  const differs = clockDiffers();
+  const differs = clockDiffers(new Date(), clock) || clock.zone !== timeZone();
   const pill = (label: Part, time: Time | null) => (
     <button key={label} type="button" aria-pressed={on === label} onClick={() => { setOwn(!time); onChange(time ?? (value.from === null ? { from: '14:00', to: '18:00' } : value)); }}>{t(label)}</button>
   );
@@ -342,7 +346,7 @@ function TimePick({ value, onChange }: { value: Time; onChange: (t: Time) => voi
             <div key={k}><label className="ks-step-label" htmlFor={`${id}-${k}`}>{t(k === 'from' ? 'days.from' : 'days.to')}</label>
               <input className="ks-box" id={`${id}-${k}`} type="time" value={value[k] ?? ''} onChange={(e) => { setOwn(true); onChange({ ...value, [k]: e.target.value }); }} aria-describedby={differs ? `${id}-zone` : undefined} /></div>
           ))}
-          {differs && <p className="ks-step-hint" id={`${id}-zone`}>{t('clock.placeTime', { place: placeName() })}</p>}
+          {differs && <p className="ks-step-hint" id={`${id}-zone`}>{t('clock.placeTime', { place: clock.place })}</p>}
         </div>
       )}
     </div>
@@ -417,9 +421,9 @@ function AnswerForm({ c, p, onDone }: { c: Celebration; p: DayPlan; onDone: () =
         <p className="sr-only" aria-live="polite">{best ? t('days.bestSoFarLive', { day: dayOf(best.date) }) : ''}</p>
         <div className="ks-days-list" ref={list}>
         {shown.map((o) => (
-          <div key={o.id} className={`ks-days-answer${o.id === place.best ? ' is-best' : ''}`} role="group" aria-label={t('days.dayTime', { day: dayOf(o.date), time: timeText(o, o.date) })}>
+          <div key={o.id} className={`ks-days-answer${o.id === place.best ? ' is-best' : ''}`} role="group" aria-label={t('days.dayTime', { day: dayOf(o.date), time: timeText(o, o.date, clockOf(c)) })}>
             {o.id === place.best && <em aria-hidden="true">{t('days.bestSoFar')}</em>}
-            <span className="ks-days-top"><b>{dayOf(o.date)}</b><Letters o={o} order={p.asked} /></span><span>{t('days.timeCounts', { time: timeText(o, o.date), counts: countsText(o) })}</span>
+            <span className="ks-days-top"><b>{dayOf(o.date)}</b><Letters o={o} order={p.asked} /></span><span>{t('days.timeCounts', { time: timeText(o, o.date, clockOf(c)), counts: countsText(o) })}</span>
             <Bar o={o} asked={p.asked.length} />
             <div>
               {([['yes', own ? 'days.iCan' : 'days.canOther'], ['maybe', 'days.maybeAnswer'], ['no', own ? 'days.iCant' : 'days.cantOther']] as const).map(([a, label]) => (
@@ -477,14 +481,14 @@ function Results({ c, p, onChanged, onDone, onEdit }: { c: Celebration; p: DayPl
         <h3 className="ks-step-title">{title}</h3>
         <p className="ks-step-sub">{t('days.answered', { answered: n, asked: p.asked.length })}{p.waiting.length && p.waiting.length < p.asked.length ? ` ${t('days.notAnswered', who(p.waiting))}` : ''}</p>
         {best && <section className="ks-days-best">
-          <b>{dayOf(best.date)}</b><span>{best.from ? slotTime(best, best.date) : t('days.allDay')}</span><strong>{countsText(best)}</strong>
+          <b>{dayOf(best.date)}</b><span>{best.from ? slotTime(best, best.date, clockOf(c)) : t('days.allDay')}</span><strong>{countsText(best)}</strong>
           <Bar o={best} asked={p.asked.length} />
           <span>{says(best, true)}</span>
           {p.canManage && <button type="button" disabled={busy} onClick={() => pick(best)}>{t('days.celebrateOn', { day: short(best.date) })}</button>}
         </section>}
         {rest.map((o) => (
           <div key={o.id} className="ks-days-option">
-            <div><b>{dayOf(o.date)}</b><span>{o.from ? slotTime(o, o.date) : t('days.allDay')}</span><strong>{countsText(o)}</strong><Bar o={o} asked={p.asked.length} />{says(o, false) && <span>{says(o, false)}</span>}</div>
+            <div><b>{dayOf(o.date)}</b><span>{o.from ? slotTime(o, o.date, clockOf(c)) : t('days.allDay')}</span><strong>{countsText(o)}</strong><Bar o={o} asked={p.asked.length} />{says(o, false) && <span>{says(o, false)}</span>}</div>
             {p.canManage && <button type="button" disabled={busy} onClick={() => pick(o)}>{rich('days.pick', { day: dayOf(o.date) }, SR)}</button>}
           </div>
         ))}

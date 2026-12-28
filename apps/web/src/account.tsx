@@ -114,6 +114,14 @@ export function zoneGroups(keep: string | null, all: readonly string[] = Intl.su
     .sort((a, b) => (a.region === null ? -1 : b.region === null ? 1 : a.region.localeCompare(b.region)));
 }
 
+/** The time zones of `zoneGroups` as a select's options, under their regions' names; `keep` among them. */
+export function ZoneOptions({ keep }: { keep: string | null }) {
+  const zones = useMemo(() => zoneGroups(keep), [keep]);
+  return zones.map((g) => (g.region === null
+    ? g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)
+    : <optgroup key={g.region} label={regionName(g.region)}>{g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)}</optgroup>));
+}
+
 /** The currencies the browser knows (the server checks the same list: money/currencies.ts), named in the page's language, by name; `keep` among them. */
 export function currencyOptions(keep: string | null, lang: string = locale(), all: readonly string[] = Intl.supportedValuesOf('currency')): { code: string; label: string }[] {
   const codes = keep && !all.includes(keep) ? [...all, keep] : [...all];
@@ -176,7 +184,6 @@ export function YourSettings() {
   const shown: Language = settings?.language ?? (lang === 'pseudo' ? 'en' : lang);
   const auto = settings ? settings.timeZoneAuto || !settings.timeZone : true;
   const here = deviceZone();
-  const zones = useMemo(() => zoneGroups(settings?.timeZone ?? null), [settings?.timeZone]);
   const currencies = useMemo(() => currencyOptions(settings?.currency ?? null, locale()), [settings?.currency, lang]);
   const off = !settings;
   return (
@@ -195,9 +202,7 @@ export function YourSettings() {
         {(id, describedBy) => (
           <SavingSelect id={id} describedBy={describedBy} value={auto ? '' : currentZone(settings!.timeZone!)} disabled={off} save={chooseZone}>
             <option value="">{t('account.timeZoneAuto', { zone: here ? zoneName(here) : '–' })}</option>
-            {zones.map((g) => (g.region === null
-              ? g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)
-              : <optgroup key={g.region} label={regionName(g.region)}>{g.zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)}</optgroup>))}
+            <ZoneOptions keep={settings?.timeZone ?? null} />
           </SavingSelect>
         )}
       </Setting>

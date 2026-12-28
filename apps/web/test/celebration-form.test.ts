@@ -1,6 +1,6 @@
 // Starting a celebration: whom one tap ticks (each group named by its catalogue key, slice 2.4).
 import { describe, expect, it } from 'vitest';
-import { groupsOf, isYearly, namesBirthday } from '../src/celebration-form';
+import { groupsOf, isYearly, namesBirthday, ownZone } from '../src/celebration-form';
 
 const p = (id: string, role: 'admin' | 'adult' | 'kid' = 'adult') => ({ id, role });
 describe('ticking a group', () => {
@@ -30,5 +30,16 @@ describe('a name that says a birthday, which Keepsake makes by itself', () => {
   it('a name comes back each year however its accent is typed', () => {
     for (const n of ['Noël', 'Noe\u0308l', 'Pâques', 'Pa\u0302ques', 'Père Noël secret', 'Anniversaire de noces']) expect(isYearly(n), n).toBe(true);
     expect(isYearly('Pendaison de crémaillère')).toBe(false);
+  });
+});
+
+describe('a new celebration\'s own time zone (slice 3.8)', () => {
+  it('starts at its host\'s where that is not the household\'s, under its current name; else the household\'s', () => {
+    expect(ownZone('Asia/Tokyo', 'Europe/Zurich')).toBe('Asia/Tokyo');
+    expect(ownZone('Asia/Saigon', 'Europe/Zurich')).toBe('Asia/Ho_Chi_Minh');
+    expect(ownZone('Europe/Zurich', 'Europe/Zurich')).toBe('');
+    expect(ownZone('Asia/Saigon', 'Asia/Ho_Chi_Minh')).toBe('');
+    expect(ownZone(null, 'Europe/Zurich')).toBe('');
+    expect(ownZone(undefined, 'Europe/Zurich')).toBe('');
   });
 });

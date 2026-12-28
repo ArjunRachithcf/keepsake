@@ -3,9 +3,9 @@ import { MAX_DAYS, POSTERS } from '@keepsake/contracts';
 import type { CelebrationInput, Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, object, oneOf, plainText, type Body } from '../validate';
+import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, nullableZone, object, oneOf, plainText, type Body } from '../validate';
 
-const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people'];
+const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'timeZone'];
 const RECURRENCES = ['none', 'yearly'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
@@ -20,6 +20,8 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
     poster: oneOf(b, 'poster', POSTERS, { required }),
     recurrence: oneOf(b, 'recurrence', RECURRENCES, { required }),
     people,
+    // Its own zone (slice 3.8): null is the household's. Never filled in from its host's here: the form shows it first.
+    timeZone: nullableZone(b, 'timeZone'),
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
@@ -35,7 +37,7 @@ export function celebrationRoutes(api: Router, data: Data) {
 
   api.post('/celebrations', (r, res) => {
     const f = fields(object(r.body, FIELDS), true) as CelebrationInput;
-    const id = data.celebrations.add(r, { ...f, place: f.place ?? null });
+    const id = data.celebrations.add(r, { ...f, place: f.place ?? null, timeZone: f.timeZone ?? null });
     res.created();
     return data.view(r).celebration(id);
   });

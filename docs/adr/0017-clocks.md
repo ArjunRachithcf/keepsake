@@ -53,6 +53,13 @@ zone, never geolocation.
 - **A celebration has its own place** (3.8): `celebration.time_zone`, from its host's zone when that differs from the
   household's, editable. Its slot times and calendar entries use it ("18:00 in Tokyo (09:00 for you)" for a reader in
   Reykjavík); all-day events stay all-day; the Google hand-off gets the celebration's zone.
+  As built: the zone is stored only when it is not the household's (null follows `KEEPSAKE_TZ`); the form starts a new
+  celebration at its host's zone where that differs and shows it before saving, and the server never fills it in from
+  the host's (an older shell that does not send it makes one on the household's clock). The place a time names is the
+  celebration's own `place` when the host typed one, else its zone's main city; a celebration on the household's clock
+  names the household's place as before. A slot time already chosen keeps its hour when the zone changes ("18:00" is
+  18:00 in the new zone). Calendar entries are written at the instant (UTC), so each calendar shows its reader's hour.
+  A guest's page and file never carry it (they stay all-day, on the household's day).
 - **A gift becomes received on its person's day** (3.6): `revealed`, `isOver`, `settleDue` and `say_thanks` follow
   the recipient's zone. What stays on the household's clock: a draw's reveal (one instant for all its people), a guest
   link's end, `settlePastCelebrations`. Shipped alone, with the whole surprise suite run with the recipient in three

@@ -40,6 +40,19 @@ export const zoneName = (tz: string) => tz.split('/').slice(1).reverse().join(',
 /** The household's place as a clock time names it: "15:30 in {place}". */
 export const placeName = () => placeTyped ?? (zone ? zoneName(zone) : '');
 
+/** Whose clock a time is on: its zone (undefined: the device's) and the place a clock time names, "18:00 in {place}". */
+export interface Clock { zone: string | undefined; place: string }
+/**
+ * A celebration's clock (ADR 0017, slice 3.8): its own zone where it has one other than the household's, named by the
+ * place its host typed, else by its zone's main city ("18:00 in Tokyo (09:00 for you)"); else the household's. Its slot
+ * times are wall-clock times on it, and a Google hand-off is in its zone.
+ */
+export function clockOf(c?: { timeZone: string | null; place: string | null } | null): Clock {
+  let own: string | null = null;
+  try { if (c?.timeZone && c.timeZone !== zone) { new Intl.DateTimeFormat('en-GB', { timeZone: c.timeZone }); own = c.timeZone; } } catch { own = null; }
+  return own ? { zone: own, place: c!.place?.trim() || zoneName(own) } : { zone, place: placeName() };
+}
+
 let deviceSet: string | undefined;
 /** This device's time zone, as the browser reports it under its current name (Kyiv, not Kiev; undefined where it reports none). */
 export const deviceZone = (): string | undefined => {
@@ -134,11 +147,14 @@ export function dateTime(iso: string, tz?: string): string {
 
 const sameDay = (a: Parts, b: Parts) => a.y === b.y && a.m === b.m && a.day === b.day;
 const shortDay = (p: Parts) => written(p, { day: 'numeric', month: 'short' });
-/** The instant in the device's zone and in the household's, or null where both read the same (or the household's is not known). */
-function zonesDiffer(iso: string | Date): { mine: Parts; theirs: Parts } | null {
-  if (!zone) return null;
+/**
+ * The instant in the device's zone and in the household's (or `there`, a celebration's own), or null where both read the
+ * same (or the household's is not known).
+ */
+function zonesDiffer(iso: string | Date, there = zone): { mine: Parts; theirs: Parts } | null {
+  if (!there) return null;
   const mine = parts(iso, deviceZone());
-  const theirs = parts(iso, zone);
+  const theirs = parts(iso, there);
   return sameDay(mine, theirs) && mine.h === theirs.h && mine.min === theirs.min ? null : { mine, theirs };
 }
 /**
@@ -153,7 +169,7 @@ function twoClocks(iso: string | Date, dateOf?: (p: Parts) => string): string {
   return t('clock.both', { mine: write(z.mine, dateOf ?? (apart ? shortDay : undefined)), theirs: write(z.theirs, apart ? shortDay : undefined), place: placeName() });
 }
 /** Whether this device's clock reads another time than the household's at an instant (now without one). */
-export const clockDiffers = (instant: string | Date = new Date()) => zonesDiffer(instant) !== null;
+export const clockDiffers = (instant: string | Date = new Date(), c: Clock = clockOf()) => zonesDiffer(instant, c.zone) !== null;
 /** "18:00", or "19:00 for you (15:30 in Zurich)" where the device's zone shows another time. */
 export const clockAt = (iso: string | Date) => twoClocks(iso);
 /** The device's time of an instant ("04:30", or "24 Dec, 18:00" where its day is not the household's), or null where the zones agree. */
@@ -352,18 +368,19 @@ export function monthDays(m: string): { date: string; column: number }[] {
 }
 
 /**
- * "14:30 to 19:00", on the household's clock. Given its day, where this device's clock reads another time, both:
- * "18:00 to 22:30 for you (14:30 to 19:00 in Zurich)" (ADR 0017; a celebration's own zone comes with slice 3.8).
+ * "14:30 to 19:00", on the celebration's clock (`c`: its own zone, slice 3.8; the household's without one). Given its
+ * day, where this device's clock reads another time, both: "18:00 to 22:30 for you (14:30 to 19:00 in Zurich)" (ADR 0017).
+ * To a time before the one it starts at: into the night, the next day.
  */
-export function slotTime(s: { from: string | null; to: string | null }, date?: string): string {
+export function slotTime(s: { from: string | null; to: string | null }, date?: string, c: Clock = clockOf()): string {
   const theirs = t('format.slot', { from: s.from ?? '', to: s.to ?? '' });
-  if (!date || !zone || !s.from || !s.to) return theirs;
-  const from = fromZoned(`${date}T${s.from}`, zone);
-  const z = zonesDiffer(from);
+  if (!date || !c.zone || !s.from || !s.to) return theirs;
+  const from = fromZoned(`${date}T${s.from}`, c.zone);
+  const z = zonesDiffer(from, c.zone);
   if (!z) return theirs;
-  const to = parts(fromZoned(`${date}T${s.to}`, zone), deviceZone());
+  const to = parts(fromZoned(`${s.to > s.from ? date : addDays(date, 1)}T${s.to}`, c.zone), deviceZone());
   const mine = t('format.slot', { from: clock(z.mine), to: clock(to) });
-  return t('clock.both', { mine: sameDay(z.mine, z.theirs) ? mine : t('format.dateTime', { date: shortDay(z.mine), time: mine }), theirs, place: placeName() });
+  return t('clock.both', { mine: sameDay(z.mine, z.theirs) ? mine : t('format.dateTime', { date: shortDay(z.mine), time: mine }), theirs, place: c.place });
 }
 /** "Alex, Robin and Sam", as the page's language lists names. */
 export const listOf = (xs: string[]) => conjunction().format(xs);

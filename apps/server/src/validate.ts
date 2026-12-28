@@ -308,12 +308,21 @@ export function linkReading(b: Body): { language?: Language | null; currency?: s
   return out;
 }
 
+/**
+ * An IANA time zone, under the one name `Intl` resolves it to (ADR 0017), or null; undefined when not given. A person's
+ * zone (`settingsPatch`) and a celebration's own (slice 3.8) alike.
+ */
+export function nullableZone(b: Body, key: Field): string | null | undefined {
+  const v = b[key];
+  return v === undefined ? undefined : v === null ? null : ianaZone(v) ?? bad(key, 'time_zone_or_null');
+}
+
 /** A person's settings to change (SettingsPatch, slice 0.2): only the fields given. */
 export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean } {
   const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices']);
   const out: ReturnType<typeof settingsPatch> = {};
   if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one_of_or_null', LANGUAGES);
-  if (b.timeZone !== undefined) out.timeZone = b.timeZone === null ? null : ianaZone(b.timeZone) ?? bad('timeZone', 'time_zone_or_null');
+  if (b.timeZone !== undefined) out.timeZone = nullableZone(b, 'timeZone');
   if (b.currency !== undefined) out.currency = b.currency === null ? null : isCurrency(b.currency) ? b.currency : bad('currency', 'currency_or_null');
   for (const k of ['timeZoneAuto', 'nightPush', 'kidNotices'] as const) {
     const v = bool(b, k);

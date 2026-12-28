@@ -107,6 +107,8 @@ export const SINCE_0017: Record<string, string[]> = {
   person: ['seen_week_before'],
   // circles (0020): the circle holding everyone, and everyone in it (test/circles.contract.test.ts)
   circle: ['*'], circle_member: ['*'],
+  // celebration_zone (0023): each celebration's own zone, null (the household's) for every one made before it
+  celebration: ['time_zone'],
 };
 
 /** Every answer a GET gives each seeded person and Sam's guest (pictures left out: they hold no amount or state). */
@@ -243,6 +245,8 @@ export function sinceSnapshot(snapshot: string): string {
     // Slice 3.5: a celebration names the household's next time (after `nextDate`), which every rule counts from: the
     // reader's own next time in `seeded`, where nobody has a zone of their own.
     if ('nextDate' in o && 'canPlan' in o && !('houseDate' in o)) after(o, 'nextDate', 'houseDate', o.nextDate);
+    // Slice 3.8: a celebration names its own time zone (after `place`): none in `seeded`, so each is on the household's.
+    if ('canPlan' in o && 'place' in o && 'poster' in o && !('timeZone' in o)) after(o, 'place', 'timeZone', null);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

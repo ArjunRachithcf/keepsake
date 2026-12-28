@@ -208,6 +208,12 @@ export const celebration = sqliteTable('celebration', {
   /** A yearly one celebrated on another day this once: which of its days, and when instead (celebrations/days.ts). */
   movedFor: text('moved_for'),
   movedTo: text('moved_to'),
+  /**
+   * Its own IANA time zone (ADR 0017, slice 3.8), when it is celebrated in another than the household's: its slot times
+   * are wall-clock times there, and its calendar entries and Google hand-off use it. Null: the household's (KEEPSAKE_TZ).
+   * The celebration's own, never its host's: the form starts it at the host's zone, shown before saving.
+   */
+  timeZone: text('time_zone'),
 }, (t) => [
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),

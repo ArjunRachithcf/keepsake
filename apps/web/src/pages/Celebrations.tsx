@@ -9,7 +9,7 @@ import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
+import { celebrationLine, clockOf, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
 import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -195,7 +195,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
-  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
+  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate, clockOf(c)) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = moreLine(c, turns, meId);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
@@ -214,7 +214,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         <div className="ks-inner">
           <h1 ref={h1} tabIndex={-1}><Large max={72} wide={120}>{title}</Large></h1>
           <p className="ks-block-title">{happy && <><b>{happy}</b><br /></>}{line}{more && <><br /><span className="ks-regular">{more}</span></>}</p>
-          {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
+          {c.upcoming && <AddToCalendar event={{ name: c.name, date: c.nextDate, time: c.time, timeZone: c.timeZone, place: c.place, url: `${location.origin}/celebrations/${c.id}` }} file={`/api/celebrations/${c.id}/event.ics`}
             yearly={c.recurrence === 'yearly' ? { date: c.ownDate, hint: c.birthdays.length === 1 ? (inIt ? t('year.repeatsYours') : t('year.repeatsOf', { name: who(c.birthdays[0]!.personId).name })) : t('year.repeats') } : undefined} />}
           {c.canEdit && <button type="button" className="ks-hero-edit" onClick={() => setSheet('edit')}>{rich(c.birthdays.length ? 'year.change' : 'year.changeOrRemove', { name: c.name }, { sr: (x) => <span key="sr" className="sr-only">{x}</span> })}</button>}
         </div>

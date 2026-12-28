@@ -358,7 +358,7 @@ describe('migrations', () => {
       const from = (now.prepare("select value from setting where key = 'prices_own_from'").get() as { value: string }).value;
       // written as a wish's created_at is, so the two compare as text (money/odd-prices.ts)
       expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      expect(everyRow(sansLater(now))).toEqual(before);
+      expect(everyRow(sansLater(now), { celebration: ['time_zone'] })).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -375,11 +375,28 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0022 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select count(*) as n from fx_rate').get()).toEqual({ n: 0 });
-      expect(everyRow(now)).toEqual(before);
+      expect(everyRow(now, { celebration: ['time_zone'] })).toEqual(before);
       const rate = now.prepare("insert into fx_rate (code, per_eur, as_of, fetched_at) values ('CHF', ?, '2026-12-24', '2026-12-28T05:00:00.000Z')");
       expect(() => rate.run(0)).toThrow(/CHECK constraint failed: fx_rate_per_eur/);
       expect(() => rate.run(-0.92)).toThrow(/CHECK constraint failed/);
       rate.run(0.9249);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0023 (celebration_zone) gives every celebration the household\'s zone (null), changing no row', () => {
+    const { file, cleanup } = head(22);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0023 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select id, time_zone from celebration order by id').all()).toEqual([{ id: 'c0', time_zone: null }, { id: 'c1', time_zone: null }]);
+      expect(everyRow(now, { celebration: ['time_zone'] })).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -568,7 +585,7 @@ const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
  */
 /** The setting prices_own_from (0021) is a row, not a column: left out the same way, by taking it away after migrating. */
 const sansLater = (db: Database.Database) => { db.prepare("delete from setting where key = 'prices_own_from'").run(); return db; };
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!], circle: ['*'], circle_member: ['*'] };
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'] };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
@@ -663,6 +680,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0020_circles': { sha256: '4c14734293e44f007ed2d0eefcf7590cee579d1a1265c92e1e737764fe94c1c6', when: 1798431081015 },
   '0021_prices_own_currency': { sha256: 'c95cacc03630a3b0d9b138371cbc3fdaf6aeceea59fc7e8f20e69b694ebf588b', when: 1798448105186 },
   '0022_fx_rate': { sha256: '60ca8e986d25cb9af73443c304205881236e6d1e5e5ecb5a72e930b77d842d76', when: 1798457946726 },
+  '0023_celebration_zone': { sha256: 'da3c6e3c899ea19d0205dc86c450b1a1cbeb91f4dc19f5b14068536ab0159754', when: 1798472466374 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

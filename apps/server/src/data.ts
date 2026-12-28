@@ -700,7 +700,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       letKid: (r: Req, personId: string, allowed: boolean) => letPhotos(db, me(r), personId, allowed),
     },
     celebrations: {
-      add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i).id),
+      add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i, cfg.timezone).id),
       edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
         const by = onCelebration(r, id);
@@ -716,7 +716,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {
-          editCelebration(db, me(r), id, patch);
+          editCelebration(db, me(r), id, patch, cfg.timezone);
           auditMoves(db, me(r), moved);
           if (patch.people) dropLeavers(db, id, patch.people);
           settled(0);

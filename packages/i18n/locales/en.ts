@@ -1096,6 +1096,12 @@ const messages = {
   'celebrationForm.date': 'Date',
   'celebrationForm.place': 'Place',
   'celebrationForm.optional': 'Optional.',
+  // its own time zone (slice 3.8); {place} is the family's place, or the one typed for it, or its zone's main city
+  'celebrationForm.timeZone': 'Time zone',
+  'celebrationForm.timeZoneFamily': 'The family’s ({place})',
+  'celebrationForm.timeZoneSame': 'Its times are the family’s.',
+  'celebrationForm.timeZoneOwn': 'Its times read “18:00 in {place}”, with each person’s own time beside them.',
+  'celebrationForm.timeZoneKeeps': 'The time already chosen stays at {time}, in this time zone.',
   'celebrationForm.yearly': 'Every year',
   'celebrationForm.yearlyOn': 'On: it comes back each year, and its wishes follow.',
   'celebrationForm.yearlyOff': 'Off: once, on this day.',
