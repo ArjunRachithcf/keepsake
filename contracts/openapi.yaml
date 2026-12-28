@@ -2818,7 +2818,7 @@ components:
       description: 'A wish''s gifts, only ever for a giver: never its person, never a kid (ADR 0003). Others'' shares are names, not amounts.'
       type: object
       additionalProperties: false
-      required: [claimed, left, given, claims, group, mine]
+      required: [claimed, left, given, claims, group, mine, shareOffered]
       properties:
         claimed: { type: integer, minimum: 0, description: 'How many are claimed' }
         left: { type: integer, minimum: 0, description: 'How many are left to claim (0 for a group gift)' }
@@ -2829,6 +2829,9 @@ components:
         mine:
           description: The caller's own claim or share
           anyOf: [{ $ref: '#/components/schemas/MyGift' }, { type: 'null' }]
+        shareOffered:
+          type: boolean
+          description: 'Whether "Share the cost with others" is offered on the list itself (slice 3.3c, ADR 0016): a listed wish nobody claimed, with no group gift yet, priced at 100 or more of the caller''s currency (where units buy little, a twentieth of what a typed price may reach before it is asked about: ₹10,000, ¥15,000), read with the exchange rates kept when its price is in another currency, else in the price''s own. Otherwise the offer is inside "I''ll get it". Always false to a guest, who starts no group gift'
 
     Claim:
       type: object
@@ -2871,6 +2874,9 @@ components:
               giver: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
               mine: { type: boolean }
         myShareMinor: { type: [integer, 'null'] }
+        myShareApprox:
+          description: 'About what your own share is in your currency, your own (`Person.currency`), else the household''s (ADR 0016, slice 3.3c): "Your share CHF 40 · about ₹3,700". Absent, not null, as a wish''s `approx` is: without a share of yours, in the gift''s own currency, without an exchange rate for either or with rates off, and when it rounds to nothing. Nobody else''s share has one, as nobody else''s amount is sent'
+          $ref: '#/components/schemas/Approx'
         canManage: { type: boolean }
 
     MyGift:

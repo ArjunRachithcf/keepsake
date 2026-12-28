@@ -57,7 +57,7 @@ import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
 import { oddCandidates, oddListOpen, oddRelabelled } from '../money/odd-prices';
-import { approxOf } from '../money/approx';
+import { approxOf, worthSharing } from '../money/approx';
 import { converts, loadRates } from '../money/rates';
 
 /** Each answer with the request it was built for (the seam lets it out on that request only). */
@@ -337,6 +337,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         givers: byTime(g.shares).filter((x) => x.giverId === null || seesPerson(x.giverId))
           .map((x) => ({ giver: giverRef(w, x.giverId, x.createdAt), mine: me !== null && x.giverId === me })),
         myShareMinor: myShare?.amountMinor ?? null,
+        // About what one's own share is in one's own currency (slice 3.3c), as a price's: absent, not null, without it.
+        ...shareApprox(myShare ? about(myShare.amountMinor, g.group.currency) : null),
         canManage: me !== null && managesGroup(db, viewer, g.group),
       } : null,
       mine: mine ? (() => {
@@ -347,6 +349,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (!kept && mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
         return { state: mine.state, named: mine.named, over: isOver(w, mine.dated, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: myClaim && !g.group ? myClaim.giveOn : null };
       })() : null,
+      // "Share the cost with others" on the list itself (slice 3.3c, ADR 0016): a wish `startGroup` would take (listed,
+      // nobody claimed it, no group gift yet) at a price worth sharing for this viewer, read in their currency where a
+      // rate is kept. Built here, for a giver only, from what the answer already shows them.
+      shareOffered: w.state === 'listed' && w.removedAt === null && !g.group && g.claims.length === 0
+        && worthSharing(rates(), w.priceMinor, w.priceCurrency, readsIn(), instant),
     };
   };
   type Seen = { w: Wish; gift?: api.Gift };
@@ -1061,6 +1068,8 @@ function answeredBy(db: Db, p: Person): api.GuestPage['answeredBy'] {
   return set.length ? (ids.length === 1 ? 'parent' : 'parents') : ids.length === 1 ? 'admin' : 'admins';
 }
 
+/** A group gift's `myShareApprox` (slice 3.3c, ADR 0016) when there is one: absent, not null, without it, as a wish's `approx`. */
+const shareApprox = (a: api.Approx | null): { myShareApprox?: api.Approx } => (a ? { myShareApprox: a } : {});
 /** A draw's `budgetApprox` (slice 3.3b, ADR 0016) when there is one: absent, not null, without it, as a wish's `approx`. */
 const budgetApprox = (a: api.Approx | null): { budgetApprox?: api.Approx } => (a ? { budgetApprox: a } : {});
 
@@ -1128,6 +1137,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         if (!kept && mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
         return { state: mine.state, named: false, over: isOver(w, mine, calendar(), now), celebrationId: occ.celebrationId, forDate: occ.date, giveOn: mine.giveOn };
       })() : null,
+      // A guest starts no group gift (ADR 0009).
+      shareOffered: false,
     };
   };
   const wishOf = (w: Wish, g: Gifts): api.Wish => ({

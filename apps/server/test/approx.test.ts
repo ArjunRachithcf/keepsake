@@ -1,11 +1,13 @@
 // "About" amounts (slice 3.3a, ADR 0016): a price in another currency than its reader's carries `approx`, what it is
 // about in the reader's currency (their own, else the household's; a guest's link's, else the household's), rounded as
 // a hint; none without a rate, with rates off, or in the reader's own currency; the stored price never changes. A draw's
-// budget the same way (slice 3.3b): `budgetApprox` for each member and a draw guest, the budget frozen in its own.
+// budget the same way (slice 3.3b): `budgetApprox` for each member and a draw guest, the budget frozen in its own. A
+// group gift's share (slice 3.3c): `myShareApprox` for its giver alone, and "Share the cost with others" offered on the
+// list (`Gift.shareOffered`) by what the price is in the reader's currency where a rate is kept.
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as t from '../src/db/schema';
-import { approxOf, roughly } from '../src/money/approx';
+import { approxOf, roughly, shareFrom, worthSharing } from '../src/money/approx';
 import type { Rates } from '../src/money/rates';
 import { ops, expectValid, ORIGIN, withDraws } from './helpers';
 import { as, makeHome, type Home } from './m4';
@@ -222,5 +224,126 @@ describe('a draw\'s budget, about in each reader\'s currency (slice 3.3b)', () =
     expect((await h.built.app.inject({ method: 'PATCH', url: '/api/guest', payload: { currency: 'JPY' }, headers: { ...headers, origin: ORIGIN } })).statusCode).toBe(200);
     // CHF 50.00 is ¥9,363.71 (173.21 / 0.9249): about ¥9,360
     expect(await draw()).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF', budgetApprox: { amountMinor: 9360, currency: 'JPY', rateOf: null } });
+  });
+});
+
+describe('worthSharing', () => {
+  const now = new Date('2026-12-28T11:00:00Z');
+  const fresh: Rates = new Map(Object.entries(RATES).map(([c, perEur]) => [c, { perEur, asOf: '2026-12-24', fetchedAt: '2026-12-28T06:00:00Z' }]));
+  const old: Rates = new Map(Object.entries(RATES).map(([c, perEur]) => [c, { perEur, asOf: '2026-12-10', fetchedAt: '2026-12-10T06:00:00Z' }]));
+  const none: Rates = new Map();
+
+  it('is from 100 of a currency\'s units, or where units buy little a twentieth of `askedOver`: ₹10,000, ¥15,000', () => {
+    expect(['CHF', 'EUR', 'USD', 'INR', 'JPY', 'KWD'].map(shareFrom)).toEqual([10_000, 10_000, 10_000, 1_000_000, 15_000, 100_000]);
+  });
+
+  it('reads a price in its own currency without a rate, in the reader\'s own, or with no reader currency (as the page did before 3.3c)', () => {
+    for (const [rates, to] of [[none, 'CHF'], [fresh, null], [fresh, 'GBP']] as const) {
+      expect([null, 9_999, 10_000, 22_000].map((p) => worthSharing(rates, p, 'CHF', to === 'CHF' ? 'EUR' : to, now))).toEqual([false, false, true, true]);
+      expect([129_900, 999_999, 1_000_000].map((p) => worthSharing(rates, p, 'INR', to, now))).toEqual([false, false, true]);
+      expect([100, 14_999, 15_000].map((p) => worthSharing(rates, p, 'JPY', to, now))).toEqual([false, false, true]);
+    }
+    expect(worthSharing(fresh, 10_000, 'CHF', 'CHF', now)).toBe(true);
+    expect(worthSharing(fresh, 10_000, null, 'CHF', now)).toBe(false);
+  });
+
+  it('reads a price in another currency as what it is in the reader\'s, an old rate too, by the exact figure', () => {
+    // EUR 110 is CHF 101.74; EUR 108 is CHF 99.89, which "about" would round to CHF 100: still not offered
+    expect(worthSharing(fresh, 11_000, 'EUR', 'CHF', now)).toBe(true);
+    expect(worthSharing(fresh, 10_800, 'EUR', 'CHF', now)).toBe(false);
+    expect(worthSharing(old, 11_000, 'EUR', 'CHF', now)).toBe(true);
+    // USD 100: CHF 86.48 and ₹9,289.44, not worth sharing for those readers though it is 100 of its own
+    expect(worthSharing(fresh, 10_000, 'USD', 'CHF', now)).toBe(false);
+    expect(worthSharing(fresh, 10_000, 'USD', 'INR', now)).toBe(false);
+    // ₹9,000 is CHF 83.79, ₹12,000 CHF 111.71; CHF 100 is ₹10,741.81
+    expect(worthSharing(fresh, 900_000, 'INR', 'CHF', now)).toBe(false);
+    expect(worthSharing(fresh, 1_200_000, 'INR', 'CHF', now)).toBe(true);
+    expect(worthSharing(fresh, 10_000, 'CHF', 'INR', now)).toBe(true);
+  });
+});
+
+describe('a group gift in its wish\'s currency, its share about in each giver\'s (slice 3.3c)', () => {
+  type Seen = { approx?: unknown; gift?: { shareOffered: boolean; group: null | { currency: string; targetMinor: number; myShareMinor: number | null; myShareApprox?: unknown } } };
+  /** Robin's hat as `who` reads it on Robin's page (a guest: on their page), checked against the contract. */
+  const seen = async (h: Home, who: 'alex' | 'sam' | 'robin' | 'mia' | 'gR'): Promise<Seen> => {
+    const guest = who === 'gR';
+    const r = await as(h, who).get(guest ? '/api/guest' : '/api/people/p_robin');
+    expect(r.statusCode, r.body).toBe(200);
+    expectValid(ops.find((o) => o.op.operationId === (guest ? 'getGuestPage' : 'getPerson'))!, 200, r.json());
+    return (r.json().wishes as ({ id: string } & Seen)[]).find((w) => w.id === HAT)!;
+  };
+  const offered = async (h: Home, who: 'alex' | 'sam' | 'gR') => (await seen(h, who)).gift?.shareOffered;
+
+  it('one gift in euros: a share about in francs for a reader of francs, in rupees for a reader of rupees, nobody else\'s', async () => {
+    h = await makeHome(ON);
+    keepRates(h);
+    priceHat(h, 12_000);
+    readsIn(h, 'sam', 'INR');
+    const started = await as(h, 'alex').send('POST', `/api/wishes/${HAT}/group`, { targetMinor: 12_000, myShareMinor: 4_000 });
+    expect(started.statusCode, started.body).toBe(200);
+    const chipped = await as(h, 'sam').send('PUT', `/api/wishes/${HAT}/group/share`, { amountMinor: 2_000 });
+    expect(chipped.statusCode, chipped.body).toBe(200);
+    // EUR 40.00 is CHF 37.00; EUR 20.00 is ₹1,987.01, about ₹1,990
+    const alex = await seen(h, 'alex');
+    expect(alex.gift!.group).toMatchObject({ currency: 'EUR', targetMinor: 12_000, myShareMinor: 4_000, myShareApprox: { amountMinor: 3_700, currency: 'CHF', rateOf: null } });
+    const sam = await seen(h, 'sam');
+    expect(sam.gift!.group).toMatchObject({ currency: 'EUR', targetMinor: 12_000, myShareMinor: 2_000, myShareApprox: { amountMinor: 199_000, currency: 'INR', rateOf: null } });
+    // a group gift is never offered again; a guest reads it with no share of theirs and none of anyone's
+    expect([alex.gift!.shareOffered, sam.gift!.shareOffered]).toEqual([false, false]);
+    const guest = await seen(h, 'gR');
+    expect(guest.gift!.group).toMatchObject({ myShareMinor: null });
+    expect(guest.gift!.group).not.toHaveProperty('myShareApprox');
+    expect(guest.gift!.shareOffered).toBe(false);
+    // its person and a kid get no gift at all: nothing new either (their price's "about" is 3.3a's)
+    for (const who of ['robin', 'mia'] as const) {
+      const w = await seen(h, who);
+      expect(w, who).not.toHaveProperty('gift');
+      expect(JSON.stringify(w), who).not.toMatch(/shareOffered|myShare|targetMinor/);
+    }
+    // a reader of the gift's own currency, and a giver without a share, have none
+    readsIn(h, 'alex', 'EUR');
+    expect((await seen(h, 'alex')).gift!.group).not.toHaveProperty('myShareApprox');
+    expect((await as(h, 'sam').send('DELETE', `/api/wishes/${HAT}/group/share`)).statusCode).toBe(204);
+    expect((await seen(h, 'sam')).gift!.group).toMatchObject({ myShareMinor: null });
+    expect((await seen(h, 'sam')).gift!.group).not.toHaveProperty('myShareApprox');
+    // nothing stored moved
+    expect(h.db.select({ m: t.groupGift.targetMinor, c: t.groupGift.currency }).from(t.groupGift).where(eq(t.groupGift.wishId, HAT)).get()).toEqual({ m: 12_000, c: 'EUR' });
+  });
+
+  it('dates an old rate, and is absent without a rate and with rates off', async () => {
+    h = await makeHome(ON);
+    priceHat(h, 12_000);
+    expect((await as(h, 'alex').send('POST', `/api/wishes/${HAT}/group`, { targetMinor: 12_000, myShareMinor: 4_000 })).statusCode).toBe(200);
+    expect((await seen(h, 'alex')).gift!.group).not.toHaveProperty('myShareApprox');
+    keepRates(h, { asOf: dayBefore(12), fetchedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() });
+    expect((await seen(h, 'alex')).gift!.group!.myShareApprox).toEqual({ amountMinor: 3_700, currency: 'CHF', rateOf: dayBefore(12) });
+    await h.built.app.close();
+    const db = h.db;
+    h = await makeHome();
+    db.select().from(t.fxRate).all().forEach((r) => h!.db.insert(t.fxRate).values(r).run());
+    priceHat(h, 12_000);
+    expect((await as(h, 'alex').send('POST', `/api/wishes/${HAT}/group`, { targetMinor: 12_000, myShareMinor: 4_000 })).statusCode).toBe(200);
+    expect((await seen(h, 'alex')).gift!.group).not.toHaveProperty('myShareApprox');
+  });
+
+  it('offers "Share the cost with others" by what the price is in each reader\'s currency, never to a guest, never once claimed', async () => {
+    h = await makeHome(ON);
+    priceHat(h, 10_000, 'USD');
+    readsIn(h, 'sam', 'INR');
+    // without a rate: USD 100 is 100 of its own, for everyone who gives (a guest starts no group gift)
+    expect([await offered(h, 'alex'), await offered(h, 'sam'), await offered(h, 'gR')]).toEqual([true, true, false]);
+    keepRates(h);
+    // with one: CHF 86.48 and ₹9,289.44 are not; a reader of dollars reads it in its own
+    expect([await offered(h, 'alex'), await offered(h, 'sam'), await offered(h, 'gR')]).toEqual([false, false, false]);
+    readsIn(h, 'alex', 'USD');
+    expect(await offered(h, 'alex')).toBe(true);
+    // EUR 120: CHF 110.99 and ₹11,922.06 are
+    readsIn(h, 'alex', null);
+    priceHat(h, 12_000, 'EUR');
+    expect([await offered(h, 'alex'), await offered(h, 'sam')]).toEqual([true, true]);
+    // once someone has it, it is offered to nobody (not even inside "I'll get it", which the page decides from the claims)
+    const claimed = await as(h, 'sam').send('PUT', `/api/wishes/${HAT}/claim`, { quantity: 1 });
+    expect(claimed.statusCode, claimed.body).toBe(200);
+    expect(await offered(h, 'alex')).toBe(false);
   });
 });

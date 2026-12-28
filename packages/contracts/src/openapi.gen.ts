@@ -2128,6 +2128,8 @@ export interface components {
             group: components["schemas"]["GroupGift"] | null;
             /** @description The caller's own claim or share */
             mine: components["schemas"]["MyGift"] | null;
+            /** @description Whether "Share the cost with others" is offered on the list itself (slice 3.3c, ADR 0016): a listed wish nobody claimed, with no group gift yet, priced at 100 or more of the caller's currency (where units buy little, a twentieth of what a typed price may reach before it is asked about: ₹10,000, ¥15,000), read with the exchange rates kept when its price is in another currency, else in the price's own. Otherwise the offer is inside "I'll get it". Always false to a guest, who starts no group gift */
+            shareOffered: boolean;
         };
         Claim: {
             giver: components["schemas"]["PersonRef"] | null;
@@ -2160,6 +2162,8 @@ export interface components {
                 mine: boolean;
             }[];
             myShareMinor: number | null;
+            /** @description About what your own share is in your currency, your own (`Person.currency`), else the household's (ADR 0016, slice 3.3c): "Your share CHF 40 · about ₹3,700". Absent, not null, as a wish's `approx` is: without a share of yours, in the gift's own currency, without an exchange rate for either or with rates off, and when it rounds to nothing. Nobody else's share has one, as nobody else's amount is sent */
+            myShareApprox?: components["schemas"]["Approx"];
             canManage: boolean;
         };
         MyGift: {

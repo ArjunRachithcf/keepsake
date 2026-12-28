@@ -252,5 +252,19 @@ export function sinceSnapshot(snapshot: string): string {
     Object.values(o).forEach(seen);
   };
   for (const [k, v] of Object.entries(all)) if (k.startsWith('p_alex ')) seen(v);
+  // Slice 3.3c: a giver's gift says whether "Share the cost with others" is on the list (after `mine`): a listed wish
+  // nobody claimed, no group gift, from 100 francs (every price in `seeded` is in francs, and no rate is kept); never
+  // on a guest's page.
+  const offers = (v: unknown, guest: boolean): void => {
+    if (Array.isArray(v)) return v.forEach((x) => offers(x, guest));
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    const g = o.gift as { group: unknown; claims: unknown[]; shareOffered?: boolean } | undefined;
+    if ('mostWanted' in o && g && !('shareOffered' in g)) {
+      g.shareOffered = !guest && o.state === 'listed' && g.group === null && g.claims.length === 0 && typeof o.priceMinor === 'number' && o.priceMinor >= 10_000;
+    }
+    Object.values(o).forEach((x) => offers(x, guest));
+  };
+  for (const [k, v] of Object.entries(all)) offers(v, k.startsWith('guest '));
   return JSON.stringify(all, null, 1);
 }

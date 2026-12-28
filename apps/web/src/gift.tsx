@@ -6,8 +6,7 @@
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, message, type Gift, type GuestOccasion, type Wish } from './api';
-import { askedOver } from '@keepsake/contracts';
-import { fractionDigits, listOf, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
+import { aboutMoney, listOf, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
 import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { t } from './i18n';
@@ -19,19 +18,17 @@ import { GiveDaySheet, WhenSheet, type Occasion } from './when';
 /** Whether the row's title is struck through: someone bought it (or everything wanted is bought). */
 export const isBought = (g: Gift | undefined) => Boolean(g && (g.group ? g.group.state !== 'open' : g.claims.length > 0 && g.left === 0 && g.claims.every((c) => c.state !== 'claimed')));
 
-/** Whether a wish offers to share its cost on the list itself: from 100 francs, euros or dollars, or where 100 units
- * buy little (rupees, yen) about as much, a twentieth of what a typed price may reach before it is asked about
- * (`askedOver`: ₹10,000, ¥15,000), until rates arrive (slice 3.1; how 3.3c reads it with rates, ADR 0016). For the rest,
- * and one without a price, the offer is inside "I'll get it". */
-export const worthSharing = (priceMinor: number | null, currency: string) => priceMinor !== null && priceMinor >= (askedOver(currency) / 20) * 10 ** fractionDigits(currency);
-
-/** What a group gift says, and all it says: whether it is enough, and your own share (never the total). */
+/**
+ * What a group gift says, and all it says: whether it is enough, and your own share (never the total), with about what
+ * it is in your currency when the gift is in another (slice 3.3c): "Your share CHF 40 · about ₹3,700".
+ */
 export function groupWords(g: NonNullable<Gift['group']>, fallback: string | null): { state: string; mine: string | null } {
   // the group gift's own currency (slice 3.1): its wish's when it started
   const currency = g.currency ?? fallback;
+  const share = g.myShareMinor !== null && currency ? t('gift.yourShare', { amount: shortMoney(g.myShareMinor, currency) }) : null;
   return {
     state: t(g.state === 'bought' ? 'gift.groupBought' : g.state === 'given' ? 'gift.groupGiven' : g.enough ? 'gift.groupEnough' : 'gift.groupNotEnough'),
-    mine: g.myShareMinor !== null && currency ? t('gift.yourShare', { amount: shortMoney(g.myShareMinor, currency) }) : null,
+    mine: share && g.myShareApprox ? `${share} · ${aboutMoney(g.myShareApprox)}` : share,
   };
 }
 
@@ -89,7 +86,9 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: t('gift.claimedOf', { claimed: g.claimed, quantity: wish.quantity }), mine: false });
 
   const grp = g.group;
-  // a wish priced in euros may share its cost with no household currency yet: the group gift is in the wish's
+  // a wish priced in euros may share its cost with no household currency yet: the group gift is in the wish's. Inside
+  // "I'll get it" whenever it may start; on the list itself where the server offers it (`shareOffered`, slice 3.3c: a
+  // price worth sharing in the reader's own currency, read with the exchange rates)
   const shareable = !guest && !grp && g.claims.length === 0 && Boolean(groupIn);
   const gw = grp ? groupWords(grp, cur) : null;
   const free = open && !grp && !mine && g.left > 0;
@@ -140,7 +139,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
         {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
-        {shareable && worthSharing(wish.priceMinor, groupIn!) && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
+        {shareable && g.shareOffered && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>{t('gift.shareBack')}</Act>}
         {grp?.canManage && grp.state === 'open' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'bought' })}>{t('gift.markBought')}</Act>}
         {grp?.canManage && grp.state === 'bought' && <Act disabled={busy} onClick={() => void call('/group', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
@@ -224,7 +223,7 @@ const refusedAt = (err: unknown): 'costs' | 'share' | 'form' => {
  * in the same sheet, so whoever starts a group gift chips in with the same tap (`myShareMinor`) or leaves it for later.
  * What it costs below the wish's price is asked first: the group gift would read "Enough" before the price is reached.
  * Both amounts are in the wish's currency (slice 3.1; the household's for a wish without a price), as the group gift
- * will be (ADR 0016); slice 3.3c adds "about" amounts in the reader's own.
+ * will be (ADR 0016); once a share is in, the gift's line says about what it is in the reader's own (slice 3.3c).
  */
 export function GroupForm({ currency, wish, to, onDone }: { currency: string; wish: Wish; to: string; onDone: () => void }) {
   const id = useId();

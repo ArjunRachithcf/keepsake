@@ -21,7 +21,7 @@ const household = { me, people: [me, leo], currency: 'CHF', addFromLink: true, m
 const wish = (priceMinor: number | null) => ({
   id: 'w_lamp', personId: 'p_leo', celebrationId: null, name: 'A reading lamp', link: null, priceMinor, quantity: 1, note: null, mostWanted: false,
   picture: null, state: 'listed', addedBy: null, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z', canEdit: false, canApprove: false,
-  gift: { claimed: 0, left: 1, given: false, claims: [], group: null, mine: null },
+  gift: { claimed: 0, left: 1, given: false, claims: [], group: null, mine: null, shareOffered: true },
 }) as unknown as Wish;
 
 let root: Root;
@@ -83,6 +83,46 @@ describe('a group gift in its wish\'s currency (slice 3.1, ADR 0016)', () => {
     expect(share).toBeDefined();
     await click(share!);
     expect(field('The gift costs (EUR)').value).toBe('159');
+  });
+});
+
+describe('the offer on the list and a share\'s "about" (slice 3.3c, ADR 0016)', () => {
+  const render = (w: Wish) => act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } },
+    h(ConfirmHost, null, h('ul', null, h('li', null, h(GiftLine, { wish: w, onChanged: () => undefined, to: 'Léo', occasion: null })))))));
+  const offered = () => [...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Share the cost with others'));
+
+  it('is on the list where the server offers it, whatever the price reads in its own currency', async () => {
+    // CHF 159, which the page once offered by itself: where the server says no, the offer stays inside "I'll get it"
+    render({ ...wish(15_900), gift: { ...wish(15_900).gift!, shareOffered: false } } as Wish);
+    await wait(20);
+    expect(offered()).toBe(false);
+    // ₹9,000, below the ₹10,000 the page once asked of rupees: on the list where the server says so
+    render({ ...wish(900_000), priceCurrency: 'INR', gift: { ...wish(900_000).gift!, shareOffered: true } } as Wish);
+    await wait(20);
+    expect(offered()).toBe(true);
+    // an answer from before 3.3c, without the field: not on the list (inside "I'll get it" as ever)
+    const { shareOffered: _, ...older } = wish(15_900).gift!;
+    render({ ...wish(15_900), gift: older } as unknown as Wish);
+    await wait(20);
+    expect(offered()).toBe(false);
+  });
+
+  it('your share in another currency says about what it is in yours, dated when the rate is old', async () => {
+    const g = { organizer: null, targetMinor: 2_500_000, currency: 'INR', enough: false, state: 'open', givers: [], myShareMinor: 500_000, canManage: false };
+    const share = () => plain(document.querySelector('.ks-group-state .row-sub')?.textContent);
+    render({ ...wish(2_500_000), priceCurrency: 'INR', gift: { claimed: 0, left: 0, given: false, claims: [], group: { ...g, myShareApprox: { amountMinor: 4_700, currency: 'CHF', rateOf: null } }, mine: null, shareOffered: false } } as unknown as Wish);
+    await wait(20);
+    expect(share()).toBe('Your share ₹5,000 · about CHF 47');
+    render({ ...wish(2_500_000), priceCurrency: 'INR', gift: { claimed: 0, left: 0, given: false, claims: [], group: { ...g, myShareApprox: { amountMinor: 4_700, currency: 'CHF', rateOf: '2026-12-12' } }, mine: null, shareOffered: false } } as unknown as Wish);
+    await wait(20);
+    expect(share()).toBe('Your share ₹5,000 · about CHF 47 (rate of 12 Dec)');
+    render({ ...wish(2_500_000), priceCurrency: 'INR', gift: { claimed: 0, left: 0, given: false, claims: [], group: g, mine: null, shareOffered: false } } as unknown as Wish);
+    await wait(20);
+    expect(share()).toBe('Your share ₹5,000');
+    await act(async () => { await setLocale('fr'); });
+    render({ ...wish(2_500_000), priceCurrency: 'INR', gift: { claimed: 0, left: 0, given: false, claims: [], group: { ...g, myShareApprox: { amountMinor: 4_700, currency: 'CHF', rateOf: null } }, mine: null, shareOffered: false } } as unknown as Wish);
+    await wait(20);
+    expect(share()).toMatch(/^Votre part : 5 000 ₹ · environ 47 CHF$/);
   });
 });
 
