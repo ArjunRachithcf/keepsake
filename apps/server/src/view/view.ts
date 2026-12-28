@@ -52,7 +52,7 @@ import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWis
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import { NEW_DAYS, noticesOf, type Notice } from '../notices/notices';
+import { MAX_LISTED, NEW_DAYS, noticesOf, type Notice } from '../notices/notices';
 import { MAX_REMIND_DAYS, nextReminder } from '../jobs/morning';
 import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
@@ -693,6 +693,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   // New for a week at most (slice 1.6): the day it is told and six more; an older notice nobody marked seen is earlier
   // news, not "New" for weeks. The week is the viewer's own (ADR 0017): what they read, never a rule.
   const oldest = addDays(myDay, -NEW_DAYS);
+  // What the viewer lists under "Removed by" on a kid's page, once per kid for all of that kid's `kid_did` notices.
+  const removedLists = new Map<string, Set<string>>();
+  const removedShown = (kidId: string) => {
+    let ids = removedLists.get(kidId);
+    if (!ids) removedLists.set(kidId, ids = new Set(removedFor(db, viewer, kidId, instant).map((w) => w.id)));
+    return ids;
+  };
   const noticeOf = (n: Notice): api.Notice[] => {
     const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null };
     switch (n.kind) {
@@ -795,7 +802,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (!a || kidDid(a) !== 'removed') return [];
         const w = removalOf(db, a);
         const kid = w ? people().get(w.personId) : undefined;
-        if (!w || !kid || !removedFor(db, viewer, kid.id, instant).some((x) => x.id === w.id)) return [];
+        if (!w || !kid || !removedShown(kid.id).has(w.id)) return [];
         return [{ ...base, did: 'removed' as const, person: ref(kid.id), wish: { id: w.id, name: w.name } }];
       }
       // A wish the viewer has a gift on left its kid's list (slice 4.6a), told at the morning batch: while that removal
@@ -1104,11 +1111,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // A celebration moved after its reminder was told is told again for its new day, and the older notice now reads
       // that day too (slice 1.6 review): listed once, the newest.
       const listed = new Set<string>();
-      const ns = noticesOf(db, viewer.id).flatMap(noticeOf).filter((n) => {
+      // Cut at MAX_LISTED once those pointing at nothing are dropped: a kid's purged removals, or anything gone, never
+      // push the rest out (4.6a review, finding 1).
+      const ns = noticesOf(db, viewer.id, null).flatMap(noticeOf).filter((n) => {
         if (n.kind !== 'remind' || !n.celebration) return true;
         const key = `${n.celebration.id} ${n.on}`;
         return !listed.has(key) && Boolean(listed.add(key));
-      });
+      }).slice(0, MAX_LISTED);
       return answer({ notices: ns, unread: ns.filter((n) => !n.read).length });
     },
     /** The viewer's own calendar link: what it shows and when it was last read, never its address again. */

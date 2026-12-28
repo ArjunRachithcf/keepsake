@@ -134,4 +134,6 @@ nothing changes.
 theirs did something alone (first, removed a wish), to the kid's parents (the admins when none is set) whose
 `kid_notices` is on, at the next tick, which tells nothing of a gift since it goes alike whether or not anyone gives the
 wish. `claim_lost`: a wish they have a gift on left its kid's list, to its givers, a batch kind (`BATCH_KINDS`), never
-at the next tick, so the kid who removed it cannot see whose phone lights up.
+at the next tick, so the kid who removed it cannot see whose phone lights up. At most 10 `kid_did` from one kid reach a parent a
+day, and `GET /notices` keeps its 100 newest only after dropping those that point at nothing, so notices nobody may see
+never push the others out of the list (4.6a review).

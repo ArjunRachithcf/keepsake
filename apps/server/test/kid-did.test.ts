@@ -5,9 +5,11 @@
 // hears once, by `kid_did`. A removal put back before the batch tells no giver; one no longer standing is dropped from
 // every notice. The parents' notices and pushes are the same whether or not anyone had a gift on it, and so is
 // everything the kid reads. Fictional names only.
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
+import { KID_DID_PER_DAY } from '../src/notices/kid-did';
+import { tell } from '../src/notices/notices';
 import { PEOPLE, as, makeHome, ok, pin, setNow, type Home, type Who } from './m4';
 import { sessionCookie } from './helpers';
 
@@ -32,6 +34,9 @@ const morning = async (h: Home, at: Date) => {
 const BIKE = { id: 'w_mia_bike', name: 'A red bike' };
 const remove = (h: Home, who: Who, wish: string) => ok(as(h, who).send('DELETE', `/api/wishes/${wish}`));
 const claim = (h: Home, who: Who, wish: string) => ok(as(h, who).send('PUT', `/api/wishes/${wish}/claim`, { quantity: 1 }));
+const kidNotices = (h: Home, who: Who, on: boolean) => ok(as(h, who).send('PATCH', '/api/me/settings', { kidNotices: on }));
+/** The `kid_did` rows made for someone, listed or not. */
+const kidDidRows = (h: Home, who: Who) => h.db.select().from(t.notice).where(and(eq(t.notice.personId, `p_${who}`), eq(t.notice.kind, 'kid_did'))).all();
 
 describe('a kid\'s removal tells the kid\'s parents at the next tick', () => {
   it('Mia\'s parent, with the wish, and a push; nobody else; Leo, who has no parent set, tells the admins', async () => {
@@ -80,6 +85,15 @@ describe('a kid\'s removal tells the kid\'s parents at the next tick', () => {
     await ok(as(h, 'sam').send('POST', '/api/notices/read', { id: slime!.id }));
     expect(await ours(h, 'sam')).toEqual([expect.objectContaining({ wish: { id: 'w_mia_slime', name: 'Glitter slime kit' }, read: true })]);
     expect((await ok(as(h, 'sam').get('/api/people/p_mia'))).json().removed.map((w: { id: string }) => w.id)).toEqual(['w_mia_slime']);
+  });
+
+  it('a removal put back before the tick tells nobody and lights no phone (4.6a review, finding 5)', async () => {
+    const h = await home();
+    await remove(h, 'mia', 'w_mia_bike');
+    await ok(as(h, 'sam').send('POST', '/api/wishes/w_mia_bike/restore'));
+    expect(await ours(h, 'sam')).toEqual([]);
+    expect(await pushed(h, 'sam')).toBe(0);
+    expect(kidDidRows(h, 'sam')).toEqual([]);
   });
 
   it('a notice whose removal no longer stands is dropped: put back by the other keeper, removed again (the new one is told), or purged', async () => {
@@ -157,6 +171,67 @@ describe('whoever has a gift on it is told at the morning batch, never at the ne
     await morning(h, BATCH);
     expect(await ours(h, 'robin')).toEqual([]);
     expect((await ours(h, 'sam')).map((n) => n.kind)).toEqual(['kid_did']);
+  });
+});
+
+describe('who `kid_did` told is who `claim_lost` leaves out, whatever changed before the batch (4.6a review, finding 2)', () => {
+  it('a parent whose switch was off at the tick and on at the batch hears once, as a giver', async () => {
+    const h = await home();
+    await kidNotices(h, 'sam', false);
+    await claim(h, 'sam', 'w_mia_bike');
+    await remove(h, 'mia', 'w_mia_bike');
+    expect(await ours(h, 'sam')).toEqual([]);
+    await kidNotices(h, 'sam', true);
+    await morning(h, BATCH);
+    expect((await ours(h, 'sam')).map((n) => n.kind)).toEqual(['claim_lost']);
+  });
+
+  it('a parent told at the tick who turns the switch off before the batch is not told again', async () => {
+    const h = await home();
+    await claim(h, 'sam', 'w_mia_bike');
+    await remove(h, 'mia', 'w_mia_bike');
+    expect((await ours(h, 'sam')).map((n) => n.kind)).toEqual(['kid_did']);
+    await kidNotices(h, 'sam', false);
+    await morning(h, BATCH);
+    expect((await ours(h, 'sam')).map((n) => n.kind)).toEqual(['kid_did']);
+  });
+
+  it('a giver made the kid\'s parent between the tick and the batch was told nothing yet, so hears as a giver', async () => {
+    const h = await home();
+    await claim(h, 'robin', 'w_mia_bike');
+    await remove(h, 'mia', 'w_mia_bike');
+    expect(await ours(h, 'robin')).toEqual([]);
+    await ok(as(h, 'alex').send('PUT', '/api/people/p_mia/managers', { managerIds: ['p_sam', 'p_robin'] }));
+    await morning(h, BATCH);
+    expect((await ours(h, 'robin')).map((n) => n.kind)).toEqual(['claim_lost']);
+  });
+});
+
+describe('a kid alone cannot crowd a parent\'s other news out of the list (4.6a review, finding 1)', () => {
+  it(`150 removals in a day: ${KID_DID_PER_DAY} told, one push, a new admin the same day still listed; the next day tells again`, async () => {
+    const h = await home();
+    tell(h.db, ['p_sam'], 'new_admin', 'p_alex', '2026-12-01');
+    const ids = Array.from({ length: 150 }, (_, i) => `w_mia_x${String(i).padStart(3, '0')}`);
+    h.db.insert(t.wish).values(ids.map((id, i) => ({ id, personId: 'p_mia', name: `Thing ${i}`, state: 'listed' as const, position: 10 + i, addedBy: 'p_mia', createdAt: T0.toISOString(), updatedAt: T0.toISOString() }))).run();
+    for (const id of ids) await remove(h, 'mia', id);
+    const listed = await notices(h, 'sam');
+    expect(listed.filter((n) => n.kind === 'new_admin')).toHaveLength(1);
+    expect(listed.filter((n) => n.kind === 'kid_did')).toHaveLength(KID_DID_PER_DAY);
+    expect(kidDidRows(h, 'sam')).toHaveLength(KID_DID_PER_DAY);
+    expect(await pushed(h, 'sam')).toBe(1);
+    // the rest are on Mia's page, under "Removed by"
+    expect((await ok(as(h, 'sam').get('/api/people/p_mia'))).json().removed).toHaveLength(100);
+    setNow(new Date(T0.getTime() + 86_400_000));
+    await remove(h, 'mia', 'w_mia_bike');
+    await h.built.pusher.idle();
+    expect(kidDidRows(h, 'sam')).toHaveLength(KID_DID_PER_DAY + 1);
+  });
+
+  it('notices that point at nothing are dropped before the list is cut, so an older one still shows', async () => {
+    const h = await home();
+    tell(h.db, ['p_sam'], 'new_admin', 'p_alex', '2026-11-30');
+    for (let i = 0; i < 120; i++) tell(h.db, ['p_sam'], 'kid_did', `a_gone_${i}`, '2026-12-01');
+    expect((await notices(h, 'sam')).map((n) => n.kind)).toEqual(['new_admin']);
   });
 });
 

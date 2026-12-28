@@ -1,7 +1,7 @@
 // What is new (ADR 0010): the notices on My wishes, push on this device (Family), "Remind me" (a person's page) and
 // writing a thank-you. A push itself says only "Something new in Keepsake" (public/sw.js); what it was about is read
 // here, through the API, as the person.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, message, type Celebration, type Notice as NoticeT, type Notices, type PushInfo, type Reminder, type Thanks, type Wish } from './api';
 import { batchAt, batchDaily, batchOverdue, dateTime, day, inDays, longDay, myToday } from './format';
 import { AddToCalendar } from './calendar';
@@ -119,11 +119,32 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
   const [all, setAll] = useState(false);
   const load = useCallback(async () => { try { setData(await api<Notices>('/notices')); } catch { setData(null); } }, []);
   useEffect(() => { void load(); }, [load, refresh]);
+  // "Put it back" waits for its answer: a second tap would be told the wish is no longer there (4.6a review, finding 3).
+  const [busy, guard] = useBusy();
+  // After "Put it back" or "Fine" the row goes, or turns into a link: the focus moves to it if it is still there, else
+  // to the next row, the one before, or "Earlier news" once none is new, never back to the page's start (finding 6).
+  const focusNext = useRef<string[] | null>(null);
+  useEffect(() => {
+    const ids = focusNext.current;
+    if (!ids) return;
+    focusNext.current = null;
+    for (const id of ids) {
+      const to = document.querySelector(`li[data-row="${id}"]`)?.querySelector<HTMLElement>('a[href], button:not([disabled])');
+      if (to) { to.focus(); return; }
+    }
+    document.querySelector<HTMLElement>('button[data-earlier]')?.focus();
+  });
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
   const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid', (id) => { const p = person(id); return p?.kept === true && p.role !== 'kid'; }); return said ? [{ n, said }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
-  if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" onClick={() => setAll(true)}>{t('notice.earlier')}</button></p> : null;
+  if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" data-earlier="" onClick={() => setAll(true)}>{t('notice.earlier')}</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);
+  /** Where the focus goes once this row has been acted on: itself, if still there, then the rows after it, then before. */
+  const around = (id: string) => {
+    const ids = shown.map(({ n }) => n.id);
+    const i = ids.indexOf(id);
+    return [id, ...ids.slice(i + 1), ...ids.slice(0, i).reverse()];
+  };
   // read, they fold away one after another
   const seen = async (e: React.MouseEvent<HTMLElement>) => {
     const rows = [...(e.currentTarget.closest('.ks-section')?.querySelectorAll<HTMLElement>('li[data-row]') ?? [])];
@@ -168,6 +189,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
         if (removed) {
           // seen once it is back: a refusal (a full list) leaves the notice new, and the kid's page can still put it back
           const putBack = async () => {
+            if (!guard.start()) return;
             try {
               const back = await api<Wish>(`/wishes/${removed.wish.id}/restore`, { method: 'POST' });
               follow();
@@ -175,13 +197,17 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
               toast({ text: t(back.state === 'awaiting_parent' ? 'removed.backWaitingToast' : 'removed.backToast', { wish: removed.wish.name, name: removed.kid.name }) });
             } catch (e) { toast({ text: message(e) }); }
             await load();
+            focusNext.current = around(n.id);
+            guard.end();
           };
           return (
             <li key={n.id} className="row" data-row={n.id}>
               {lead}{text}
               <span className="row-trail">
-                <button type="button" className="btn btn-sm" aria-label={t('removed.putBackLabel', { wish: removed.wish.name, name: removed.kid.name })} onClick={() => void putBack()}>{t('removed.putBack')}</button>
-                <button type="button" className="btn btn-sm btn-plain" aria-label={t('notice.fineLabel', { wish: removed.wish.name, kid: removed.kid.name })} onClick={() => { follow(); void load(); }}>{t('notice.fine')}</button>
+                <button type="button" className="btn btn-sm" aria-label={t('removed.putBackLabel', { wish: removed.wish.name, name: removed.kid.name })} disabled={busy} onClick={() => void putBack()}>{t('removed.putBack')}</button>
+                {/* Seen, here at once (`follow`): nothing to load again, which could answer before the mark is in and bring
+                    the row back as new (4.6a review, finding 4). */}
+                <button type="button" className="btn btn-sm btn-plain" aria-label={t('notice.fineLabel', { wish: removed.wish.name, kid: removed.kid.name })} disabled={busy} onClick={() => { focusNext.current = around(n.id); follow(); }}>{t('notice.fine')}</button>
               </span>
             </li>
           );

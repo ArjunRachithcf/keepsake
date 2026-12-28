@@ -549,7 +549,12 @@ kid may do to their own list, and that a kid can record a gift of their own with
   `did` it does not know, as for a kind, slice 0.8). A kid's removal hands it to the queue in the removal's own
   transaction; at the next tick it tells the kid's parents (the admins when none is set: `managesKid`), each only while
   their own `kid_notices` is on (on by default; `PATCH /me/settings { kidNotices }`, no switch on screen until "About
-  you", 4.8). Anyone else's removal deletes, as before, and tells nobody. The notice names the kid (`person`) and the wish
+  you", 4.8), and only while that removal still stands (one put back before the tick lights no phone). Anyone else's
+  removal deletes, as before, and tells nobody.
+- **A kid cannot crowd a parent's notices** (review, finding 1): a kid can remove as often as they add, so a parent is
+  told at most `KID_DID_PER_DAY` (10) things one kid did on one day; the rest are on the kid's page, under "Removed by".
+  `GET /notices` cuts at `MAX_LISTED` (100) only after dropping the notices that point at nothing (a purged removal's,
+  among others), so they never push a parent's other news, a new admin or a reset among it, out of the list. The notice names the kid (`person`) and the wish
   (`wish`), and is shown while that removal stands and the reader lists the wish
   under "Removed by" (`removedFor`): put back by another keeper, removed again (the new removal has its own notice) or
   purged, it points at nothing and is dropped. On My wishes, while it is new, it has **Put it back** (the same
@@ -563,9 +568,19 @@ kid may do to their own list, and that a kid can record a gift of their own with
   group gift they started; guests have no notices), while the same removal stands, and only for a wish removed from the
   list (one removed while it waited was seen by no giver). So a wish put back before the morning tells no giver at all,
   and a giver who released it meanwhile is not told. A parent whom the same removal's `kid_did` tells is not told again
-  by `claim_lost` (they hear of it once, with "Put it back"); one whose `kid_notices` is off is told as a giver. The
+  by `claim_lost` (they hear of it once, with "Put it back"); one whose `kid_notices` is off is told as a giver. Who
+  that was is read from the `kid_did` notices the tick made, not worked out again at the batch (review, finding 2): a
+  parent whose switch changed in between, or a giver made a parent in between, still hears exactly once; only while
+  that `kid_did` still waits for its tick (a removal just before the batch) is it worked out as the tick will. The
   notice names the kid and the wish and leads to the kid's page, where the giver still sees it as it read before, to
   give it anyway or release it; once they no longer see it as a wish (released, put back, sealed), it is dropped.
+  A wish removed while it waited for a parent tells no giver, then or later: when its person stops being a kid and its
+  givers see it again (`settleKidWishes`), no `claim_lost` is sent; they had not been told when it went back to wait
+  either, and it shows again among their gifts, as removed, to give or release (review, finding 7).
+- **On My wishes** "Put it back" waits for its answer before another tap counts, "Fine" marks the notice seen at once
+  without asking for the list again (an answer read before the mark would bring the row back as new), and once a row
+  is done with the focus goes to it if it is still there (as a link), else to the next row, the one before, or
+  "Earlier news" (review, findings 3, 4 and 6).
 - **Nothing of a gift reaches the kid or the parents**: the parents' `kid_did`, their pushes, and every answer of the
   kid read the same whether or not anyone had a gift on the wish (`test/kid-did.test.ts`, twin households), on top of
   1.13's byte-identical test.

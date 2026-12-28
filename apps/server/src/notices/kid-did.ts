@@ -8,7 +8,11 @@
 // gift on it. Who it tells is found at the batch, from the gifts on the wish then, while that removal still holds: one a
 // parent put back before the morning tells no giver at all, and the pending row is written for every removal alike, so
 // the request does the same work whether or not anyone gives it.
-import { eq } from 'drizzle-orm';
+//
+// A kid can remove as often as they add, so a parent is told at most `KID_DID_PER_DAY` things a kid did in one day (the
+// rest are on the kid's page, under "Removed by"): otherwise a kid alone could fill a parent's notices and push their
+// other news, a new admin among it, out of the list (4.6a review, finding 1).
+import { and, count, eq } from 'drizzle-orm';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { getPerson, household, managesKid } from '../household/people';
@@ -27,16 +31,24 @@ export const auditRow = (db: Db, id: string): Audit | undefined => db.select().f
 /** What a `kid_did` audit row says the kid did, or null for a row that is not one. */
 export const kidDid = (a: Audit): KidDid | null => (isKidAction(a.action) ? KID_DID[a.action] : null);
 
+/** At most this many `kid_did` notices from one kid reach one parent on one day (the notice's `day`). */
+export const KID_DID_PER_DAY = 10;
+
 /**
- * Who a `kid_did` tells, at the tick: the kid's parents (the admins when none is set), each with `kid_notices` on.
- * Nobody for a row that is not a kid's act, or once its actor is no longer a kid.
+ * Who a `kid_did` tells, at the tick (`day`: the pending row's): the kid's parents (the admins when none is set), each
+ * with `kid_notices` on and told fewer than `KID_DID_PER_DAY` things that kid did that day. Nobody for a row that is not
+ * a kid's act, once its actor is no longer a kid, or for a removal that no longer holds (put back, removed again or
+ * purged before the tick: a push with nothing new behind it, 4.6a review, finding 5).
  */
-export function kidDidTold(db: Db, auditId: string): string[] {
+export function kidDidTold(db: Db, auditId: string, day: string): string[] {
   const a = auditRow(db, auditId);
-  if (!a || !kidDid(a)) return [];
+  const did = a && kidDid(a);
+  if (!a || !did || (did === 'removed' && !removalOf(db, a))) return [];
   const kid = getPerson(db, a.actorId);
   if (!kid || kid.role !== 'kid') return [];
-  return household(db).filter((m) => m.kidNotices === 1 && managesKid(db, m, kid)).map((m) => m.id);
+  const toldToday = (personId: string) => db.select({ n: count() }).from(t.notice).innerJoin(t.audit, eq(t.notice.subjectId, t.audit.id))
+    .where(and(eq(t.notice.personId, personId), eq(t.notice.kind, 'kid_did'), eq(t.notice.day, day), eq(t.audit.actorId, kid.id))).get()?.n ?? 0;
+  return household(db).filter((m) => m.kidNotices === 1 && managesKid(db, m, kid) && toldToday(m.id) < KID_DID_PER_DAY).map((m) => m.id);
 }
 
 /**
@@ -53,8 +65,11 @@ export function removalOf(db: Db, a: Audit): Wish | undefined {
 /**
  * Who a `claim_lost` tells, at the morning batch: whoever has a gift on the wish then (a claim, a share, or the group
  * gift they started), while the removal holds and only for one removed from the list (a waiting wish was seen by no
- * giver: they see it again only if its person grows up, ADR 0018). Never someone the same removal's `kid_did` tells: a
- * parent who gives to their kid hears of it once, with "Put it back".
+ * giver: they see it again only if its person grows up, ADR 0018). Never someone the same removal's `kid_did` told: a
+ * parent who gives to their kid hears of it once, with "Put it back". Who that was is read from the notices it made,
+ * not worked out again now: a parent's switch, or who the kid's parents are, may have changed since the tick (4.6a
+ * review, finding 2). Only while its `kid_did` still waits for a tick (a removal just before the batch) is it worked
+ * out, as that tick will.
  */
 export function claimLostTold(db: Db, auditId: string): string[] {
   const a = auditRow(db, auditId);
@@ -65,6 +80,9 @@ export function claimLostTold(db: Db, auditId: string): string[] {
     ...db.select({ id: t.share.giverId }).from(t.share).where(eq(t.share.wishId, w.id)).all().map((r) => r.id),
     ...db.select({ id: t.groupGift.organizerId }).from(t.groupGift).where(eq(t.groupGift.wishId, w.id)).all().map((r) => r.id),
   ].filter((id): id is string => id !== null));
-  const parents = new Set(kidDidTold(db, auditId));
-  return [...givers].filter((id) => !parents.has(id));
+  const waiting = db.select({ day: t.pendingNotice.day }).from(t.pendingNotice)
+    .where(and(eq(t.pendingNotice.kind, 'kid_did'), eq(t.pendingNotice.subjectId, auditId))).get();
+  const told = new Set(waiting ? kidDidTold(db, auditId, waiting.day)
+    : db.select({ id: t.notice.personId }).from(t.notice).where(and(eq(t.notice.kind, 'kid_did'), eq(t.notice.subjectId, auditId))).all().map((r) => r.id));
+  return [...givers].filter((id) => !told.has(id));
 }

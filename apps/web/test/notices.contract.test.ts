@@ -188,6 +188,42 @@ describe('a kid acted alone (slice 4.6a)', () => {
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/wishes/w_kite/restore', '/api/notices/read', '/api/notices/read']);
     expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({ id: 'n_ball' });
   });
+  const ball = { id: 'w_ball', name: 'A ball' };
+  const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  it('a second tap on "Put it back" sends nothing while the first waits (4.6a review, finding 3)', async () => {
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_kite', person: kid, wish: kite })], unread: 1 };
+    answers['/wishes/w_kite/restore'] = { id: 'w_kite', state: 'listed' };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    await act(async () => { button('Put it back: A dragon kite, on Léo’s list').click(); button('Put it back: A dragon kite, on Léo’s list').click(); });
+    await wait(10);
+    expect(calls.filter((c) => c.url === '/api/wishes/w_kite/restore')).toHaveLength(1);
+    expect(currentToast()?.text).toBe('A dragon kite is back on Léo’s list.');
+  });
+  it('"Fine" asks for no list again, which could answer before the mark is in and bring the row back (finding 4)', async () => {
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_ball', person: kid, wish: ball })], unread: 1 };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    const gets = calls.filter((c) => c.url === '/api/notices' && c.method === 'GET').length;
+    await act(async () => button('Fine: A ball stays off Léo’s list').click());
+    await wait(10);
+    expect(calls.filter((c) => c.url === '/api/notices' && c.method === 'GET')).toHaveLength(gets);
+    expect(button('Fine: A ball stays off Léo’s list')).toBeNull();
+  });
+  it('the focus goes on to the next row once a row is done with, then to "Earlier news" (finding 6)', async () => {
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_kite', person: kid, wish: kite }), n('kid_did', { id: 'n_ball', person: kid, wish: ball })], unread: 2 };
+    answers['/wishes/w_kite/restore'] = { id: 'w_kite', state: 'listed' };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    // put back, the kite's notice points at nothing: the server no longer sends it
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_ball', person: kid, wish: ball })], unread: 1 };
+    await act(async () => button('Put it back: A dragon kite, on Léo’s list').click());
+    await wait(10);
+    expect(document.activeElement).toBe(button('Put it back: A ball, on Léo’s list'));
+    await act(async () => button('Fine: A ball stays off Léo’s list').click());
+    await wait(10);
+    expect(document.activeElement?.textContent).toBe('Earlier news');
+  });
 });
 
 describe('"Remind me" says when, and how it comes', () => {

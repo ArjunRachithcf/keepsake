@@ -202,7 +202,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   // "The same person?" (slice 4.5): the kept person's keepers and the admins, while the account still waits.
   pusher.resolve('same_person', (id) => samePersonAsked(db, id));
   // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
-  pusher.resolve('kid_did', (id) => kidDidTold(db, id));
+  pusher.resolve('kid_did', (id, d) => kidDidTold(db, id, d));
   pusher.resolve('claim_lost', (id) => claimLostTold(db, id));
   /** A change that may draw names, draw them again or clear them: the draw's people (but whoever did it) are told. */
   // The change and its pending row in one transaction: kept or lost together (PR #12 third review, L3).

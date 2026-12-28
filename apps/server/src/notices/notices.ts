@@ -57,8 +57,13 @@ export function tell(db: Db, personIds: Iterable<string>, kind: NoticeKind, subj
   return told;
 }
 
-export function noticesOf(db: Db, personId: string): Notice[] {
-  return db.select().from(t.notice).where(eq(t.notice.personId, personId)).orderBy(desc(t.notice.day), t.notice.id).limit(MAX_LISTED).all();
+/**
+ * A person's notices, newest first: at most `limit` of them, or all that are kept (`null`, for `GET /notices`, which cuts
+ * at `MAX_LISTED` only after dropping those that point at nothing, so they never push the others out: 4.6a review).
+ */
+export function noticesOf(db: Db, personId: string, limit: number | null = MAX_LISTED): Notice[] {
+  const q = db.select().from(t.notice).where(eq(t.notice.personId, personId)).orderBy(desc(t.notice.day), t.notice.id);
+  return (limit === null ? q : q.limit(limit)).all();
 }
 
 /** The caller has seen their notices ("Mark seen"), or followed one of them (`id`: that one only; another's id changes nothing). */
