@@ -23,6 +23,7 @@ import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
 import { stampCurrency, getPerson, type Person } from '../household/people';
+import { sameFigure } from '../money/currencies';
 import { keepUnseen, seenBy } from '../household/circles';
 import { today as dayIn } from '../celebrations/dates';
 import { keyId, openRow, sealReceiver, type Keyring } from './sealed';
@@ -229,23 +230,34 @@ function writeRules(db: Db, drawId: string, i: DrawInput): void {
 }
 
 /**
- * A budget's currency (ADR 0016), as a wish's price is stamped: none without a budget. The currency the form labels the
- * figure in (`said`, review of 3.4) is taken when it is the household's or the one the budget has now, and refused
- * otherwise: inferring it from the figure alone saved ¥3,000 typed under "Budget (JPY)" as CHF 30.00, whose minor units
- * are the same. Without one (a page from before), the same figure again (the form sends every field) keeps the currency
- * it has, so a change of household currency relabels nothing, and a figure typed now takes the household's.
+ * A budget and its currency (ADR 0016), as a wish's price is stamped: none without a budget. The currency the form
+ * labels the figure in (`said`, review of 3.4) is taken when it is the household's or the one the budget has now, and
+ * refused otherwise: inferring it from the figure alone saved ¥3,000 typed under "Budget (JPY)" as CHF 30.00, whose
+ * minor units are the same. Said with the figure (`figureSent`), the minor units are taken as sent; said alone, it
+ * relabels the budget there is as a wish's price is relabelled (second review of 3.4): the figure as written stays and
+ * its minor units follow the currency's digits (CHF 30.00 becomes ¥30, never ¥3,000), and a currency that cannot write
+ * it (CHF 12.50 in yen, or over the largest amount) is refused 409 `budget_not_in_currency`, never rounded. With no
+ * household currency and no budget yet, any currency said is refused as one not said is: 409 `no_currency_yet`. Not
+ * said (a page from before), the same figure again (the form sends every field) keeps the currency it has, so a change
+ * of household currency relabels nothing, and a figure typed now takes the household's.
  */
-function budgetCurrency(db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null, said?: string | null): string | null {
-  if (budgetMinor === null) return null;
+function budgetOf(
+  db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null, said: string | null | undefined, figureSent: boolean,
+): { budgetMinor: number | null; budgetCurrency: string | null } {
+  if (budgetMinor === null) return { budgetMinor, budgetCurrency: null };
   const household = stampCurrency(db);
+  const has = was && was.budgetMinor !== null ? was.budgetCurrency : null;
   if (said) {
-    const has = was && was.budgetMinor !== null ? was.budgetCurrency : null;
+    if (!household && !has) throw new Refused(409, 'no_currency_yet');
     if (said !== household && said !== has) throw new Refused(400, 'draw_budget_currency');
-    return said;
+    if (figureSent || !has || said === has) return { budgetMinor, budgetCurrency: said };
+    const relabelled = sameFigure(budgetMinor, has, said);
+    if (relabelled === null) throw new Refused(409, 'budget_not_in_currency');
+    return { budgetMinor: relabelled, budgetCurrency: said };
   }
-  if (was?.budgetMinor === budgetMinor && was.budgetCurrency) return was.budgetCurrency;
+  if (was?.budgetMinor === budgetMinor && has) return { budgetMinor, budgetCurrency: has };
   if (!household) throw new Refused(409, 'no_currency_yet');
-  return household;
+  return { budgetMinor, budgetCurrency: household };
 }
 
 const settings = (i: DrawInput) => ({
@@ -267,7 +279,7 @@ export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInp
   const latest = latestDraw(db, c.id);
   if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'draw_exists');
   const input = checked(db, me, c, i, d0);
-  const budget = budgetCurrency(db, input.budgetMinor, null, input.budgetCurrency);
+  const budget = budgetOf(db, input.budgetMinor, null, input.budgetCurrency, true).budgetCurrency;
   const id = ulid();
   db.transaction((tx0) => {
     const tx = asDb(tx0);
@@ -515,8 +527,10 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
       patch = { ...patch, exclusions: before.exclusions.filter((e) => !hidden(e) || stays(e)) };
     }
   }
-  const next = checked(db, me, c, { ...before, ...patch }, d);
-  const budget = budgetCurrency(db, next.budgetMinor, d, patch.budgetCurrency);
+  const checkedNext = checked(db, me, c, { ...before, ...patch }, d);
+  // a currency sent without `budgetMinor` relabels the budget at the same figure as written (second review of 3.4)
+  const { budgetMinor, budgetCurrency: budget } = budgetOf(db, checkedNext.budgetMinor, d, patch.budgetCurrency, patch.budgetMinor !== undefined);
+  const next = { ...checkedNext, budgetMinor };
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])
     === JSON.stringify(k === 'people' ? [...before.people].sort() : k === 'exclusions' ? before.exclusions.map((e) => [...e].sort().join()).sort() : before[k]);
   const rulesChange = RULE_FIELDS.some((k) => !same(k));

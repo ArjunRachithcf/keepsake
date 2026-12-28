@@ -2917,7 +2917,7 @@ export interface components {
             /** @default false */
             notLastYear: boolean;
             budgetMinor?: number | null;
-            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household's */
+            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's (else 400 `draw_budget_currency`), its minor units taken as sent (3000 with JPY is ¥3,000); left out or null, the budget takes the household's. When the household has no currency yet, a budget is refused 409 `no_currency_yet` whether a currency is sent or not. Without a budget there is no currency, whatever is sent */
             budgetCurrency?: string | null;
             drawTogetherAt?: components["schemas"]["DateTime"] | null;
             /** @description A day after the celebration, or null (never, the default) */
@@ -2929,7 +2929,7 @@ export interface components {
             kidsDraw?: boolean;
             notLastYear?: boolean;
             budgetMinor?: number | null;
-            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household's */
+            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's, or the one the budget has now (else 400 `draw_budget_currency`; with no household currency and no budget yet, 409 `no_currency_yet`). Sent with `budgetMinor`, it is the currency of that figure, its minor units taken as sent (3000 with JPY is ¥3,000, whatever the budget was before). Sent alone, it relabels the budget there is: the figure as written stays and its minor units follow the currency's digits (CHF 30.00 becomes ¥30, never ¥3,000), and a currency that cannot write that figure (CHF 12.50 in yen, which has no fraction, or over the largest amount) is refused 409 `budget_not_in_currency`, never rounded. Left out or null with `budgetMinor`, the same figure keeps its currency and a new one takes the household's. Without a budget there is no currency, whatever is sent */
             budgetCurrency?: string | null;
             drawTogetherAt?: components["schemas"]["DateTime"] | null;
             revealOn?: components["schemas"]["Day"] | null;

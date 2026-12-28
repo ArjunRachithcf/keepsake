@@ -335,6 +335,8 @@ const messages = {
   'refusal.no_currency_yet': 'The family has no currency yet. An admin sets it first.',
   // a draw's budget typed in a currency that is neither the family's nor the one the budget has (review of 3.4)
   'refusal.draw_budget_currency': 'A budget is in the family’s currency, or stays in the one it has.',
+  // a draw's budget relabelled to a currency that cannot write its figure (second review of 3.4)
+  'refusal.budget_not_in_currency': 'That currency can’t write this budget as it is: it has a fraction that currency doesn’t use, or it is too big.',
   // a price relabelled to a currency that cannot write its figure: CHF 12.50 in yen, which has no cents (review of 3.1)
   'refusal.price_not_in_currency': 'That currency can’t write this price as it is: it has a fraction that currency doesn’t use, or it is too big.',
   'refusal.listed_only': 'Only a wish on the list can be given.',

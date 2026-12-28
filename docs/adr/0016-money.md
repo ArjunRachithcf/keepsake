@@ -124,7 +124,12 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   and the server takes it when it is the household's or the one the budget has now (else 400
   `draw_budget_currency`). Inferring it from the minor units alone saved "3000" typed under "Budget (JPY)" as
   CHF 30.00, whose minor units are the same. Without the field (a page from before) the same figure keeps its currency
-  and a new one takes the household's. With no household currency the form keeps the budget in its own.
+  and a new one takes the household's. With no household currency the form keeps the budget in its own. A currency
+  sent without `budgetMinor` (an API client; the form always sends both) relabels the budget as a wish's price is
+  relabelled: the figure as written stays and its minor units follow the currency's digits, so CHF 30.00 becomes ¥30,
+  never ¥3,000, and a currency that cannot write the figure is refused 409 `budget_not_in_currency` rather than rounded
+  (second review of 3.4). With no household currency and no budget yet, a currency sent with a new budget is refused as
+  one left out is, 409 `no_currency_yet`, not as the wrong currency.
 - **Prices saved in the household currency that were not** (before 3.1): admins get a one-time list of outliers ("Prices
   that look like another currency") to relabel by hand. Nothing is relabelled by itself.
 - **Typing a price** (1.1): `parseMoney` accepts "50.-", "1,299", "1'299.50", "39,90", "1 299,50", "1,29,900",

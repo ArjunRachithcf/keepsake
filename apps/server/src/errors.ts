@@ -157,6 +157,7 @@ export const REFUSALS = {
   exclusion_pairs: 'exclusions: two different people of the draw each',
   reveal_on_after: 'revealOn: a day after the celebration, or never',
   draw_budget_currency: 'budgetCurrency: the household\'s currency, or the one the budget has now',
+  budget_not_in_currency: 'budgetCurrency: that currency cannot write this budget as it is (a fraction it does not use, or too big)',
   draw_day_has_come: 'its day has come: the draw stays as it is',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
