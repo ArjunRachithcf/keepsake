@@ -25,7 +25,7 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
+import { asksFor, birthdays, birthdaysIn, dayOfYear, lastTime, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
@@ -260,13 +260,19 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /**
    * Whether a celebration's own date may carry a birth year the viewer does not read: a birthday's first date is often
    * the birthdate itself (one set within a year of it, a baby's), or a year someone typed by hand before it became theirs
-   * (review of 4.3). Such a celebration is dated by its next return instead, which says nothing of anyone's year. Two
-   * birthdays made one share a date, so each of them counts, and one whose person the viewer does not see hides it too.
+   * (review of 4.3). Two birthdays made one share a date, so each of them counts, and one whose person the viewer does
+   * not see hides it too.
    */
   const hidesYear = (c: Celebration) => birthdaysIn(db, c).some((b) => {
     const p = people().get(b.birthdayOf!);
     return !p || !readsAge(p);
   });
+  /**
+   * The first date such a viewer reads: the last time its day came, on or before their own day (`lastTime`), which says
+   * nothing of anyone's year, and keeps a first date's sense, the time it comes from then on: the web's
+   * `isBirthdayToday` finds the birthday itself through it when it was celebrated earlier (second review of 4.3).
+   */
+  const firstDate = (c: Celebration) => (hidesYear(c) ? lastTime(dayOfYear(c), myDay) : c.date);
   const birthdayFor = (p: Person) => {
     const b = birthdaysSet().get(p.id);
     return !b ? null : readsAge(p) ? b : withoutYear(b);
@@ -539,7 +545,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, ...namingOf(c), date: hidesYear(c) ? on : c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
+      id: c.id, ...namingOf(c), date: firstDate(c), nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
       poster: c.poster, recurrence: c.recurrence,
       // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
       // (`readsAge`, slice 4.3)

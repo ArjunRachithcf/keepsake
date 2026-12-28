@@ -53,8 +53,11 @@ export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<
   me.id === p.id || managesKid(db, me, p);
 
 
-/** The last time that day came, on or before today: the celebration's first date, so its next return is the next one. */
-function lastTime(day: string, today: string): string {
+/**
+ * The last time that day came, on or before today: the celebration's first date, so its next return is the next one.
+ * It depends on the day, the month and today alone, never on a year someone was born (view.ts `hidesYear`).
+ */
+export function lastTime(day: string, today: string): string {
   let y = Number(today.slice(0, 4));
   while (!isDate(`${y}-${day}`) || `${y}-${day}` > today) y--;
   return `${y}-${day}`;

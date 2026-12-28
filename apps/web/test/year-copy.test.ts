@@ -227,6 +227,26 @@ describe('one\'s own birthday is said to them', () => {
     expect(page).toContain('Vous avez 27 ans aujourd’hui');
     expect(page).not.toContain('28');
   });
+  // Second review of 4.3: shared with someone who hides their age, the birthday's first date reaches the reader as the
+  // last time its day came (view.ts `firstDate`), today on the birthday itself, so it is still found when celebrated earlier.
+  it('celebrated earlier and shared with someone who hides their age: still a happy birthday on the day itself', async () => {
+    const shared = early({ name: 'Anne and Léo’s birthday', date: '2026-12-26', people: ['p_anne', 'p_leo'], birthdays: [{ personId: 'p_leo', turns: null }, { personId: 'p_anne', turns: 28 }] });
+    expect(isBirthdayToday(shared, 'p_anne')).toBe(true);
+    expect(isBirthdayToday(shared, 'p_leo')).toBe(true);
+    // the next return as the first date (what the server sent before) loses it
+    expect(isBirthdayToday({ ...shared, date: '2027-12-26' }, 'p_anne')).toBe(false);
+    routes = { '/home': home(shared) };
+    let page = await show(h(MyWishes, {}));
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).toContain('You turn 27 today');
+    fresh();
+    routes = { '/celebrations/c_anne': { celebration: shared, lists: [] }, '/celebrations': { upcoming: [shared], past: [] } };
+    page = await show(h(CelebrationView, { id: 'c_anne' }));
+    expect(page).toContain('Happy birthday, Anne!');
+    expect(page).toContain('You turn 27');
+    expect(page).not.toContain('turn 28');
+    expect(page).not.toContain('Léo turns');
+  });
   it('one\'s own list page adds "a wish for your birthday"; someone else\'s keeps its name; in French too', async () => {
     const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday');
     const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { daysUntil: 100, nextDate: '2027-04-05', ownDate: '2027-04-05' });

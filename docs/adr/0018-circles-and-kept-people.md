@@ -74,9 +74,11 @@ admin-run named circles with homes (Model R). The user chose **Model R**.
   celebration as before (`birth_year`, nullable since 0007), so no migration; `person.show_age` (0015) is a setting
   (`Settings.showAge`); the admins read the day alone like anyone who does not keep the person; the switch sits beside
   the birthday until "About you" (4.8) takes it. A birthday celebration's own `date` may be the birthdate (one set
-  within a year of it) or a year typed by hand, so to anyone who does not read the year it is dated by its next return
-  (view.ts `hidesYear`). A kid's own change to the switch is audited now (`show_age_kid_changed`), and parents are told
-  of it with the other kid notices (4.6, `kid_did` pointing at that row).
+  within a year of it) or a year typed by hand, so to anyone who does not read the year it is dated by the last time
+  its day came, on or before their day (view.ts `hidesYear`, `firstDate`): that keeps the year out and is still a first
+  date, which the web needs to find the birthday itself when it was celebrated earlier. A kid's own change to the
+  switch is audited now (`show_age_kid_changed`), and parents are told of it with the other kid notices (4.6,
+  `kid_did` pointing at that row).
 
 ## Decision: kids act alone, parents are told
 
