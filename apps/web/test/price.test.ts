@@ -111,7 +111,7 @@ describe('a draw\'s budget', () => {
     const ask = (async (q: { title: string }) => { asked.push(q.title); return false; }) as unknown as Parameters<typeof bigBudgetOk>[0];
     const input = (b: number | null) => ({ ...(drawInput(o(''), 'CHF') as object), budgetMinor: b }) as Parameters<typeof bigBudgetOk>[1];
     expect(await bigBudgetOk(ask, input(5000), null, 'CHF')).toBe(true);
-    expect(await bigBudgetOk(ask, input(250000), 250000, 'CHF')).toBe(true);
+    expect(await bigBudgetOk(ask, input(250000), { minor: 250000, currency: 'CHF' }, 'CHF')).toBe(true);
     expect(asked).toEqual([]);
     expect(await bigBudgetOk(ask, input(250000), null, 'CHF')).toBe(false);
     expect(asked.map((x) => x.replace(/\s/g, ' '))).toEqual(['A budget of CHF 2,500 for each gift?']);
@@ -301,7 +301,7 @@ describe('the price field', () => {
     await open('c_santa');
     type(input(), '₹1,50,000');
     await save();
-    expect(calls.some((c) => c.url.endsWith('/draw'))).toBe(false);
+    expect(page()).not.toContain('draw’s budget');
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 15000000, priceCurrency: 'INR' });
     act(() => root.render(h('div')));
     calls = [];
@@ -348,6 +348,16 @@ describe('the price field', () => {
     expect(calls.some((c) => c.method === 'GET' && c.url.endsWith('/celebrations/c_santa/draw'))).toBe(true);
     expect(page()).not.toContain('draw’s budget');
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 120000, celebrationId: 'c_santa' });
+  });
+
+  it('holds a price against a budget in the price\'s currency, even when that is no longer the family\'s (review of 3.4)', async () => {
+    budget = 5000;
+    await open('c_santa', { hh: { ...household, currency: 'EUR' } as Household });
+    type(input(), 'CHF 1200');
+    await save();
+    expect(calls.some((c) => c.method === 'GET' && c.url.endsWith('/celebrations/c_santa/draw'))).toBe(true);
+    expect(page()).toContain('That is more than 20 times the draw’s budget of CHF 50. Is it the price in CHF?');
+    expect(posted()).toEqual([]);
   });
 
   it('does not ask below both', async () => {

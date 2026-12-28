@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Draw, Household, Notice, Wish } from '../src/api';
 import { CelebrationForm } from '../src/celebration-form';
-import { DrawCard, DrawForm, DrawRest, drawInput, defaultDrawOptions, revealProblem } from '../src/draw';
+import { DrawCard, DrawForm, DrawRest, bigBudgetOk, budgetCurrencyOf, drawInput, defaultDrawOptions, revealProblem } from '../src/draw';
 import { nextOn } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
@@ -300,13 +300,13 @@ describe('Family settings: the currency', () => {
     expect(sent()).toEqual([{ method: 'PATCH', url: '/api/household', body: { currency: 'INR' } }]);
   });
 
-  it('with no amount the admin sees it still asks, with no number: amounts hidden from them (a group gift for their own wish) stay too', async () => {
+  it('with no amount the admin sees it still asks, with no number: amounts hidden from them (a group gift for their own wish), or in other currencies, keep theirs', async () => {
     render(h(HouseholdPage), household({ amounts: 0 }));
     await wait(0);
     choose('EUR');
     await save();
     expect(page()).toContain('Change the currency to EUR?');
-    expect(page()).toContain('Amounts already here stay in CHF. New prices and draw budgets start in EUR.');
+    expect(page()).toContain('Amounts already here keep their currency. New prices and draw budgets start in EUR.');
     expect(document.querySelector('dialog.ks-dialog')?.textContent).not.toMatch(/\d/);
     await press('Keep CHF');
     expect(sent()).toEqual([]);
@@ -316,7 +316,7 @@ describe('Family settings: the currency', () => {
     expect(sent()).toEqual([{ method: 'PATCH', url: '/api/household', body: { currency: 'EUR' } }]);
     await setLocale('fr');
     try {
-      expect(currencyChange(0, 'CHF', 'EUR')).toBe('Les montants déjà saisis restent en CHF. Les nouveaux prix et budgets de tirage commencent en EUR.');
+      expect(currencyChange(0, 'CHF', 'EUR')).toBe('Les montants déjà saisis gardent leur devise. Les nouveaux prix et budgets de tirage commencent en EUR.');
     } finally { await setLocale('en'); }
   });
 
@@ -375,7 +375,7 @@ describe('a draw\'s budget from before the family\'s currency changed (slice 3.4
     expect(label()).toBe('Budget (EUR)');
     expect(page()).toContain('This budget stays in EUR; a new figure is in CHF.');
     await submit();
-    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', url: '/api/celebrations/c_santa/draw', body: expect.objectContaining({ budgetMinor: 3000 }) })]);
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', url: '/api/celebrations/c_santa/draw', body: expect.objectContaining({ budgetMinor: 3000, budgetCurrency: 'EUR' }) })]);
   });
 
   it('a new figure is read in the family\'s currency, as the server stamps it', async () => {
@@ -387,7 +387,7 @@ describe('a draw\'s budget from before the family\'s currency changed (slice 3.4
     expect(label()).toBe('Budget (EUR)');
     type('40');
     await submit();
-    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 4000 }) })]);
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 4000, budgetCurrency: 'CHF' }) })]);
   });
 
   it('one in the family\'s currency says nothing more, and in French', async () => {
@@ -402,6 +402,62 @@ describe('a draw\'s budget from before the family\'s currency changed (slice 3.4
       await wait(0);
       expect(page()).toContain('Ce budget reste en EUR ; un nouveau montant sera en CHF.');
     } finally { await setLocale('en'); }
+  });
+
+  // review of 3.4: the form sends the currency it labels the figure in, and compares the figure as read in the kept
+  // currency, never by minor units alone, which are the same for CHF 30.00 and ¥3,000
+  it('between currencies with other cents, "3000" under "Budget (JPY)" is sent as yen, not as the CHF 30.00 kept', async () => {
+    render(h(DrawForm, { celebration, draw: { ...draw, budgetCurrency: 'CHF' }, onDone: () => undefined }), household({ currency: 'JPY' }));
+    await wait(0);
+    expect(label()).toBe('Budget (CHF)');
+    expect(page()).toContain('This budget stays in CHF; a new figure is in JPY.');
+    type('3000');
+    expect(label()).toBe('Budget (JPY)');
+    await submit();
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 3000, budgetCurrency: 'JPY' }) })]);
+  });
+
+  it('and the other way: "30" under "Budget (CHF)" is sent as francs, not as the ¥3,000 kept', async () => {
+    render(h(DrawForm, { celebration, draw: { ...draw, budgetCurrency: 'JPY' }, onDone: () => undefined }));
+    await wait(0);
+    expect(box().value).toBe('3000');
+    expect(label()).toBe('Budget (JPY)');
+    type('30');
+    expect(label()).toBe('Budget (CHF)');
+    await submit();
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 3000, budgetCurrency: 'CHF' }) })]);
+  });
+
+  it('the same figure typed with the family\'s sign is a new budget in the family\'s currency, not refused in the old one', async () => {
+    render(h(DrawForm, { celebration, draw, onDone: () => undefined }));
+    await wait(0);
+    type('CHF 30');
+    expect(label()).toBe('Budget (CHF)');
+    await submit();
+    expect(page()).not.toContain('Budgets here are in');
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 3000, budgetCurrency: 'CHF' }) })]);
+    expect(budgetCurrencyOf('€30', { minor: 3000, currency: 'CHF' }, 'EUR')).toBe('EUR');
+    expect(budgetCurrencyOf('Fr. 30', { minor: 3000, currency: 'CHF' }, 'EUR')).toBe('CHF');
+    expect(budgetCurrencyOf('30', { minor: 3000, currency: 'CHF' }, 'EUR')).toBe('CHF');
+  });
+
+  it('with no household currency the box stays, in the budget\'s own, whatever the figure', async () => {
+    render(h(DrawForm, { celebration, draw, onDone: () => undefined }), household({ currency: null }));
+    await wait(0);
+    expect(label()).toBe('Budget (EUR)');
+    type('45');
+    expect(label()).toBe('Budget (EUR)');
+    await submit();
+    expect(sent()).toEqual([expect.objectContaining({ method: 'PATCH', body: expect.objectContaining({ budgetMinor: 4500, budgetCurrency: 'EUR' }) })]);
+  });
+
+  it('a big figure is asked about when only its minor units are the budget\'s, not its currency', async () => {
+    const ask = vi.fn(async () => true);
+    const input = { people: [], budgetMinor: 400000 } as unknown as Parameters<typeof bigBudgetOk>[1];
+    await bigBudgetOk(ask, input, { minor: 400000, currency: 'CHF' }, 'JPY');
+    expect(ask).toHaveBeenCalledTimes(1);
+    await bigBudgetOk(ask, input, { minor: 400000, currency: 'CHF' }, 'CHF');
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it('a participant reads it in its own currency: "About EUR 30."', async () => {

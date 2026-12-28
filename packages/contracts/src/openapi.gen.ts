@@ -2917,6 +2917,8 @@ export interface components {
             /** @default false */
             notLastYear: boolean;
             budgetMinor?: number | null;
+            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household's */
+            budgetCurrency?: string | null;
             drawTogetherAt?: components["schemas"]["DateTime"] | null;
             /** @description A day after the celebration, or null (never, the default) */
             revealOn?: components["schemas"]["Day"] | null;
@@ -2927,6 +2929,8 @@ export interface components {
             kidsDraw?: boolean;
             notLastYear?: boolean;
             budgetMinor?: number | null;
+            /** @description The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household's, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household's */
+            budgetCurrency?: string | null;
             drawTogetherAt?: components["schemas"]["DateTime"] | null;
             revealOn?: components["schemas"]["Day"] | null;
         };

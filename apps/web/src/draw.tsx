@@ -262,13 +262,18 @@ export const keptBudget = (d: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | nul
   (d && d.budgetMinor !== null && d.budgetCurrency ? { minor: d.budgetMinor, currency: d.budgetCurrency } : null);
 
 /**
- * The currency the budget box reads `text` in (slice 3.4, ADR 0016), as the server stamps it: a budget left at its
- * figure keeps its own currency (CHF 30 from before the family's became EUR), and any other figure is typed in the
- * household's.
+ * The currency the budget box reads `text` in (slice 3.4, ADR 0016), and the one the form sends with the figure (review
+ * of 3.4), so the server saves what the label says: a budget left at its figure keeps its own currency (CHF 30 from
+ * before the family's became EUR), unless the text names another ("€30" is a new figure in euros); any other figure is
+ * typed in the household's. The figure is compared as read in the kept currency, never as minor units alone: under
+ * "Budget (JPY)", "3000" is ¥3,000, not the CHF 30.00 whose minor units it shares. Without a household currency the
+ * budget stays in its own, whatever its figure.
  */
 export function budgetCurrencyOf(text: string, kept: KeptBudget | null | undefined, household: string | null): string | null {
-  if (kept && kept.currency !== household && parseMoney(text, kept.currency)?.minor === kept.minor) return kept.currency;
-  return household;
+  if (!kept || kept.currency === household) return household;
+  if (!household) return kept.currency;
+  const typed = parseMoney(text, kept.currency);
+  return typed && typed.minor === kept.minor && !namesOther(typed, kept.currency) ? kept.currency : household;
 }
 
 /** The input the API takes, or a message for the person. */
@@ -283,17 +288,19 @@ export function drawInput(o: DrawOptions, currency: string | null, check?: Revea
   if (reveal) return reveal;
   return {
     people: o.people, kidsDraw: o.kidsDraw, notLastYear: o.notLastYear, budgetMinor: budgetMinor || null,
+    // the currency the box labels the figure in: the server saves that one, never one inferred from the figure
+    budgetCurrency: budgetMinor ? currency : null,
     drawTogetherAt, revealOn: o.reveal ? o.revealOn || null : null, exclusions: o.exclusions,
   };
 }
 
 /**
  * Whether to save a budget that looks typed in another currency (over 2,000 units) once its typist is asked; a budget
- * that has not changed (`before`) is not asked about again.
+ * that has not changed (`before`: the same figure in the same currency) is not asked about again.
  */
-export function bigBudgetOk(ask: ReturnType<typeof useConfirm>, input: DrawInput, before: number | null, currency: string | null): Promise<boolean> {
+export function bigBudgetOk(ask: ReturnType<typeof useConfirm>, input: DrawInput, before: KeptBudget | null, currency: string | null): Promise<boolean> {
   const b = input.budgetMinor ?? null;
-  if (b === null || !currency || b === before || !isBigAmount(b, currency)) return Promise.resolve(true);
+  if (b === null || !currency || (before && b === before.minor && currency === before.currency) || !isBigAmount(b, currency)) return Promise.resolve(true);
   return ask({ title: t('budget.bigTitle', { amount: shortMoney(b, currency) }), body: t('budget.bigBody', { currency }), confirm: t('budget.bigYes'), dismiss: t('price.bigNo') });
 }
 
@@ -415,7 +422,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
     e.preventDefault();
     const input = drawInput(o, budgetIn, { on: draw?.on ?? celebration.nextDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
     if (typeof input === 'string') { setError(input); return; }
-    if (!draw?.over && !(await bigBudgetOk(ask, input, draw?.budgetMinor ?? null, budgetIn))) return;
+    if (!draw?.over && !(await bigBudgetOk(ask, input, kept, budgetIn))) return;
     const before = draw ? optionsOf(draw) : null;
     const key = (x: DrawOptions) => JSON.stringify([[...x.people].sort(), x.kidsDraw, x.notLastYear, x.exclusions.map((p) => [...p].sort().join()).sort()]);
     if (draw?.drawn && before && key(before) !== key(o)

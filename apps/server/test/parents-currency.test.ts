@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
+import { refusal } from '../src/errors';
 import { fakeWebAuthn, household, ORIGIN, sessionCookie, standalone, withDraws } from './helpers';
 
 // Alex is an admin, Sam and Robin grown-ups, Mia (Sam's) and Leo kids.
@@ -15,7 +16,7 @@ let built: BuiltApp;
 let db: Db;
 beforeEach(async () => { db = household(); built = await buildApp(standalone(), db, { webauthn: fakeWebAuthn() }); });
 afterEach(() => built.app.close());
-const send = (who: string, method: 'GET' | 'PUT' | 'PATCH', url: string, payload?: object) =>
+const send = (who: string, method: 'GET' | 'PUT' | 'PATCH' | 'POST', url: string, payload?: object) =>
   built.app.inject({ method, url: `/api${url}`, payload, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
 const parents = (who: string, kid: string, managerIds: string[]) => send(who, 'PUT', `/people/${kid}/managers`, { managerIds });
 const audits = (kid: string) => db.select().from(t.audit).where(eq(t.audit.subjectId, kid)).all().map((a) => [a.actorId, a.action]);
@@ -165,5 +166,69 @@ describe('changing the household currency relabels nothing (slice 3.4)', () => {
     const r = await send('p_alex', 'PATCH', '/wishes/w_alex_tent', { priceMinor: 9900 });
     expect(r.statusCode, r.body).toBe(200);
     expect(db.select().from(t.wish).where(eq(t.wish.id, 'w_alex_tent')).get()).toMatchObject({ priceMinor: 9900, priceCurrency: 'EUR' });
+  });
+});
+
+describe('a draw\'s budget is saved in the currency its form labels it in (review of 3.4)', () => {
+  const keptIn = async (code: string, minor: number, next: string) => {
+    db.insert(t.setting).values({ key: 'currency', value: code }).run();
+    withDraws(db);
+    db.update(t.draw).set({ budgetMinor: minor, budgetCurrency: code }).where(eq(t.draw.id, 'd_xmas')).run();
+    expect((await send('p_alex', 'PATCH', '/household', { currency: next })).statusCode).toBe(200);
+  };
+  const patch = (body: object) => send('p_alex', 'PATCH', '/celebrations/c_xmas/draw', body);
+  const stored = () => db.select().from(t.draw).where(eq(t.draw.id, 'd_xmas')).get();
+
+  it('"3000" under "Budget (JPY)" is ¥3,000, not the CHF 30.00 kept, whose minor units are the same', async () => {
+    await keptIn('CHF', 3000, 'JPY');
+    expect((await patch({ budgetMinor: 3000, budgetCurrency: 'JPY' })).json()).toMatchObject({ budgetMinor: 3000, budgetCurrency: 'JPY' });
+    expect(stored()).toMatchObject({ budgetMinor: 3000, budgetCurrency: 'JPY' });
+  });
+
+  it('and the other way: "30" under "Budget (CHF)" is CHF 30.00, not the ¥3,000 kept', async () => {
+    await keptIn('JPY', 3000, 'CHF');
+    expect((await patch({ budgetMinor: 3000, budgetCurrency: 'CHF' })).json()).toMatchObject({ budgetMinor: 3000, budgetCurrency: 'CHF' });
+  });
+
+  it('the kept currency is taken while the budget has it, at any figure; a third currency is refused', async () => {
+    await keptIn('CHF', 3000, 'JPY');
+    expect((await patch({ budgetMinor: 3000, budgetCurrency: 'CHF' })).json()).toMatchObject({ budgetMinor: 3000, budgetCurrency: 'CHF' });
+    expect((await patch({ budgetMinor: 4000, budgetCurrency: 'CHF' })).json()).toMatchObject({ budgetMinor: 4000, budgetCurrency: 'CHF' });
+    const r = await patch({ budgetMinor: 4000, budgetCurrency: 'EUR' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual(refusal('draw_budget_currency'));
+    expect(stored()).toMatchObject({ budgetMinor: 4000, budgetCurrency: 'CHF' });
+    expect((await patch({ budgetMinor: 4000, budgetCurrency: 'chf' })).statusCode).toBe(400);
+    // once in yen, francs are no longer the budget's: refused
+    expect((await patch({ budgetMinor: 5000, budgetCurrency: 'JPY' })).json()).toMatchObject({ budgetCurrency: 'JPY' });
+    expect((await patch({ budgetMinor: 5000, budgetCurrency: 'CHF' })).json()).toEqual(refusal('draw_budget_currency'));
+  });
+
+  it('without the field (a page from before), the same figure keeps its currency and a new one takes the household\'s', async () => {
+    await keptIn('CHF', 3000, 'JPY');
+    expect((await patch({ budgetMinor: 3000 })).json()).toMatchObject({ budgetCurrency: 'CHF' });
+    expect((await patch({ budgetMinor: 3000, budgetCurrency: null })).json()).toMatchObject({ budgetCurrency: 'CHF' });
+    expect((await patch({ budgetMinor: 3500 })).json()).toMatchObject({ budgetCurrency: 'JPY' });
+  });
+
+  it('no budget, no currency, whatever is sent; a new draw takes only the household\'s', async () => {
+    await keptIn('CHF', 3000, 'EUR');
+    expect((await patch({ budgetMinor: null, budgetCurrency: 'EUR' })).json()).toMatchObject({ budgetMinor: null, budgetCurrency: null });
+    const people = ['p_alex', 'p_sam', 'p_robin'];
+    db.insert(t.celebration).values({ id: 'c_new', name: 'New year', date: '2099-01-01', poster: 'gold', recurrence: 'none', hostId: 'p_alex', createdAt: new Date().toISOString() }).run();
+    for (const p of people) db.insert(t.celebrationPerson).values({ celebrationId: 'c_new', personId: p }).run();
+    expect((await send('p_alex', 'POST', '/celebrations/c_new/draw', { people, budgetMinor: 3000, budgetCurrency: 'CHF' })).json()).toEqual(refusal('draw_budget_currency'));
+    const ok = await send('p_alex', 'POST', '/celebrations/c_new/draw', { people, budgetMinor: 3000, budgetCurrency: 'EUR' });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json()).toMatchObject({ budgetMinor: 3000, budgetCurrency: 'EUR' });
+  });
+
+  it('with no household currency, the budget stays in its own at a new figure', async () => {
+    await keptIn('CHF', 3000, 'EUR');
+    db.delete(t.setting).where(eq(t.setting.key, 'currency')).run();
+    expect((await patch({ budgetMinor: 3000, budgetCurrency: 'CHF' })).json()).toMatchObject({ budgetCurrency: 'CHF' });
+    // patched to EUR's minor units would be refused: EUR is neither the household's (none) nor the budget's
+    expect((await patch({ budgetMinor: 4500, budgetCurrency: 'EUR' })).json()).toEqual(refusal('draw_budget_currency'));
+    expect((await patch({ budgetMinor: 4500, budgetCurrency: 'CHF' })).json()).toMatchObject({ budgetMinor: 4500, budgetCurrency: 'CHF' });
   });
 });

@@ -181,7 +181,7 @@ export interface WishFields {
   celebrationId: string | null;
 }
 /** A currency an amount is typed in (ADR 0016, slice 3.1): an ISO 4217 code the server knows, or null (not said). */
-function amountCurrency(b: Body, field: Field): string | null | undefined {
+export function amountCurrency(b: Body, field: Field): string | null | undefined {
   const v = b[field];
   if (v === undefined || v === null) return v;
   return isCurrency(v) ? v : bad(field, 'currency_or_null');

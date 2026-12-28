@@ -708,15 +708,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     }
   };
   /**
-   * Every amount in the household's currency the viewer sees (slice 1.4): wish prices, group-gift targets and draw
-   * budgets, each relabelled, never converted, when the currency changes. Only what the viewer may see is counted: the
-   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget, and
-   * only the latest draw of each celebration (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
-   */
-  /**
    * For an admin's "Change the currency?" (slices 1.4, 3.4): how many of the amounts they see are in the household's
-   * currency (prices, group-gift targets, this year's draw budgets), the ones that stay in it after a change. An amount
-   * in another currency (a price typed in rupees, slice 3.1) is not one of them, and none is without a currency.
+   * currency (wish prices, group-gift targets, this year's draw budgets), the ones that stay in it after a change; none
+   * is relabelled or converted. An amount in another currency (a price typed in rupees, slice 3.1) is not one of them,
+   * and none is without a currency. Only what the viewer may see is counted: the wishes first (`sees`), then the group
+   * gifts of those whose gifts they see; any member sees a draw's budget, and only the latest draw of each celebration
+   * (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
    */
   const amountsSeen = (): number => {
     const code = currency(db);

@@ -38,6 +38,11 @@ export interface DrawInput {
   kidsDraw: boolean;
   notLastYear: boolean;
   budgetMinor: number | null;
+  /**
+   * The currency `budgetMinor` is typed in, as the form labels it (review of 3.4): the household's, or the one the
+   * budget has now. Left out (an older page), the same figure keeps its currency and a new one takes the household's.
+   */
+  budgetCurrency?: string | null;
   drawTogetherAt: string | null;
   revealOn: string | null;
 }
@@ -224,16 +229,23 @@ function writeRules(db: Db, drawId: string, i: DrawInput): void {
 }
 
 /**
- * A budget's currency (ADR 0016), as a wish's price is stamped: none without a budget; the same figure again (the form
- * sends every field) keeps the one it has, so a change of household currency relabels nothing; a figure typed now
- * (a new budget or a changed one) is typed in the household's currency, as the form labels it, and takes it.
+ * A budget's currency (ADR 0016), as a wish's price is stamped: none without a budget. The currency the form labels the
+ * figure in (`said`, review of 3.4) is taken when it is the household's or the one the budget has now, and refused
+ * otherwise: inferring it from the figure alone saved ¥3,000 typed under "Budget (JPY)" as CHF 30.00, whose minor units
+ * are the same. Without one (a page from before), the same figure again (the form sends every field) keeps the currency
+ * it has, so a change of household currency relabels nothing, and a figure typed now takes the household's.
  */
-function budgetCurrency(db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null): string | null {
+function budgetCurrency(db: Db, budgetMinor: number | null, was: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null, said?: string | null): string | null {
   if (budgetMinor === null) return null;
+  const household = stampCurrency(db);
+  if (said) {
+    const has = was && was.budgetMinor !== null ? was.budgetCurrency : null;
+    if (said !== household && said !== has) throw new Refused(400, 'draw_budget_currency');
+    return said;
+  }
   if (was?.budgetMinor === budgetMinor && was.budgetCurrency) return was.budgetCurrency;
-  const code = stampCurrency(db);
-  if (!code) throw new Refused(409, 'no_currency_yet');
-  return code;
+  if (!household) throw new Refused(409, 'no_currency_yet');
+  return household;
 }
 
 const settings = (i: DrawInput) => ({
@@ -255,7 +267,7 @@ export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInp
   const latest = latestDraw(db, c.id);
   if (latest?.drawnAt && !dayHasCome(c, latest, today)) throw new Refused(409, 'draw_exists');
   const input = checked(db, me, c, i, d0);
-  const budget = budgetCurrency(db, input.budgetMinor, null);
+  const budget = budgetCurrency(db, input.budgetMinor, null, input.budgetCurrency);
   const id = ulid();
   db.transaction((tx0) => {
     const tx = asDb(tx0);
@@ -504,11 +516,12 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
     }
   }
   const next = checked(db, me, c, { ...before, ...patch }, d);
-  const budget = budgetCurrency(db, next.budgetMinor, d);
+  const budget = budgetCurrency(db, next.budgetMinor, d, patch.budgetCurrency);
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])
     === JSON.stringify(k === 'people' ? [...before.people].sort() : k === 'exclusions' ? before.exclusions.map((e) => [...e].sort().join()).sort() : before[k]);
   const rulesChange = RULE_FIELDS.some((k) => !same(k));
-  const otherChange = (['budgetMinor', 'drawTogetherAt'] as const).some((k) => !same(k));
+  // a budget relabelled at the same figure is a change of the budget too
+  const otherChange = (['budgetMinor', 'drawTogetherAt'] as const).some((k) => !same(k)) || budget !== (d.budgetMinor === null ? null : d.budgetCurrency);
   if (dayHasCome(c, d, today) && (rulesChange || otherChange)) throw new Refused(409, 'draw_day_has_come');
   if (!same('revealOn') && isRevealed(c, d, today)) throw new Refused(409, 'revealed_stays');
   // Once drawn, "never" is never (no host can read the pairs later) and a reveal date only moves later (Gate surprise L1).

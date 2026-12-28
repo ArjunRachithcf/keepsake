@@ -3809,6 +3809,7 @@ components:
         kidsDraw: { type: boolean, default: false }
         notLastYear: { type: boolean, default: false }
         budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000000 }
+        budgetCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household''s, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household''s' }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         revealOn: { anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }], description: 'A day after the celebration, or null (never, the default)' }
 
@@ -3821,6 +3822,7 @@ components:
         kidsDraw: { type: boolean }
         notLastYear: { type: boolean }
         budgetMinor: { type: [integer, 'null'], minimum: 1, maximum: 100000000000 }
+        budgetCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency `budgetMinor` is typed in, as the form labels it (ADR 0016, review of 3.4): the household''s, or the one the budget has now (else 400 `draw_budget_currency`). Left out or null, the same figure keeps its currency and a new one takes the household''s' }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         revealOn: { anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
 

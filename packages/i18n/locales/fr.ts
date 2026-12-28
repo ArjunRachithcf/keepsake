@@ -260,6 +260,7 @@ export const fr: Catalogue<Messages> = {
     'refusal.share_changes_today': 'Vous avez modifié votre part 3 fois aujourd’hui. Vous pourrez la modifier de nouveau demain.',
     'refusal.bought_shares_stay': 'Le cadeau est acheté\u00a0: les parts restent telles quelles.',
     'refusal.no_currency_yet': 'La famille n’a pas encore de devise. Un admin la choisit d’abord.',
+    'refusal.draw_budget_currency': 'Un budget est dans la devise de la famille, ou reste dans celle qu’il a.',
     'refusal.listed_only': 'Seul un souhait de la liste peut être offert.',
     'refusal.something_wrong': 'Quelque chose n’a pas marché.',
     'refusal.link_gone': 'Ce lien ne s’ouvre plus. Demandez-en un nouveau à la personne qui l’a envoyé.',
@@ -541,7 +542,7 @@ export const fr: Catalogue<Messages> = {
     'currency.sub': 'Les nouveaux prix et budgets de tirage commencent dans cette devise.',
     'currency.unset': 'Choisir une devise',
     'currency.changeTitle': 'Passer la devise en {code}\u00a0?',
-    'currency.changeBody': '{n, plural, =0 {Les montants déjà saisis restent en {before}.} one {Le prix ou budget déjà saisi reste en {before}.} other {Les # prix et budgets déjà saisis restent en {before}.}} Les nouveaux prix et budgets de tirage commencent en {after}.',
+    'currency.changeBody': '{n, plural, =0 {Les montants déjà saisis gardent leur devise.} one {Le prix ou budget déjà saisi reste en {before}.} other {Les # prix et budgets déjà saisis restent en {before}.}} Les nouveaux prix et budgets de tirage commencent en {after}.',
     'currency.changeYes': 'Passer en {code}',
     'currency.changeNo': 'Garder {code}',
 

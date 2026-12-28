@@ -333,6 +333,8 @@ const messages = {
   'refusal.share_changes_today': 'You changed your share 3 times today. You can change it again tomorrow.',
   'refusal.bought_shares_stay': 'It has been bought, so the shares stay as they are.',
   'refusal.no_currency_yet': 'The family has no currency yet. An admin sets it first.',
+  // a draw's budget typed in a currency that is neither the family's nor the one the budget has (review of 3.4)
+  'refusal.draw_budget_currency': 'A budget is in the family’s currency, or stays in the one it has.',
   'refusal.listed_only': 'Only a wish on the list can be given.',
   // and those a guest can meet (slice 2.1), so a refusal on the guest page is in the page's language; a field's problem
   // keeps the server's English for now (on the guest page only a pasted control character in a name or question meets one)
@@ -666,15 +668,18 @@ const messages = {
   'notice.parentMade': '{by} made you a parent of {kid}: you say yes before a wish joins {kid}’s list',
   'toast.saved': 'Saved.',
 
-  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
-  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices and budgets the
-  // admin sees; with none it still asks, with no number, since amounts they cannot see (a group gift for their own wish) change too
+  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows. Changing it
+  // relabels nothing (slice 3.4): every price, group-gift target and draw budget keeps the currency it was typed in, and
+  // only amounts typed from then on start in the new one. {code}, {before} and {after} are currency codes ("EUR"):
+  // {before} the family's currency until now, {after} the one chosen. {n} is how many prices and budgets in {before} the
+  // admin sees; with none it still asks, saying that amounts keep their currency, since there may be amounts they cannot
+  // see (a group gift for their own wish) or amounts in other currencies
   'currency.title': 'Currency',
   'currency.label': 'The family’s currency',
   'currency.sub': 'New prices and draw budgets start in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, =0 {Amounts already here stay in {before}.} one {The one price or budget already here stays in {before}.} other {The # prices and budgets already here stay in {before}.}} New prices and draw budgets start in {after}.',
+  'currency.changeBody': '{n, plural, =0 {Amounts already here keep their currency.} one {The one price or budget already here stays in {before}.} other {The # prices and budgets already here stay in {before}.}} New prices and draw budgets start in {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
 
@@ -826,7 +831,9 @@ const messages = {
   'draw.receiverLeft': 'someone who left',
   'draw.revealSheet': 'When to show who drew whom',
   'draw.optionsTitle': 'Draw options',
-  // the draw's options (DrawFields, DrawForm); {currency} a currency code
+  // the draw's options (DrawFields, DrawForm); {currency} a currency code. draw.budgetKept follows draw.budgetHint when a
+  // budget from before the family's currency changed is still in the old one (slice 3.4): {kept} is the budget's own
+  // currency code ("CHF"), {now} the family's ("EUR"), which a new figure is typed in
   'draw.locked': 'Its day has come: only when to show who drew whom can change.',
   'draw.whoDraws': 'Who draws',
   'draw.atLeast': 'At least four (five with “Not last year’s person”). Nobody draws themselves, and the rules must leave nobody able to work out someone else’s person.',

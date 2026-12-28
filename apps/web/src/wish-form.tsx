@@ -200,9 +200,9 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     const amount = shortMoney(minor, cur);
     let budget: number | null = null;
     const c = celebrations.find((x) => x.id === forId);
-    // a draw's budget starts in the household's currency (ADR 0016): a price in another is not held against it, nor is
-    // one against a budget left in the currency the family had before (slice 3.4)
-    if (c?.draw && cur === household.currency) budget = await api<Draw>(`/celebrations/${c.id}/draw`).then((d) => (d.budgetCurrency === cur ? d.budgetMinor : null), () => null);
+    // a price is held against the draw's budget only in the budget's own currency (ADR 0016), which is not always the
+    // household's: a budget left in the currency the family had before still holds a price in that one (slice 3.4)
+    if (c?.draw) budget = await api<Draw>(`/celebrations/${c.id}/draw`).then((d) => (d.budgetCurrency === cur ? d.budgetMinor : null), () => null);
     const overBudget = budget !== null && budget > 0 && minor > OVER_BUDGET * budget;
     if (!overBudget && !isBigAmount(minor, cur)) return true;
     return ask({
