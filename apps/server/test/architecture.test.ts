@@ -106,6 +106,65 @@ describe('routes never touch rows, Fastify or the reply (ADR 0003)', () => {
   });
 });
 
+describe('no view entry takes a person id without `mustSee` (ADR 0018, slice 4.1b)', () => {
+  const src = read(join(root, 'apps/server/src/view/view.ts'));
+  const viewFor = src.slice(src.indexOf('export function viewFor('), src.indexOf('export type View ='));
+  // The entries: the object viewFor returns, one per line at four spaces (`name: (params) =>`).
+  const returned = viewFor.slice(viewFor.lastIndexOf('\n  return {\n'));
+  const entries = [...returned.matchAll(/^ {4}(\w+): \(([^)]*)\)/gm)].map((m, i, all) => ({
+    name: m[1]!, params: m[2]!, body: returned.slice(m.index, all[i + 1]?.index ?? returned.length),
+  }));
+
+  it('finds the entries', () => {
+    expect(entries.map((e) => e.name)).toEqual(expect.arrayContaining(['person', 'personPage', 'profile', 'settings', 'reminder', 'household', 'celebrationPage']));
+  });
+
+  it('each entry that takes a person id looks it up with `mustSee` (someone unseen is someone who does not exist)', () => {
+    const takes = entries.filter((e) => /\bpersonId\b/.test(e.params));
+    expect(takes.map((e) => e.name)).toEqual(expect.arrayContaining(['person', 'personPage', 'profile', 'settings', 'reminder', 'orderable', 'passkeyReset']));
+    expect(takes.filter((e) => !e.body.includes('mustSee(personId)')).map((e) => e.name)).toEqual([]);
+  });
+
+  it('each entry that takes a celebration looks it up with `mustSeeCelebration` (one unseen is one that does not exist)', () => {
+    const takes = entries.filter((e) => /\b(?:celebrationId|asked)\b/.test(e.params) || /\bshownAs\(db, id\)/.test(e.body));
+    expect(takes.map((e) => e.name)).toEqual(expect.arrayContaining(['celebration', 'celebrationPage', 'draw', 'celebrationFile']));
+    expect(takes.filter((e) => !e.body.includes('mustSeeCelebration(')).map((e) => e.name)).toEqual([]);
+    // No entry reads a celebration around it.
+    expect(entries.filter((e) => /\b(?:getCelebration|mustGetCelebration)\(/.test(e.body)).map((e) => e.name)).toEqual([]);
+  });
+
+  it('the viewer\'s view never looks a person up around the people they see', () => {
+    expect(viewFor.includes('mustGetPerson(')).toBe(false);
+    // The household is read once, for `people()`, and only the people the viewer sees are kept.
+    expect(viewFor.split('\n').filter((l) => l.includes('household(db)')).map((l) => l.includes('seenIds().has('))).toEqual([true]);
+    // An entry takes a person id by that name only, so the rule above sees it.
+    expect(entries.filter((e) => /\b(?:id|who|of)\b/.test(e.params) && /people\(\)\.get\(id\)|getPerson\(db, id\)/.test(e.body)).map((e) => e.name)).toEqual([]);
+  });
+});
+
+describe('no write to a celebration skips `onCelebration` (ADR 0018, review of 4.1b, second round, 1)', () => {
+  const src = read(join(root, 'apps/server/src/data.ts'));
+  // The operations of a group: one per line at six spaces (`name: (r: Req, ...) =>`), up to the group's end.
+  const group = (name: string) => {
+    const body = src.slice(src.indexOf(`\n    ${name}: {\n`) + 1);
+    const own = body.slice(0, body.indexOf('\n    },\n'));
+    return [...own.matchAll(/^ {6}(\w+): \(([^)]*)\)/gm)].map((m, i, all) => ({ name: `${name}.${m[1]!}`, params: m[2]!, body: own.slice(m.index, all[i + 1]?.index ?? own.length) }));
+  };
+  // A link's own id is no celebration's: of the links, only a draw link's (`celebrationId`).
+  const takes = (e: { name: string; params: string }) => (e.name.startsWith('links.') ? /\bcelebrationId\b/ : /\b(?:id|celebrationId): string\b/).test(e.params);
+  const writes = [...group('celebrations'), ...group('draws'), ...group('links')].filter(takes);
+
+  it('finds them', () => {
+    expect(writes.map((e) => e.name)).toEqual(expect.arrayContaining(['celebrations.edit', 'celebrations.askDays', 'celebrations.merge', 'celebrations.remove', 'draws.create', 'draws.open', 'links.invite']));
+  });
+
+  it('each one refuses a celebration the caller does not see before anything else, as one that does not exist', () => {
+    expect(writes.filter((e) => !/onCelebration\(r, (?:id|celebrationId)\)/.test(e.body)).map((e) => e.name)).toEqual([]);
+    // One taking a second celebration asks for it too.
+    expect(writes.filter((e) => /\bwithId\b/.test(e.params) && !e.body.includes('onCelebration(r, withId)')).map((e) => e.name)).toEqual([]);
+  });
+});
+
 describe('the seam at run time', () => {
   let app: FastifyInstance;
   const db = household();

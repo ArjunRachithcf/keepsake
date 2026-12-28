@@ -2991,7 +2991,7 @@ components:
       required: [day, celebration, soon]
       properties:
         day: { $ref: '#/components/schemas/Day', description: 'The last day' }
-        celebration: { type: [string, 'null'], description: 'The celebration it is a week after (null: none coming, so 30 days)' }
+        celebration: { type: [string, 'null'], description: 'The celebration it is a week after (null: none coming, so 30 days, or one the caller does not see)' }
         soon:
           description: 'The person''s celebrations in the next 30 days (household time), soonest first: a link that ends before one is warned about'
           type: array

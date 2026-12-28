@@ -11,9 +11,11 @@ import {
   parcelFor, removeCircle, sees, seenBy, setMembers, type Circle, type CircleInput,
 } from '../src/household/circles';
 import { addPerson, editPerson, getPerson, removePerson, syncHomersLabPerson, type Person } from '../src/household/people';
-import { household } from './helpers';
+import { household as theHousehold } from './helpers';
 
 const NOW = '2026-11-01T10:00:00.000Z';
+/** The tests' household with nobody in a circle (as `addPerson` is not how its people came): each test places them. */
+const household = () => theHousehold({ joinsCircles: false });
 const ALL = ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone'];
 const who = (db: Db, id: string): Person => getPerson(db, id)!;
 const refused = (f: () => unknown): string => {

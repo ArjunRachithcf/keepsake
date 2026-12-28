@@ -16,7 +16,8 @@ import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { isIn } from '../celebrations/celebrations';
+import { getCelebration, isIn } from '../celebrations/celebrations';
+import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
 
 export type Wish = typeof t.wish.$inferSelect;
@@ -43,13 +44,22 @@ export interface WishInput {
 }
 
 /**
- * Who may see a wish (before any claim exists; claims come with M2 and are cut in the view layer). Every state has its
- * branch: a tombstone (declined, removed, offlist: ADR 0019, 0021) is seen by nobody until the slice that writes it
- * says who sees it (5.1, 1.13, 5.5), so no answer can carry one before then. A removed wish (1.13) is seen only by
- * whoever has a gift on it (`giverSees`), and then as it read before (`asBefore`, which `seeWish` and the view apply):
- * its keepers read it as a `RemovedWish` (`removedFor`), and no answer carries the state 'removed'.
+ * Who may see a wish. First whose it is (ADR 0018, slice 4.1b): someone who `sees` its person (circles.ts); a
+ * co-celebrant (`today` given: a listed wish for a celebration that is not a birthday, that the viewer and its person
+ * are both people of, inside its window, `coCelebrant`; nothing else of theirs), so the wish its page lists is the wish
+ * its picture, its claim and its own answer reach; and whoever has a gift on it (a promise never vanishes: their claim,
+ * their share or the group gift they started, `givesOn`), wherever they saw it. `seen`: the ids the viewer sees, when
+ * the caller has them (view.ts `seenBy`), the same as asking `sees` for each. Without `today` (a caller that has no
+ * household day), the co-celebrant grant does not apply.
+ *
+ * Then by state (claims come with M2 and are cut in the view layer). Every state has its branch: a tombstone (declined,
+ * removed, offlist: ADR 0019, 0021) is seen by nobody until the slice that writes it says who sees it (5.1, 1.13, 5.5),
+ * so no answer can carry one before then. A removed wish (1.13) is seen only by whoever has a gift on it (`giverSees`),
+ * and then as it read before (`asBefore`, which `seeWish` and the view apply): its keepers read it as a `RemovedWish`
+ * (`removedFor`), and no answer carries the state 'removed'.
  */
-export function canSee(db: Db, me: Person, w: Wish): boolean {
+export function canSee(db: Db, me: Person, w: Wish, o: SeeOptions = {}): boolean {
+  if (!seesWhose(db, me, w, o)) return false;
   switch (w.state) {
     case 'listed': return true;
     case 'removed': return giverSees(db, me, w);
@@ -63,6 +73,26 @@ export function canSee(db: Db, me: Person, w: Wish): boolean {
     default: return unknownState(w.state);
   }
 }
+
+/** What `canSee` may be told: the ids the viewer sees, and the household's day (for the co-celebrant grant). */
+export interface SeeOptions { seen?: ReadonlySet<string>; today?: string }
+
+/** Whether the viewer may see a wish for whose it is (`canSee`, before its state). */
+function seesWhose(db: Db, me: Person, w: Wish, o: SeeOptions): boolean {
+  if (o.seen ? o.seen.has(w.personId) : seesId(db, me, w.personId)) return true;
+  if (o.today !== undefined && coCelebrantWish(db, me, w, o.today)) return true;
+  return givesOn(db, me.id, w.id);
+}
+/** The co-celebrant grant (ADR 0018) as a wish carries it: listed, for a celebration the viewer shares with its person. */
+function coCelebrantWish(db: Db, me: Person, w: Wish, today: string): boolean {
+  if (w.state !== 'listed' || w.celebrationId === null) return false;
+  const c = getCelebration(db, w.celebrationId);
+  return c !== undefined && coCelebrant(db, me, w.personId, c, today);
+}
+const seesId = (db: Db, me: Person, personId: string) => {
+  const p = getPerson(db, personId);
+  return p !== undefined && sees(db, me, p);
+};
 
 /** A type-level check that every state has its branch; at run time, a state from a newer server is seen by nobody. */
 function unknownState(_s: never): false {
@@ -119,10 +149,13 @@ export function getWish(db: Db, id: string): Wish | undefined {
   return db.select().from(t.wish).where(eq(t.wish.id, id)).get();
 }
 
-/** A wish the caller may see, as they see it (`asBefore`), or 404 (one answer whether it exists or is hidden). */
-export function seeWish(db: Db, me: Person, id: string): Wish {
+/**
+ * A wish the caller may see, as they see it (`asBefore`), or 404 (one answer whether it exists or is hidden). `today`:
+ * the household's day, where a co-celebrant may reach it (its picture, a claim on it: `canSee`).
+ */
+export function seeWish(db: Db, me: Person, id: string, today?: string): Wish {
   const w = getWish(db, id);
-  if (!w || !canSee(db, me, w)) throw new Refused(404, 'no_such_wish');
+  if (!w || !canSee(db, me, w, { today })) throw new Refused(404, 'no_such_wish');
   return asBefore(w);
 }
 
@@ -174,6 +207,8 @@ export const nextPosition = (db: Db, personId: string) =>
 
 export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wish {
   const owner = mustGetPerson(db, personId);
+  // Suggesting goes through `sees` (ADR 0018): someone the caller does not see is someone not in the household.
+  if (!sees(db, me, owner)) throw new Refused(404, 'no_such_person');
   checkFor(db, owner.id, i.celebrationId);
   const price = priced(db, i.priceMinor);
   const state: WishState = owner.id === me.id ? (me.role === 'kid' ? 'awaiting_parent' : 'listed')

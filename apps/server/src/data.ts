@@ -15,16 +15,18 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
-  addPerson, currency, editPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
+  addPerson, currency, editPerson, getPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
+import { keepUnseen, seenBy, sees } from './household/circles';
+import { seesCelebration } from './celebrations/seen';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
@@ -172,9 +174,25 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (w && sealedMate(p, w.personId)) throw new Refused(404, 'no_such_wish');
     return p;
   };
+  /**
+   * Asking, an idea, "Remind me" about someone: refused before anything is written (review of 4.1b, 3) when the caller
+   * does not see them (ADR 0018), as for someone not in the household, or is sealed from them.
+   */
   const about = (r: Req, personId: string): Person => {
     const p = me(r);
-    if (sealedMate(p, personId)) throw new Refused(404, 'no_such_person');
+    const them = getPerson(db, personId);
+    if (!them || !sees(db, p, them) || sealedMate(p, personId)) throw new Refused(404, 'no_such_person');
+    return p;
+  };
+  /**
+   * A write to a celebration, its days or its draw: one the caller does not see (ADR 0018, celebrations/seen.ts) is
+   * refused before anything is written, with the 404 of one that does not exist, as its page answers (review of 4.1b,
+   * second round, 1).
+   */
+  const onCelebration = (r: Req, id: string): Person => {
+    const p = me(r);
+    const c = getCelebration(db, id);
+    if (!c || !seesCelebration(db, p, c)) throw new Refused(404, 'no_such_celebration');
     return p;
   };
   pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
@@ -438,7 +456,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
-      claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity).id),
+      claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity, day()).id),
       /** Bought, given or back, and when it is given: both or neither. */
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const by = onWish(r, wishId);
@@ -457,11 +475,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** A celebration's draw (draws/draws.ts), as the request's person: each returns the celebration's id for the view layer. */
     draws: {
-      create: (r: Req, celebrationId: string, i: DrawInput) => createDraw(db, me(r), celebrationId, i, day()),
-      edit: (r: Req, celebrationId: string, patch: Partial<DrawInput>) => drawsTold(r, () => settled(editDraw(db, me(r), celebrationId, patch, day(), keyring(cfg)))),
-      remove: (r: Req, celebrationId: string) => settled(removeDraw(db, me(r), celebrationId, day())),
-      run: (r: Req, celebrationId: string) => drawsTold(r, () => settled(runDraw(db, me(r), celebrationId, day(), keyring(cfg)))),
-      open: (r: Req, celebrationId: string) => openDraw(db, me(r), celebrationId, new Date(), keyring(cfg)),
+      create: (r: Req, celebrationId: string, i: DrawInput) => createDraw(db, onCelebration(r, celebrationId), celebrationId, i, day()),
+      edit: (r: Req, celebrationId: string, patch: Partial<DrawInput>) => { const by = onCelebration(r, celebrationId); return drawsTold(r, () => settled(editDraw(db, by, celebrationId, patch, day(), keyring(cfg)))); },
+      remove: (r: Req, celebrationId: string) => settled(removeDraw(db, onCelebration(r, celebrationId), celebrationId, day())),
+      run: (r: Req, celebrationId: string) => { const by = onCelebration(r, celebrationId); return drawsTold(r, () => settled(runDraw(db, by, celebrationId, day(), keyring(cfg)))); },
+      open: (r: Req, celebrationId: string) => openDraw(db, onCelebration(r, celebrationId), celebrationId, new Date(), keyring(cfg)),
     },
     /** Anonymous questions (questions/questions.ts): each returns an id for the view layer, never the asker. */
     questions: {
@@ -495,7 +513,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       invite: (r: Req, celebrationId: string, name: string, reading?: Reading) => {
         const out: { id?: string; token?: string; language?: string | null } = {};
         guestsOn();
-        drawsTold(r, () => { addGuest(db, me(r), celebrationId, drawLinkWriter(me(r), celebrationId, name, out, reading), day(), keyring(cfg)); settled(0); });
+        const by = onCelebration(r, celebrationId);
+        drawsTold(r, () => { addGuest(db, by, celebrationId, drawLinkWriter(by, celebrationId, name, out, reading), day(), keyring(cfg)); settled(0); });
         return viewOf(r).linkMade(out.id!, linkUrl(cfg, out.token!, out.language));
       },
       /** The language its page opens in and the currency its prices are read in (slice 2.5): whoever manages it. */
@@ -658,12 +677,16 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i).id),
       edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
-        if (!canChange(me(r), mustGetCelebration(db, id))) throw new Refused(403, 'celebration_change_not_yours');
+        const by = onCelebration(r, id);
+        if (!canChange(by, mustGetCelebration(db, id))) throw new Refused(403, 'celebration_change_not_yours');
+        // The form sends back the people it was shown: whom the caller does not see stays in it (review of 4.1b, 1).
+        if (patch.people) patch = { ...patch, people: keepUnseen(db, by, patch.people, peopleOf(db, id)) };
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);
-        // A birthday's form sends back the name it was shown, in the reader's language: Keepsake keeps naming it.
-        if (patch.name !== undefined && isGivenName(db, id, patch.name)) patch = { ...patch, name: undefined };
+        // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
+        // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
+        if (patch.name !== undefined && isGivenName(db, id, patch.name, seenBy(db, by))) patch = { ...patch, name: undefined };
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {
@@ -677,25 +700,29 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        * The day to celebrate on (celebrations/days.ts): asked, picked, dropped. Its draws only move later, as when its
        * date changes, and a move is audited; whoever it concerns is told, never whom it is hidden from.
        */
-      askDays: (r: Req, id: string, i: PlanInput & { kids: boolean; options: Slot[] }) => planning(r, id, 'day_asked', (check) => askDays(db, me(r), id, i, day(), check)),
-      pickDay: (r: Req, id: string, i: PlanInput & Slot) => planning(r, id, 'day_set', (check) => pickDay(db, me(r), id, i, day(), check)),
-      dropDay: (r: Req, id: string, planId: string) => planning(r, id, null, (check) => { dropDay(db, me(r), id, planId, day(), check); return null; }),
-      answerDays: (r: Req, id: string, planId: string, personId: string | null, answers: { option: string; answer: DayAnswer }[]) =>
-        answerDays(db, me(r), id, planId, personId ?? me(r).id, answers, day()),
-      remindDays: (r: Req, id: string, planId: string) => atomically(() => tellLater('day_asked', id, { again: true, people: remindDays(db, me(r), id, planId, day()) })),
+      askDays: (r: Req, id: string, i: PlanInput & { kids: boolean; options: Slot[] }) => { const by = onCelebration(r, id); return planning(r, id, 'day_asked', (check) => askDays(db, by, id, i, day(), check)); },
+      pickDay: (r: Req, id: string, i: PlanInput & Slot) => { const by = onCelebration(r, id); return planning(r, id, 'day_set', (check) => pickDay(db, by, id, i, day(), check)); },
+      dropDay: (r: Req, id: string, planId: string) => { const by = onCelebration(r, id); return planning(r, id, null, (check) => { dropDay(db, by, id, planId, day(), check); return null; }); },
+      answerDays: (r: Req, id: string, planId: string, personId: string | null, answers: { option: string; answer: DayAnswer }[]) => {
+        const by = onCelebration(r, id);
+        return answerDays(db, by, id, planId, personId ?? by.id, answers, day());
+      },
+      remindDays: (r: Req, id: string, planId: string) => { const by = onCelebration(r, id); return atomically(() => tellLater('day_asked', id, { again: true, people: remindDays(db, by, id, planId, day()) })); },
       /** Two birthdays on the same day as one celebration, and each their own again. */
       /** One celebration for two birthdays: asked for, or the yes to it (birthdays.ts). */
       merge: (r: Req, id: string, withId: string) => atomically(() => {
-        const by = me(r);
+        const by = onCelebration(r, id);
+        onCelebration(r, withId);
         const told = togetherBirthdays(db, by, id, withId, day());
         if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id) });
         return changed(undefined);
       }),
-      dropAsk: (r: Req, id: string, withId: string) => dropBirthdayAsk(db, me(r), id, withId),
-      split: (r: Req, id: string) => { splitBirthdays(db, me(r), id); return changed(undefined); },
+      dropAsk: (r: Req, id: string, withId: string) => { const by = onCelebration(r, id); onCelebration(r, withId); dropBirthdayAsk(db, by, id, withId); },
+      split: (r: Req, id: string) => { splitBirthdays(db, onCelebration(r, id), id); return changed(undefined); },
       /** A drawn draw before its day goes only under the re-draw rules. */
       remove: (r: Req, id: string) => {
-        checkCelebrationRemoval(db, me(r), id, day());
+        const by = onCelebration(r, id);
+        checkCelebrationRemoval(db, by, id, day());
         checkBirthdayKept(db, id);
         // Its draws go, but a veil of each secret one stays, so gifts made under it stay unnamed (ADR 0004).
         db.transaction((tx) => {

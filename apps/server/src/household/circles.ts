@@ -4,9 +4,11 @@
 // wishes of each other in its window (`coCelebrant`), and a giver keeps seeing the wish they promised (wishes.ts
 // `giverSees`). A home also says where its people live and where parcels go (`homeOf`, `parcelFor`).
 //
-// Slice 4.1a adds this module and no caller: no answer reads a circle yet (test/circles.contract.test.ts proves every
-// answer is byte for byte the same whatever the circles hold). 4.1b puts `sees` behind the view layer and `canSee`;
-// 4.1c behind celebrations, the calendar feed, draws, reminders, guest names and the import, with the circles API.
+// Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
+// `seenBy`; a receiver the giver does not see reads as someone who left), wishes.ts `canSee` (with `coCelebrant` given
+// the day), asking, ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c
+// behind celebrations, the calendar feed, draws, guest names and the import, with the circles API. With everyone in the
+// one circle the migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
@@ -86,7 +88,7 @@ export function stewards(db: Db, me: Viewer, circleId: string): boolean {
 /**
  * The one rule (ADR 0018): `viewer` sees `p` when it is the same person, the viewer is an admin, they share a circle, or
  * the viewer keeps `p` (a kid's parent; for kept people, slice 4.5). Everything that shows a person goes through it
- * (from 4.1b): Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
+ * (the view layer from 4.1b, the rest from 4.1c): Family blocks, person pages, ages, celebrations on the Year, the calendar feed, who can be added to a
  * celebration or a draw, suggesting, claiming, asking and reminders.
  */
 export function sees(db: Db, viewer: Viewer, p: Pick<Person, 'id' | 'role'>): boolean {
@@ -103,6 +105,17 @@ export function seenBy(db: Db, viewer: Viewer): Set<string> {
   for (const r of together) out.add(r.id);
   for (const p of everyone) if (!out.has(p.id) && keeps(db, viewer, p)) out.add(p.id);
   return out;
+}
+
+/**
+ * A full list of people sent back by someone who was shown only the people they see (view.ts `people()`): the list as
+ * sent, and the ones of `existing` they do not see, kept (review of 4.1b, 1). A celebration's or a draw's form sends its
+ * people whole, so leaving out whom the viewer could not see would remove them. Adding someone unseen is not refused
+ * here (4.1c: who can be added to a celebration or a draw).
+ */
+export function keepUnseen(db: Db, viewer: Viewer, sent: readonly string[], existing: readonly string[]): string[] {
+  const seen = seenBy(db, viewer);
+  return [...new Set([...sent, ...existing.filter((id) => !seen.has(id))])];
 }
 
 /** How many days before a celebration's day co-celebrants who share no circle see its wishes of each other. */

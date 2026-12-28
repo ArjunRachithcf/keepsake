@@ -1,12 +1,14 @@
 // 0020 (circles, slice 4.1a, ADR 0018): one circle of kin, unnamed (read as "Family"), holds everyone and takes new
 // people, every row is kept, and every answer to every seeded viewer is byte for byte what the release before gave
 // (__answers__/money-columns.json, read and never rewritten, as later slices changed it on purpose: `sinceSnapshot`).
-// Nothing reads a circle yet: whatever the circles hold (nobody in any, two homes apart, a parcel note), every answer
-// stays the same, so 4.1a changes no caller.
+// From 4.1b the view layer reads circles: with everyone in the one circle nothing changes, and however they are shaped
+// each viewer's household is exactly the people they see, and where parcels go is in no answer.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
+import { seenBy } from '../src/household/circles';
+import { getPerson } from '../src/household/people';
 import { answers, copyRows, everyRow, folder, PEOPLE, seeded, sinceSnapshot } from './answers';
 
 /** The last migration before `circles`. */
@@ -67,13 +69,18 @@ describe('circles', () => {
         db.insert(t.circleMember).values({ circleId: `ci_${p}`, personId: p }).run();
       }
     }],
-  ])('whatever the circles hold (%s), no answer changes: nothing reads them yet', async (_what, shape) => {
+  ])('however the circles are shaped (%s), each viewer\'s household is whom they see, and the parcel note is in no answer', async (_what, shape) => {
     const { db, done } = migrated();
     try {
       shape(db);
-      const body = JSON.stringify(await answers(db), null, 1);
-      expect(body).not.toContain(NOTE);
-      expect(body).toBe(SNAPSHOT);
+      const all = await answers(db);
+      expect(JSON.stringify(all)).not.toContain(NOTE);
+      for (const p of PEOPLE) {
+        const listed = (all[`${p} /api/household`] as { body: { people: { id: string }[] } }).body.people.map((x) => x.id).sort();
+        expect(listed, p).toEqual([...seenBy(db, getPerson(db, p)!)].sort());
+        // Someone they do not see answers as nobody at all.
+        for (const q of PEOPLE) if (!listed.includes(q)) expect((all[`${p} /api/people/${q}`] as { status: number }).status, `${p} reads ${q}`).toBe(404);
+      }
     } finally {
       done();
     }

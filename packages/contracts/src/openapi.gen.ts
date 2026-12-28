@@ -2276,7 +2276,7 @@ export interface components {
         ShareUntil: {
             /** @description The last day */
             day: components["schemas"]["Day"];
-            /** @description The celebration it is a week after (null: none coming, so 30 days) */
+            /** @description The celebration it is a week after (null: none coming, so 30 days, or one the caller does not see) */
             celebration: string | null;
             /** @description The person's celebrations in the next 30 days (household time), soonest first: a link that ends before one is warned about */
             soon: components["schemas"]["SoonCelebration"][];

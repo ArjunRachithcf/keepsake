@@ -147,11 +147,17 @@ export function naming(db: Db, c: Celebration, lang: Language): { name: string; 
 /**
  * Whether a name sent for a birthday is the one Keepsake gives it, in any of the languages: a form that sends back the
  * name it was shown ("L’anniversaire de Robin") leaves it named by Keepsake, so it follows names and languages still.
+ * `seen`: the people the sender sees (ADR 0018). Two birthdays made one before circles parted them are shown to each
+ * with only the people of it they see (view.ts `namingOf`), and that name sent back is the one Keepsake gives it too.
  */
-export function isGivenName(db: Db, id: string, name: string): boolean {
+export function isGivenName(db: Db, id: string, name: string, seen?: ReadonlySet<string>): boolean {
   const c = getCelebration(db, id);
   const names = c && autoNamed(db, c);
-  return Boolean(names) && LANGUAGES.some((l) => birthdayName(l, names!) === name.trim());
+  if (!c || !names) return false;
+  const whose = birthdaysIn(db, c).map((b) => b.birthdayOf!);
+  const shown = seen ? names.filter((_, i) => seen.has(whose[i]!)) : names;
+  const given = shown.length && shown.length < names.length ? [names, shown] : [names];
+  return LANGUAGES.some((l) => given.some((ns) => birthdayName(l, ns) === name.trim()));
 }
 /** Runs `f`, and lets the name follow what changed unless it was given one of its own. */
 function named(db: Db, c: Celebration, f: () => void, was?: { id: string; name: string }): void {
