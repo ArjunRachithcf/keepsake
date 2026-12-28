@@ -1,7 +1,8 @@
 // Slice 1.4, the server's part: a kid's parents changed on Family settings are audited (`managers_changed`) and whoever
 // is newly made a parent is told (`parent_made`, while they still are one, once per kid); an admin's household answer
-// says how many amounts keep their numbers when the currency changes (wish prices, group-gift targets, draw budgets),
-// counting only what that admin sees.
+// says how many amounts stay in the household currency when it changes (wish prices, group-gift targets, draw budgets
+// in it), counting only what that admin sees; slice 3.4: a change relabels nothing, and a draw's budget says its own
+// currency.
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -79,8 +80,9 @@ describe('a kid\'s parents, ticked by an admin', () => {
   });
 });
 
-describe('how many amounts keep their numbers', () => {
+describe('how many amounts stay in the household currency', () => {
   beforeEach(() => {
+    db.insert(t.setting).values({ key: 'currency', value: 'CHF' }).run();
     for (const id of ['w_alex_tent', 'w_sam_book', 'w_mia_bike', 'w_sug_for_mia']) db.update(t.wish).set({ priceMinor: 2500, priceCurrency: 'CHF' }).where(eq(t.wish.id, id)).run();
   });
   const amounts = async (who: string) => (await send(who, 'GET', '/household')).json().amounts;
@@ -126,6 +128,42 @@ describe('how many amounts keep their numbers', () => {
   it('a currency must be one the runtime knows: three capitals are not enough', async () => {
     expect((await send('p_alex', 'PATCH', '/household', { currency: 'XYZ' })).statusCode).toBe(400);
     expect((await send('p_alex', 'PATCH', '/household', { currency: 'EUR' })).statusCode).toBe(200);
-    expect((await send('p_alex', 'GET', '/household')).json()).toMatchObject({ currency: 'EUR', amounts: 4 });
+    // the four amounts stayed in francs: none is in euros, the household's now (slice 3.4)
+    expect((await send('p_alex', 'GET', '/household')).json()).toMatchObject({ currency: 'EUR', amounts: 0 });
+  });
+
+  it('an amount in another currency is not counted: a price in rupees, a group gift in euros, a budget left in euros', async () => {
+    withDraws(db);
+    db.update(t.draw).set({ budgetMinor: 5000, budgetCurrency: 'CHF' }).where(eq(t.draw.id, 'd_xmas')).run();
+    expect(await amounts('p_alex')).toBe(5);
+    db.update(t.wish).set({ priceMinor: 129900, priceCurrency: 'INR' }).where(eq(t.wish.id, 'w_alex_tent')).run();
+    db.update(t.groupGift).set({ currency: 'EUR' }).run();
+    db.update(t.draw).set({ budgetCurrency: 'EUR' }).where(eq(t.draw.id, 'd_xmas')).run();
+    expect(await amounts('p_alex')).toBe(2);
+  });
+});
+
+describe('changing the household currency relabels nothing (slice 3.4)', () => {
+  it('every price, group gift and budget keeps its currency; new ones start in the new one; the draw says its budget\'s', async () => {
+    db.insert(t.setting).values({ key: 'currency', value: 'CHF' }).run();
+    withDraws(db);
+    db.update(t.wish).set({ priceMinor: 2500, priceCurrency: 'CHF' }).where(eq(t.wish.id, 'w_sam_book')).run();
+    db.update(t.draw).set({ budgetMinor: 5000, budgetCurrency: 'CHF' }).where(eq(t.draw.id, 'd_xmas')).run();
+    const before = { wishes: db.select().from(t.wish).all(), gifts: db.select().from(t.groupGift).all(), shares: db.select().from(t.share).all() };
+    expect((await send('p_alex', 'PATCH', '/household', { currency: 'EUR' })).statusCode).toBe(200);
+    expect({ wishes: db.select().from(t.wish).all(), gifts: db.select().from(t.groupGift).all(), shares: db.select().from(t.share).all() }).toEqual(before);
+    const draw = (await send('p_alex', 'GET', '/celebrations/c_xmas/draw')).json();
+    expect(draw).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF' });
+    const book = ((await send('p_alex', 'GET', '/people/p_sam')).json().wishes as { id: string }[]).find((w) => w.id === 'w_sam_book');
+    expect(book).toMatchObject({ priceMinor: 2500, priceCurrency: 'CHF' });
+    // the same budget sent again (the form sends every field) stays in francs; a new figure starts in euros
+    const patch = (budgetMinor: number | null) => send('p_alex', 'PATCH', '/celebrations/c_xmas/draw', { budgetMinor });
+    expect((await patch(5000)).json()).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF' });
+    expect((await patch(4000)).json()).toMatchObject({ budgetMinor: 4000, budgetCurrency: 'EUR' });
+    expect((await patch(null)).json()).toMatchObject({ budgetMinor: null, budgetCurrency: null });
+    // a new price starts in euros
+    const r = await send('p_alex', 'PATCH', '/wishes/w_alex_tent', { priceMinor: 9900 });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(db.select().from(t.wish).where(eq(t.wish.id, 'w_alex_tent')).get()).toMatchObject({ priceMinor: 9900, priceCurrency: 'EUR' });
   });
 });

@@ -313,7 +313,9 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const d = page.draw;
   if (!c || !d) return null;
   const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(keepFailure(e)); } };
-  const budget = d.budgetMinor !== null && page.currency ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, page.currency) }) : null;
+  // in the budget's own currency (slice 3.4), which a change of the family's leaves as it was
+  const budgetIn = d.budgetCurrency ?? page.currency;
+  const budget = d.budgetMinor !== null && budgetIn ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, budgetIn) }) : null;
   const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
   /** The line under the draw: its sentences one after another. */
   const line = (...xs: (string | null | false)[]) => xs.filter(Boolean).join(' ');

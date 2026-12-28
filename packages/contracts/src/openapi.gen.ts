@@ -1904,7 +1904,7 @@ export interface components {
             people: components["schemas"]["Person"][];
             /** @description ISO 4217; null until an admin sets it (prices wait for it) */
             currency: string | null;
-            /** @description Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else */
+            /** @description Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration, each in that currency), which stay in it when the household currency changes (nothing is converted or relabelled; slices 1.4, 3.4). null for everyone else */
             amounts: number | null;
         };
         /** @description A circle (ADR 0018, Model R): you see a person if you share a circle with them. Never its parcel note (Household.parcels) */
@@ -2614,6 +2614,8 @@ export interface components {
                 total: number;
                 openedCount: number;
                 budgetMinor: number | null;
+                /** @description The currency of `budgetMinor` (ISO 4217; slice 3.4), whatever the household's is now; null without a budget */
+                budgetCurrency: string | null;
                 drawTogetherAt: components["schemas"]["DateTime"] | null;
                 /** @description Their person, when it is another guest (by name; no list) */
                 receiverGuest: string | null;
@@ -2860,6 +2862,8 @@ export interface components {
             on: components["schemas"]["Day"];
             /** @description In minor units of the budget's currency, frozen with the draw (ADR 0016) */
             budgetMinor: number | null;
+            /** @description The budget's currency (ISO 4217; slice 3.4): the household's when the figure was last typed, kept when the household's changes; null without a budget */
+            budgetCurrency: string | null;
             kidsDraw: boolean;
             notLastYear: boolean;
             /** @description Nobody opens theirs before it */

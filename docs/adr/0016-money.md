@@ -43,7 +43,8 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   the household's and the typist's own first; "₹1,299", "45 €" or "usd 20" set it; a sign several currencies share is the
   chip's, the household's or the typist's own (`Person.currency`) where one of them shares it, else the box asks which
   ("Which currency is “$”?") and the answer replaces the sign. A price is asked about (1.1) against its own currency's
-  limit, and against the draw's budget only when it is in the household's currency. Which currencies convert is marked in
+  limit, and against the draw's budget only when it is in the budget's currency (3.4: the budget's own, not the
+  household's). Which currencies convert is marked in
   the list once rates exist (3.2). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
   by the web's box and the server's list below. The outlier list: migration `prices_own_currency` notes when it ran
   (`setting.prices_own_from`); a price written before it that is over its currency's limit, or over `OVER_BUDGET` (20,
@@ -102,6 +103,15 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   is left to slice 3.3c, which records it here.
 - **Changing the household currency** changes only what new prices start in. The confirmation says so: "The 37 prices
   already here stay in EUR. New prices and draw budgets start in SEK."
+  As built in 3.4: the sentence says "prices and budgets" ("The 37 prices and budgets already here stay in EUR."), as
+  1.4's did, since the count has always taken group-gift targets and draw budgets with the prices; with none it reads
+  "Amounts already here stay in EUR." (asked all the same, since the count leaves out what the admin may not see).
+  `Household.amounts` counts only the amounts in the household currency (a price typed in rupees was never going to
+  change); 1.4's second sentence for currencies with other cents ("CHF 25.00 becomes JP¥2,500") is gone with the
+  relabelling it warned of. `Draw.budgetCurrency` and the guest page's `draw.budgetCurrency` say a budget's currency,
+  so a budget from before the change is shown in it ("About EUR 30." in a family now in SEK); the draw's form reads
+  a budget left at its figure in its own currency and any other figure in the household's, as `budgetCurrency` in
+  `draws.ts` stamps it, and says so under the box ("This budget stays in EUR; a new figure is in SEK.").
 - **Prices saved in the household currency that were not** (before 3.1): admins get a one-time list of outliers ("Prices
   that look like another currency") to relabel by hand. Nothing is relabelled by itself.
 - **Typing a price** (1.1): `parseMoney` accepts "50.-", "1,299", "1'299.50", "39,90", "1 299,50", "1,29,900",

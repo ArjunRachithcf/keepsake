@@ -234,6 +234,9 @@ export function sinceSnapshot(snapshot: string): string {
     if ('priceMinor' in o && 'mostWanted' in o && !('priceCurrency' in o)) after(o, 'priceMinor', 'priceCurrency', o.priceMinor === null ? null : 'CHF');
     if ('targetMinor' in o && 'enough' in o && !('currency' in o)) after(o, 'targetMinor', 'currency', 'CHF');
     if ('addFromLink' in o && 'amounts' in o && !('oddPrices' in o)) after(o, 'amounts', 'oddPrices', (o.me as { role?: string } | undefined)?.role === 'admin' ? ALEX_ODD_PRICES : null);
+    // Slice 3.4: a draw names its budget's currency (after `budgetMinor`), to its members and on a guest's page, francs
+    // in `seeded`; `amounts` counts only amounts in the household currency, every one of them in `seeded`.
+    if ('budgetMinor' in o && ('kidsDraw' in o || 'openedCount' in o) && !('budgetCurrency' in o)) after(o, 'budgetMinor', 'budgetCurrency', o.budgetMinor === null ? null : 'CHF');
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

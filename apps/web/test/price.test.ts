@@ -139,15 +139,17 @@ describe('the price field', () => {
   let root: Root;
   let calls: { method: string; url: string; body: unknown }[];
   let budget: number | null;
+  /** The draw budget's own currency (slice 3.4). */
+  let budgetIn: string;
   /** Holds the draw's answer back until it is let go. */
   let gate: Promise<void> | null;
   let preview: unknown;
   beforeEach(() => {
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-    calls = []; budget = null; gate = null; preview = null;
+    calls = []; budget = null; budgetIn = 'CHF'; gate = null; preview = null;
     vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
       calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : undefined });
-      if (url.endsWith('/draw') && init.method === 'GET') { if (gate) await gate; return { status: 200, ok: true, json: async () => ({ budgetMinor: budget }) }; }
+      if (url.endsWith('/draw') && init.method === 'GET') { if (gate) await gate; return { status: 200, ok: true, json: async () => ({ budgetMinor: budget, budgetCurrency: budget === null ? null : budgetIn }) }; }
       if (url.endsWith('/link-preview')) return { status: 200, ok: true, json: async () => preview };
       return { status: 201, ok: true, json: async () => ({ id: 'w_new' }) };
     });
@@ -334,6 +336,17 @@ describe('the price field', () => {
     expect(page()).toContain('That is more than 20 times the draw’s budget of CHF 50. Is it the price in CHF?');
     await act(async () => { button(/^Yes, save it$/).click(); });
     await wait(10);
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 120000, celebrationId: 'c_santa' });
+  });
+
+  it('does not hold a price against a budget left in the currency the family had before (slice 3.4)', async () => {
+    budget = 5000;
+    budgetIn = 'EUR';
+    await open('c_santa');
+    type(input(), '1200');
+    await save();
+    expect(calls.some((c) => c.method === 'GET' && c.url.endsWith('/celebrations/c_santa/draw'))).toBe(true);
+    expect(page()).not.toContain('draw’s budget');
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 120000, celebrationId: 'c_santa' });
   });
 

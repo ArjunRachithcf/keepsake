@@ -336,7 +336,11 @@ Amends §3's "household currency, no default" for a wish's price.
   daily rate (all rates against EUR, one request a day), "(rate of 12 Dec)" when older, and the original price alone
   when there is no rate or egress is off.
 - Draw budgets are in the household currency, frozen with the draw; group gifts in the wish's currency.
-- Changing the household currency changes only where new prices start: "The 37 prices already here stay in EUR."
+- Changing the household currency changes only where new prices and draw budgets start (3.4). The admin is asked
+  first: "The 37 prices and budgets already here stay in EUR. New prices and draw budgets start in SEK." (the number
+  counts what that admin sees in the old currency; with none it says "Amounts already here stay in EUR."). A draw's
+  budget is shown in its own currency, and in the draw's form keeps it while its figure stays: "This budget stays in
+  EUR; a new figure is in SEK."
 - Amounts up to 100,000,000,000 minor units. A price box accepts "50.-", "1'299.50", "39,90", "1,29,900", "€20", "20 kr".
   From 3.1 the currency it names is the price's, shown on a chip before the amount that opens a searchable list of
   currencies; a sign several currencies share ("$", "kr", "¥") is the household's or the typist's own where it is one

@@ -674,8 +674,7 @@ const messages = {
   'currency.sub': 'New prices and draw budgets start in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, =0 {Amounts keep their numbers.} one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
-  'currency.changeBodyDigits': '{n, plural, =0 {Amounts are not converted, and they read differently:} one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
+  'currency.changeBody': '{n, plural, =0 {Amounts already here stay in {before}.} one {The one price or budget already here stays in {before}.} other {The # prices and budgets already here stay in {before}.}} New prices and draw budgets start in {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
 
@@ -833,6 +832,7 @@ const messages = {
   'draw.atLeast': 'At least four (five with “Not last year’s person”). Nobody draws themselves, and the rules must leave nobody able to work out someone else’s person.',
   'draw.budget': 'Budget ({currency})',
   'draw.budgetHint': 'Optional: what each gift should cost about.',
+  'draw.budgetKept': 'This budget stays in {kept}; a new figure is in {now}.',
   'draw.togetherLabel': 'Draw together',
   'draw.exclusionsHint': 'Couples, or whoever lives together: they never draw each other, either way. Only you see this.',
   'draw.removePair': 'Remove<sr> {a} and {b}</sr>',

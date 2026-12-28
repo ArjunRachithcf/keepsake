@@ -2513,7 +2513,7 @@ components:
           description: 'ISO 4217; null until an admin sets it (prices wait for it)'
           type: [string, 'null']
         amounts:
-          description: 'Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else'
+          description: 'Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration, each in that currency), which stay in it when the household currency changes (nothing is converted or relabelled; slices 1.4, 3.4). null for everyone else'
           type: [integer, 'null']
           minimum: 0
 
@@ -3447,7 +3447,7 @@ components:
           anyOf:
             - type: object
               additionalProperties: false
-              required: [drawn, opened, canOpen, total, openedCount, budgetMinor, drawTogetherAt, receiverGuest]
+              required: [drawn, opened, canOpen, total, openedCount, budgetMinor, budgetCurrency, drawTogetherAt, receiverGuest]
               properties:
                 drawn: { type: boolean }
                 opened: { type: boolean }
@@ -3455,6 +3455,7 @@ components:
                 total: { type: integer }
                 openedCount: { type: integer }
                 budgetMinor: { type: [integer, 'null'] }
+                budgetCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency of `budgetMinor` (ISO 4217; slice 3.4), whatever the household''s is now; null without a budget' }
                 drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
                 receiverGuest: { type: [string, 'null'], description: 'Their person, when it is another guest (by name; no list)' }
             - { type: 'null' }
@@ -3744,12 +3745,13 @@ components:
     Draw:
       type: object
       additionalProperties: false
-      required: [celebrationId, year, on, budgetMinor, kidsDraw, notLastYear, drawTogetherAt, revealOn, people, guests, exclusions, drawn, drawnAt, redrawnAt, opened, total, over, revealed, canManage, canRedraw, mine, pairs]
+      required: [celebrationId, year, on, budgetMinor, budgetCurrency, kidsDraw, notLastYear, drawTogetherAt, revealOn, people, guests, exclusions, drawn, drawnAt, redrawnAt, opened, total, over, revealed, canManage, canRedraw, mine, pairs]
       properties:
         celebrationId: { $ref: '#/components/schemas/Id' }
         year: { type: integer }
         on: { $ref: '#/components/schemas/Day', description: 'Its day: the celebration''s day that year' }
         budgetMinor: { type: [integer, 'null'], description: 'In minor units of the budget''s currency, frozen with the draw (ADR 0016)' }
+        budgetCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The budget''s currency (ISO 4217; slice 3.4): the household''s when the figure was last typed, kept when the household''s changes; null without a budget' }
         kidsDraw: { type: boolean }
         notLastYear: { type: boolean }
         drawTogetherAt: { anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 'Nobody opens theirs before it' }

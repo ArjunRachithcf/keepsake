@@ -713,11 +713,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget, and
    * only the latest draw of each celebration (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
    */
+  /**
+   * For an admin's "Change the currency?" (slices 1.4, 3.4): how many of the amounts they see are in the household's
+   * currency (prices, group-gift targets, this year's draw budgets), the ones that stay in it after a change. An amount
+   * in another currency (a price typed in rupees, slice 3.1) is not one of them, and none is without a currency.
+   */
   const amountsSeen = (): number => {
+    const code = currency(db);
+    if (!code) return 0;
     const ws = wishesOf(db, [...people().keys()]).filter((w) => sees(w));
-    const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group !== null).length;
-    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null).length;
-    return ws.filter((w) => w.priceMinor !== null).length + groups + budgets;
+    const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group?.currency === code).length;
+    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null && d.budgetCurrency === code).length;
+    return ws.filter((w) => w.priceMinor !== null && w.priceCurrency === code).length + groups + budgets;
   };
   /**
    * "Prices that look like another currency" (slice 3.1), for an admin: the list's prices this admin sees (`sees`
@@ -751,7 +758,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signedIn: (): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: true, setupNeeded: false, person: person(viewer) }),
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
-      // For an admin's "Change the currency?" (slice 1.4): how many of the amounts they see keep their numbers.
+      // For an admin's "Change the currency?" (slices 1.4, 3.4): how many amounts they see stay in the one it was.
       amounts: viewer.role === 'admin' ? amountsSeen() : null,
       // How many prices "Prices that look like another currency" lists for this admin, relabelled ones included (they
       // stay on it until it is done, slice 3.1); null once it is done.
@@ -908,7 +915,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         : null;
       return answer({
         celebrationId: c.id, year: d.year, on: drawDay(c, d),
-        budgetMinor: d.budgetMinor, kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
+        budgetMinor: d.budgetMinor, budgetCurrency: d.budgetMinor === null ? null : d.budgetCurrency, kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
         drawTogetherAt: d.drawTogetherAt, revealOn: d.revealOn,
         people: ps.filter((p) => p.kind === 'person').map((p) => ref(p.personId!)).filter((r): r is api.PersonRef => r !== null).sort(byName),
         guests: ps.filter((p) => p.kind === 'guest' && p.guestId).map((p) => guestNames().get(p.guestId!) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b)),
@@ -1159,7 +1166,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         celebration: place ? { id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), place: place.c.place, poster: place.c.poster } : null,
         draw: place ? {
           drawn: place.d.drawnAt !== null, opened: place.me.openedAt !== null, canOpen: place.me.openedAt === null && opensNow(place.d, instant),
-          total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor, drawTogetherAt: place.d.drawTogetherAt,
+          total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor,
+          budgetCurrency: place.d.budgetMinor === null ? null : place.d.budgetCurrency, drawTogetherAt: place.d.drawTogetherAt,
           receiverGuest: receiver?.kind === 'guest' && receiver.guestId ? guestNamesOf(db).get(receiver.guestId) ?? null : null,
         } : null,
         wishes: rows.map(({ w, g }) => wishOf(w, g)),

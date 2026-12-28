@@ -235,6 +235,13 @@ describe('the guest journey in French (slice 2.1)', () => {
     expect(english()).toEqual([]);
   });
 
+  it('a draw\'s budget reads in its own currency, which a change of the family\'s leaves as it was (slice 3.4)', async () => {
+    await opened(draw({ budgetCurrency: 'EUR' }));
+    const t = (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+    expect(t).toMatch(/Environ 30 €\./);
+    expect(t).not.toMatch(/30 CHF/);
+  });
+
   it('a refusal on the page is in French too', async () => {
     await opened(share());
     answer = (method) => (method === 'PUT' ? { status: 409, body: { error: 'someone is getting it already', code: 'taken' } } : { status: 200, body: share() });

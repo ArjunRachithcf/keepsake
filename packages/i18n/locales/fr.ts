@@ -541,8 +541,7 @@ export const fr: Catalogue<Messages> = {
     'currency.sub': 'Les nouveaux prix et budgets de tirage commencent dans cette devise.',
     'currency.unset': 'Choisir une devise',
     'currency.changeTitle': 'Passer la devise en {code}\u00a0?',
-    'currency.changeBody': '{n, plural, =0 {Les montants gardent leur nombre.} one {Le prix ou budget garde son nombre.} other {Les # prix et budgets gardent leur nombre.}} Rien n’est converti.',
-    'currency.changeBodyDigits': '{n, plural, =0 {Les montants ne sont pas convertis et se lisent autrement\u00a0:} one {Le prix ou budget n’est pas converti et se lit autrement\u00a0:} other {Les # prix et budgets ne sont pas convertis et se lisent autrement\u00a0:}} {before} devient {after}.',
+    'currency.changeBody': '{n, plural, =0 {Les montants déjà saisis restent en {before}.} one {Le prix ou budget déjà saisi reste en {before}.} other {Les # prix et budgets déjà saisis restent en {before}.}} Les nouveaux prix et budgets de tirage commencent en {after}.',
     'currency.changeYes': 'Passer en {code}',
     'currency.changeNo': 'Garder {code}',
 
@@ -695,6 +694,7 @@ export const fr: Catalogue<Messages> = {
     'draw.atLeast': 'Au moins quatre (cinq avec «\u00a0Pas la personne de l’an dernier\u00a0»). Personne ne se tire soi-même, et les règles ne doivent permettre à personne de deviner la personne d’un autre.',
     'draw.budget': 'Budget ({currency})',
     'draw.budgetHint': 'Facultatif\u00a0: le prix approximatif de chaque cadeau.',
+    'draw.budgetKept': 'Ce budget reste en {kept}\u00a0; un nouveau montant sera en {now}.',
     'draw.togetherLabel': 'Ouvrir ensemble',
     'draw.exclusionsHint': 'Les couples, ou les personnes qui vivent ensemble\u00a0: elles ne se tirent jamais entre elles. Visible par vous seulement.',
     'draw.removePair': 'Retirer<sr> {a} et {b}</sr>',

@@ -71,14 +71,15 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const show = () => { shownAt.current = performance.now(); setShown(true); setRevealing(true); };
   useEffect(() => { if (!revealing) return; const t = setTimeout(() => setRevealing(false), REVEAL_MS); return () => clearTimeout(t); }, [revealing]);
   if (!d || d === 'none' || !d.mine) return null;
-  const cur = household.currency;
   const mine = d.mine;
   const receiver = mine.receiver;
   // drawing a kid: a question to them reaches their parents (slice 1.3); with nobody to answer for them, no Ask
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
   const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
-  // the budget, a sentence before the one it goes with
-  const about = (sentence: string) => (d.budgetMinor !== null && cur ? `${t('draw.about', { amount: shortMoney(d.budgetMinor, cur) })} ${sentence}` : sentence);
+  // the budget, a sentence before the one it goes with, in its own currency, which a change of the family's leaves as
+  // it was (slice 3.4)
+  const budgetIn = d.budgetCurrency ?? household.currency;
+  const about = (sentence: string) => (d.budgetMinor !== null && budgetIn ? `${t('draw.about', { amount: shortMoney(d.budgetMinor, budgetIn) })} ${sentence}` : sentence);
   const open = async () => {
     if (!guard.start()) return; setError(null);
     try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); show(); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
@@ -255,6 +256,21 @@ export function revealProblem(o: Pick<DrawOptions, 'reveal' | 'revealOn'>, check
   return null;
 }
 
+/** A draw's budget as it is stored: its figure and the currency it keeps (slice 3.4). */
+export interface KeptBudget { minor: number; currency: string }
+export const keptBudget = (d: Pick<Draw, 'budgetMinor' | 'budgetCurrency'> | null | undefined): KeptBudget | null =>
+  (d && d.budgetMinor !== null && d.budgetCurrency ? { minor: d.budgetMinor, currency: d.budgetCurrency } : null);
+
+/**
+ * The currency the budget box reads `text` in (slice 3.4, ADR 0016), as the server stamps it: a budget left at its
+ * figure keeps its own currency (CHF 30 from before the family's became EUR), and any other figure is typed in the
+ * household's.
+ */
+export function budgetCurrencyOf(text: string, kept: KeptBudget | null | undefined, household: string | null): string | null {
+  if (kept && kept.currency !== household && parseMoney(text, kept.currency)?.minor === kept.minor) return kept.currency;
+  return household;
+}
+
 /** The input the API takes, or a message for the person. */
 export function drawInput(o: DrawOptions, currency: string | null, check?: RevealCheck): DrawInput | string {
   const typed = currency ? parseMoney(o.budget, currency) : null;
@@ -282,10 +298,12 @@ export function bigBudgetOk(ask: ReturnType<typeof useConfirm>, input: DrawInput
 }
 
 /** The draw's options, for a new celebration's form and for the draw's own sheet. */
-export function DrawFields({ value, onChange, people, yearly, locked, on }: {
+export function DrawFields({ value, onChange, people, yearly, locked, on, kept }: {
   value: DrawOptions; onChange: (v: DrawOptions) => void; people: string[]; yearly: boolean; locked?: boolean;
   /** The draw's day, when known: the reveal day's field starts the day after. */
   on?: string;
+  /** The draw's budget as stored, which keeps its currency while its figure stays (slice 3.4). */
+  kept?: KeptBudget | null;
 }) {
   const { household, me } = useHousehold();
   const id = useId();
@@ -295,7 +313,9 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
   const inCelebration = household.people.filter((p) => people.includes(p.id));
   const shownPeople = inCelebration.filter((p) => p.role !== 'kid' || value.kidsDraw);
   const name = (pid: string) => household.people.find((p) => p.id === pid)?.name ?? t('person.someone');
-  const cur = household.currency;
+  const cur = budgetCurrencyOf(value.budget, kept, household.currency);
+  // a budget from before the family's currency changed stays in its own until its figure does
+  const keptOther = kept && household.currency && kept.currency !== household.currency ? kept.currency : null;
   const inDraw = shownPeople.filter((p) => value.people.includes(p.id));
   // the draw-together time is typed on this device's clock; where the household's reads another, both are said
   const here = deviceZone();
@@ -326,7 +346,8 @@ export function DrawFields({ value, onChange, people, yearly, locked, on }: {
         </fieldset>
       )}
       {!locked && cur && (
-        <Field label={t('draw.budget', { currency: cur })} id={`${id}-b`} hint={t('draw.budgetHint')}>
+        <Field label={t('draw.budget', { currency: cur })} id={`${id}-b`}
+          hint={keptOther ? `${t('draw.budgetHint')} ${t('draw.budgetKept', { kept: keptOther, now: household.currency! })}` : t('draw.budgetHint')}>
           <input className="input input-short" id={`${id}-b`} inputMode="decimal" value={value.budget} placeholder="30" onChange={(e) => set({ budget: e.target.value })} aria-describedby={`${id}-b-hint`} />
         </Field>
       )}
@@ -383,15 +404,18 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   const [o, setO] = useState<DrawOptions>(() => {
     if (!draw) return defaultDrawOptions(celebration.people, kids, celebration.nextDate);
     const v = optionsOf(draw);
-    return { ...v, budget: toMoneyText(draw.budgetMinor, household.currency) };
+    return { ...v, budget: toMoneyText(draw.budgetMinor, draw.budgetCurrency ?? household.currency) };
   });
+  const kept = keptBudget(draw);
+  // the currency the box reads its figure in: the budget's own while it stays, else the household's (slice 3.4)
+  const budgetIn = budgetCurrencyOf(o.budget, kept, household.currency);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const input = drawInput(o, household.currency, { on: draw?.on ?? celebration.nextDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
+    const input = drawInput(o, budgetIn, { on: draw?.on ?? celebration.nextDate, drawn: draw?.drawn, revealOn: draw?.revealOn });
     if (typeof input === 'string') { setError(input); return; }
-    if (!draw?.over && !(await bigBudgetOk(ask, input, draw?.budgetMinor ?? null, household.currency))) return;
+    if (!draw?.over && !(await bigBudgetOk(ask, input, draw?.budgetMinor ?? null, budgetIn))) return;
     const before = draw ? optionsOf(draw) : null;
     const key = (x: DrawOptions) => JSON.stringify([[...x.people].sort(), x.kidsDraw, x.notLastYear, x.exclusions.map((p) => [...p].sort().join()).sort()]);
     if (draw?.drawn && before && key(before) !== key(o)
@@ -405,7 +429,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   };
   return (
     <form onSubmit={save} noValidate>
-      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.nextDate} />
+      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.nextDate} kept={kept} />
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{t(draw ? 'draw.save' : 'draw.setUp')}</button>
       {!draw && <p className="hint">{t('draw.whenSaid')}</p>}
