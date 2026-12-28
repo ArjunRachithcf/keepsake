@@ -401,7 +401,7 @@ export const AUDIT_ACTIONS = [
   // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): 4.6a's `kid_did` notice points at the first.
   'wish_kid_removed', 'wish_put_back',
   // A suggestion or a kid's waiting wish said no to, and one brought back (slice 5.1a): 4.6b's `kid_did` points at the first.
-  'wish_declined', 'wish_brought_back',
+  'wish_said_no', 'wish_brought_back',
   // An admin changed a kid's parents, or a grown-up added a child with other parents (slice 1.4): `parent_made` points at it.
   'managers_changed',
   // Circles decide who sees whom (ADR 0018, slice 4.1a): every change to one, and to who is in it, is kept.

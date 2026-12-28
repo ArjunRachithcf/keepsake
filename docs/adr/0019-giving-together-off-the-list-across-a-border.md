@@ -99,26 +99,36 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
 - `declineWish` (`wishes/wishes.ts`), for whoever may approve (`canApprove`, unchanged): the wish takes state `declined`
   with when, by whom, the state it was declined from and the optional word (`POST /wishes/{id}/decline { word? }`,
   plain text up to 200 characters; no body is no word, as every client sent before), and an audit row
-  (`wish_declined`, which 4.6b's `kid_did` points at). A kid's own wish a parent says no to keeps its row too, not only a
+  (`wish_said_no`, which 4.6b's `kid_did` points at). A kid's own wish a parent says no to keeps its row too, not only a
   suggestion, so the Undo works on both. `approveWish` also records when and by whom.
 - **A declined wish is never sent as a wish.** `canSee` keeps returning false for it, for everyone, its suggester
   included, who sees it vanish exactly as before. Whoever could have said yes or no to it in the state it was declined
   from (`seesDeclined`: `canApprove` on that state, and `sees` its person) reads it as a `DeclinedWish` (id, name, whose,
   what it was for, whether it was a suggestion, who said no, the day): on their home (`Home.saidNo`: their own and their
-  kids') and on a kid's page (`PersonPage.saidNo`), each present only when there is one. For a suggestion that is its
-  person (a kid who said no alone included) and a kid's parents; for a kid's own waiting wish, the parents only. It
+  kids') and on a kid's page (`PersonPage.saidNo`), each present only when there is one. For a suggestion that is a
+  kid's parents, and its person only for a no of their own (a kid who said no alone): a kid never reads, nor takes
+  back, a parent's no to a suggestion for them, as before 5.1a, when that no was final and named nobody. For a kid's
+  own waiting wish, the parents only. It
   never names who suggested it (a kid must not learn it, ADR 0018) nor carries the word. No answer carries the state, so
   this does not wait a release after 0.8, as for `removed`.
 - `POST /wishes/{id}/restore` also brings a declined wish back ("Bring back" and the toast's Undo), for those same
   people only (anyone else, the suggester included, gets the 404 of a missing wish): back in the state it was declined
   from, undecided and with no word, at the end of the list, audited (`wish_brought_back`). A kid's waiting wish needs
-  room on the list (409 `list_full`) and comes back listed once its person is a grown-up, when no one could have said yes
-  or no to it any more and so nobody lists it; a wish for a celebration its person left comes back as any time.
+  room on the list (409 `list_full`); a wish for a celebration its person left comes back as any time. Once its person
+  is a grown-up, no one could have said yes or no to a kid's waiting wish any more, so nobody sees it under "Said no"
+  or brings it back: it goes with the purge (the grow-up path, `settleKidWishes`, leaves declined rows alone). Bringing
+  a suggestion back does not count against its suggester's 30 waiting suggestions: that cap bounds what a suggester
+  sends, this is the decider's own act (bounded by the 100 kept), and a 409 about it would tell the decider about the
+  suggester. The Undo too puts the wish at the end of the list, as "Put it back" does (ADR 0021).
 - Kept 30 days after the no (`purgeDeclined`, with the morning batch), and at most the 100 most recently declined per
   person (the oldest goes with the next no), which is also what "Said no" lists.
 - A declined wish that carries a gift (a kid's listed and claimed wish sent back to a parent by a new picture, ADR
   0013, then said no to) reveals nothing new while declined, as a removed one (`computeRevealed`): it is not latched as
-  received and nobody is asked to say thank you, until it is brought back.
+  received and nobody is asked to say thank you, until it is brought back. Open, for 4.6 or 5.1b: unlike a removed
+  wish (`purgeRemoved` keeps one with a gift), the purge and the cap of 100 delete a declined wish with its bought or
+  given claims, its shares and its group gift. That is no worse than before 5.1a, when a no deleted at once, but simply
+  keeping such a row would leave it unseen for good, since "Said no" stops at 30 days; the slice that settles it says
+  where such a gift goes.
 - The web: Decline is sent at once (the confirm of 1.4 is gone) and a toast "Said no to {wish}." with Undo stays 10
   seconds; Decline sits at the far end of the row's actions, away from Approve; a kid reads it as "Not really my thing"
   ("Pas trop mon truc"). The "Said no" group is on the home screen and on a kid's page, each row with "Bring back". The

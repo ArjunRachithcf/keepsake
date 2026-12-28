@@ -432,7 +432,7 @@ export function declineWish(db: Db, me: Person, id: string, word: string | null 
     const tx = asDb(tx0);
     tx.update(t.wish).set({ state: 'declined', declinedFrom, decidedAt: now, decidedBy: me.id, declineWord: word?.trim() || null, updatedAt: now })
       .where(eq(t.wish.id, id)).run();
-    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_declined', subjectId: id }).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_said_no', subjectId: id }).run();
     keepDeclinedWithin(tx, w.personId);
   });
 }
@@ -456,12 +456,16 @@ function keepDeclinedWithin(db: Db, personId: string): void {
 
 /**
  * Who sees a declined wish under "Said no", and may bring it back: whoever could have said yes or no to it in the state
- * it was declined from (`canApprove` then): for a suggestion, its person and a kid's parents (a kid who said no alone
- * too; never its suggester); for a kid's waiting wish, the kid's parents (the admins for a kid with none), not the kid.
+ * it was declined from (`canApprove` then): for a suggestion, a kid's parents, and its person only for a no of their own
+ * (a kid who said no alone; never its suggester); for a kid's waiting wish, the kid's parents (the admins for a kid with
+ * none), not the kid. A kid never learns that a parent said no to a suggestion for them, nor takes that no back (before
+ * 5.1a a parent's no was final and named nobody). A grown-up's own wish has no one who could say yes or no to it, so a
+ * kid's waiting wish declined before they grew up is no one's: it goes with the purge.
  * Only within the 30 days it is kept, and only one declined by a decision (a row without `declined_from` is no one's).
  */
 export function seesDeclined(db: Db, me: Person, w: Wish, now: Date = new Date()): boolean {
   if (w.state !== 'declined' || w.declinedFrom === null || w.decidedAt === null || w.decidedAt <= declinedUpTo(now)) return false;
+  if (me.id === w.personId && w.decidedBy !== me.id) return false;
   return seesId(db, me, w.personId) && canApprove(db, me, { ...w, state: w.declinedFrom });
 }
 
@@ -478,12 +482,13 @@ export function declinedFor(db: Db, me: Person, personIds?: string[], now: Date 
 /**
  * "Bring back" and the Undo of a no (slice 5.1a): back in the state it was declined from, undecided, at the end of the
  * list (a tombstone's old position is not kept, ADR 0021): a suggestion waits for a yes again, a kid's wish waits for a
- * parent again (listed, if its person is no longer a kid). A kid's waiting wish needs room on the list (409
- * `list_full`); a wish for a celebration its person is no longer in comes back as any time. Audited.
+ * parent again (only while its person is a kid: `seesDeclined`). A kid's waiting wish needs room on the list (409
+ * `list_full`); a wish for a celebration its person is no longer in comes back as any time. Audited. The suggester's
+ * 30 waiting suggestions (`MAX_SUGGESTIONS`) are not checked: they bound what a suggester sends, and this is the
+ * decider's own act, bounded by the 100 declined kept; a 409 about it would tell the decider about the suggester.
  */
 function bringBack(db: Db, me: Person, w: Wish): Wish {
-  const owner = mustGetPerson(db, w.personId);
-  const state: WishState = w.declinedFrom === 'awaiting_parent' && owner.role !== 'kid' ? 'listed' : w.declinedFrom ?? 'suggested';
+  const state: WishState = w.declinedFrom ?? 'suggested';
   if (state !== 'suggested') checkRoom(db, w.personId);
   const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
   const now = new Date().toISOString();

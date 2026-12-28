@@ -685,7 +685,7 @@ export interface paths {
         put?: never;
         /**
          * Puts back a wish a kid removed (whoever keeps the kid), with its claims and shares as they were; or brings back a declined one
-         * @description A declined wish (slice 5.1a) comes back for whoever sees it under "Said no" (whoever could have said yes or no to it: never its suggester, nor a kid for their own wish a parent said no to), in the state it was declined from: a suggestion waits for a yes again, a kid's wish waits for a parent again (listed, if its person is no longer a kid; 409 `list_full` when the list already holds 300), at the end of the list; for a celebration its person is no longer in, any time. Anyone else gets the 404 of a missing wish. A removed wish: It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after each removal), and for a wish that is not removed or not among the 100 most recently removed that the caller is shown. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
+         * @description A declined wish (slice 5.1a) comes back for whoever sees it under "Said no" (whoever could have said yes or no to it, the person only for a no of their own: never its suggester, nor a kid for a no a parent said, to a suggestion or to the kid's own wish; nobody for a kid's own wish once its person is no longer a kid), in the state it was declined from: a suggestion waits for a yes again, a kid's wish waits for a parent again (409 `list_full` when the list already holds 300), at the end of the list; for a celebration its person is no longer in, any time. Anyone else gets the 404 of a missing wish. A removed wish: It goes back to the state it was removed from (listed, or waiting for a parent's yes; a grown-up's always listed), at the end of the list; for a celebration the kid is no longer in, any time. Not found for anyone who does not keep the kid, the kid included (a grown-up keeps the wishes they removed as a kid, for 30 days after each removal), and for a wish that is not removed or not among the 100 most recently removed that the caller is shown. 409 `list_full` when the list already holds 300 wishes. 403 only for a request from another origin or without one, as for every write.
          */
         post: operations["restoreWish"];
         delete?: never;
@@ -2291,7 +2291,7 @@ export interface components {
             at: components["schemas"]["DateTime"];
         };
         DeclineInput: {
-            /** @description A word for the suggester (plain text); null or absent: none */
+            /** @description A word for the suggester (plain text, trimmed); null, absent, empty or only spaces: none */
             word?: string | null;
         };
         NoticesReadInput: {

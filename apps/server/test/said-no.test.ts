@@ -66,7 +66,7 @@ describe('a no keeps the row', () => {
     const h = await home();
     expect((await as(h, 'p_alex').send('POST', '/api/wishes/w_sug_for_alex/decline', { word: '  Got one already  ' })).statusCode).toBe(204);
     expect(getWish(h.db, 'w_sug_for_alex')).toMatchObject({ state: 'declined', declinedFrom: 'suggested', decidedAt: NOW, decidedBy: 'p_alex', declineWord: 'Got one already', addedBy: 'p_robin' });
-    expect(h.db.select().from(t.audit).where(eq(t.audit.subjectId, 'w_sug_for_alex')).all().map((a) => [a.actorId, a.action])).toEqual([['p_alex', 'wish_declined']]);
+    expect(h.db.select().from(t.audit).where(eq(t.audit.subjectId, 'w_sug_for_alex')).all().map((a) => [a.actorId, a.action])).toEqual([['p_alex', 'wish_said_no']]);
     // a parent's no to a kid's waiting wish, with no body at all (as every client sent before)
     expect((await as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/decline')).statusCode).toBe(204);
     expect(getWish(h.db, 'w_mia_slime')).toMatchObject({ state: 'declined', declinedFrom: 'awaiting_parent', decidedBy: 'p_sam', declineWord: null });
@@ -197,10 +197,10 @@ describe('bringing it back (and the Undo after a no)', () => {
     expect((await as(h, 'p_robin').get('/api/home')).json().suggested.map((w: { id: string }) => w.id)).toContain('w_sug_for_alex');
     expect((await as(h, 'p_alex').get('/api/home')).json().suggestions.map((w: { id: string }) => w.id)).toEqual(['w_sug_for_alex']);
     expect(await saidNo(h, 'p_alex')).toBeUndefined();
-    expect(h.db.select().from(t.audit).where(eq(t.audit.subjectId, 'w_sug_for_alex')).all().map((a) => [a.actorId, a.action])).toEqual([['p_alex', 'wish_declined'], ['p_alex', 'wish_brought_back']]);
+    expect(h.db.select().from(t.audit).where(eq(t.audit.subjectId, 'w_sug_for_alex')).all().map((a) => [a.actorId, a.action])).toEqual([['p_alex', 'wish_said_no'], ['p_alex', 'wish_brought_back']]);
   });
 
-  it('a kid\'s wish waits for a parent again; once its person is a grown-up, it comes back listed', async () => {
+  it('a kid\'s wish waits for a parent again; once its person is a grown-up, nobody brings it back', async () => {
     const h = await home();
     await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/decline'));
     expect((await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/restore'))).json().state).toBe('awaiting_parent');
@@ -218,6 +218,21 @@ describe('bringing it back (and the Undo after a no)', () => {
     expect((await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/restore'))).json().state).toBe('suggested');
     await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/decline'));
     expect((await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_sug_for_mia/restore'))).json().state).toBe('suggested');
+  });
+
+  it('a parent\'s no to a suggestion for a kid is the parent\'s: the kid neither reads it nor takes it back', async () => {
+    const h = await home();
+    await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_sug_for_mia/decline'));
+    expect(await saidNo(h, 'p_mia')).toBeUndefined();
+    expect(ids(await saidNo(h, 'p_sam'))).toEqual(['w_sug_for_mia']);
+    const r = await as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/restore');
+    const none = await as(h, 'p_mia').send('POST', '/api/wishes/w_nothing/restore');
+    expect([r.statusCode, r.body]).toEqual([none.statusCode, none.body]);
+    expect(getWish(h.db, 'w_sug_for_mia')!.state).toBe('declined');
+    // nor once she is a grown-up: it was not her no
+    h.db.update(t.person).set({ role: 'adult' }).where(eq(t.person.id, 'p_mia')).run();
+    expect(await saidNo(h, 'p_mia')).toBeUndefined();
+    expect((await as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/restore')).statusCode).toBe(404);
   });
 
   it('nobody else: the suggester, the kid for her own wish, another grown-up get the 404 of a missing wish', async () => {

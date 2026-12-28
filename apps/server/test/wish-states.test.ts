@@ -187,6 +187,21 @@ describe('the answers, state by state', () => {
     }
   });
 
+  it('declined: a parent\'s no to a suggestion for a kid is under the parent\'s "Said no" only, never the kid\'s', async () => {
+    // Sam keeps Mia; Leo has no parent set, so the admin Alex keeps him. Before 5.1a a parent's no was final and named
+    // nobody: the kid neither reads it nor takes it back (said-no.test.ts).
+    for (const [kid, keeper] of [['p_mia', 'p_sam'], ['p_leo', 'p_alex']] as const) {
+      put(`w_no_${kid}`, kid, 'declined', { addedBy: 'p_robin', celebrationId: kid === 'p_mia' ? 'c_mia' : null, priceMinor: 500, priceCurrency: 'CHF',
+        decidedAt: new Date().toISOString(), decidedBy: keeper, declinedFrom: 'suggested' });
+    }
+    const bodies = await everything();
+    const home = (k: string) => [`${k} /api/home`, `${k} /api/home?for=c_xmas`];
+    const page = (k: string, owner: string) => [`${k} /api/people/${owner}`, `${k} /api/people/${owner}?for=any`];
+    const where = (id: string) => Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k).sort();
+    expect(where('w_no_p_mia')).toEqual([...home('p_sam'), ...page('p_sam', 'p_mia')].sort());
+    expect(where('w_no_p_leo')).toEqual([...home('p_alex'), ...page('p_alex', 'p_leo')].sort());
+  });
+
   it.each(t.WISH_TOMBSTONES)('a %s wish is no wish to any route: one answer whether it exists or not', async (state) => {
     put('w_tomb', 'p_alex', state, { addedBy: 'p_robin', priceMinor: 500, priceCurrency: 'CHF' });
     for (const who of ['p_alex', 'p_robin', 'p_sam']) {
