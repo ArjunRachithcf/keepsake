@@ -146,6 +146,8 @@ look's own shape; the icons stand on deep teal.
 
 2026-12-24 (each price keeps its own currency since 2026-12-25, §12): "Share the cost with others" (a group gift) is
 on the list only for wishes of 100 or more in the household's currency; for the others it is inside "I'll get it".
+Since 3.3c the 100 are the reader's: a price in another currency counts as about what it is in the reader's own,
+where a rate is kept (ADR 0016).
 Since 2026-12-26 (slice 1.14) its sheet has two fields: "The gift costs", filled in from the price, and "Your share",
 which may stay empty; whoever starts it chips in with the same tap, a share like any other (at most the target, one of
 the day's three changes). What it costs below the wish's price is asked first, since the group gift reads "Enough"
@@ -341,6 +343,9 @@ Amends §3's "household currency, no default" for a wish's price.
 - Draw budgets start in the household currency and keep theirs when it changes (3.4); group gifts in the wish's currency.
   From 3.3b a budget in another currency than its reader's says about what it is in theirs: "About EUR 50 (about
   ¥8,000 for you).", on a member's draw card and a draw guest's page alike.
+  From 3.3c one's own share of a group gift in another currency does too ("Your share ₹5,000 · about CHF 47"), and
+  "Share the cost with others" is on the list from 100 of the reader's currency, a price in another read with the
+  rate; the server decides it for each giver.
 - Changing the household currency changes only where new prices and draw budgets start (3.4). The admin is asked
   first: "The 37 prices and budgets already here stay in EUR. New prices and draw budgets start in SEK." (the number
   counts what that admin sees in the old currency; with none it says "Amounts already here keep their currency."). A draw's

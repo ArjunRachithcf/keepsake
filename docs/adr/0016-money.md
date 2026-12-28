@@ -66,8 +66,8 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   a relabel included, and would drop prices still wrong.
   "Share the cost with others" is offered on a list from 100 francs, euros or dollars, or where units buy little from
   a twentieth of `askedOver` (₹10,000, ¥15,000), so a cheap price in rupees is not "over 100" (3.3c reads it with
-  rates). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
-  start in it"; the confirm of changing it is 3.4's.
+  rates, and the server decides it: below). "Every price in Keepsake is in it" under the family's currency now reads
+  "New prices and draw budgets start in it"; the confirm of changing it is 3.4's.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an
@@ -162,6 +162,28 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   is prefilled from the price (1.14). Whether a reader may be offered "share the cost" (`gift.shareOffered`) is decided
   on the server after the visibility filter. How the 100-or-more rule of 2026-12-24 reads a price in another currency
   is left to slice 3.3c, which records it here.
+- **As built in 3.3c.** A group gift was already in its wish's currency, the target and every share with it, since 3.1
+  (`startGroup` stamps `group_gift.currency` from the price, else the household's). What 3.3c adds is for the reader:
+  `GroupGift.myShareApprox`, an `Approx` of one's own share in one's own currency (their own, else the household's),
+  built by the same `approxOf` and absent on the same terms as a wish's `approx` (no share, the gift's own currency, no
+  rate, rates off, a figure that rounds to nothing). Only one's own: nobody else's amount is sent (ADR 0003), so nobody
+  else's has one, and a guest, who has no share, never gets one. No "about" figure for the target: the page does not
+  show the target (only "Enough" or "Not enough yet" and one's share), so none is sent. The gift's line reads "Your
+  share ₹5,000 · about CHF 47", "(rate of 12 Dec)" when the rate is not recent.
+  `Gift.shareOffered` (required, so the page no longer decides it) says whether "Share the cost with others" is on the
+  list itself: a listed wish (not removed) nobody claimed, with no group gift yet, whose price is worth sharing for that
+  reader (`money/approx.ts` `worthSharing`). The 100-or-more rule reads a price in another currency than the reader's
+  as what it is in theirs, by the exact converted figure (not the rounded "about" one) against the reader currency's
+  mark (`shareFrom`: 100 units, or a twentieth of `askedOver`: ₹10,000, ¥15,000), an older rate too; without a rate, in
+  the reader's own currency, or with no reader currency, the price in its own against its own, as before. So USD 100 is
+  offered to a reader of dollars and not to a reader of francs (CHF 86) or rupees (₹9,289), and ₹12,000 is offered to a
+  reader of francs (CHF 112) as it was before. It is the one place a rate decides anything, and it decides only where
+  the offer sits: "Share the cost with others" stays inside "I'll get it" for every wish a group gift may start on, and
+  `startGroup` takes any listed wish nobody claimed whatever its price. It is built in `view.ts` with the gift, so only
+  a giver gets it (never the wish's person, a kid or, as `false`, a guest, who starts no group gift), from what that
+  giver's answer already shows (the claims, the group gift, the price) and their own currency. The web's
+  `worthSharing` and its test moved to the server (`approx.test.ts`). The snapshot of every answer
+  (`answers.ts` `sinceSnapshot`) adds the field after `mine`.
 - **Changing the household currency** changes only what new prices start in. The confirmation says so: "The 37 prices
   already here stay in EUR. New prices and draw budgets start in SEK."
   As built in 3.4: the sentence says "prices and budgets" ("The 37 prices and budgets already here stay in EUR."), as
