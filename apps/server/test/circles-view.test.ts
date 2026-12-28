@@ -1,16 +1,16 @@
 // Circles behind the view layer and `canSee` (ADR 0018, slice 4.1b), in the leak sweep's household (test/leak-sweep.ts:
 // circle A, the tests' household; circle B, Quinn, Uma and Kai, who share no circle with A). The sweep proves nothing of
 // B reaches A through any GET; these check what each rule does on its own. Fictional names only.
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { Refused } from '../src/errors';
+import { Refused, refusal } from '../src/errors';
 import { getPerson } from '../src/household/people';
 import { addWish, canSee, getWish } from '../src/wishes/wishes';
 import { birthdayName } from '../src/words';
-import { KAI_BIRTHDAY, LANTERN, SWAP, twoCircles } from './leak-sweep';
+import { CIRCLE_A, KAI_BIRTHDAY, LANTERN, SWAP, twoCircles } from './leak-sweep';
 import { jpeg, ORIGIN, sessionCookie, standalone } from './helpers';
 
 const INSIDE = new Date('2026-12-10T09:00:00.000Z');
@@ -244,13 +244,20 @@ describe('what the view leaves out is never lost, and what it grants works (revi
     at(INSIDE);
     // Four people with one pair kept apart would let someone work their pair out: none here.
     db.delete(t.drawExclusion).where(eq(t.drawExclusion.drawId, 'd_swap')).run();
+    // People who do not see each other are never drawn together (slice 4.1c): Uma is apart from the rest, so the draw
+    // is refused, naming nobody.
+    expect((await send('p_sam', 'POST', `/api/celebrations/${SWAP}/draw/run`)).json()).toEqual(refusal('draw_people_apart'));
+    // A giver can draw someone they do not see only when circles part them after the names were drawn: drawn while Uma
+    // shared a circle with them, read once she no longer does.
+    db.insert(t.circleMember).values({ circleId: CIRCLE_A, personId: 'p_uma' }).run();
     expect((await send('p_sam', 'POST', `/api/celebrations/${SWAP}/draw/run`)).status).toBe(200);
     for (const p of ['p_sam', 'p_robin', 'p_alex', 'p_uma']) expect((await send(p, 'POST', `/api/celebrations/${SWAP}/draw/open`)).status, p).toBe(200);
+    db.delete(t.circleMember).where(and(eq(t.circleMember.circleId, CIRCLE_A), eq(t.circleMember.personId, 'p_uma'))).run();
     type Ref = { id: string; name: string } | null;
     type Mine = { receiver: Ref; receiverGuest: boolean; unreadable: boolean };
     type Draw = { total: number; people: { id: string }[]; mine: Mine; pairs: { giver: Ref; receiver: Ref }[] | null };
     // Everyone else in it is someone Uma does not see: ADR 0018 grants nothing for a draw (review of 4.1b, second
-    // round, 3), so her receiver reads as someone who left, and nothing names them (4.1c decides who is drawn together).
+    // round, 3), so her receiver reads as someone who left, and nothing names them.
     const umas = await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`);
     expect((umas.json() as Draw).mine).toMatchObject({ receiver: null, receiverGuest: false, unreadable: false });
     expect(umas.body).not.toMatch(/p_sam|p_robin|p_alex|Sam|Robin|Alex/);

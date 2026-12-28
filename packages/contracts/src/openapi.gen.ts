@@ -438,6 +438,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/circles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in. Never a parcel note (that is the household's `parcels`) */
+        get: operations["getCircles"];
+        put?: never;
+        /** Makes a circle, with nobody in it yet (admins; both modes). Audited */
+        post: operations["addCircle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/circles/{circleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: components["parameters"]["circleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a circle (admins); its people stay, in their other circles (someone left in none sees only themselves). Audited */
+        delete: operations["removeCircle"];
+        options?: never;
+        head?: never;
+        /** A circle's name, kind, place, parcel note, and whether new people join it (admins). A home made kin drops its place and parcel note; kin made a home needs each of its people in no other home (409). Audited */
+        patch: operations["editCircle"];
+        trace?: never;
+    };
+    "/circles/{circleId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: components["parameters"]["circleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Who is in a circle and who stewards it: an admin sets anyone and the stewards (grown-ups); a steward sets its people among those they see and leaves its stewards as they are. Someone not in it (and no admin) gets the 404 of a circle that does not exist; someone unseen is someone not in the household (400). In a home, nobody may be in another home (409). Audited. Answers the circles as the caller reads them afterwards */
+        put: operations["setCircleMembers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/settings": {
         parameters: {
             query?: never;
@@ -1677,6 +1734,10 @@ export interface components {
             id: components["schemas"]["Id"];
             name: string;
             role: components["schemas"]["Role"];
+            /** @description Their circles the caller reads (ADR 0018, slice 4.1c): the ids of Household.circles they are in. Empty for a co-celebrant on a celebration's page */
+            circles: components["schemas"]["Id"][];
+            /** @description Where they live: their home's place (a circle of kind home). null when they have no home, it names no place, or for a co-celebrant on a celebration's page */
+            livesIn: string | null;
             /** @description A kid's managers as set (empty for a grown-up, or when the admins manage the kid) */
             managers: components["schemas"]["Id"][];
             /** @description Standalone: whether they have a passkey; null under HomersLab */
@@ -1773,6 +1834,10 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in; homes first */
+            circles: components["schemas"]["Circle"][];
+            /** @description Where parcels go (ADR 0018), for each home whose note the caller may read: a grown-up who shares a circle with someone of that home (its own people included); being an admin is not enough; empty for a kid. The only answer that carries a parcel note: never a notice, a push, a feed or a guest answer */
+            parcels: components["schemas"]["Parcel"][];
             /** @description The name an admin typed for the household's place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone's main city) */
             placeName: string | null;
             /** @description homerslab only (KEEPSAKE_EDGE_NAME): the name people read for what signs them in, e.g. the household's brand (default Homeward). null standalone */
@@ -1796,6 +1861,66 @@ export interface components {
             currency: string | null;
             /** @description Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else */
             amounts: number | null;
+        };
+        /** @description A circle (ADR 0018, Model R): you see a person if you share a circle with them. Never its parcel note (Household.parcels) */
+        Circle: {
+            id: components["schemas"]["Id"];
+            /** @description Its name; the circle the migration made, until an admin names it, reads "Family" in the caller's language (sent back unchanged, it stays unnamed) */
+            name: string;
+            kind: components["schemas"]["CircleKind"];
+            /** @description New people join it when they arrive */
+            autoJoin: boolean;
+            /** @description A home's place ("lives in"); null for kin or none */
+            place: string | null;
+            /** @description Its people the caller sees (all of them, as they are in it, unless the caller is an admin, who sees everyone), and who stewards it */
+            members: {
+                personId: components["schemas"]["Id"];
+                steward: boolean;
+            }[];
+            /** @description Whether the caller may change or remove it: an admin */
+            canChange: boolean;
+            /** @description Whether the caller may set who is in it: an admin, or one of its stewards */
+            canSetMembers: boolean;
+        };
+        /**
+         * @description A home says where its people live and where parcels go; a person is in at most one
+         * @enum {unknown}
+         */
+        CircleKind: "home" | "kin";
+        Circles: {
+            circles: components["schemas"]["Circle"][];
+        };
+        CircleInput: {
+            name: string;
+            kind: components["schemas"]["CircleKind"];
+            /** @description New people join it (default false); at most one home takes new people */
+            autoJoin?: boolean;
+            /** @description A home's only */
+            place?: string | null;
+            /** @description A home's only: where parcels go, free text */
+            parcelNote?: string | null;
+        };
+        /** @description At least one field */
+        CirclePatch: {
+            name?: string;
+            kind?: components["schemas"]["CircleKind"];
+            autoJoin?: boolean;
+            place?: string | null;
+            parcelNote?: string | null;
+        };
+        CircleMembersInput: {
+            members: {
+                personId: components["schemas"]["Id"];
+                steward: boolean;
+            }[];
+        };
+        /** @description A home's "Where parcels go", for a grown-up who may read it (ADR 0018) */
+        Parcel: {
+            circle: components["schemas"]["Id"];
+            place: string | null;
+            note: string;
+            /** @description The people of that home the caller sees */
+            people: components["schemas"]["Id"][];
         };
         /** @description The currency, the place name, or both: at least one */
         HouseholdPatch: {
@@ -2934,6 +3059,7 @@ export interface components {
         personId: components["schemas"]["Id"];
         wishId: components["schemas"]["Id"];
         celebrationId: components["schemas"]["Id"];
+        circleId: components["schemas"]["Id"];
         planId: components["schemas"]["Id"];
         questionId: components["schemas"]["Id"];
         ideaId: components["schemas"]["Id"];
@@ -3679,6 +3805,141 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getCircles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circles"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    addCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CircleInput"];
+            };
+        };
+        responses: {
+            /** @description Made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    removeCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: components["parameters"]["circleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    editCircle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: components["parameters"]["circleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CirclePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setCircleMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                circleId: components["parameters"]["circleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CircleMembersInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Circles"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMySettings: {

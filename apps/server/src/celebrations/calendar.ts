@@ -1,8 +1,8 @@
 // Keepsake in the person's own calendar (docs/spec.md, 2026-12-25), as iCalendar text (RFC 5545): the family's year at a
 // link their calendar keeps reading, or one celebration in a file.
 //
-// - A link is one person's: it shows the celebrations they are part of or host, everyone's birthdays, and, when they ask
-//   for it, the days they give a gift ("Gift day": never what, or for whom). Each is on the day this person knows
+// - A link is one person's: of the celebrations they see (circles, ADR 0018), it shows those they are part of or host,
+//   the birthdays, and, when they ask for it, the days they give a gift ("Gift day": never what, or for whom). Each is on the day this person knows
 //   (days.ts asSeenBy): a day kept from whoever's birthday it is stays out of their calendar.
 // - Never: a wish, a price, a claim, a draw, an age.
 // - Calendars send no cookie, so the link's token (256 bits, SHA-256 at rest) is in its address, and opens these dates
@@ -22,6 +22,8 @@ import { languageOf, WORDS } from '../words';
 import { shownName } from './birthdays';
 import { addDays, atHour, occurrence, onYear } from './dates';
 import { asSeenBy, timeOn } from './days';
+import { seesCelebration } from './seen';
+import { seenBy } from '../household/circles';
 
 export interface FeedInput { celebrations: boolean; birthdays: boolean; giftDays: boolean }
 export interface CalendarEvent { uid: string; name: string; day: string; time: { from: string; to: string } | null; place: string | null; url: string | null; yearly?: boolean }
@@ -63,10 +65,20 @@ export function calendarReader(db: Db, token: string): Person | null {
 }
 
 const addressOf = (origin: string, c: Celebration) => `${origin}/celebrations/${c.id}`;
+/**
+ * What the view layer says of a celebration to the person whose link or file it is (ADR 0018, slice 4.1c): whether they
+ * see it (celebrations/seen.ts), and its name as they read it (a birthday Keepsake names, only the people of it they
+ * see). Left out, the same rule asked here, with the name as stored.
+ */
+export interface Shown { sees: (c: Celebration) => boolean; name: (c: Celebration) => string }
+const asStored = (db: Db, me: Person): Shown => {
+  const seen = seenBy(db, me);
+  return { sees: (c) => seesCelebration(db, me, c, { seen }), name: (c) => shownName(db, c, languageOf(me.language)) };
+};
 /** Each time a celebration comes in the window, as this person knows it: the last year's, the next, and two after. */
-function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: string): CalendarEvent[] {
+function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: string, shown: Shown): CalendarEvent[] {
   const seen = asSeenBy(db, c, me.id);
-  const name = shownName(db, c, languageOf(me.language));
+  const name = shown.name(c);
   const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name, day, time: timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c) });
   if (c.recurrence === 'none') return c.date >= addDays(today, -366) ? [{ ...event(c.date, c.date), uid: c.id }] : [];
   const year = Number(today.slice(0, 4));
@@ -74,25 +86,28 @@ function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: stri
     .map((on) => event(on, seen.movedFor === on && seen.movedTo ? seen.movedTo : on));
 }
 
-/** What a person's link shows now. */
-export function feedEvents(db: Db, me: Person, today: string, origin: string): CalendarEvent[] {
+/**
+ * What a person's link shows now: of the celebrations they see (circles, ADR 0018), the birthdays and the ones they are
+ * part of or host, each named as they read it.
+ */
+export function feedEvents(db: Db, me: Person, today: string, origin: string, view: Shown = asStored(db, me)): CalendarEvent[] {
   const f = feedOf(db, me.id);
   if (!f) return [];
   const people = peopleByCelebration(db);
-  const shown = allCelebrations(db).filter((c) => (c.birthdayOf ? f.birthdays : f.celebrations && (c.hostId === me.id || (people.get(c.id) ?? []).includes(me.id))));
+  const shown = allCelebrations(db).filter((c) => (c.birthdayOf ? f.birthdays : f.celebrations && (c.hostId === me.id || (people.get(c.id) ?? []).includes(me.id))) && view.sees(c));
   // By their day, never by their gift: two gifts on a day are one entry, and nothing in it leads back to a wish.
   const days = f.giftDays ? db.select({ on: t.claim.giveOn }).from(t.claim).where(and(eq(t.claim.giverId, me.id), isNotNull(t.claim.giveOn), gte(t.claim.giveOn, today))).all().map((x) => x.on!) : [];
   return [
-    ...shown.flatMap((c) => timesOf(db, me, c, today, origin)),
+    ...shown.flatMap((c) => timesOf(db, me, c, today, origin, view)),
     ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: WORDS[languageOf(me.language)].giftDay, day, time: null, place: null, url: null })),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.uid.localeCompare(b.uid));
 }
 
 /** One celebration for a file: the next time it comes, or (one that comes every year) its own day, every year. */
-export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean): CalendarEvent {
+export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean, view: Shown = asStored(db, me)): CalendarEvent {
   const { on, day } = occurrence(asSeenBy(db, c, me.id), today);
   const every = yearly && c.recurrence === 'yearly';
-  return { uid: `${c.id}-file`, name: shownName(db, c, languageOf(me.language)), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };
+  return { uid: `${c.id}-file`, name: view.name(c), day: every ? on : day, time: every ? null : timeOn(db, me, c, on, day), place: c.place, url: addressOf(origin, c), yearly: every };
 }
 
 /** A draw's celebration for one of its guests: what their page says of it (`name`, as their page reads it), all day, without the household's address of it. */

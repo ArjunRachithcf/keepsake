@@ -24,6 +24,7 @@ import * as t from '../db/schema';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { Refused } from '../errors';
 import { household, stampCurrency, type Person } from '../household/people';
+import { sees } from '../household/circles';
 import { MONEY_MAX, minorDigits } from '../money/currencies';
 import { MAX_WISHES, nextPosition } from '../wishes/wishes';
 import { givenFields } from '../gifts/gifts';
@@ -190,14 +191,16 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     let note = cell(r, 'notes') || null;
     if (note && note.length > 500) { note = note.slice(0, 500); warnings.push({ row, kind: 'note_cut' }); }
     // A Reserved row keeps its reservation: by its buyer when they are someone here who may give, otherwise as nobody's
-    // "imported reservation" (review L1), so nobody buys it twice; an admin releases it if it was a mistake.
+    // "imported reservation" (review L1), so nobody buys it twice; an admin releases it if it was a mistake. A buyer who
+    // does not see the wish's person (circles, ADR 0018, slice 4.1c) may not give it: a claim would show them that wish
+    // for good (a promise never vanishes), so the file cannot widen what anyone sees.
     let buyer: string | null = null;
     const state = CLAIM_STATES[status] ?? 'claimed';
     if (CLAIM_STATES[status]) {
       const by = cell(r, 'buyer');
       const b = by ? tally(bm, by, () => ({ personId: resolve(by).personId })) : null;
       const p = b?.personId ? ids.get(b.personId) : undefined;
-      if (p && p.id !== who.personId && p.role !== 'kid') buyer = p.id;
+      if (p && p.id !== who.personId && p.role !== 'kid' && sees(db, p, ids.get(who.personId)!)) buyer = p.id;
       else { buyer = IMPORTED; warnings.push({ row, kind: 'buyer_unknown' }); }
     }
     const pr = key(cell(r, 'priority'));

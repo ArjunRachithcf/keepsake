@@ -361,6 +361,15 @@ const messages = {
   // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
   'refusal.signed_out': 'You’ve been signed out. Sign in again in a new tab, then try this again.',
   'refusal.no_such_person': 'This person is not here any more.',
+  // circles (slice 4.1c), as Family settings › Circles and a draw's form meet them
+  'refusal.no_such_circle': 'This circle is not here any more.',
+  'refusal.circle_admins_stewards': 'Only an admin or someone who keeps this circle can change who is in it.',
+  'refusal.circle_stewards_by_admin': 'Only an admin changes who keeps a circle.',
+  'refusal.circle_steward_grown_up': 'Only a grown-up can keep a circle.',
+  'refusal.circle_one_home': 'Someone here already lives in another home. A person lives in one home.',
+  'refusal.circle_one_auto_home': 'Only one home can take new people.',
+  'refusal.circle_home_only': 'Only a home has a place and “Where parcels go”.',
+  'refusal.draw_people_apart': 'Everyone in a draw sees each other, and some of these people share no circle.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',

@@ -12,6 +12,7 @@ import { openDb, type Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { startGuestSession } from '../src/guests/guests';
 import { today } from '../src/celebrations/dates';
+import { languageOf, WORDS } from '../src/words';
 import { GUEST_TOKEN, ORIGIN, fakeWebAuthn, household, sessionCookie, standalone, withDraws, withM4 } from './helpers';
 
 const drizzle = new URL('../drizzle', import.meta.url).pathname;
@@ -196,6 +197,26 @@ export function sinceSnapshot(snapshot: string): string {
       for (const k of after) delete o[k];
       o.amounts = (o.me as { role?: string } | undefined)?.role === 'admin' ? ALEX_AMOUNTS : null;
       for (const [k, x] of moved) o[k] = x;
+    }
+    // Slice 4.1c: a person names their circles the viewer reads and where they live (after `role`), and the household
+    // lists the circles and where parcels go (after `edgeName`): everyone is in the one circle the migration made, which
+    // reads "Family" in the viewer's language, and it is kin, so nobody lives anywhere and no parcel note is read.
+    if ('setsBirthday' in o && 'managers' in o && 'role' in o && !('circles' in o)) {
+      const after = Object.keys(o).slice(Object.keys(o).indexOf('role') + 1);
+      const moved = after.map((k) => [k, o[k]] as const);
+      for (const k of after) delete o[k];
+      o.circles = [t.FAMILY_CIRCLE];
+      o.livesIn = null;
+      for (const [k, x] of moved) o[k] = x;
+    }
+    if ('addFromLink' in o && 'edgeName' in o && !('circles' in o)) {
+      const me = o.me as { role: string; language?: string | null };
+      const admin = me.role === 'admin';
+      o.circles = [{
+        id: t.FAMILY_CIRCLE, name: WORDS[languageOf(me.language)].family, kind: 'kin', autoJoin: true, place: null,
+        members: [...PEOPLE].sort().map((personId) => ({ personId, steward: false })), canChange: admin, canSetMembers: admin,
+      }];
+      o.parcels = [];
     }
     Object.values(o).forEach(walk);
   };

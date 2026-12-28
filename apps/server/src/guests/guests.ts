@@ -36,6 +36,7 @@ import { asSeenBy } from '../celebrations/days';
 import { Refused } from '../errors';
 import { WORDS } from '../words';
 import { getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
+import { seenBy } from '../household/circles';
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
 import type { Keyring } from '../draws/sealed';
@@ -181,9 +182,14 @@ export const sameName = (a: string, b: string) => nameSkeleton(a) === nameSkelet
 function likeAPerson(people: readonly { name: string }[], name: string): boolean {
   return people.some((p) => (p.name === '' ? LANGUAGES.some((l) => sameName(WORDS[l].someone, name)) : sameName(p.name, name)));
 }
-/** A guest's name never passes for someone of the household (review M2): their claims would read as that person's. */
-function checkGuestName(db: Db, name: string): void {
-  if (likeAPerson(db.select({ name: t.person.name }).from(t.person).all(), name)) {
+/**
+ * A guest's name never passes for someone of the household (review M2): their claims would read as that person's.
+ * `by`: the host naming a draw guest, against the people they see (ADR 0018, slice 4.1c), so that typing names never
+ * tells them who else is in the family; a guest naming themselves, against everyone (a guest sees nobody's list).
+ */
+function checkGuestName(db: Db, name: string, by?: Pick<Person, 'id' | 'role'>): void {
+  const seen = by ? seenBy(db, by) : null;
+  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => !seen || seen.has(p.id)), name)) {
     throw new Refused(409, 'guest_name_household');
   }
 }
@@ -193,8 +199,10 @@ function checkGuestName(db: Db, name: string): void {
  * guests of links they manage, so nobody learns of a link to their own wishes) is refused until confirmed.
  */
 export function checkMemberName(db: Db, me: Person, name: string, self?: string): void {
-  // A member named like another (case, accents and characters that show nothing aside) reads as them (Gate routes L6).
-  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => p.id !== self), name)) {
+  // A member named like another (case, accents and characters that show nothing aside) reads as them (Gate routes L6):
+  // another the caller sees (ADR 0018, slice 4.1c), so the refusal never tells of someone in a circle they are not in.
+  const seen = seenBy(db, me);
+  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => p.id !== self && seen.has(p.id)), name)) {
     throw new Refused(409, 'member_name_like');
   }
   const guests = db.select().from(t.guestLink).where(isNull(t.guestLink.revokedAt)).all().filter((l) => managesLink(db, me, l));
@@ -206,7 +214,7 @@ export function checkMemberName(db: Db, me: Person, name: string, self?: string)
 /** A personal draw link's row, written inside draws.addGuest's transaction. */
 export function drawLinkWriter(me: Person, celebrationId: string, name: string, out: { id?: string; token?: string; language?: string | null }, reading?: Reading) {
   return (tx: Db) => {
-    checkGuestName(tx, name);
+    checkGuestName(tx, name, me);
     const r = readingOf(me, reading);
     const made = insertLink(tx, { kind: 'draw', personId: null, celebrationId, label: name.trim(), guestName: name.trim(), createdBy: me.id, ...r });
     out.language = r.language;

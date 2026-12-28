@@ -520,6 +520,96 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /circles:
+    get:
+      tags: [household]
+      operationId: getCircles
+      summary: 'The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in. Never a parcel note (that is the household''s `parcels`)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Circles' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [household]
+      operationId: addCircle
+      summary: 'Makes a circle, with nobody in it yet (admins; both modes). Audited'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CircleInput' }
+      responses:
+        '201':
+          description: Made
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Circle' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /circles/{circleId}:
+    parameters:
+      - { $ref: '#/components/parameters/circleId' }
+    patch:
+      tags: [household]
+      operationId: editCircle
+      summary: 'A circle''s name, kind, place, parcel note, and whether new people join it (admins). A home made kin drops its place and parcel note; kin made a home needs each of its people in no other home (409). Audited'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CirclePatch' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Circle' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [household]
+      operationId: removeCircle
+      summary: 'Removes a circle (admins); its people stay, in their other circles (someone left in none sees only themselves). Audited'
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /circles/{circleId}/members:
+    parameters:
+      - { $ref: '#/components/parameters/circleId' }
+    put:
+      tags: [household]
+      operationId: setCircleMembers
+      summary: 'Who is in a circle and who stewards it: an admin sets anyone and the stewards (grown-ups); a steward sets its people among those they see and leaves its stewards as they are. Someone not in it (and no admin) gets the 404 of a circle that does not exist; someone unseen is someone not in the household (400). In a home, nobody may be in another home (409). Audited. Answers the circles as the caller reads them afterwards'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CircleMembersInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Circles' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /me/settings:
     get:
       tags: [household]
@@ -2043,6 +2133,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    circleId:
+      name: circleId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     planId:
       name: planId
       in: path
@@ -2184,11 +2279,18 @@ components:
     Person:
       type: object
       additionalProperties: false
-      required: [id, name, role, managers, signsIn, invite, birthday, setsBirthday, ownPhotos, letsPhotos, canInvite, canRemove]
+      required: [id, name, role, circles, livesIn, managers, signsIn, invite, birthday, setsBirthday, ownPhotos, letsPhotos, canInvite, canRemove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+        circles:
+          description: 'Their circles the caller reads (ADR 0018, slice 4.1c): the ids of Household.circles they are in. Empty for a co-celebrant on a celebration''s page'
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        livesIn:
+          description: 'Where they live: their home''s place (a circle of kind home). null when they have no home, it names no place, or for a co-celebrant on a celebration''s page'
+          type: [string, 'null']
         managers:
           description: A kid's managers as set (empty for a grown-up, or when the admins manage the kid)
           type: array
@@ -2319,8 +2421,16 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, amounts, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName]
+      required: [mode, me, people, currency, amounts, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName, circles, parcels]
       properties:
+        circles:
+          description: 'The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in; homes first'
+          type: array
+          items: { $ref: '#/components/schemas/Circle' }
+        parcels:
+          description: 'Where parcels go (ADR 0018), for each home whose note the caller may read: a grown-up who shares a circle with someone of that home (its own people included); being an admin is not enough; empty for a kid. The only answer that carries a parcel note: never a notice, a push, a feed or a guest answer'
+          type: array
+          items: { $ref: '#/components/schemas/Parcel' }
         placeName:
           description: 'The name an admin typed for the household''s place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone''s main city)'
           type: [string, 'null']
@@ -2347,6 +2457,89 @@ components:
           description: 'Admins only: how many amounts in the household currency the admin sees (wish prices, group-gift targets and the budget of the latest draw of each celebration), which keep their numbers when the currency changes (nothing is converted; slice 1.4). null for everyone else'
           type: [integer, 'null']
           minimum: 0
+
+    Circle:
+      description: 'A circle (ADR 0018, Model R): you see a person if you share a circle with them. Never its parcel note (Household.parcels)'
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, autoJoin, place, members, canChange, canSetMembers]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string, description: 'Its name; the circle the migration made, until an admin names it, reads "Family" in the caller''s language (sent back unchanged, it stays unnamed)' }
+        kind: { $ref: '#/components/schemas/CircleKind' }
+        autoJoin: { type: boolean, description: 'New people join it when they arrive' }
+        place: { type: [string, 'null'], description: 'A home''s place ("lives in"); null for kin or none' }
+        members:
+          description: 'Its people the caller sees (all of them, as they are in it, unless the caller is an admin, who sees everyone), and who stewards it'
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [personId, steward]
+            properties:
+              personId: { $ref: '#/components/schemas/Id' }
+              steward: { type: boolean }
+        canChange: { type: boolean, description: 'Whether the caller may change or remove it: an admin' }
+        canSetMembers: { type: boolean, description: 'Whether the caller may set who is in it: an admin, or one of its stewards' }
+
+    CircleKind: { enum: [home, kin], description: 'A home says where its people live and where parcels go; a person is in at most one' }
+
+    Circles:
+      type: object
+      additionalProperties: false
+      required: [circles]
+      properties:
+        circles: { type: array, items: { $ref: '#/components/schemas/Circle' } }
+
+    CircleInput:
+      type: object
+      additionalProperties: false
+      required: [name, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind: { $ref: '#/components/schemas/CircleKind' }
+        autoJoin: { type: boolean, description: 'New people join it (default false); at most one home takes new people' }
+        place: { type: [string, 'null'], maxLength: 60, description: 'A home''s only' }
+        parcelNote: { type: [string, 'null'], maxLength: 300, description: 'A home''s only: where parcels go, free text' }
+
+    CirclePatch:
+      description: 'At least one field'
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind: { $ref: '#/components/schemas/CircleKind' }
+        autoJoin: { type: boolean }
+        place: { type: [string, 'null'], maxLength: 60 }
+        parcelNote: { type: [string, 'null'], maxLength: 300 }
+
+    CircleMembersInput:
+      type: object
+      additionalProperties: false
+      required: [members]
+      properties:
+        members:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [personId, steward]
+            properties:
+              personId: { $ref: '#/components/schemas/Id' }
+              steward: { type: boolean }
+
+    Parcel:
+      description: 'A home''s "Where parcels go", for a grown-up who may read it (ADR 0018)'
+      type: object
+      additionalProperties: false
+      required: [circle, place, note, people]
+      properties:
+        circle: { $ref: '#/components/schemas/Id' }
+        place: { type: [string, 'null'] }
+        note: { type: string }
+        people: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'The people of that home the caller sees' }
 
     HouseholdPatch:
       description: 'The currency, the place name, or both: at least one'

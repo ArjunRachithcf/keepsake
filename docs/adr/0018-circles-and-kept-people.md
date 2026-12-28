@@ -232,10 +232,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   The end of a share link (`shareUntil`, on a person page and each link in `/api/links`) names and lists only the
   celebrations the caller sees: a birthday of someone in another circle that has the person among its people (data
   from before circles can hold one) is not among the soon ones, nor named as the celebration the link lasts a week
-  after (`celebration` null). **Open for 4.1c/7.7:** its `day` is still the link's real end, a week after the person's next
+  after (`celebration` null). **Open for 7.2/7.7** (4.1c left it, below): its `day` is still the link's real end, a week after the person's next
   celebration whoever sees it, so when that is such a birthday the day tells that something of the person's falls a
   week before it; ending a link after the celebrations its maker sees instead would make a link's end depend on who
-  made it. The calendar feed is 4.1c's, and the sweep still lists it.
+  made it. The calendar feed was 4.1c's (below).
 - **`canSee` asks whose a wish is first**, then its state as before: someone who `sees` its person; whoever has a gift
   on it (a promise never vanishes: their claim, their share or the group gift they started, now for a listed wish of
   someone they do not see too, so a giver whose circles part from the person keeps the wish they promised, its picture
@@ -243,7 +243,7 @@ kid may do to their own list, and that a kid can record a gift of their own with
   is not a birthday, which the viewer and its person are both people of, inside its window. Suggesting for someone
   unseen is refused as for someone not in the household (`addWish`); claiming and the rest go through `seeWish`, so
   they refuse an unseen wish as a missing one, but the wish a co-celebrant's page lists opens its picture and takes a
-  claim (once claimed, the promise keeps it after the window). Who can be added to a celebration or draw is 4.1c's.
+  claim (once claimed, the promise keeps it after the window). Who can be added to a celebration or draw: 4.1c, below.
 - **The co-celebrant grant shows on the celebration's page only** (`celebrationPage`): inside the window, its people
   the viewer does not see are on it (`celebration.people`, and a list each), with their listed wishes for that
   celebration and nothing else of theirs (no any-time wish), as a name and whether a kid: `birthday` (no age),
@@ -254,9 +254,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - **A draw grants nothing beside `sees`.** A giver who drew someone they do not see reads their receiver as someone
   who left the draw (`receiver` null): the two grants above are the only ones. A third (the giver told whom they drew
   by name) is the owner's to decide, and as first built it led to a person page and a question form that `mustSee`
-  and `about` refuse. While everyone is in one circle this never happens. **Open for 4.1c** (draw membership): who may be
-  drawn together, so that no giver draws someone they do not see (keeping a draw's people to people who all see each
-  other, or a narrow, documented grant if the owner chooses one). After the reveal, `pairs` holds only the pairs
+  and `about` refuse. While everyone is in one circle this never happens. Who may be drawn together, so that no giver
+  draws someone they do not see, was 4.1c's (below: people who see each other). After the reveal, `pairs` holds only the pairs
   between people the viewer counts (and one with someone who left, as before), so no pair names or counts anyone that
   `total` leaves out.
 - **A celebration the caller does not see takes no write either.** Every change to a celebration, its days (asking,
@@ -269,10 +268,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
   exclusions) back whole, as they were shown: whom the caller does not see stays in them, and so does an exclusion with
   them in it (`circles.ts` `keepUnseen`), but only while everyone in it stays in the draw: taking out someone the caller
   sees takes out an exclusion of theirs the caller could not see too, as leaving the celebration does (`dropLeavers`).
-  **Open for 4.1c** (draw membership), with who may be drawn together: what is kept is still checked as the rest of the
-  form (`draws.ts` `checked`), so a host can be refused over something the form never showed them: turning "Kids draw
-  too" off with a kid they do not see in a draw not yet drawn answers `draw_kids`, and an exclusion they do not see
-  counts towards the most a draw takes. While everyone is in one circle this never happens.
+  What is kept was still checked as the rest of the form, so a host could be refused over something the form never
+  showed them ("Kids draw too" off with a kid they do not see; an exclusion they do not see counted towards the most a
+  draw takes): 4.1c checks only what the form showed (below).
   A kid's parents are set by admins only, who see everyone. A shared birthday's form sends back the name it was shown,
   which names only the people of it the caller sees: that name, in any language, is still the one Keepsake gives it
   (`isGivenName` with the caller's seen set), so saving the form neither stores it as a name of its own nor shows its
@@ -295,7 +293,62 @@ kid may do to their own list, and that a kid can record a gift of their own with
   temporary trigger on the test connection only, as `joinAutoCircles` has new people join).
 - **The leak sweep** allows what the rules grant, read from the household: on a celebration's page inside its window,
   its co-celebrants and their wishes for it; and a wish of the other side the viewer has a gift on (Uma's share of Sam's
-  pan, its picture). What still leaks is the calendar feed (`readCalendar`), for 4.1c.
+  pan, its picture). What still leaked was the calendar feed (`readCalendar`), closed by 4.1c.
+
+## As built in 4.1c
+
+- **Who joins a celebration.** A host adds only people they see (`celebrations.ts` `checkPeople`): someone unseen is
+  refused as someone not in the household (400 `people_not_in_household`), on making and on changing it; whoever is in
+  it already stays, seen or not (`keepUnseen`, 4.1b).
+- **Who is drawn together: people who see each other**, both ways (`circles.ts` `seeEachOther`), the plan's
+  recommended answer. A giver reads whom they drew, and after the reveal both read the pair, so each must see the other;
+  an admin sees everyone, but a giver who shares no circle with the admin does not see them. The draw's form
+  (`draws.ts` `checked`) takes as new people only people the host sees (anyone else: `draw_people_in_celebration`, as
+  for someone not in the celebration) and refuses one who does not see, and is not seen by, someone else in it the host
+  sees (400 `draw_people_apart`, naming nobody). People the host does not see, and people whose circles part them after
+  they joined, are kept apart when the names are drawn (`apart`): each such pair is an exclusion the drawing obeys but
+  nothing stores or shows. A draw those pairs make impossible (or guessable) while the host's own rules allow it is
+  refused with `draw_people_apart` (409), never with a rule of the host's that would not explain it. While everyone is in
+  one circle there are no such pairs. What this still tells a host: that some people of the draw do not see each other,
+  never who, nor how many.
+- **The form is checked as it was shown** (4.1b's open point). A kid of the draw the host does not see stays when "Kids
+  draw too" goes off, on the form and when drawing (as someone who became a kid after the draw stays), and the most
+  exclusions a draw takes (200) counts those the host sees; the ones kept unseen were counted when they were made, and a
+  draw's 100 people bound them.
+- **The calendar feed** (`calendar.ts` `feedEvents`) shows only celebrations its reader sees (`seesCelebration`):
+  no birthday of someone in another circle, even one the reader is among the people of (data from before circles), each
+  named as the reader reads it (a birthday Keepsake names, only the people of it they see), in the feed and in one
+  celebration's file. The leak sweep's list of what leaks is empty.
+- **Reminders** (`jobs/morning.ts`): a celebration reminds only whoever sees it, and a "Remind me" fires only while its
+  owner still sees whom it is about (and the celebration); one whose person their circles parted from them waits, and
+  counts for nothing in `nextReminder`, until they meet again.
+- **Names.** A new member's or a renamed one's name is compared only with the people the caller sees
+  (`checkMemberName`), so the refusal never tells of someone in another circle. A draw guest named by its host is
+  compared with the people the host sees, for the same reason; a guest naming themselves is still compared with
+  everyone (a guest sees nobody's list). So a draw guest may bear the name of someone the host does not see; they are
+  marked a guest wherever they appear.
+- **The import** gives a reservation to its "Bought by" buyer only when the buyer sees the wish's person; otherwise
+  it is nobody's imported reservation (`buyer_unknown`), so a sheet cannot widen what anyone sees (a promise never
+  vanishes). Admins import, and they see everyone, so mapping names is unchanged.
+- **Share links and a child's parents.** A share link to someone the maker does not see is refused as someone not in
+  the household (404, `data.ts` `about`, before 7.7's shared-circle rule); the other parents named when adding a child
+  must be people the adder sees (400 `manager_not_in_household`).
+- **The first sync** (new people joining the circles that take them) was built in 4.1a; the architecture rule that no
+  view entry takes a person id without `mustSee`, in 4.1b.
+- **The API.** `GET /api/circles` (the circles the caller reads: every one for an admin, else the ones they are in, with
+  their people and stewards), `POST /api/circles`, `PATCH` and `DELETE /api/circles/{id}` (admins), `PUT
+  /api/circles/{id}/members` (an admin, or a circle's stewards among the people they see; it answers the circles as the
+  caller reads them afterwards, so a steward who leaves reads it no more). Names and places are plain text up to 60
+  characters, a parcel note up to 300; the refusals have catalogue keys in English and French. The unnamed circle the
+  migration made stays unnamed when its form sends back "Family" in any language. `Household.circles`, and
+  `Household.parcels`: each home's note, its place and the people of it the caller sees, for a grown-up who shares a
+  circle with someone of it (being an admin is not enough; never a kid), the only answer that carries a note.
+  `Person.circles` (their circles the caller reads) and `Person.livesIn` (their home's place); a co-celebrant on a
+  celebration's page has neither. No circle answer carries a parcel note.
+- **Answers.** With everyone in the one circle, every answer of the release before is the same but for the fields
+  added (`test/answers.ts` `sinceSnapshot`); in the sweep's household the note is in the household's answer to the
+  grown-ups of its home and nowhere else (`test/leak-sweep.test.ts`, `test/circles.contract.test.ts`).
+- **Still open.** A share link's end day (4.1b, above) is 7.2's and 7.7's, which rework a link's end and who makes it.
 
 ## Consequences
 

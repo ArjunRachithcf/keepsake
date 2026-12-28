@@ -31,7 +31,7 @@ import { addDays, daysBetween, nextDay, occurrence, today } from '../celebration
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
-import { coCelebrant, seenBy } from '../household/circles';
+import { circleName, circlesOf, circlesSeenBy, coCelebrant, livesIn, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
@@ -231,8 +231,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const i = handsLinks(p) ? openInvite(db, p.id) : null;
     return i ? { createdAt: i.createdAt, expiresAt: i.expiresAt } : null;
   };
+  /** The circles the viewer may read (ADR 0018, slice 4.1c): all for an admin, else the ones they are in. */
+  const circlesSeen = lazy(() => circlesSeenBy(db, viewer));
+  const circleIdsSeen = lazy(() => new Set(circlesSeen().map((c) => c.id)));
+  /** A circle as the viewer reads it: its people they see (all of it, as they are in it, unless an admin), never its parcel note. */
+  const circle = (c: Circle): api.Circle => ({
+    id: c.id, name: circleName(c, lang), kind: c.kind, autoJoin: c.autoJoin === 1, place: c.place,
+    members: membersOf(db, c.id).filter((m) => seesPerson(m.personId)).map((m) => ({ personId: m.personId, steward: m.steward })),
+    canChange: viewer.role === 'admin', canSetMembers: viewer.role === 'admin' || stewards(db, viewer, c.id),
+  });
   const person = (p: Person): api.Person => ({
     id: p.id, name: nameOf(p), role: p.role,
+    // Their circles the viewer may read, and where they live, from their home's place (slice 4.1c).
+    circles: circlesOf(db, p.id).filter((c) => circleIdsSeen().has(c.id)).map((c) => c.id),
+    livesIn: livesIn(db, p.id),
     managers: p.role === 'kid' ? managersOf(db, p.id).filter(seesPerson) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
@@ -254,7 +266,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * nothing else of them: no age, no sign-in, no photo setting, no parents (review of 4.1b, 6). Nothing in it is the
    * viewer's to change (`person` gives them none: they neither keep them nor, as no admin, see everyone).
    */
-  const coPerson = (p: Person): api.Person => ({ ...person(p), managers: [], signsIn: null, ownPhotos: false, birthday: null });
+  const coPerson = (p: Person): api.Person => ({ ...person(p), managers: [], signsIn: null, ownPhotos: false, birthday: null, circles: [], livesIn: null });
 
   /**
    * Review H1: while a draw is drawn and not revealed, a gift by one of its people to another (made up to its day, on
@@ -729,7 +741,19 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       inviteUrl: cfg.mode === 'homerslab' && viewer.role === 'admin' ? cfg.inviteUrl ?? null : null,
       // The name people read for what signs them in (KEEPSAKE_EDGE_NAME), homerslab only.
       edgeName: cfg.mode === 'homerslab' ? cfg.edgeName ?? DEFAULT_EDGE_NAME : null,
+      // Circles (ADR 0018, slice 4.1c): the ones the viewer may read, and where parcels go for the homes they reach
+      // (grown-ups only; the only answer that carries a parcel note).
+      circles: circlesSeen().map(circle),
+      parcels: parcelsFor(db, viewer).map((x) => ({ circle: x.circleId, place: x.place, note: x.note, people: x.people })),
     }),
+    /** The circles the viewer may read (slice 4.1c), as the household lists them. */
+    circles: (): Viewed<api.Circles> => answer({ circles: circlesSeen().map(circle) }),
+    /** One circle the viewer may read; one they may not is the 404 of one that does not exist. */
+    circle: (id: string): Viewed<api.Circle> => {
+      const c = circlesSeen().find((x) => x.id === id);
+      if (!c) throw new Refused(404, 'no_such_circle');
+      return answer(circle(c));
+    },
     person: (personId: string): Viewed<api.Person> => answer(person(mustSee(personId))),
     /** A person's settings (slice 0.2): the viewer's own, or those of someone they keep (`keeps`: a kid's parents, admins
      *  only for a kid with no parent set); nobody else's. */
@@ -922,9 +946,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** A calendar link just made, with its address: shown this once. */
     calendarMade: (url: string): Viewed<api.CalendarLinkMade> => answer({ link: feedOf(db, viewer.id)!, url: str(url) }),
     /** What the viewer's calendar reads: the dates they may see (celebrations/calendar.ts), nothing about gifts or draws. */
-    calendarFile: () => answer({ ics: calendarText(feedEvents(db, viewer, now, cfg.origin ?? ''), cfg.timezone, instant) }),
+    // Only the celebrations they see, each named as they read it (ADR 0018, slice 4.1c).
+    calendarFile: () => answer({ ics: calendarText(feedEvents(db, viewer, now, cfg.origin ?? '', { sees: seesCelebration, name: celebrationName }), cfg.timezone, instant) }),
     /** One celebration for the viewer's calendar: the next time it comes, or every year on its own day. */
-    celebrationFile: (id: string, yearly: boolean) => answer({ ics: calendarText([oneEvent(db, viewer, mustSeeCelebration(shownAs(db, id)), now, cfg.origin ?? '', yearly)], cfg.timezone, instant) }),
+    celebrationFile: (id: string, yearly: boolean) => answer({ ics: calendarText([oneEvent(db, viewer, mustSeeCelebration(shownAs(db, id)), now, cfg.origin ?? '', yearly, { sees: seesCelebration, name: celebrationName })], cfg.timezone, instant) }),
     /** Whether this server sends pushes, and its public key for the browser's subscription. */
     push: (): Viewed<api.PushInfo> => {
       const v = cfg.egress === false ? null : usableVapid({ vapidKey: cfg.vapidKey ?? null });
