@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // "Prices that look like another currency" on Family settings (slice 3.1, ADR 0016): admins see the one-time list of
-// prices saved before prices kept their own currency; choosing a currency relabels one (never its figure) and says it,
-// "The rest are right" asks first and ends the list; with nothing on it, or for anyone else, there is no section.
+// prices saved before prices kept their own currency; choosing a currency and Save relabel one (never its figure) and say
+// it, and it stays on the list, marked; "The rest are right" asks first and ends the list; with nothing on it, or for
+// anyone else, there is no section.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,8 +23,8 @@ const household = (oddPrices: number | null) =>
 const LIST: OddPrices = {
   open: true, total: 2,
   prices: [
-    { wishId: 'w_shawl', name: 'A shawl', person: { id: 'p_ada', name: 'Ada' }, priceMinor: 12_990_000, priceCurrency: 'CHF' },
-    { wishId: 'w_lamp', name: 'A lamp', person: { id: 'p_leo', name: 'Léo' }, priceMinor: 4_500_000, priceCurrency: 'CHF' },
+    { wishId: 'w_shawl', name: 'A shawl', person: { id: 'p_ada', name: 'Ada' }, priceMinor: 12_990_000, priceCurrency: 'CHF', relabelled: false },
+    { wishId: 'w_lamp', name: 'A lamp', person: { id: 'p_leo', name: 'Léo' }, priceMinor: 4_500_000, priceCurrency: 'CHF', relabelled: false },
   ],
 };
 
@@ -37,7 +38,10 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     calls.push({ method, url, body: init?.body ? JSON.parse(init.body) : undefined });
     if (url.endsWith('/household/odd-prices') && method === 'DELETE') list = { open: false, total: 0, prices: [] };
-    else if (url.includes('/household/odd-prices/') && method === 'PUT') list = { ...list, total: list.total - 1, prices: list.prices.filter((p) => !url.endsWith(p.wishId)) };
+    else if (url.includes('/household/odd-prices/') && method === 'PUT') {
+      const currency = (JSON.parse(init!.body!) as { currency: string }).currency;
+      list = { ...list, prices: list.prices.map((p) => (url.endsWith(`/${p.wishId}`) ? { ...p, priceCurrency: currency, relabelled: true } : p)) };
+    }
     const body = url.includes('/household/odd-prices') ? list : url.endsWith('/links') ? { links: [] } : url.endsWith('/celebrations') ? { upcoming: [], past: [] } : {};
     return { status: 200, ok: true, type: 'basic', json: async () => body };
   });
@@ -64,12 +68,52 @@ describe('"Prices that look like another currency"', () => {
     expect([...s.querySelectorAll('select')].map((x) => [x.getAttribute('aria-label'), x.value])).toEqual([['Currency of A shawl', 'CHF'], ['Currency of A lamp', 'CHF']]);
   });
 
-  it('relabels one when its currency is chosen, says what it reads now, and drops it from the list', async () => {
+  it('choosing a currency alone sends nothing (an arrow key on a closed select changes it): Save relabels', async () => {
     await show(household(2));
-    await choose(section()!.querySelector('select')!, 'INR');
+    const [first] = [...section()!.querySelectorAll('select')];
+    const save = () => [...section()!.querySelectorAll<HTMLButtonElement>('.ks-odd button')];
+    expect(save().map((b) => [b.textContent, b.getAttribute('aria-label'), b.disabled])).toEqual([['Save', 'Save the currency of A shawl', true], ['Save', 'Save the currency of A lamp', true]]);
+    await choose(first!, 'CLP');
+    await choose(first!, 'INR');
+    expect(calls.filter((c) => c.method === 'PUT')).toEqual([]);
+    expect(save()[0]!.disabled).toBe(false);
+    // back to the currency it has, there is nothing to save
+    await choose(first!, 'CHF');
+    expect(save()[0]!.disabled).toBe(true);
+    await choose(first!, 'INR');
+    await act(async () => { save()[0]!.focus(); save()[0]!.click(); });
+    await wait(20);
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([{ method: 'PUT', url: '/api/household/odd-prices/w_shawl', body: { currency: 'INR' } }]);
     expect(plain(currentToast()?.text)).toBe('Now ₹129,900.');
-    expect([...section()!.querySelectorAll('.row-title')].map((x) => x.textContent)).toEqual(['A lamp']);
+  });
+
+  it('a relabelled price stays on the list, marked, to be chosen again; the focus goes on to the next price', async () => {
+    await show(household(2));
+    const selects = () => [...section()!.querySelectorAll('select')];
+    const save = (i: number) => section()!.querySelectorAll<HTMLButtonElement>('.ks-odd button')[i]!;
+    await choose(selects()[0]!, 'INR');
+    await act(async () => { save(0).focus(); save(0).click(); });
+    await wait(20);
+    expect([...section()!.querySelectorAll('.ks-odd')].map((li) => [plain(li.querySelector('.row-title')?.textContent), plain(li.querySelector('.row-sub')?.textContent)]))
+      .toEqual([['A shawl', 'Ada · ₹129,900 · currency changed'], ['A lamp', 'Léo · CHF 45,000']]);
+    expect(selects().map((x) => x.value)).toEqual(['INR', 'CHF']);
+    expect(save(0).disabled).toBe(true);
+    expect(document.activeElement).toBe(selects()[1]);
+    // the last one done, the focus goes to closing the list, which now says so
+    await choose(selects()[1]!, 'JPY');
+    await act(async () => { save(1).focus(); save(1).click(); });
+    await wait(20);
+    expect(document.activeElement?.textContent).toBe('Close this list');
+    // a wrong choice is put right from the same row
+    await choose(selects()[1]!, 'KRW');
+    await act(async () => { save(1).click(); });
+    await wait(20);
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => [c.url, c.body])).toEqual([
+      ['/api/household/odd-prices/w_shawl', { currency: 'INR' }], ['/api/household/odd-prices/w_lamp', { currency: 'JPY' }], ['/api/household/odd-prices/w_lamp', { currency: 'KRW' }],
+    ]);
+    await act(async () => { (document.activeElement as HTMLButtonElement | null)?.blur(); [...section()!.querySelectorAll('button')].find((b) => b.textContent === 'Close this list')!.click(); });
+    await wait(10);
+    expect(plain(document.body.textContent)).toContain('Close this list?');
   });
 
   it('"The rest are right" asks first, then ends the list for good', async () => {
@@ -100,5 +144,6 @@ describe('"Prices that look like another currency"', () => {
     const s = [...document.querySelectorAll('section.sec')].find((x) => x.querySelector('h2')?.textContent === 'Des prix qui semblent dans une autre devise')!;
     expect([...s.querySelectorAll('select')].map((x) => x.getAttribute('aria-label'))).toEqual(['Devise de A shawl', 'Devise de A lamp']);
     expect([...s.querySelectorAll('button')].map((b) => b.textContent)).toContain('Les autres sont justes');
+    expect([...s.querySelectorAll('.ks-odd button')].map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([['Enregistrer', 'Enregistrer la devise de A shawl'], ['Enregistrer', 'Enregistrer la devise de A lamp']]);
   });
 });

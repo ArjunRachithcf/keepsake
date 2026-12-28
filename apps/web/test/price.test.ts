@@ -184,7 +184,8 @@ describe('the price field', () => {
     expect(label.textContent).toBe('Price, if you know it');
     expect(input().placeholder).toBe('Price in CHF');
     expect(chip().textContent).toBe('CHF');
-    expect(chip().getAttribute('aria-label')).toMatch(/^Price in Swiss [Ff]ranc\. Change the currency$/);
+    // its name starts with what it shows, so "click CHF" finds it by voice
+    expect(chip().getAttribute('aria-label')).toMatch(/^CHF: price in Swiss [Ff]ranc\. Change the currency$/);
     expect(chip().getAttribute('aria-expanded')).toBe('false');
     type(input(), '129');
     expect([...document.querySelectorAll(`label[for="${input().id}"]`)].map((l) => l.textContent)).toEqual(['Price, if you know it']);
@@ -234,7 +235,12 @@ describe('the price field', () => {
     await save();
     expect(posted()).toEqual([]);
     expect(alert()).toBe('Say which currency “$” is first.');
+    // each answer is named by the code it shows, its currency's name its description
+    expect([...document.querySelectorAll<HTMLButtonElement>('.ks-which button')].every((b) => !b.hasAttribute('aria-label') && b.title.length > 3)).toBe(true);
+    expect(button(/^CAD$/).title).toMatch(/^Canadian [Dd]ollar$/);
     act(() => button(/^CAD$/).click());
+    // the answer gone, the focus is back in the price box rather than at the top of the sheet
+    expect(document.activeElement).toBe(input());
     expect(input().value).toBe('20');
     expect(chip().textContent).toBe('CAD');
     expect(page()).not.toContain('Which currency');
@@ -276,6 +282,12 @@ describe('the price field', () => {
     act(() => (document.querySelector('.ks-curs-list button') as HTMLButtonElement).click());
     expect(document.querySelector('.ks-curs')).toBeNull();
     expect(chip().textContent).toBe('JPY');
+    // the list gone, the focus is back on the chip; Escape closes it the same way
+    expect(document.activeElement).toBe(chip());
+    act(() => chip().click());
+    act(() => { document.querySelector('.ks-curs-search')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(document.querySelector('.ks-curs')).toBeNull();
+    expect(document.activeElement).toBe(chip());
     expect(input().placeholder).toBe('Price in JPY');
     type(input(), '1500');
     await save();

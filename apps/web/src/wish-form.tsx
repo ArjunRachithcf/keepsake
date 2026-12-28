@@ -2,6 +2,7 @@
 // is, already filled in. A pasted link is read at once (ADR 0011): its address gives a name on the spot, the shop's page
 // a better one and the price a moment later. Nobody waits for it, and nothing typed is ever replaced by it.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { OVER_BUDGET } from '@keepsake/contracts';
 import { api, message, type Celebration, type Draw, type LinkPreview, type Person, type Wish, type WishInput, type WishPatch } from './api';
 import { currencyName, currencyOf, eitherOf, host, isBigAmount, parseMoney, shortMoney, toMoneyText, withoutMark } from './format';
 import { CurrencyList } from './currency-pick';
@@ -100,6 +101,10 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   // wish keeps the one it has. Null: the page's (a price read from it), else the household's, else the typist's own.
   const [picked, setPicked] = useState<string | null>(wish?.priceCurrency ?? null);
   const [picking, setPicking] = useState(false);
+  // the chip takes the focus back when its list closes, the price box once "Which currency is “$”?" is answered: the
+  // control the focus was on is gone, and it would fall to the top of the sheet (3.1 review)
+  const chip = useRef<HTMLButtonElement>(null);
+  const priceBox = useRef<HTMLInputElement>(null);
   const [ownLink, setLink] = useState(wish?.link ?? '');
   const [quantity, setQuantity] = useState(wish?.quantity ?? 1);
   const [forId, setForId] = useState<string>(wish ? wish.celebrationId ?? '' : initialFor ?? '');
@@ -197,7 +202,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     const c = celebrations.find((x) => x.id === forId);
     // a draw's budget is in the household's currency (ADR 0016): a price in another is not held against it
     if (c?.draw && cur === household.currency) budget = await api<Draw>(`/celebrations/${c.id}/draw`).then((d) => d.budgetMinor, () => null);
-    const overBudget = budget !== null && budget > 0 && minor > 20 * budget;
+    const overBudget = budget !== null && budget > 0 && minor > OVER_BUDGET * budget;
     if (!overBudget && !isBigAmount(minor, cur)) return true;
     return ask({
       title: t('price.bigTitle', { amount }),
@@ -260,25 +265,26 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         <h3 className="ks-step-lead" ref={head} tabIndex={-1}>{wish ? t('wishForm.leadChange') : pasted ? t('wishForm.leadLink') : t('wishForm.leadNew')}</h3>
         <label className="ks-step-label" htmlFor={`${id}-price`}>{t('price.label')}</label>
         <div className="ks-price" style={{ '--n': Math.max(5, price ? price.length + 3 : (currency ? t('price.placeholder', { currency }) : t('price.placeholderAny')).length - 2) } as React.CSSProperties}>
-          <button type="button" className="ks-cur" aria-expanded={picking} aria-controls={`${id}-curs`} onClick={() => setPicking(!picking)}
-            aria-label={currency && !asking ? t('price.currencyChange', { currency: currencyName(currency) }) : t('price.currencyPick')}>
+          <button type="button" className="ks-cur" ref={chip} aria-expanded={picking} aria-controls={`${id}-curs`} onClick={() => setPicking(!picking)}
+            aria-label={currency && !asking ? t('price.currencyChange', { code: currency, currency: currencyName(currency) }) : t('price.currencyPick')}>
             {/* while "Which currency is “$”?" is open the chip names none: the box's own would read as the answer */}
             <span aria-hidden="true">{currency && !asking ? currency : t('price.currencyShort')}</span><Icon name="chevronDown" />
           </button>
-          <input id={`${id}-price`} inputMode="decimal" value={price} placeholder={currency ? t('price.placeholder', { currency }) : t('price.placeholderAny')} autoComplete="off" maxLength={24}
+          <input id={`${id}-price`} ref={priceBox} inputMode="decimal" value={price} placeholder={currency ? t('price.placeholder', { currency }) : t('price.placeholderAny')} autoComplete="off" maxLength={24}
             onChange={(e) => { if (fromPage && !picked) setPicked(pageCurrency); setPrice(e.target.value); setError(null); }} />
         </div>
         {asking && (
           <div className="ks-which">
             <p className="ks-step-hint" id={`${id}-which`}>{t('price.which', { sign: asking.sign })}</p>
             <div className="ks-pick is-many" role="group" aria-labelledby={`${id}-which`}>
-              {asking.ask.map((c) => <button key={c} type="button" aria-label={currencyName(c)} onClick={() => { setPicked(c); setPrice(withoutMark(price)); setError(null); }}>{c}</button>)}
+              {/* named by the code it shows (voice control says "click USD"); the currency's name is its description */}
+              {asking.ask.map((c) => <button key={c} type="button" title={currencyName(c)} onClick={() => { setPicked(c); setPrice(withoutMark(price)); setError(null); priceBox.current?.focus(); }}>{c}</button>)}
             </div>
           </div>
         )}
         {picking && (
-          <CurrencyList id={`${id}-curs`} value={currency} first={[currency, household.currency, me.currency, wish?.priceCurrency]} onClose={() => setPicking(false)}
-            onPick={(c) => { setPicked(c); setPicking(false); if (named?.names) setPrice(withoutMark(price)); setError(null); }} />
+          <CurrencyList id={`${id}-curs`} value={currency} first={[currency, household.currency, me.currency, wish?.priceCurrency]} onClose={() => { setPicking(false); chip.current?.focus(); }}
+            onPick={(c) => { setPicked(c); setPicking(false); if (named?.names) setPrice(withoutMark(price)); setError(null); chip.current?.focus(); }} />
         )}
         <PictureField wish={wish} chosen={picture} onChoose={setPicture} letter={[...name.trim()][0]?.toUpperCase() ?? ''} canOwn={me.ownPhotos}
           fromShop={household.addFromLink && !pasted && /^https:/i.test(ownLink) ? async () => {

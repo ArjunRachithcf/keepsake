@@ -74,6 +74,16 @@ describe('a group gift in its wish\'s currency (slice 3.1, ADR 0016)', () => {
     expect(field('Your share (INR)').value).toBe('5000');
     expect(plain(document.body.textContent)).toContain('₹5,000');
   });
+
+  it('a wish priced in euros may share its cost in a household with no currency yet, in euros', async () => {
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household: { ...household, currency: null }, reload: async () => undefined } },
+      h(ConfirmHost, null, h('ul', null, h('li', null, h(GiftLine, { wish: { ...wish(15_900), priceCurrency: 'EUR' } as Wish, onChanged: () => undefined, to: 'Léo', occasion: null })))))));
+    await wait(20);
+    const share = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Share the cost with others'));
+    expect(share).toBeDefined();
+    await click(share!);
+    expect(field('The gift costs (EUR)').value).toBe('159');
+  });
 });
 
 describe('"Share the cost with others": the gift costs, and your share', () => {

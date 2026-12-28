@@ -285,11 +285,12 @@ const messages = {
   'price.bigNo': 'Change it',
   // the currency a price is typed in (wish-form.tsx, currency-pick.tsx; slice 3.1, ADR 0016): the chip beside the
   // amount, its searchable list, and "Which?" for a sign several currencies share; {currency} a currency's name
-  // ("Indian rupee"), {sign} as typed ("$", "kr"), {typed} what was searched
+  // ("Indian rupee"), {code} its code as the chip shows it ("INR"; first in the chip's name, which voice control
+  // matches against what is shown), {sign} as typed ("$", "kr"), {typed} what was searched
   'price.placeholderAny': 'Price',
   'price.currencyShort': 'Currency',
   'price.currencyPick': 'Choose the currency of the price',
-  'price.currencyChange': 'Price in {currency}. Change the currency',
+  'price.currencyChange': '{code}: price in {currency}. Change the currency',
   'price.currencyList': 'Currencies',
   'price.currencySearch': 'Search currencies',
   'price.currencyNotFound': 'No currency called “{typed}”.',
@@ -668,20 +669,6 @@ const messages = {
   // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
   // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices and budgets the
   // admin sees; with none it still asks, with no number, since amounts they cannot see (a group gift for their own wish) change too
-  // "Prices that look like another currency" on Family settings (odd-prices.tsx, slice 3.1): admins only, once; {name}
-  // whose wish it is, {wish} its name, {amount} a price already written ("CHF 129,900")
-  'odd.title': 'Prices that look like another currency',
-  'odd.sub': 'Before prices kept their own currency, a price typed as “₹1,299” was saved in the family’s currency. These look like that. Choose the currency each was really in.',
-  'odd.row': '{name} · {amount}',
-  'odd.currencyOf': 'Currency of {wish}',
-  'odd.more': '{n, plural, one {# more after these.} other {# more after these.}}',
-  'odd.done': 'The rest are right',
-  'odd.doneTitle': 'Keep the rest as they are?',
-  'odd.doneBody': 'Their prices stay in the currency shown. This list does not come back.',
-  'odd.doneYes': 'Keep them',
-  'odd.doneNo': 'Go back',
-  'toast.oddRelabelled': 'Now {amount}.',
-  'toast.oddDone': 'Done. Every price keeps its currency.',
   'currency.title': 'Currency',
   'currency.label': 'The family’s currency',
   'currency.sub': 'New prices and draw budgets start in it.',
@@ -691,6 +678,27 @@ const messages = {
   'currency.changeBodyDigits': '{n, plural, =0 {Amounts are not converted, and they read differently:} one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
+
+  // "Prices that look like another currency" on Family settings (odd-prices.tsx, slice 3.1): admins only, once; {name}
+  // whose wish it is, {wish} its name, {amount} a price already written ("CHF 129,900")
+  'odd.title': 'Prices that look like another currency',
+  'odd.sub': 'Before prices kept their own currency, a price typed as “₹1,299” was saved in the family’s currency. These look like that. Choose the currency each was really in: one you change stays here until the list is closed.',
+  'odd.row': '{name} · {amount}',
+  'odd.currencyOf': 'Currency of {wish}',
+  'odd.more': '{n, plural, one {# more after these.} other {# more after these.}}',
+  'odd.done': 'The rest are right',
+  'odd.doneTitle': 'Keep the rest as they are?',
+  'odd.doneBody': 'Their prices stay in the currency shown. This list does not come back.',
+  'odd.doneYes': 'Keep them',
+  'odd.doneNo': 'Go back',
+  'odd.rowRelabelled': '{name} · {amount} · currency changed',
+  'odd.save': 'Save',
+  'odd.saveOf': 'Save the currency of {wish}',
+  'odd.finish': 'Close this list',
+  'odd.finishTitle': 'Close this list?',
+  'odd.finishYes': 'Close it',
+  'toast.oddRelabelled': 'Now {amount}.',
+  'toast.oddDone': 'Done. Every price keeps its currency.',
 
   // one's own birthday, said to its person (blocks.tsx, MyWishes.tsx, Celebrations.tsx, slice 1.9): only for a birthday
   // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name

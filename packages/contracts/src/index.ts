@@ -106,6 +106,12 @@ export const ASKED_OVER: Readonly<Record<string, number>> = {
 };
 /** The units of `currency` (an ISO 4217 code) a price may reach before it is asked about: `ASKED_OVER`, else 2,000. */
 export const askedOver = (currency: string): number => ASKED_OVER[currency] ?? 2000;
+/**
+ * How many times the budget of the draw on its list a typed price may reach before its typist is asked whether it is
+ * right (slice 1.1), and before a price saved before prices kept their own currency is listed (slice 3.1): compared in
+ * the budget's own currency only.
+ */
+export const OVER_BUDGET = 20;
 
 /** A zone under its current IANA name ("Europe/Kiev" is "Europe/Kyiv"; a current name stays). */
 export const currentZone = (zone: string): string => ZONE_RENAMES[zone] ?? zone;

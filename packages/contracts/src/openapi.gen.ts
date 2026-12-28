@@ -295,8 +295,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Relabels one price on the list (admins); its currency changes, never its figure, and it leaves the list whatever the currency now is (audited)
-         * @description Not found for a wish that is not on the list as the admin sees it (relabelled already, or the list done).
+         * Relabels one price on the list (admins); its currency changes, never its figure, and it stays on the list marked relabelled, so a wrong choice can be made again (audited each time)
+         * @description Not found for a wish that is not on the list as the admin sees it (never listed, not seen, or the list done).
          */
         put: operations["relabelOddPrice"];
         post?: never;
@@ -314,8 +314,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Prices that look like another currency (admins; slice 3.1, ADR 0016): prices saved before prices kept their own currency, over the amount a typist is asked about, for an admin to relabel by hand
-         * @description One list for all the admins, once: a price leaves it when an admin relabels it, and the whole list is gone for good once an admin says the rest are right (DELETE). Only the wishes the admin sees; the earliest written first, at most 100 at a time. Nothing is ever relabelled by itself.
+         * Prices that look like another currency (admins; slice 3.1, ADR 0016): prices saved before prices kept their own currency, over the amount a typist is asked about or over 20 times a budget of their list's draw in that currency, for an admin to relabel by hand
+         * @description One list for all the admins, once: a price an admin relabels stays on it, marked, and the whole list is gone for good once an admin says the rest are right (DELETE). Only the wishes the admin sees; the earliest written first, at most 100 at a time. Nothing is ever relabelled by itself.
          */
         get: operations["oddPrices"];
         put?: never;
@@ -1881,7 +1881,7 @@ export interface components {
             circles: components["schemas"]["Circle"][];
             /** @description Where parcels go (ADR 0018), for each home whose note the caller may read: a grown-up who shares a circle with someone of that home (its own people included); being an admin is not enough; empty for a kid. The only answer that carries a parcel note: never a notice, a push, a feed or a guest answer */
             parcels: components["schemas"]["Parcel"][];
-            /** @description Admins only: how many prices "Prices that look like another currency" lists for them (GET /household/odd-prices, slice 3.1); null for everyone else, and for admins once the list is done */
+            /** @description Admins only: how many prices "Prices that look like another currency" lists for them, relabelled ones included (GET /household/odd-prices, slice 3.1); null for everyone else, and for admins once the list is done */
             oddPrices: number | null;
             /** @description The name an admin typed for the household's place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone's main city) */
             placeName: string | null;
@@ -1980,6 +1980,8 @@ export interface components {
                 /** @description In minor units of `priceCurrency`, the currency it is saved in */
                 priceMinor: number;
                 priceCurrency: string;
+                /** @description An admin relabelled it from this list already: it stays, so a wrong currency can be chosen again */
+                relabelled: boolean;
             }[];
         };
         OddPriceRelabel: {

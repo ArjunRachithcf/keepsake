@@ -758,10 +758,11 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* the household's currency, from a list of names that can run long (slice 1.4) */
 .ks-page .row .ks-currency-form .row-main { flex: 1 0 auto; }
 .ks-page .row .ks-currency-form .select { flex: 1 1 200px; min-width: 0; inline-size: auto; }
-/* a price to relabel (slice 3.1): its wish and amount, then the currencies, which go under them where the row is narrow */
+/* a price to relabel (slice 3.1): its wish and amount, then the currencies and Save, which go under them where the row is narrow */
 .ks-page .row.ks-odd { flex-wrap: wrap; gap: 8px 12px; }
 .ks-page .row.ks-odd .row-main { flex: 1 1 200px; min-width: 0; }
 .ks-page .row.ks-odd .select { flex: 1 1 200px; min-width: 0; min-height: 44px; inline-size: auto; }
+.ks-page .row.ks-odd .btn { flex: none; min-height: 44px; align-self: center; }
 @media (min-width: 641px) {
   :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 250px; top: 130px; }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }

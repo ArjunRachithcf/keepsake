@@ -89,7 +89,8 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: t('gift.claimedOf', { claimed: g.claimed, quantity: wish.quantity }), mine: false });
 
   const grp = g.group;
-  const shareable = !guest && !grp && g.claims.length === 0 && Boolean(cur);
+  // a wish priced in euros may share its cost with no household currency yet: the group gift is in the wish's
+  const shareable = !guest && !grp && g.claims.length === 0 && Boolean(groupIn);
   const gw = grp ? groupWords(grp, cur) : null;
   const free = open && !grp && !mine && g.left > 0;
   /** "I'll get it": a member chooses the day first; a guest has it at once, then is asked the day (slice 1.10). */

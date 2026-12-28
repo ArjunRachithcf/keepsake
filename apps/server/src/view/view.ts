@@ -56,7 +56,7 @@ import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
-import { oddCandidates, oddListOpen } from '../money/odd-prices';
+import { oddCandidates, oddListOpen, oddRelabelled } from '../money/odd-prices';
 
 /** Each answer with the request it was built for (the seam lets it out on that request only). */
 const VIEWED = new WeakMap<object, object>();
@@ -753,7 +753,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
       // For an admin's "Change the currency?" (slice 1.4): how many of the amounts they see keep their numbers.
       amounts: viewer.role === 'admin' ? amountsSeen() : null,
-      // How many prices "Prices that look like another currency" lists for this admin (slice 3.1); null once it is done.
+      // How many prices "Prices that look like another currency" lists for this admin, relabelled ones included (they
+      // stay on it until it is done, slice 3.1); null once it is done.
       oddPrices: viewer.role === 'admin' && oddListOpen(db) ? oddSeen().length : null,
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone, placeName: placeName(db),
       guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
@@ -779,11 +780,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** "Prices that look like another currency" (slice 3.1): admins only; the first 100, as other long lists. */
     oddPrices: (): Viewed<api.OddPrices> => {
       if (viewer.role !== 'admin') throw new Refused(403, 'admins_only');
+      const relabelled = oddRelabelled(db);
       return answer({
         open: oddListOpen(db), total: oddSeen().length,
         prices: oddSeen().slice(0, MAX_ODD_SHOWN).flatMap((w) => {
           const p = ref(w.personId);
-          return p ? [{ wishId: w.id, name: w.name, person: p, priceMinor: w.priceMinor!, priceCurrency: w.priceCurrency! }] : [];
+          return p ? [{ wishId: w.id, name: w.name, person: p, priceMinor: w.priceMinor!, priceCurrency: w.priceCurrency!, relabelled: relabelled.has(w.id) }] : [];
         }),
       });
     },

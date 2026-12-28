@@ -461,7 +461,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** "Prices that look like another currency" (slice 3.1, money/odd-prices.ts): admins relabel one, or say the rest are right. */
     oddPrices: {
-      relabel: (r: Req, wishId: string, code: string) => { relabelOdd(db, admin(r), wishId, code, viewOf(r).oddIds()); changed(0); },
+      relabel: (r: Req, wishId: string, code: string) => { relabelOdd(db, admin(r), wishId, code, viewOf(r).oddIds()); },
       done: (r: Req) => { oddDone(db, admin(r)); },
     },
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */

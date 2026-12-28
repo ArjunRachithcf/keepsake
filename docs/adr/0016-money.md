@@ -46,14 +46,19 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   limit, and against the draw's budget only when it is in the household's currency. Which currencies convert is marked in
   the list once rates exist (3.2). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
   by the web's box and the server's list below. The outlier list: migration `prices_own_currency` notes when it ran
-  (`setting.prices_own_from`); a price written before it that is over its currency's limit is listed for the admins
-  (`GET /api/household/odd-prices`, only the wishes the admin sees, the first 100; `Household.oddPrices` counts them for
-  admins), to relabel one by one (`PUT …/{wishId} { currency }`: the currency only, audited `price_relabelled`, after
-  which it leaves the list) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`).
+  (`setting.prices_own_from`); a price written before it that is over its currency's limit, or over `OVER_BUDGET` (20,
+  in `@keepsake/contracts`, also read by the web's box) times the smallest budget its list's draws had in that same
+  currency (CHF 1,299 for a 30-franc draw), is listed for the admins (`GET /api/household/odd-prices`, only the wishes
+  the admin sees, the first 100; `Household.oddPrices` counts them for admins), to relabel one by one (`PUT …/{wishId}
+  { currency }`: the currency only, audited `price_relabelled` each time; the web sends it on Save, never on a change of
+  the select alone) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`). A
+  relabelled price stays on the list, marked `relabelled`, until it ends, so a wrong currency can be chosen again: no
+  one else could put it right (an admin does not edit another adult's wish, and its person is not told). The list keys
+  on when a wish was created, not on when its price was last written: `updated_at` moves with any change to the wish,
+  a relabel included, and would drop prices still wrong.
   "Share the cost with others" is offered on a list from 100 francs, euros or dollars, or where units buy little from
   a twentieth of `askedOver` (₹10,000, ¥15,000), so a cheap price in rupees is not "over 100" (3.3c reads it with
-  rates). The draw-budget part of the outlier rule is not used for the list (the budget of then cannot be told apart from a
-  later one). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
+  rates). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
   start in it"; the confirm of changing it is 3.4's.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
