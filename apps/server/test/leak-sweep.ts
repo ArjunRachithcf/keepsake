@@ -45,14 +45,21 @@ export const CIRCLE_B = 'ci_abroad';
 
 /** The book swap: a one-off with a draw that Sam and Robin (A) and Uma (B) are in. */
 export const SWAP = 'c_swap';
+/**
+ * Kai's birthday (27 December, named by hand): Robin (A) is one of its people, as data from before circles can have it.
+ * A birthday is seen only through whose it is, so it is circle B's: nothing of it reaches A, though Robin is in it, not
+ * even the end of Robin's share link (on the sweep's day inside the lantern festival's window, it is one of Robin's
+ * next 30 days).
+ */
+export const KAI_BIRTHDAY = 'c_bk';
 
 /**
  * `seeded` (circle A, with money, draws, links, questions, ideas, pictures) plus circle B with something in each place
  * a person shows: wishes in every live state (one for the lantern festival, one with a picture, one claimed by Uma, a
  * kid's waiting for Quinn, a suggestion), Uma's birthday, a one-off of theirs, a guest link and its guest, a question,
  * an idea, a "Remind me" and a calendar link; and what both circles are in: the lantern festival (Robin and Quinn),
- * the book swap and its draw (Sam, Robin, Uma), and Uma's share of Sam's pan (a group gift). Then the circles: the one
- * the migration made is emptied.
+ * the book swap and its draw (Sam, Robin, Uma), Uma's share of Sam's pan (a group gift) and Kai's birthday, which is
+ * B's though Robin is one of its people. Then the circles: the one the migration made is emptied.
  *
  * `only: 'A'` is the twin where circle B never was: the same household, its things and circle A, and nothing of B (the
  * lantern festival is Robin's alone, the swap Sam's and Robin's, the pan's group gift without Uma's share).
@@ -82,8 +89,10 @@ export function twoCircles(only?: 'A'): Db {
   db.insert(t.celebration).values([
     { id: 'c_bu', name: 'Uma’s birthday', date: '1990-05-20', poster: 'berry', recurrence: 'yearly', hostId: 'p_quinn', createdAt: NOW, birthdayOf: 'p_uma', birthYear: 1990 },
     { id: 'c_qhouse', name: 'Housewarming', date: '2026-12-20', poster: 'gold', recurrence: 'none', hostId: 'p_quinn', createdAt: NOW },
+    { id: KAI_BIRTHDAY, name: 'Kai turns nine', date: '2017-12-27', poster: 'berry', recurrence: 'yearly', hostId: 'p_quinn', createdAt: NOW, birthdayOf: 'p_kai', birthYear: 2017 },
   ]).run();
-  db.insert(t.celebrationPerson).values([[LANTERN, 'p_quinn'], ['c_bu', 'p_uma'], ['c_qhouse', 'p_quinn'], ['c_qhouse', 'p_uma'], ['c_qhouse', 'p_kai']]
+  db.insert(t.celebrationPerson).values([[LANTERN, 'p_quinn'], ['c_bu', 'p_uma'], ['c_qhouse', 'p_quinn'], ['c_qhouse', 'p_uma'], ['c_qhouse', 'p_kai'],
+    [KAI_BIRTHDAY, 'p_kai'], [KAI_BIRTHDAY, 'p_robin']]
     .map(([celebrationId, personId]) => ({ celebrationId: celebrationId!, personId: personId! }))).run();
   const w = (id: string, personId: string, name: string, state: 'listed' | 'awaiting_parent' | 'suggested', o: Partial<typeof t.wish.$inferInsert> = {}) =>
     ({ id, personId, name, state, position: 0, addedBy: personId, createdAt: NOW, updatedAt: NOW, celebrationId: null, ...o });
@@ -131,7 +140,8 @@ function sideOf(db: Db, people: string[], circle: string) {
   const together = new Map<string, string[]>();
   for (const r of db.select().from(t.celebrationPerson).all()) together.set(r.celebrationId, [...(together.get(r.celebrationId) ?? []), r.personId]);
   for (const c of db.select().from(t.celebration).all()) {
-    const its = [...(together.get(c.id) ?? []), ...(c.hostId ? [c.hostId] : [])];
+    // A birthday is whose it is (celebrations/seen.ts): whoever else is in it or hosts it says nothing of whose side it is.
+    const its = c.birthdayOf ? [c.birthdayOf] : [...(together.get(c.id) ?? []), ...(c.hostId ? [c.hostId] : [])];
     if (its.length && its.every((p) => mine.has(p))) add('celebration', c.id, c.name);
   }
   for (const l of db.select().from(t.guestLink).all()) if (l.personId && mine.has(l.personId)) add('link', l.id, l.label, l.guestName);

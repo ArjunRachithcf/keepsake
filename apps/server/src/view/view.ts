@@ -489,10 +489,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     .map((i) => ({ i, on: dayOfInstant(cfg.timezone, i.createdAt) }))
     .sort((a, b) => b.on.localeCompare(a.on) || a.i.id.localeCompare(b.i.id))
     .map(({ i, on }) => ({ id: i.id, text: i.text, by: unnamed(personId, i.authorId, i.createdAt) ? null : ref(i.authorId), mine: i.authorId === viewer.id && !sealedFor(personId), on }));
-  /** Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. */
+  /**
+   * Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. Only the
+   * celebrations the caller sees are named or listed (ADR 0018): one they do not see, such as a birthday of someone in
+   * another circle that has this person among its people, is left out. `day` is the link's real end, whichever celebration
+   * it is a week after (open for 4.1c, ADR 0018).
+   */
   const shareUntil = (personId: string): api.ShareUntil => {
     const { day, celebration: c, soon } = shareEnds(db, personId, now);
-    return { day, celebration: c ? celebrationName(c) : null, soon: soon.map((x) => ({ name: celebrationName(x.c), day: x.on })) };
+    return {
+      day, celebration: c && seesCelebration(c) ? celebrationName(c) : null,
+      soon: soon.filter((x) => seesCelebration(x.c)).map((x) => ({ name: celebrationName(x.c), day: x.on })),
+    };
   };
   const link = (l: GuestLink): api.GuestLink => ({
     id: l.id, kind: l.kind, label: l.label, guestName: l.guestName,

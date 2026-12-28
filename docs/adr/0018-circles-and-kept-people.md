@@ -229,7 +229,13 @@ kid may do to their own list, and that a kid can record a gift of their own with
   they see, its people, birthdays, plans (asked, waiting, answers) and draw (`total`, `opened`, its people) count only
   the people they see and the draw's guests; a birthday Keepsake names (two made one before circles parted them) names
   only them, and another birthday on the same day is offered to celebrate together only when they see whose it is.
-  The calendar feed is 4.1c's, and the sweep still lists it.
+  The end of a share link (`shareUntil`, on a person page and each link in `/api/links`) names and lists only the
+  celebrations the caller sees: a birthday of someone in another circle that has the person among its people (data
+  from before circles can hold one) is not among the soon ones, nor named as the celebration the link lasts a week
+  after (`celebration` null). **Open for 4.1c/7.7:** its `day` is still the link's real end, a week after the person's next
+  celebration whoever sees it, so when that is such a birthday the day tells that something of the person's falls a
+  week before it; ending a link after the celebrations its maker sees instead would make a link's end depend on who
+  made it. The calendar feed is 4.1c's, and the sweep still lists it.
 - **`canSee` asks whose a wish is first**, then its state as before: someone who `sees` its person; whoever has a gift
   on it (a promise never vanishes: their claim, their share or the group gift they started, now for a listed wish of
   someone they do not see too, so a giver whose circles part from the person keeps the wish they promised, its picture
@@ -263,6 +269,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   exclusions) back whole, as they were shown: whom the caller does not see stays in them, and so does an exclusion with
   them in it (`circles.ts` `keepUnseen`), but only while everyone in it stays in the draw: taking out someone the caller
   sees takes out an exclusion of theirs the caller could not see too, as leaving the celebration does (`dropLeavers`).
+  **Open for 4.1c** (draw membership), with who may be drawn together: what is kept is still checked as the rest of the
+  form (`draws.ts` `checked`), so a host can be refused over something the form never showed them: turning "Kids draw
+  too" off with a kid they do not see in a draw not yet drawn answers `draw_kids`, and an exclusion they do not see
+  counts towards the most a draw takes. While everyone is in one circle this never happens.
   A kid's parents are set by admins only, who see everyone. A shared birthday's form sends back the name it was shown,
   which names only the people of it the caller sees: that name, in any language, is still the one Keepsake gives it
   (`isGivenName` with the caller's seen set), so saving the form neither stores it as a name of its own nor shows its

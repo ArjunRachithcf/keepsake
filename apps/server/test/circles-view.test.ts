@@ -10,7 +10,7 @@ import { Refused } from '../src/errors';
 import { getPerson } from '../src/household/people';
 import { addWish, canSee, getWish } from '../src/wishes/wishes';
 import { birthdayName } from '../src/words';
-import { LANTERN, SWAP, twoCircles } from './leak-sweep';
+import { KAI_BIRTHDAY, LANTERN, SWAP, twoCircles } from './leak-sweep';
 import { jpeg, ORIGIN, sessionCookie, standalone } from './helpers';
 
 const INSIDE = new Date('2026-12-10T09:00:00.000Z');
@@ -398,5 +398,51 @@ describe('a shared birthday keeps its name when someone shown part of it saves t
     // A name of its own is still one.
     expect((await send('p_robin', 'PATCH', { name: 'Garden party' })).status).toBe(200);
     expect((await send('p_sam', 'GET')).json().celebration).toMatchObject({ name: 'Garden party', autoName: false });
+  });
+});
+
+describe('a share link\'s end names no celebration the caller does not see (review of 4.1b, fourth round)', () => {
+  // Robin (A) is one of the people of Kai's birthday (B, 27 December): Sam, who made Robin's link, does not see it.
+  const db = twoCircles();
+  let app: Awaited<ReturnType<typeof buildApp>>['app'];
+  type Until = { day: string; celebration: string | null; soon: { name: string; day: string }[] };
+  const get = async (as: string, url: string) => {
+    const r = await app.inject({ method: 'GET', url, headers: { origin: ORIGIN, cookie: sessionCookie(db, as) } });
+    expect(r.statusCode, `${as} ${url}`).toBe(200);
+    return r.json() as { shareUntil: Until; links: { id: string; until: Until | null }[] };
+  };
+  const ends = async (as: string, at: Date) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at });
+    const page = (await get(as, '/api/people/p_robin')).shareUntil;
+    const link = as === 'p_alex' ? null : (await get(as, '/api/links')).links.find((l) => l.id === 'l_robin')!.until;
+    return { page, link };
+  };
+  const named = (name: string) => db.update(t.celebration).set({ name }).where(eq(t.celebration.id, KAI_BIRTHDAY)).run();
+  beforeAll(async () => {
+    app = (await buildApp(standalone(), db, {})).app;
+    await app.ready();
+  });
+  afterAll(async () => { vi.useRealTimers(); await app.close(); });
+
+  it('not among the soon ones, by its own name or by the one Keepsake gives it; an admin sees it', async () => {
+    for (const name of ['Kai turns nine', 'Kai’s birthday']) {
+      named(name);
+      const { page, link } = await ends('p_sam', INSIDE);
+      for (const until of [page, link]) {
+        expect(until!.soon, name).toEqual([{ name: 'Christmas', day: '2026-12-24' }, { name: 'Lantern festival', day: '2026-12-30' }]);
+        expect(JSON.stringify(until), name).not.toMatch(/Kai|Someone|2026-12-27/);
+      }
+      expect((await ends('p_alex', INSIDE)).page.soon.map((x) => x.day)).toEqual(['2026-12-24', '2026-12-27', '2026-12-30']);
+    }
+  });
+
+  it('nor as the celebration a link lasts a week after, when it is the next one; the day is still the link\'s real end', async () => {
+    named('Kai turns nine');
+    const after = new Date('2026-12-26T09:00:00.000Z');
+    const { page, link } = await ends('p_sam', after);
+    for (const until of [page, link]) {
+      expect(until).toEqual({ day: '2027-01-03', celebration: null, soon: [{ name: 'Lantern festival', day: '2026-12-30' }, { name: 'Book swap', day: '2027-01-10' }] });
+    }
+    expect((await ends('p_alex', after)).page).toMatchObject({ day: '2027-01-03', celebration: 'Kai turns nine' });
   });
 });
