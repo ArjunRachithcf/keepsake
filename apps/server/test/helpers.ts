@@ -114,6 +114,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
   // circles (slice 4.1c): the one everyone is in is renamed; routes.contract.test.ts adds two more, one to remove
   editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
+  relabelOddPrice: { wishId: 'w_robin_odd' }, // routes.contract.test.ts adds it: a price saved before 3.1 that looks like rupees
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
   guestClaim: { wishId: 'w_sam_book' }, guestEditClaim: { wishId: 'w_sam_book' }, guestUnclaim: { wishId: 'w_sam_book' },
 };
@@ -123,7 +124,7 @@ const BODIES: Record<string, unknown> = {
   makeCalendarLink: { celebrations: true, birthdays: true, giftDays: false }, changeCalendarLink: { celebrations: true, birthdays: false, giftDays: true },
   addPerson: { name: 'Jordan', role: 'adult' },
   addChild: { name: 'Nora', birthday: '2021-06-04', guardian: true, managerIds: ['p_sam'] },
-  editHousehold: { currency: 'CHF' },
+  editHousehold: { currency: 'CHF' }, relabelOddPrice: { currency: 'INR' },
   editLink: { language: 'fr', currency: 'EUR' }, editGuestReading: { language: 'fr', currency: 'EUR' },
   setManagers: { managerIds: ['p_sam'] },
   setBirthday: { birthday: '2018-05-09' },
@@ -213,6 +214,19 @@ export function joinsCircles(db: Db): Db {
   return db;
 }
 
+/** The tests' first moment (test/clock.mjs): every test process starts its clock there. */
+export const TEST_START = '2026-11-26T10:00:00.000Z';
+/**
+ * Migration 0021 stamps `prices_own_from` with SQLite's clock, the real one, while the tests run on their own day
+ * (test/clock.mjs): every wish a test writes would count as written before it, and could land on "Prices that look like
+ * another currency" (3.1 review). The tests' release is their first moment instead: what they write comes after it,
+ * what the sample household holds (written on 1 November) before.
+ */
+export function pricesOwnFromTestStart(db: Db): Db {
+  db.update(t.setting).set({ value: TEST_START }).where(eq(t.setting.key, 'prices_own_from')).run();
+  return db;
+}
+
 /**
  * Alex (admin, two passkeys), Sam and Robin (adults), Mia (kid; Sam manages her), Leo (kid; nobody set, so the admins),
  * Pat (to be removed). Celebrations: Christmas (yearly; everyone), Mia's birthday (yearly; Mia), an old one-off.
@@ -221,7 +235,7 @@ export function joinsCircles(db: Db): Db {
  * All invented.
  */
 export function household(o: { joinsCircles?: boolean } = {}): Db {
-  const db = o.joinsCircles === false ? openDb(':memory:') : joinsCircles(openDb(':memory:'));
+  const db = pricesOwnFromTestStart(o.joinsCircles === false ? openDb(':memory:') : joinsCircles(openDb(':memory:')));
   db.insert(t.person).values([
     { id: 'p_alex', externalId: 'hl-alex', name: 'Alex', role: 'admin', createdAt: NOW, adminSince: NOW },
     { id: 'p_sam', externalId: 'hl-sam', name: 'Sam', role: 'adult', createdAt: NOW },

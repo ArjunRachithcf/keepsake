@@ -22,3 +22,17 @@ export function minorDigits(code: string): number {
  * validation and contracts/openapi.yaml say the same number.
  */
 export const MONEY_MAX = 100_000_000_000;
+
+/**
+ * The same figure as written, in another currency's minor units (a relabel, ADR 0016: the figure stays, the minor units
+ * follow the currency): 4,500,000 CHF minor (45,000.00) is 45,000 JPY minor (¥45,000) and 45,000,000 KWD minor
+ * (45,000.000). Null when `to` cannot write that figure: a fraction its fewer digits would drop (CHF 12.50 in yen), or
+ * over `MONEY_MAX`. Nothing is rounded: a relabel never changes the figure.
+ */
+export function sameFigure(minor: number, from: string, to: string): number | null {
+  const shift = minorDigits(to) - minorDigits(from);
+  const scale = 10 ** Math.abs(shift);
+  if (shift < 0 && minor % scale !== 0) return null;
+  const n = shift < 0 ? minor / scale : minor * scale;
+  return Number.isSafeInteger(n) && n >= 0 && n <= MONEY_MAX ? n : null;
+}

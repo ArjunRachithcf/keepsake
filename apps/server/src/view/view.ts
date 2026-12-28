@@ -56,6 +56,7 @@ import { usableVapid } from '../push/keys';
 import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
+import { oddCandidates, oddListOpen, oddRelabelled } from '../money/odd-prices';
 
 /** Each answer with the request it was built for (the seam lets it out on that request only). */
 const VIEWED = new WeakMap<object, object>();
@@ -198,6 +199,9 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
   return { image };
 };
 
+/** How many prices "Prices that look like another currency" lists at once (slice 3.1). */
+const MAX_ODD_SHOWN = 100;
+
 export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
@@ -315,7 +319,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         giver: giverRef(w, c.giverId, c.createdAt), guest: guestRef(w, c.guestId, c.createdAt), imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: me !== null && c.giverId === me,
       })),
       group: g.group ? {
-        organizer: giverRef(w, g.group.organizerId, g.group.createdAt), targetMinor: g.group.targetMinor, state: g.group.state,
+        organizer: giverRef(w, g.group.organizerId, g.group.createdAt), targetMinor: g.group.targetMinor, currency: g.group.currency, state: g.group.state,
         // Enough or not, never the total: with two sharers the total less your own is the other's (Gate surprise L3).
         enough: g.shares.reduce((n, x) => n + x.amountMinor, 0) >= g.group.targetMinor,
         // Only the givers the viewer sees (slice 4.1b), and a share of someone who left (no giver) as before: anyone
@@ -363,7 +367,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     && (f === null || (f === 'any' ? w.celebrationId === null : w.celebrationId === null || w.celebrationId === f.celebration)));
 
   const wishOf = (w: Wish): api.Wish => ({
-    id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
+    id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
     quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
     addedBy: w.addedBy && w.addedBy !== w.personId ? ref(w.addedBy) : null,
     createdAt: w.createdAt, updatedAt: w.updatedAt,
@@ -704,17 +708,27 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     }
   };
   /**
-   * Every amount in the household's currency the viewer sees (slice 1.4): wish prices, group-gift targets and draw
-   * budgets, each relabelled, never converted, when the currency changes. Only what the viewer may see is counted: the
-   * wishes first (`sees`), then the group gifts of those whose gifts they see; any member sees a draw's budget, and
-   * only the latest draw of each celebration (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
+   * For an admin's "Change the currency?" (slices 1.4, 3.4): how many of the amounts they see are in the household's
+   * currency (wish prices, group-gift targets, this year's draw budgets), the ones that stay in it after a change; none
+   * is relabelled or converted. An amount in another currency (a price typed in rupees, slice 3.1) is not one of them,
+   * and none is without a currency. Only what the viewer may see is counted: the wishes first (`sees`), then the group
+   * gifts of those whose gifts they see; any member sees a draw's budget, and only the latest draw of each celebration
+   * (`draws()`, as GET draw shows it): a past year's budget is shown nowhere.
    */
   const amountsSeen = (): number => {
+    const code = currency(db);
+    if (!code) return 0;
     const ws = wishesOf(db, [...people().keys()]).filter((w) => sees(w));
-    const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group !== null).length;
-    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null).length;
-    return ws.filter((w) => w.priceMinor !== null).length + groups + budgets;
+    const groups = [...giftsOf(db, ws.filter((w) => seesGifts(viewer, w)).map((w) => w.id)).values()].filter((g) => g.group?.currency === code).length;
+    const budgets = [...draws().values()].filter((d) => d.budgetMinor !== null && d.budgetCurrency === code).length;
+    return ws.filter((w) => w.priceMinor !== null && w.priceCurrency === code).length + groups + budgets;
   };
+  /**
+   * "Prices that look like another currency" (slice 3.1), for an admin: the list's prices this admin sees (`sees`
+   * first, ADR 0003), the earliest written first; nothing for anyone else.
+   */
+  const oddSeen = lazy((): Wish[] => (viewer.role === 'admin' ? oddCandidates(db).filter((w) => sees(w))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) : []));
   // A sealed viewer's own "Remind me" about the people of their draws is sealed too (Gate re-attack 2, Q2).
   const reminderFor = (personId: string): number | null => (personId === viewer.id || sealedFor(personId) ? null
     : db.select({ days: t.reminder.days }).from(t.reminder).where(and(eq(t.reminder.personId, viewer.id), eq(t.reminder.aboutId, personId))).get()?.days ?? null);
@@ -741,8 +755,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     signedIn: (): Viewed<api.AuthSession> => answer({ mode: cfg.mode, signedIn: true, setupNeeded: false, person: person(viewer) }),
     household: (): Viewed<api.Household> => answer({
       mode: cfg.mode, me: person(viewer), people: [...people().values()].map(person), currency: currency(db),
-      // For an admin's "Change the currency?" (slice 1.4): how many of the amounts they see keep their numbers.
+      // For an admin's "Change the currency?" (slices 1.4, 3.4): how many amounts they see stay in the one it was.
       amounts: viewer.role === 'admin' ? amountsSeen() : null,
+      // How many prices "Prices that look like another currency" lists for this admin, relabelled ones included (they
+      // stay on it until it is done, slice 3.1); null once it is done.
+      oddPrices: viewer.role === 'admin' && oddListOpen(db) ? oddSeen().length : null,
       addFromLink: cfg.egress !== false && (cfg.shopHosts?.length ?? 0) > 0, timeZone: cfg.timezone, placeName: placeName(db),
       guestLinks: cfg.guestLinks === true, calendarLinks: cfg.calendarLinks === true,
       // The edge's addresses (homerslab only, config.ts): signing out for everyone, inviting for admins only.
@@ -764,6 +781,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       return answer(circle(c));
     },
     person: (personId: string): Viewed<api.Person> => answer(person(mustSee(personId))),
+    /** "Prices that look like another currency" (slice 3.1): admins only; the first 100, as other long lists. */
+    oddPrices: (): Viewed<api.OddPrices> => {
+      if (viewer.role !== 'admin') throw new Refused(403, 'admins_only');
+      const relabelled = oddRelabelled(db);
+      return answer({
+        open: oddListOpen(db), total: oddSeen().length,
+        prices: oddSeen().slice(0, MAX_ODD_SHOWN).flatMap((w) => {
+          const p = ref(w.personId);
+          return p ? [{ wishId: w.id, name: w.name, person: p, priceMinor: w.priceMinor!, priceCurrency: w.priceCurrency!, relabelled: relabelled.has(w.id) }] : [];
+        }),
+      });
+    },
+    /** The ids of the prices on that list as the viewer sees them, for a relabel (data.ts): none for anyone but an admin. */
+    oddIds: (): ReadonlySet<string> => new Set(oddSeen().map((w) => w.id)),
     /** A person's settings (slice 0.2): the viewer's own, or those of someone they keep (`keeps`: a kid's parents, admins
      *  only for a kid with no parent set); nobody else's. */
     settings: (personId: string): Viewed<api.Settings> => {
@@ -881,7 +912,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         : null;
       return answer({
         celebrationId: c.id, year: d.year, on: drawDay(c, d),
-        budgetMinor: d.budgetMinor, kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
+        budgetMinor: d.budgetMinor, budgetCurrency: d.budgetMinor === null ? null : d.budgetCurrency, kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
         drawTogetherAt: d.drawTogetherAt, revealOn: d.revealOn,
         people: ps.filter((p) => p.kind === 'person').map((p) => ref(p.personId!)).filter((r): r is api.PersonRef => r !== null).sort(byName),
         guests: ps.filter((p) => p.kind === 'guest' && p.guestId).map((p) => guestNames().get(p.guestId!) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b)),
@@ -973,7 +1004,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     /** A shop page's proposal for a wish (ADR 0011): nothing stored, the person's to change and save. */
     preview: (p: Preview, ticket: string | null): Viewed<api.LinkPreview> => answer({
       picture: ticket,
-      link: str(p.link), name: p.name === null ? null : str(p.name), priceMinor: p.priceMinor,
+      link: str(p.link), name: p.name === null ? null : str(p.name), priceMinor: p.priceMinor, priceCurrency: p.priceCurrency === null ? null : str(p.priceCurrency),
       pagePrice: p.pagePrice ? { currency: str(p.pagePrice.currency), amountMinor: p.pagePrice.amountMinor } : null,
     }),
     importDone: (d: { wishes: number; claims: number; skipped: number }): Viewed<api.ImportDone> => answer({ wishes: d.wishes, claims: d.claims, skipped: d.skipped }),
@@ -1051,7 +1082,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       claimed, left: g.group ? 0 : Math.max(0, w.quantity - claimed), given: fullyGiven(w, g),
       claims: byTime(g.claims).map((c) => ({ giver: null, guest: null, imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: c.guestId === l.id })),
       group: g.group ? {
-        organizer: null, targetMinor: g.group.targetMinor, state: g.group.state, enough: g.shares.reduce((n, x) => n + x.amountMinor, 0) >= g.group.targetMinor,
+        organizer: null, targetMinor: g.group.targetMinor, currency: g.group.currency, state: g.group.state, enough: g.shares.reduce((n, x) => n + x.amountMinor, 0) >= g.group.targetMinor,
         // As a giver of the household reads it, the givers the list's person sees: a guest gives to them.
         givers: byTime(g.shares).filter((x) => x.giverId === null || seenByPerson(w.personId).has(x.giverId)).map(() => ({ giver: null, mine: false })),
         myShareMinor: null, canManage: false,
@@ -1067,7 +1098,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
     };
   };
   const wishOf = (w: Wish, g: Gifts): api.Wish => ({
-    id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor,
+    id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
     quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w), addedBy: null,
     createdAt: w.createdAt, updatedAt: w.updatedAt, canEdit: false, canApprove: false, gift: gift(w, g),
   });
@@ -1132,7 +1163,8 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         celebration: place ? { id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), place: place.c.place, poster: place.c.poster } : null,
         draw: place ? {
           drawn: place.d.drawnAt !== null, opened: place.me.openedAt !== null, canOpen: place.me.openedAt === null && opensNow(place.d, instant),
-          total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor, drawTogetherAt: place.d.drawTogetherAt,
+          total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor,
+          budgetCurrency: place.d.budgetMinor === null ? null : place.d.budgetCurrency, drawTogetherAt: place.d.drawTogetherAt,
           receiverGuest: receiver?.kind === 'guest' && receiver.guestId ? guestNamesOf(db).get(receiver.guestId) ?? null : null,
         } : null,
         wishes: rows.map(({ w, g }) => wishOf(w, g)),

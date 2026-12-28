@@ -62,7 +62,9 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
   const forList = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId) : undefined;
   const forName = wish.celebrationId ? (forList ? nameFor(forList, me.id) : t('wish.forUnknown')) : t('person.anyTime');
   const grp = wish.gift?.group;
-  const price = wish.priceMinor !== null && household.currency ? shortMoney(wish.priceMinor, household.currency) : null;
+  // in the currency it was typed in (slice 3.1), whatever the household's is now
+  const priceIn = wish.priceCurrency ?? household.currency;
+  const price = wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null;
   const mine = Boolean(wish.gift?.claims.some((c) => c.mine && c.state !== 'given'));
   const taken = Boolean(wish.gift && !grp && !mine && wish.gift.left === 0);
   const meta = [

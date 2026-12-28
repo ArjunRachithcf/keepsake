@@ -60,6 +60,7 @@ import { dropPicture, fetchPicture, letPhotos, setPicture, shopPictures } from '
 import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { oddDone, relabelOdd } from './money/odd-prices';
 import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, type WishInput } from './wishes/wishes';
 
 export { isBirthday } from './celebrations/birthdays';
@@ -457,6 +458,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       approve: (r: Req, id: string) => { approveWish(db, me(r), id); changed(0); },
       decline: (r: Req, id: string) => changed(declineWish(db, me(r), id)),
       order: (r: Req, personId: string, ids: string[]) => orderWishes(db, me(r), personId, ids, (id) => viewOf(r).orderable(id)),
+    },
+    /** "Prices that look like another currency" (slice 3.1, money/odd-prices.ts): admins relabel one, or say the rest are right. */
+    oddPrices: {
+      relabel: (r: Req, wishId: string, code: string) => { relabelOdd(db, admin(r), wishId, code, viewOf(r).oddIds()); },
+      done: (r: Req) => { oddDone(db, admin(r)); },
     },
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {

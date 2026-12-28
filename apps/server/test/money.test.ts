@@ -1,13 +1,13 @@
 // Money (slice 0.3b, ADR 0016): every new price, group gift target and draw budget is stamped with the household's
 // currency when it is written, and keeps it when the household's currency changes; an amount's minor units are the
-// currency's own (Intl); the cap is 100,000,000,000 minor units everywhere. The answers do not show a currency yet
-// (slice 3.1 does): these tests read the rows.
+// currency's own (Intl); the cap is 100,000,000,000 minor units everywhere. These tests read the rows; the answers'
+// currencies, and a price typed in another currency, are test/price-currency.test.ts's (slice 3.1).
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
-import { MONEY_MAX, isCurrency, minorDigits } from '../src/money/currencies';
+import { MONEY_MAX, isCurrency, minorDigits, sameFigure } from '../src/money/currencies';
 import { minorUnits } from '../src/wishes/preview';
 import { ORIGIN, household, sessionCookie, standalone, withDraws } from './helpers';
 
@@ -36,6 +36,19 @@ describe('currencies', () => {
     expect(['CHF', 'EUR', 'INR', 'USD'].map(minorDigits)).toEqual([2, 2, 2, 2]);
     expect(['JPY', 'KRW', 'KWD', 'BHD'].map(minorDigits)).toEqual([0, 0, 3, 3]);
     expect(minorDigits('nope')).toBe(2);
+  });
+
+  it('relabels the same figure as written into another currency\'s minor units, and never rounds (review of 3.1)', () => {
+    expect(sameFigure(4500000, 'CHF', 'JPY')).toBe(45000); // CHF 45,000.00 → ¥45,000
+    expect(sameFigure(45000, 'JPY', 'CHF')).toBe(4500000);
+    expect(sameFigure(4500000, 'CHF', 'KWD')).toBe(45000000); // 45,000.000 dinars
+    expect(sameFigure(45000000, 'KWD', 'JPY')).toBe(45000);
+    expect(sameFigure(129900, 'CHF', 'INR')).toBe(129900); // same digits: unchanged
+    expect(sameFigure(1250, 'CHF', 'JPY')).toBeNull(); // CHF 12.50: yen has no fraction
+    expect(sameFigure(12345, 'KWD', 'CHF')).toBeNull(); // 12.345 dinars: francs have two digits
+    expect(sameFigure(12340, 'KWD', 'CHF')).toBe(1234);
+    expect(sameFigure(MONEY_MAX, 'CHF', 'KWD')).toBeNull(); // over the largest amount kept
+    expect(sameFigure(MONEY_MAX / 10, 'CHF', 'KWD')).toBe(MONEY_MAX);
   });
 
   it('a page\'s price is read in its currency\'s own minor units, up to the cap', () => {

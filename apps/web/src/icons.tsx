@@ -12,7 +12,7 @@ const STAR = 'M8 1.6l1.95 4.1 4.45.55-3.3 3.05.85 4.4L8 11.5l-3.95 2.2.85-4.4L1.
 
 export type IconName =
   | 'gift' | 'minus' | 'file' | 'people' | 'calendar' | 'ask' | 'key' | 'shield' | 'link' | 'copy' | 'check' | 'x' | 'plus'
-  | 'chevronRight' | 'chevronLeft' | 'home' | 'more' | 'settings' | 'user' | 'signout' | 'bell' | 'info' | 'alert' | 'trash' | 'external' | 'sparkle' | 'lock';
+  | 'chevronRight' | 'chevronLeft' | 'chevronDown' | 'home' | 'more' | 'settings' | 'user' | 'signout' | 'bell' | 'info' | 'alert' | 'trash' | 'external' | 'sparkle' | 'lock';
 
 const markup = (name: IconName) => OWN[name] ?? (typeof window !== 'undefined' ? window.HL_ICONS?.[name] : undefined) ?? '';
 

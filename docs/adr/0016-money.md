@@ -31,6 +31,43 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   budget and its currency come together). `wish.price_currency` gets its CHECK (`wish_price_currency`, the same rule)
   when 0.3c rebuilds `wish`. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b
   checked codes (any three capitals were taken) counts as none.
+- **As built in 3.1.** `Wish.priceCurrency` in every answer; `priceCurrency` in `WishInput`, `WishPatch` and
+  `AnswerWishInput` (an ISO 4217 code the server knows, else `field_currency_or_null`). Said with the figure, it is the
+  currency of that figure and the minor units are taken as sent (1250 with JPY is ¥1,250, whatever the price was);
+  said alone, in a change, it relabels the price there is: the figure as written stays and its minor units follow the
+  currency's digits, CHF 12.00 becoming ¥12, and a currency that cannot write it, CHF 12.50 in yen, is refused 409
+  `price_not_in_currency`, never rounded (review of 3.1); not said, a new figure takes the household's currency (409
+  `no_currency_yet` when there is none) and the same figure keeps its own; with no price there is no currency, whatever
+  is sent. `LinkPreview.priceMinor` and `priceCurrency` are the page's price in its own currency,
+  or the shop's page for where the household pays when it has a price in the household's currency (that one wins), and
+  `pagePrice` stays the page's own words. `GroupGift.currency` says the gift's currency, so a share is typed in it and a
+  new group gift's "The gift costs" in its wish's (the "about" amounts stay 3.3c's). The price box has a chip before the
+  amount, showing the currency and opening a list of every code the browser knows, searched by name or code, the shown,
+  the household's and the typist's own first; "₹1,299", "45 €" or "usd 20" set it; a sign several currencies share is the
+  chip's, the household's or the typist's own (`Person.currency`) where one of them shares it, else the box asks which
+  ("Which currency is “$”?") and the answer replaces the sign. A price is asked about (1.1) against its own currency's
+  limit, and against the draw's budget only when it is in the budget's currency (3.4: the budget's own, not the
+  household's). Which currencies convert is marked in
+  the list once rates exist (3.2). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
+  by the web's box and the server's list below. The outlier list: migration `prices_own_currency` notes when it ran
+  (`setting.prices_own_from`); a price written before it that is over its currency's limit, or over `OVER_BUDGET` (20,
+  in `@keepsake/contracts`, also read by the web's box) times the smallest budget its list's draws had in that same
+  currency (CHF 1,299 for a 30-franc draw), is listed for the admins (`GET /api/household/odd-prices`, only the wishes
+  the admin sees, the first 100; `Household.oddPrices` counts them for admins), to relabel one by one (`PUT …/{wishId}
+  { currency }`: the currency, never the figure as written, audited `price_relabelled` each time; the web sends it on
+  Save, never on a change of the select alone). A relabel rescales the stored minor units to the new currency's digits
+  (`sameFigure`): "45,000" saved as CHF 45,000.00 becomes ¥45,000, not the ¥4,500,000 its unchanged minor units would
+  read as (review of 3.1), and 45,000.000 in KWD; a currency that cannot write the figure (a fraction its fewer digits
+  drop, or over the largest amount) is refused 409 `price_not_in_currency` rather than rounded, so a wrong choice and
+  its correction always come back to the figure typed) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`). A
+  relabelled price stays on the list, marked `relabelled`, until it ends, so a wrong currency can be chosen again: no
+  one else could put it right (an admin does not edit another adult's wish, and its person is not told). The list keys
+  on when a wish was created, not on when its price was last written: `updated_at` moves with any change to the wish,
+  a relabel included, and would drop prices still wrong.
+  "Share the cost with others" is offered on a list from 100 francs, euros or dollars, or where units buy little from
+  a twentieth of `askedOver` (₹10,000, ¥15,000), so a cheap price in rupees is not "over 100" (3.3c reads it with
+  rates). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
+  start in it"; the confirm of changing it is 3.4's.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an
@@ -65,14 +102,34 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   `KEEPSAKE_EGRESS=off`), `KEEPSAKE_RATES_HOST` for a self-hosted copy of the service.
 - **Old or no rate.** A rate fetched today: "about EUR 8". An older one: "about EUR 8 (rate of 12 Dec)". None, or
   egress off: the original price only.
-- **Draw budgets** are typed in the household currency and their currency is frozen with the draw
-  (`budget_currency`); each participant sees "About EUR 50 (about ¥8,000 for you)".
+- **Draw budgets** start in the household currency and keep their own afterwards (`budget_currency`, 3.4); each
+  participant sees "About EUR 50 (about ¥8,000 for you)".
 - **Group gifts** are in the wish's currency; each share is in it too, with `approx` for the reader. "The gift costs"
   is prefilled from the price (1.14). Whether a reader may be offered "share the cost" (`gift.shareOffered`) is decided
   on the server after the visibility filter. How the 100-or-more rule of 2026-12-24 reads a price in another currency
   is left to slice 3.3c, which records it here.
 - **Changing the household currency** changes only what new prices start in. The confirmation says so: "The 37 prices
   already here stay in EUR. New prices and draw budgets start in SEK."
+  As built in 3.4: the sentence says "prices and budgets" ("The 37 prices and budgets already here stay in EUR."), as
+  1.4's did, since the count has always taken group-gift targets and draw budgets with the prices; with none it reads
+  "Amounts already here keep their currency." (asked all the same, since the count leaves out what the admin may not
+  see, and amounts in other currencies keep theirs, not the old household one).
+  `Household.amounts` counts only the amounts in the household currency (a price typed in rupees was never going to
+  change); 1.4's second sentence for currencies with other cents ("CHF 25.00 becomes JP¥2,500") is gone with the
+  relabelling it warned of. `Draw.budgetCurrency` and the guest page's `draw.budgetCurrency` say a budget's currency,
+  so a budget from before the change is shown in it ("About €30." in a family now in SEK); the draw's form reads a
+  budget left at its figure in its own currency (unless the text names another, "SEK 30") and any other figure in the
+  household's, and says so under the box ("This budget stays in EUR; a new figure is in SEK.").
+  Review of 3.4: the form sends the currency it labels the figure in (`budgetCurrency` on `DrawInput` and `DrawPatch`),
+  and the server takes it when it is the household's or the one the budget has now (else 400
+  `draw_budget_currency`). Inferring it from the minor units alone saved "3000" typed under "Budget (JPY)" as
+  CHF 30.00, whose minor units are the same. Without the field (a page from before) the same figure keeps its currency
+  and a new one takes the household's. With no household currency the form keeps the budget in its own. A currency
+  sent without `budgetMinor` (an API client; the form always sends both) relabels the budget as a wish's price is
+  relabelled: the figure as written stays and its minor units follow the currency's digits, so CHF 30.00 becomes ¥30,
+  never ¥3,000, and a currency that cannot write the figure is refused 409 `budget_not_in_currency` rather than rounded
+  (second review of 3.4). With no household currency and no budget yet, a currency sent with a new budget is refused as
+  one left out is, 409 `no_currency_yet`, not as the wrong currency.
 - **Prices saved in the household currency that were not** (before 3.1): admins get a one-time list of outliers ("Prices
   that look like another currency") to relabel by hand. Nothing is relabelled by itself.
 - **Typing a price** (1.1): `parseMoney` accepts "50.-", "1,299", "1'299.50", "39,90", "1 299,50", "1,29,900",

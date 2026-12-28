@@ -75,6 +75,7 @@ export const REFUSALS = {
   wish_decline_not_yours: 'this wish is not yours to decline',
   wish_celebration: 'celebrationId: a celebration this person is part of, or null for any time',
   no_currency_yet: 'the household has no currency yet: an admin sets it first',
+  price_not_in_currency: 'priceCurrency: that currency cannot write this price as it is (a fraction it does not use, or too big)',
   list_full: 'a list holds at most 300 wishes',
   suggestions_full: 'at most 30 suggestions wait for one person',
   order_not_yours: 'only the person (or a kid\'s manager) orders their wishes',
@@ -155,6 +156,8 @@ export const REFUSALS = {
   draw_kids: 'people: a kid draws only when kids draw too',
   exclusion_pairs: 'exclusions: two different people of the draw each',
   reveal_on_after: 'revealOn: a day after the celebration, or never',
+  draw_budget_currency: 'budgetCurrency: the household\'s currency, or the one the budget has now',
+  budget_not_in_currency: 'budgetCurrency: that currency cannot write this budget as it is (a fraction it does not use, or too big)',
   draw_day_has_come: 'its day has come: the draw stays as it is',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
@@ -245,10 +248,10 @@ export type Code = keyof typeof REFUSALS;
 
 /** The request fields a refusal may name. */
 export const FIELDS = [
-  'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
+  'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor', 'priceCurrency',
   'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
   'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named',
-  'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
+  'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url', 'id',
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'placeName',
@@ -287,6 +290,7 @@ export const FIELD_PROBLEMS = {
   time_zone_or_null: ['an IANA time zone such as Europe/Zurich, or null'],
   currency_or_null: ['an ISO 4217 code such as CHF, or null'],
   members: ['up to # people, each { personId, steward }', 'max'],
+  currency: ['an ISO 4217 code such as CHF'],
 } as const satisfies Record<string, readonly [string, ...string[]]>;
 export type Problem = keyof typeof FIELD_PROBLEMS;
 

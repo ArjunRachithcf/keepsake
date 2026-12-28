@@ -13,14 +13,14 @@ describe('reading a page', () => {
     const html = `<html><head><title>Shop | Kite</title><meta property="og:title" content="Not this">
       <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"},{"@type":["Product"],"name":"Dragon kite &amp; string","offers":[{"@type":"Offer","price":"34.90","priceCurrency":"CHF"}]}]}</script></head></html>`;
     expect(readPage(html)).toEqual({ name: 'Dragon kite &amp; string', amount: '34.90', currency: 'CHF' });
-    expect(proposal('https://shop.test/k', readPage(html), 'CHF')).toEqual({ link: 'https://shop.test/k', name: 'Dragon kite & string', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 } });
+    expect(proposal('https://shop.test/k', readPage(html))).toEqual({ link: 'https://shop.test/k', name: 'Dragon kite & string', priceMinor: 3490, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 3490 } });
   });
 
   it('then Open Graph and product meta tags, then the title', () => {
     const og = `<meta content="A wool scarf" property="og:title"><meta property='product:price:amount' content="1'299.00"><meta property="product:price:currency" content="eur">`;
-    expect(proposal('l', readPage(og), 'CHF')).toEqual({ link: 'l', name: 'A wool scarf', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 129900 } });
-    expect(proposal('l', readPage('<title>\n  Hiking socks &#8211; 2 pairs\n</title>'), 'CHF')).toEqual({ link: 'l', name: 'Hiking socks – 2 pairs', priceMinor: null, pagePrice: null });
-    expect(proposal('l', readPage('<p>nothing here</p>'), 'CHF')).toEqual({ link: 'l', name: null, priceMinor: null, pagePrice: null });
+    expect(proposal('l', readPage(og))).toEqual({ link: 'l', name: 'A wool scarf', priceMinor: 129900, priceCurrency: 'EUR', pagePrice: { currency: 'EUR', amountMinor: 129900 } });
+    expect(proposal('l', readPage('<title>\n  Hiking socks &#8211; 2 pairs\n</title>'))).toEqual({ link: 'l', name: 'Hiking socks – 2 pairs', priceMinor: null, priceCurrency: null, pagePrice: null });
+    expect(proposal('l', readPage('<p>nothing here</p>'))).toEqual({ link: 'l', name: null, priceMinor: null, priceCurrency: null, pagePrice: null });
   });
 
   const ld = (...xs: unknown[]) => xs.map((x) => `<script type="application/ld+json">${JSON.stringify(x)}</script>`).join('');
@@ -74,13 +74,13 @@ describe('reading a page', () => {
   });
   it('a currency said beside the price, or in it; "$" alone is many countries\'', () => {
     expect(read(ld({ '@type': 'Product', name: 'Kite', offers: { price: '9' } }) + '<meta property="og:price:currency" content="CHF">').currency).toBe('CHF');
-    const minor = (amount: string) => proposal('l', { name: 'Kite', amount, currency: null }, 'CHF').pagePrice;
+    const minor = (amount: string) => proposal('l', { name: 'Kite', amount, currency: null }).pagePrice;
     expect([minor('CHF 25.–'), minor('25,50 €'), minor('$25'), minor('25'), minor('CHFX 25')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'EUR', amountMinor: 2550 }, null, null, null]);
     // Swiss and Indian ways of writing it (slice 1.1, contracts/amounts.json)
     expect([minor('Fr. 25.–'), minor('25.– CHF'), minor('₹1,29,900')]).toEqual([{ currency: 'CHF', amountMinor: 2500 }, { currency: 'CHF', amountMinor: 2500 }, { currency: 'INR', amountMinor: 12990000 }]);
   });
   it('an amount that writes another currency than its page names is no price', () => {
-    const said = (amount: string, currency: string) => proposal('l', { name: 'Kite', amount, currency }, 'CHF');
+    const said = (amount: string, currency: string) => proposal('l', { name: 'Kite', amount, currency });
     expect(said('₹1,299', 'CHF')).toMatchObject({ priceMinor: null, pagePrice: null });
     expect(said('25 €', 'CHF')).toMatchObject({ priceMinor: null, pagePrice: null });
     expect(said('CHF 25.–', 'CHF')).toMatchObject({ priceMinor: 2500 });
@@ -94,7 +94,7 @@ describe('reading a page', () => {
 
   it('nothing in a page runs or carries through: control and format characters dropped, the name cut to 120', () => {
     expect(plain('A‮bidi​ kite\u0000\u0007 &lt;b&gt; &#x1F600; &#0; &#xD800;')).toBe('A bidi kite <b> 😀');
-    const long = proposal('l', { name: 'x'.repeat(500), amount: null, currency: null }, null);
+    const long = proposal('l', { name: 'x'.repeat(500), amount: null, currency: null });
     expect(long.name).toHaveLength(120);
     // A script's text is not a name; a broken JSON-LD is skipped.
     const html = '<script>document.title="pwned"</script><script type="application/ld+json">{nope</script><title>Real</title>';
@@ -122,7 +122,7 @@ describe('reading a page', () => {
   it('a price made to be slow is not (PR #12 review, M1): a 99 KB amount of dashes in JSON-LD', () => {
     const html = `<script type="application/ld+json">{"@type":"Product","name":"x","offers":{"price":"${'-'.repeat(99_000)}1","priceCurrency":"CHF"}}</script>`;
     const t = performance.now();
-    expect(proposal('l', readPage(html), 'CHF').priceMinor).toBeNull();
+    expect(proposal('l', readPage(html)).priceMinor).toBeNull();
     expect(minorUnits(`${'-'.repeat(50_000)}1`, 'CHF')).toBeNull();
     expect(minorUnits('1'.repeat(41), 'CHF')).toBeNull();
     expect(performance.now() - t).toBeLessThan(100);
@@ -141,12 +141,13 @@ describe('reading a page', () => {
     ['-5', 'CHF', null], ['abc', 'CHF', null], ['1e9', 'CHF', null], ['99999999999', 'CHF', null], ['', 'CHF', null],
   ])('%s %s → %s', (amount, currency, want) => expect(minorUnits(amount, currency)).toBe(want));
 
-  it('a price only in the household\'s currency becomes the wish\'s price; else only what the page says', () => {
+  it('a price keeps the page\'s own currency, whatever the household\'s (slice 3.1, ADR 0016); a code nobody knows is none', () => {
     const f = { name: 'Kite', amount: '20', currency: 'EUR' };
-    expect(proposal('l', f, 'EUR').priceMinor).toBe(2000);
-    expect(proposal('l', f, 'CHF').priceMinor).toBeNull();
-    expect(proposal('l', f, null).priceMinor).toBeNull();
-    expect(proposal('l', { ...f, currency: 'euro' }, 'EUR').pagePrice).toBeNull();
+    // a household that keeps prices in francs is proposed the page's euros, never converted
+    expect(proposal('l', f)).toMatchObject({ priceMinor: 2000, priceCurrency: 'EUR', pagePrice: { currency: 'EUR', amountMinor: 2000 } });
+    expect(proposal('l', { ...f, amount: '1500', currency: 'JPY' })).toMatchObject({ priceMinor: 1500, priceCurrency: 'JPY' });
+    expect(proposal('l', { ...f, amount: '₹1,299', currency: null })).toMatchObject({ priceMinor: 129900, priceCurrency: 'INR' });
+    for (const currency of ['euro', 'XYZ', 'ABC']) expect(proposal('l', { ...f, currency }), currency).toMatchObject({ priceMinor: null, priceCurrency: null, pagePrice: null });
   });
 });
 
@@ -170,7 +171,7 @@ describe('POST /api/link-preview', () => {
     const { post, unchanged } = await start(SHOP, pageOf('<meta property="og:title" content="A dragon kite"><meta property="og:price:amount" content="34.90"><meta property="og:price:currency" content="CHF">'));
     const r = await post('https://shop.test/kite?ref=1');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, pagePrice: { currency: 'CHF', amountMinor: 3490 }, picture: null });
+    expect(r.json()).toEqual({ link: 'https://shop.test/kite?ref=1', name: 'A dragon kite', priceMinor: 3490, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 3490 }, picture: null });
     expect(asked).toEqual(['shop https://shop.test/kite?ref=1']);
     unchanged();
   });
@@ -187,13 +188,14 @@ describe('POST /api/link-preview', () => {
     const seen: string[] = [];
     const egress: Egress = { request: async (url) => { seen.push(url); if (!pages[url]) throw new EgressError('network', 'x'); return { status: 200, type: 'text/html', body: Buffer.from(pages[url]), url }; } };
     const { post, unchanged } = await start(SHOP, egress);
-    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, pagePrice: { currency: 'CHF', amountMinor: 61900 }, picture: null });
+    expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 61900, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 61900 }, picture: null });
     expect(seen).toEqual([PASTED, swiss]);
-    // Its page there cannot be read, or says no francs either: the euros it said stand, and nothing else is asked.
+    // Its page there cannot be read, or says no francs either: the euros it said stand, proposed as euros (slice 3.1),
+    // and nothing else is asked.
     for (const there of [undefined, set('479.00', 'EUR', alt('de-CH', 'https://shop.test/another'))]) {
       seen.length = 0;
       if (there) pages[swiss] = there; else delete pages[swiss];
-      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 47900 }, picture: null });
+      expect((await post(PASTED)).json()).toEqual({ link: PASTED, name: 'Azure set', priceMinor: 47900, priceCurrency: 'EUR', pagePrice: { currency: 'EUR', amountMinor: 47900 }, picture: null });
       expect(seen).toEqual([PASTED, swiss]);
     }
     unchanged();

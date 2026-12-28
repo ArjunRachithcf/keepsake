@@ -6,9 +6,9 @@ import type { Data, DrawInput } from '../data';
 import { MAX_EXCLUSIONS } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { MONEY_MAX as MONEY, bool, idPairs, ids, nullableDateTime, nullableDay, nullableInt, object, type Body } from '../validate';
+import { MONEY_MAX as MONEY, amountCurrency, bool, idPairs, ids, nullableDateTime, nullableDay, nullableInt, object, type Body } from '../validate';
 
-const FIELDS = ['people', 'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn'];
+const FIELDS = ['people', 'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn'];
 
 function fields(b: Body): Partial<DrawInput> {
   const out: Partial<DrawInput> = {
@@ -17,6 +17,7 @@ function fields(b: Body): Partial<DrawInput> {
     kidsDraw: bool(b, 'kidsDraw'),
     notLastYear: bool(b, 'notLastYear'),
     budgetMinor: nullableInt(b, 'budgetMinor', 1, MONEY),
+    budgetCurrency: amountCurrency(b, 'budgetCurrency'),
     drawTogetherAt: nullableDateTime(b, 'drawTogetherAt'),
     revealOn: nullableDay(b, 'revealOn'),
   };
@@ -31,7 +32,7 @@ export function drawRoutes(api: Router, data: Data) {
     if (!f.people) throw Refused.field('people', 'required');
     const id = data.draws.create(r, r.params.celebrationId, {
       people: f.people, exclusions: f.exclusions ?? [], kidsDraw: f.kidsDraw ?? false, notLastYear: f.notLastYear ?? false,
-      budgetMinor: f.budgetMinor ?? null, drawTogetherAt: f.drawTogetherAt ?? null, revealOn: f.revealOn ?? null,
+      budgetMinor: f.budgetMinor ?? null, budgetCurrency: f.budgetCurrency ?? null, drawTogetherAt: f.drawTogetherAt ?? null, revealOn: f.revealOn ?? null,
     });
     res.created();
     return data.view(r).draw(id);

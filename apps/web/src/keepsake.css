@@ -397,8 +397,19 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 /* tapped, the line goes round the currency and the number together, clear of the words above and the box below */
 .ks-price:has(input:focus-visible) { outline: 3px solid var(--k-link); }
 .ks-full .ks-price input:focus-visible { outline: none; }
-.ks-price label { flex: none; }
 .ks-price input { flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+/* the price's currency (slice 3.1): a chip before the amount, at reading size whatever the amount's, that opens the list */
+.ks-cur { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-block: 0; padding-inline: 14px 10px; border: 0; border-radius: 22px; background: var(--k-key); color: inherit; font: inherit; font-size: 1.0625rem; line-height: 1.2942; font-weight: 700; letter-spacing: 0; cursor: pointer; }
+.ks-cur .icon { width: 16px; height: 16px; stroke-width: 2; }
+.ks-cur[aria-expanded="true"] { background: var(--k-deep); box-shadow: inset 0 0 0 2px var(--k-pressed-ring); color: #FFFFFF; }
+.ks-cur[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.ks-which, .ks-curs { margin: -6px 0 18px; }
+.ks-which .ks-step-hint { margin-bottom: 8px; }
+.ks-curs-list { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; margin: 8px 0 0; padding: 0; list-style: none; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--k-edge); }
+.ks-curs-list button { display: block; width: 100%; min-height: 44px; padding: 10px 16px; border: 0; background: none; color: inherit; font: inherit; font-size: 1rem; line-height: 1.375; text-align: start; cursor: pointer; }
+.ks-curs-list li + li button { border-top: 1px solid var(--k-rule); }
+.ks-curs-list button[aria-pressed="true"] { font-weight: 700; color: var(--k-link); }
+.ks-curs + .ks-step-hint, .ks-curs > .ks-step-hint { padding-top: 8px; }
 
 .ks-pick { display: flex; padding: 3px; border-radius: 26px; background: var(--k-key); margin-bottom: 14px; }
 .ks-pick.is-many { flex-wrap: wrap; gap: 8px; padding: 0; background: none; }
@@ -747,6 +758,11 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 /* the household's currency, from a list of names that can run long (slice 1.4) */
 .ks-page .row .ks-currency-form .row-main { flex: 1 0 auto; }
 .ks-page .row .ks-currency-form .select { flex: 1 1 200px; min-width: 0; inline-size: auto; }
+/* a price to relabel (slice 3.1): its wish and amount, then the currencies and Save, which go under them where the row is narrow */
+.ks-page .row.ks-odd { flex-wrap: wrap; gap: 8px 12px; }
+.ks-page .row.ks-odd .row-main { flex: 1 1 200px; min-width: 0; }
+.ks-page .row.ks-odd .select { flex: 1 1 200px; min-width: 0; min-height: 44px; inline-size: auto; }
+.ks-page .row.ks-odd .btn { flex: none; min-height: 44px; align-self: center; }
 @media (min-width: 641px) {
   :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 250px; top: 130px; }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }
@@ -1545,6 +1561,8 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-step-main > span,
   .is-switch .hint,
   .ks-pick button,
+  .ks-cur,
+  .ks-curs-list button,
   .ks-give-ask,
   .ks-give-days button,
   .ks-give-days small,

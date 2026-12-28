@@ -313,7 +313,9 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const d = page.draw;
   if (!c || !d) return null;
   const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(keepFailure(e)); } };
-  const budget = d.budgetMinor !== null && page.currency ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, page.currency) }) : null;
+  // in the budget's own currency (slice 3.4), which a change of the family's leaves as it was
+  const budgetIn = d.budgetCurrency ?? page.currency;
+  const budget = d.budgetMinor !== null && budgetIn ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, budgetIn) }) : null;
   const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
   /** The line under the draw: its sentences one after another. */
   const line = (...xs: (string | null | false)[]) => xs.filter(Boolean).join(' ');
@@ -360,7 +362,9 @@ const toName = () => {
 };
 
 function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; occasions: GuestOccasion[]; currency: string | null; named: boolean; onChanged: () => void }) {
-  const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
+  // a price in the currency it was typed in (slice 3.1); the household's only for an answer from before it
+  const priceIn = wish.priceCurrency ?? currency;
+  const meta = [wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   const taken = takenByOthers(wish.gift);
   return (

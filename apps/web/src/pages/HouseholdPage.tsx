@@ -9,7 +9,7 @@ import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type Househ
 import { BirthdayForm } from '../birthday';
 import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
-import { batchClock, birthdayText, dateTime, day, fractionDigits, money, weekdayDate, zoneName } from '../format';
+import { batchClock, birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
 import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
 import { ImportWizard, SHEET } from '../import';
 import { LinksList } from '../links';
@@ -19,6 +19,7 @@ import { toast } from '../toast';
 import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
+import { OddPrices } from '../odd-prices';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -31,13 +32,12 @@ function Sec({ title, sub, children }: { title: string; sub?: ReactNode; childre
 }
 
 /**
- * What changing the currency does to the amounts already there: they keep their stored numbers, which read the same
- * between currencies with the same cents, and otherwise read as another amount (2500 is CHF 25.00, then ¥2,500).
+ * What changing the currency does (slice 3.4, ADR 0016): every amount keeps the currency it has (`n` of them, those the
+ * admin sees in the one it was), and only new prices and draw budgets start in the new one. Nothing is converted or
+ * relabelled, so currencies with other cents (CHF and JPY) need no word of their own.
  */
 export function currencyChange(n: number, before: string, after: string): string {
-  if (fractionDigits(before) === fractionDigits(after)) return t('currency.changeBody', { n });
-  const x = 25 * 10 ** fractionDigits(before);
-  return t('currency.changeBodyDigits', { n, before: money(x, before), after: money(x, after) });
+  return t('currency.changeBody', { n, before, after });
 }
 
 /**
@@ -103,11 +103,11 @@ export function HouseholdPage() {
   const currencies = useMemo(() => currencyOptions(household.currency, locale()), [household.currency, lang]);
 
   /**
-   * The household's currency (slice 1.4): a code the browser knows, from a list; changing it relabels every amount
-   * (prices, group-gift targets, draw budgets), so an admin is told how many keep their numbers first, and, between
-   * currencies with other cents (CHF and JPY), what one reads as after. Choosing the first one asks nothing. With no
-   * amount the admin sees it still asks, with no number: the count leaves out what they may not see (a group gift for
-   * their own wish), which changes too, and asking only sometimes would tell them something is there.
+   * The household's currency (slices 1.4, 3.4): a code the browser knows, from a list. Changing it changes only what
+   * new prices and draw budgets start in; the admin is told first how many amounts already here stay in the old one.
+   * Choosing the first one asks nothing. With no amount the admin sees it still asks, with no number: the count leaves
+   * out what they may not see (a group gift for their own wish), and asking only sometimes would tell them something is
+   * there.
    */
   const saveCurrency = async () => {
     const before = household.currency;
@@ -210,6 +210,8 @@ export function HouseholdPage() {
             </li>
           </ul>
         </Sec>
+
+        {household.oddPrices ? <OddPrices /> : null}
 
         <Sec title={t('household.clock')} sub={t('household.clockSub', { time: batchClock() })}>
           <ul className="group glass">

@@ -587,6 +587,18 @@ describe('personal draw links', () => {
   /** withDraws: Christmas's draw (Alex hosts; Alex, Sam, Robin, Mia). */
   const fresh = () => { const db = withDraws(household()); db.insert(t.setting).values({ key: 'currency', value: 'CHF' }).run(); return db; };
 
+  it('a guest reads the draw\'s budget in its own currency, which a change of the household\'s leaves as it was (slice 3.4)', async () => {
+    const db = fresh();
+    const s = await start(db);
+    const made = await s.person('p_alex').send('POST', '/api/celebrations/c_xmas/guests', { name: 'Cousin Ada' });
+    const g = s.guest(await s.exchange(made.json().url));
+    expect((await g.get('/api/guest')).json().draw).toMatchObject({ budgetMinor: null, budgetCurrency: null });
+    await ok(s.person('p_alex').send('PATCH', '/api/celebrations/c_xmas/draw', { budgetMinor: 3000 }));
+    await ok(s.person('p_alex').send('PATCH', '/api/household', { currency: 'EUR' }));
+    const page = (await g.get('/api/guest')).json();
+    expect([page.currency, page.draw.budgetMinor, page.draw.budgetCurrency]).toEqual(['EUR', 3000, 'CHF']);
+  });
+
   it('the host invites a guest: they join the draw, under its rules, see their own person\'s list for it, and the link ends with its day', async () => {
     const db = fresh();
     const s = await start(db);

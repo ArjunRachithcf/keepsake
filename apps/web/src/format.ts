@@ -3,7 +3,7 @@
 // the day first for everyone. Where a language's own date does not put the day first (Malayalam: "2027 ഒക്‌ടോബർ 29"),
 // the parts are put day, month, year. The few words around them ("on 26 Nov", "14:30 to 19:00") are catalogue
 // messages, never pieces joined here.
-import { BATCH_HOUR, currentZone } from '@keepsake/contracts';
+import { BATCH_HOUR, askedOver, currentZone } from '@keepsake/contracts';
 import type { Celebration } from './api';
 import { locale, t } from './i18n';
 
@@ -384,6 +384,11 @@ export function money(minor: number, currency: string, cents = true): string {
   return new Intl.NumberFormat(locale(), { style: 'currency', currency, maximumFractionDigits: shown, minimumFractionDigits: shown }).format(minor / 10 ** digits);
 }
 
+/** A currency's name in the page's language ("Indian rupee", "roupie indienne"), or its code where the browser has none. */
+export function currencyName(code: string): string {
+  try { return new Intl.DisplayNames([locale()], { type: 'currency' }).of(code) ?? code; } catch { return code; }
+}
+
 /** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
 export const shortMoney = (minor: number, currency: string) => money(minor, currency, minor % 10 ** fractionDigits(currency) !== 0);
 
@@ -419,6 +424,28 @@ const nameOf = (mark: string): string | null | undefined => {
   codes ??= new Set(Intl.supportedValuesOf('currency'));
   return /^[a-z]{3}$/.test(m) && codes.has(m.toUpperCase()) ? m.toUpperCase() : undefined;
 };
+
+/**
+ * The currency a typed price is in (slice 3.1, ADR 0016): the one it names ("₹1,299": INR, "45 €": EUR); for a sign
+ * several currencies share ("$", "kr", "¥", "Rs", "francs") the first of `prefer` that shares it (the box's own
+ * currency, then the household's, then the typist's: whoever has dollars is not asked which), else `ask` lists them;
+ * one that names none is in `box`, the currency the box shows.
+ */
+export function currencyOf(p: TypedPrice, box: string | null, prefer: readonly (string | null | undefined)[] = []): string | null | { ask: readonly string[]; sign: string } {
+  if (p.names === null) return box;
+  const shared = SHARED[p.names];
+  if (!shared) return p.names;
+  return [box, ...prefer].find((c): c is string => !!c && shared.includes(c)) ?? { ask: shared, sign: p.names };
+}
+
+/** A typed price without the sign or word of its currency ("₹1,299" is "1,299"; "50.- CHF" is "50"), as a currency picked for it replaces them. */
+export function withoutMark(text: string): string {
+  const first = text.search(/\d/);
+  if (first < 0) return text;
+  let last = text.length - 1;
+  while (!/\d/.test(text[last]!)) last--;
+  return text.slice(first, last + 1);
+}
 
 /** Whether a typed price names another currency than `currency` ("₹1,299" where prices are in CHF). */
 export const namesOther = (p: TypedPrice, currency: string) => p.names !== null && p.names !== currency && !SHARED[p.names]?.includes(currency);
@@ -475,18 +502,8 @@ function amountIn(core: string, currency: string): number | null {
   return Number.isSafeInteger(n) && n <= MONEY_MAX ? n : null;
 }
 
-/**
- * Where 2,000 of a currency's units buys little (¥2,000, ₹2,000), the units a price may reach before it is asked about:
- * about what 2,000 francs, euros or dollars buy, rounded, until rates arrive (slice 3.1, ADR 0016).
- */
-const BIG: Record<string, number> = {
-  JPY: 300_000, KRW: 3_000_000, INR: 200_000, CNY: 15_000, HKD: 20_000, TWD: 70_000, THB: 80_000, PHP: 130_000,
-  IDR: 40_000_000, VND: 60_000_000, SEK: 25_000, NOK: 25_000, DKK: 15_000, ISK: 300_000, PLN: 10_000, CZK: 50_000,
-  HUF: 800_000, MXN: 40_000, BRL: 12_000, ZAR: 40_000, CLP: 2_000_000, COP: 9_000_000,
-};
-
-/** Whether `minor` looks like a price typed in another currency: over 2,000 of the currency's units, or its `BIG`. */
-export const isBigAmount = (minor: number, currency: string) => minor > (BIG[currency] ?? 2000) * 10 ** fractionDigits(currency);
+/** Whether `minor` looks like a price typed in another currency: over 2,000 of the currency's units, or its `ASKED_OVER`. */
+export const isBigAmount = (minor: number, currency: string) => minor > askedOver(currency) * 10 ** fractionDigits(currency);
 
 /** An amount as it is typed back into a box: "129", "129.50", never "129.00". */
 export const toMoneyText = (minor: number | null, currency: string | null) => {

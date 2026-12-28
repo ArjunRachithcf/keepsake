@@ -233,7 +233,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       // And enum_rebuild (0017), which comes after it in drizzle/, adds question.kind.
       const NEW: Record<string, string> = { wish: 'price_currency', group_gift: 'currency', draw: 'budget_currency', question: 'kind' };
-      const after = Object.fromEntries(Object.entries(everyRow(now, LATER)).map(([table, rows]) => [table, NEW[table]
+      const after = Object.fromEntries(Object.entries(everyRow(sansLater(now), LATER)).map(([table, rows]) => [table, NEW[table]
         ? rows.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o[NEW[table]!]; return JSON.stringify(o); }).sort() : rows]));
       expect(after).toEqual(before);
       expect(now.prepare('select id, price_currency from wish order by id').all()).toEqual([{ id: 'w1', price_currency: 'CHF' }, { id: 'w2', price_currency: null }]);
@@ -270,7 +270,7 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0017 comes next
       const now = openDb(file).$client;
-      const after = everyRow(now, LATER);
+      const after = everyRow(sansLater(now), LATER);
       // Every question so far is anonymous; nothing else changed, in any table.
       expect(now.prepare('select id, kind from question order by id').all()).toEqual([{ id: 'q1', kind: 'anonymous' }, { id: 'q2', kind: 'anonymous' }]);
       after.question = after.question!.map((r) => { const o = JSON.parse(r) as Record<string, unknown>; delete o.kind; return JSON.stringify(o); }).sort();
@@ -306,7 +306,7 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0018 comes next
       const now = openDb(file).$client;
-      expect(everyRow(now, LATER)).toEqual(before);
+      expect(everyRow(sansLater(now), LATER)).toEqual(before);
       expect(now.prepare('select id, removed_at, removed_by, removed_from from wish order by id').all())
         .toEqual([{ id: 'w1', removed_at: null, removed_by: null, removed_from: null }, { id: 'w2', removed_at: null, removed_by: null, removed_from: null }]);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
@@ -339,6 +339,26 @@ describe('migrations', () => {
       expect(now.prepare('select id, last_seen_at, seen_week_before from person order by id').all()).toEqual([
         { id: 'p1', last_seen_at: at(22), seen_week_before: null }, { id: 'p2', last_seen_at: null, seen_week_before: null }, { id: 'p3', last_seen_at: at(9), seen_week_before: null }]);
       expect(now.prepare('select count(*) as n from session').get()).toEqual({ n: 3 });
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0021 (prices_own_currency) notes once when prices began to keep their own currency, changing no row', () => {
+    const { file, cleanup } = head(20);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into setting (key, value) values ('currency', 'CHF')").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0021 comes next
+      const now = openDb(file).$client;
+      const from = (now.prepare("select value from setting where key = 'prices_own_from'").get() as { value: string }).value;
+      // written as a wish's created_at is, so the two compare as text (money/odd-prices.ts)
+      expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      expect(everyRow(sansLater(now))).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -523,8 +543,10 @@ const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
 /**
  * Columns that migrations after 0017 add, empty on every row they find, and those later ones fill, and the tables
  * circles (0020) adds and fills (its own test: test/circles.contract.test.ts): left out when 0016, 0017 and 0018 are
- * compared.
+ * compared, as is the setting row 0021 adds (`sansLater`).
  */
+/** The setting prices_own_from (0021) is a row, not a column: left out the same way, by taking it away after migrating. */
+const sansLater = (db: Database.Database) => { db.prepare("delete from setting where key = 'prices_own_from'").run(); return db; };
 const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from'], person: ['seen_week_before', ...FILLED.person!], circle: ['*'], circle_member: ['*'] };
 
 /**
@@ -618,6 +640,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0018_kid_removal': { sha256: 'bb08c4f8530909d24944d43b64a00c5da8f84ccb4b122782e4f62f88ab0cbfdd', when: 1798273188659 },
   '0019_opened_week': { sha256: '1c53fc916f22b90e2aef651aa8236af385474839cd0724548066561113e1c529', when: 1798339878923 },
   '0020_circles': { sha256: '4c14734293e44f007ed2d0eefcf7590cee579d1a1265c92e1e737764fe94c1c6', when: 1798431081015 },
+  '0021_prices_own_currency': { sha256: 'c95cacc03630a3b0d9b138371cbc3fdaf6aeceea59fc7e8f20e69b694ebf588b', when: 1798448105186 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

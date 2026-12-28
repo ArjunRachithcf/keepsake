@@ -272,18 +272,31 @@ const messages = {
   'wish.remove': 'Remove',
   'wish.keep': 'Keep it',
 
-  // a wish's price (wish-form.tsx, slice 1.1); {currency} is the household's currency code ("CHF"), {typed} what was
-  // typed ("₹1,299"), {amount} and {budget} amounts already written ("CHF 12,990")
+  // a wish's price (wish-form.tsx, slice 1.1); {currency} is the price's currency code ("CHF"), {amount} and {budget}
+  // amounts already written ("CHF 12,990")
   'price.label': 'Price, if you know it',
   'price.placeholder': 'Price in {currency}',
   'price.notANumber': 'The price is a number, like 24 or 24.50.',
-  'price.otherCurrency': 'Prices here are in {currency}. Type the price in {currency}, or leave it empty and write “{typed}” in the note.',
   // a price that looks typed in another currency, asked before it is saved
   'price.bigTitle': 'Save {amount}?',
   'price.bigBody': 'That is more than most presents cost. Is it the price in {currency}?',
   'price.bigBodyDraw': 'That is more than 20 times the draw’s budget of {budget}. Is it the price in {currency}?',
   'price.bigYes': 'Yes, save it',
   'price.bigNo': 'Change it',
+  // the currency a price is typed in (wish-form.tsx, currency-pick.tsx; slice 3.1, ADR 0016): the chip beside the
+  // amount, its searchable list, and "Which?" for a sign several currencies share; {currency} a currency's name
+  // ("Indian rupee"), {code} its code as the chip shows it ("INR"; first in the chip's name, which voice control
+  // matches against what is shown), {sign} as typed ("$", "kr"), {typed} what was searched
+  'price.placeholderAny': 'Price',
+  'price.currencyShort': 'Currency',
+  'price.currencyPick': 'Choose the currency of the price',
+  'price.currencyChange': '{code}: price in {currency}. Change the currency',
+  'price.currencyList': 'Currencies',
+  'price.currencySearch': 'Search currencies',
+  'price.currencyNotFound': 'No currency called “{typed}”.',
+  'price.which': 'Which currency is “{sign}”?',
+  'price.whichFirst': 'Say which currency “{sign}” is first.',
+  'price.currencyFirst': 'Choose the currency of the price first.',
   // a draw's budget (draw.tsx), the same way
   'budget.notANumber': 'The budget is a number, like 30 or 30.50.',
   'budget.otherCurrency': 'Budgets here are in {currency}. Type the budget in {currency}.',
@@ -320,6 +333,12 @@ const messages = {
   'refusal.share_changes_today': 'You changed your share 3 times today. You can change it again tomorrow.',
   'refusal.bought_shares_stay': 'It has been bought, so the shares stay as they are.',
   'refusal.no_currency_yet': 'The family has no currency yet. An admin sets it first.',
+  // a draw's budget typed in a currency that is neither the family's nor the one the budget has (review of 3.4)
+  'refusal.draw_budget_currency': 'A budget is in the family’s currency, or stays in the one it has.',
+  // a draw's budget relabelled to a currency that cannot write its figure (second review of 3.4)
+  'refusal.budget_not_in_currency': 'That currency can’t write this budget as it is: it has a fraction that currency doesn’t use, or it is too big.',
+  // a price relabelled to a currency that cannot write its figure: CHF 12.50 in yen, which has no cents (review of 3.1)
+  'refusal.price_not_in_currency': 'That currency can’t write this price as it is: it has a fraction that currency doesn’t use, or it is too big.',
   'refusal.listed_only': 'Only a wish on the list can be given.',
   // and those a guest can meet (slice 2.1), so a refusal on the guest page is in the page's language; a field's problem
   // keeps the server's English for now (on the guest page only a pasted control character in a name or question meets one)
@@ -653,18 +672,41 @@ const messages = {
   'notice.parentMade': '{by} made you a parent of {kid}: you say yes before a wish joins {kid}’s list',
   'toast.saved': 'Saved.',
 
-  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows; changing it
-  // relabels every price (3.4 changes that). {code} is a currency code ("EUR"), {n} how many prices and budgets the
-  // admin sees; with none it still asks, with no number, since amounts they cannot see (a group gift for their own wish) change too
+  // the household's currency (HouseholdPage.tsx, slice 1.4): a list of the currencies the browser knows. Changing it
+  // relabels nothing (slice 3.4): every price, group-gift target and draw budget keeps the currency it was typed in, and
+  // only amounts typed from then on start in the new one. {code}, {before} and {after} are currency codes ("EUR"):
+  // {before} the family's currency until now, {after} the one chosen. {n} is how many prices and budgets in {before} the
+  // admin sees; with none it still asks, saying that amounts keep their currency, since there may be amounts they cannot
+  // see (a group gift for their own wish) or amounts in other currencies
   'currency.title': 'Currency',
   'currency.label': 'The family’s currency',
-  'currency.sub': 'Every price in Keepsake is in it.',
+  'currency.sub': 'New prices and draw budgets start in it.',
   'currency.unset': 'Choose a currency',
   'currency.changeTitle': 'Change the currency to {code}?',
-  'currency.changeBody': '{n, plural, =0 {Amounts keep their numbers.} one {The one price or budget keeps its number.} other {The # prices and budgets keep their numbers.}} Nothing is converted.',
-  'currency.changeBodyDigits': '{n, plural, =0 {Amounts are not converted, and they read differently:} one {The one price or budget is not converted, and it reads differently:} other {The # prices and budgets are not converted, and they read differently:}} {before} becomes {after}.',
+  'currency.changeBody': '{n, plural, =0 {Amounts already here keep their currency.} one {The one price or budget already here stays in {before}.} other {The # prices and budgets already here stay in {before}.}} New prices and draw budgets start in {after}.',
   'currency.changeYes': 'Change to {code}',
   'currency.changeNo': 'Keep {code}',
+
+  // "Prices that look like another currency" on Family settings (odd-prices.tsx, slice 3.1): admins only, once; {name}
+  // whose wish it is, {wish} its name, {amount} a price already written ("CHF 129,900")
+  'odd.title': 'Prices that look like another currency',
+  'odd.sub': 'Before prices kept their own currency, a price typed as “₹1,299” was saved in the family’s currency. These look like that. Choose the currency each was really in: one you change stays here until the list is closed.',
+  'odd.row': '{name} · {amount}',
+  'odd.currencyOf': 'Currency of {wish}',
+  'odd.more': '{n, plural, one {# more after these.} other {# more after these.}}',
+  'odd.done': 'The rest are right',
+  'odd.doneTitle': 'Keep the rest as they are?',
+  'odd.doneBody': 'Their prices stay in the currency shown. This list does not come back.',
+  'odd.doneYes': 'Keep them',
+  'odd.doneNo': 'Go back',
+  'odd.rowRelabelled': '{name} · {amount} · currency changed',
+  'odd.save': 'Save',
+  'odd.saveOf': 'Save the currency of {wish}',
+  'odd.finish': 'Close this list',
+  'odd.finishTitle': 'Close this list?',
+  'odd.finishYes': 'Close it',
+  'toast.oddRelabelled': 'Now {amount}.',
+  'toast.oddDone': 'Done. Every price keeps its currency.',
 
   // one's own birthday, said to its person (blocks.tsx, MyWishes.tsx, Celebrations.tsx, slice 1.9): only for a birthday
   // of the reader alone that Keepsake names; {age} is the age they turn, {name} the reader's name
@@ -793,12 +835,15 @@ const messages = {
   'draw.receiverLeft': 'someone who left',
   'draw.revealSheet': 'When to show who drew whom',
   'draw.optionsTitle': 'Draw options',
-  // the draw's options (DrawFields, DrawForm); {currency} a currency code
+  // the draw's options (DrawFields, DrawForm); {currency} a currency code. draw.budgetKept follows draw.budgetHint when a
+  // budget from before the family's currency changed is still in the old one (slice 3.4): {kept} is the budget's own
+  // currency code ("CHF"), {now} the family's ("EUR"), which a new figure is typed in
   'draw.locked': 'Its day has come: only when to show who drew whom can change.',
   'draw.whoDraws': 'Who draws',
   'draw.atLeast': 'At least four (five with “Not last year’s person”). Nobody draws themselves, and the rules must leave nobody able to work out someone else’s person.',
   'draw.budget': 'Budget ({currency})',
   'draw.budgetHint': 'Optional: what each gift should cost about.',
+  'draw.budgetKept': 'This budget stays in {kept}; a new figure is in {now}.',
   'draw.togetherLabel': 'Draw together',
   'draw.exclusionsHint': 'Couples, or whoever lives together: they never draw each other, either way. Only you see this.',
   'draw.removePair': 'Remove<sr> {a} and {b}</sr>',
@@ -1598,7 +1643,6 @@ const messages = {
   'wishForm.price': 'Price',
   'wishForm.priceLooking': 'Still looking at {host}',
   'wishForm.priceFrom': 'From {host}',
-  'wishForm.priceElsewhere': '{amount} at {host}',
   'wishForm.priceNone': '{host} did not say',
   // the price's place while the shop's page is read; {currency} is a code ("CHF")
   'wishForm.priceWaiting': '{currency} …',
@@ -1617,9 +1661,7 @@ const messages = {
   'wishForm.leadLink': 'From the link. Tap to change.',
   'wishForm.leadNew': 'Add what you know.',
   'wishForm.noShopPicture': '{host} gives no picture.',
-  'wishForm.elsewhere': '{amount} at {host}.',
   'wishForm.name': 'What it is',
-  'wishForm.noCurrency': 'Prices come once an admin sets the household’s currency.',
   'wishForm.which': 'Which list is it for?',
   'wishForm.howMany': 'How many',
   'wishForm.fewer': 'Fewer',
