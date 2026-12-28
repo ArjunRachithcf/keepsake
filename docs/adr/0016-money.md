@@ -31,6 +31,30 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   budget and its currency come together). `wish.price_currency` gets its CHECK (`wish_price_currency`, the same rule)
   when 0.3c rebuilds `wish`. Only a code `isCurrency` accepts is stamped: a household currency stored before 0.3b
   checked codes (any three capitals were taken) counts as none.
+- **As built in 3.1.** `Wish.priceCurrency` in every answer; `priceCurrency` in `WishInput`, `WishPatch` and
+  `AnswerWishInput` (an ISO 4217 code the server knows, else `field_currency_or_null`). Said, it is the price's
+  currency, and with the same figure (or alone, in a change) it relabels the price; not said, a new figure takes the
+  household's currency (409 `no_currency_yet` when there is none) and the same figure keeps its own; with no price there
+  is no currency, whatever is sent. `LinkPreview.priceMinor` and `priceCurrency` are the page's price in its own currency,
+  or the shop's page for where the household pays when it has a price in the household's currency (that one wins), and
+  `pagePrice` stays the page's own words. `GroupGift.currency` says the gift's currency, so a share is typed in it and a
+  new group gift's "The gift costs" in its wish's (the "about" amounts stay 3.3c's). The price box has a chip before the
+  amount, showing the currency and opening a list of every code the browser knows, searched by name or code, the shown,
+  the household's and the typist's own first; "₹1,299", "45 €" or "usd 20" set it; a sign several currencies share is the
+  chip's, the household's or the typist's own (`Person.currency`) where one of them shares it, else the box asks which
+  ("Which currency is “$”?") and the answer replaces the sign. A price is asked about (1.1) against its own currency's
+  limit, and against the draw's budget only when it is in the household's currency. Which currencies convert is marked in
+  the list once rates exist (3.2). The 2,000-unit limits (`ASKED_OVER`, `askedOver`) moved to `@keepsake/contracts`, read
+  by the web's box and the server's list below. The outlier list: migration `prices_own_currency` notes when it ran
+  (`setting.prices_own_from`); a price written before it that is over its currency's limit is listed for the admins
+  (`GET /api/household/odd-prices`, only the wishes the admin sees, the first 100; `Household.oddPrices` counts them for
+  admins), to relabel one by one (`PUT …/{wishId} { currency }`: the currency only, audited `price_relabelled`, after
+  which it leaves the list) or end the list for good (`DELETE`, setting `odd_prices_done`, audit `odd_prices_checked`).
+  "Share the cost with others" is offered on a list from 100 francs, euros or dollars, or where units buy little from
+  a twentieth of `askedOver` (₹10,000, ¥15,000), so a cheap price in rupees is not "over 100" (3.3c reads it with
+  rates). The draw-budget part of the outlier rule is not used for the list (the budget of then cannot be told apart from a
+  later one). "Every price in Keepsake is in it" under the family's currency now reads "New prices and draw budgets
+  start in it"; the confirm of changing it is 3.4's.
 - **No amount without a currency.** Before migrating, `openDb` stops the start with a message for the operator when
   any wish price, group gift target (and so its shares) or draw budget exists and no household currency is set
   (reachable through `setCurrency(null)` after a group gift or a budget was made), or the stored one is not an

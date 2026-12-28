@@ -245,7 +245,7 @@ export type Code = keyof typeof REFUSALS;
 
 /** The request fields a refusal may name. */
 export const FIELDS = [
-  'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor',
+  'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor', 'priceCurrency',
   'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
   'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'drawTogetherAt', 'revealOn',
@@ -287,6 +287,7 @@ export const FIELD_PROBLEMS = {
   time_zone_or_null: ['an IANA time zone such as Europe/Zurich, or null'],
   currency_or_null: ['an ISO 4217 code such as CHF, or null'],
   members: ['up to # people, each { personId, steward }', 'max'],
+  currency: ['an ISO 4217 code such as CHF'],
 } as const satisfies Record<string, readonly [string, ...string[]]>;
 export type Problem = keyof typeof FIELD_PROBLEMS;
 

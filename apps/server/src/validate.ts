@@ -175,13 +175,23 @@ export function idPairs(b: Body, field: Field, max: number): [string, string][] 
 }
 
 /** A wish's fields as typed (POST /wishes, PATCH /wishes/{id}, "Add a wish instead"). */
-export const WISH_FIELDS = ['name', 'link', 'priceMinor', 'quantity', 'note', 'mostWanted', 'celebrationId'] as const;
-export interface WishFields { name: string; link: string | null; priceMinor: number | null; quantity: number; note: string | null; mostWanted: boolean; celebrationId: string | null }
+export const WISH_FIELDS = ['name', 'link', 'priceMinor', 'priceCurrency', 'quantity', 'note', 'mostWanted', 'celebrationId'] as const;
+export interface WishFields {
+  name: string; link: string | null; priceMinor: number | null; priceCurrency: string | null; quantity: number; note: string | null; mostWanted: boolean;
+  celebrationId: string | null;
+}
+/** A currency an amount is typed in (ADR 0016, slice 3.1): an ISO 4217 code the server knows, or null (not said). */
+function amountCurrency(b: Body, field: Field): string | null | undefined {
+  const v = b[field];
+  if (v === undefined || v === null) return v;
+  return isCurrency(v) ? v : bad(field, 'currency_or_null');
+}
 export function wishFields(b: Body, required: boolean): Partial<WishFields> {
   const out: Partial<WishFields> = {
     name: plainText(b, 'name', 120, { required }),
     link: link(b, 'link'),
     priceMinor: nullableInt(b, 'priceMinor', 0, MONEY_MAX),
+    priceCurrency: amountCurrency(b, 'priceCurrency'),
     quantity: int(b, 'quantity', 1, 99),
     note: nullableText(b, 'note', 500),
     mostWanted: bool(b, 'mostWanted'),
@@ -192,7 +202,10 @@ export function wishFields(b: Body, required: boolean): Partial<WishFields> {
 /** A new wish's fields with their defaults. */
 export function newWish(b: Body): WishFields {
   const f = wishFields(b, true);
-  return { name: f.name!, link: f.link ?? null, priceMinor: f.priceMinor ?? null, quantity: f.quantity ?? 1, note: f.note ?? null, mostWanted: f.mostWanted ?? false, celebrationId: f.celebrationId ?? null };
+  return {
+    name: f.name!, link: f.link ?? null, priceMinor: f.priceMinor ?? null, priceCurrency: f.priceCurrency ?? null, quantity: f.quantity ?? 1, note: f.note ?? null,
+    mostWanted: f.mostWanted ?? false, celebrationId: f.celebrationId ?? null,
+  };
 }
 
 /** Names from a file mapped to ids or null (the sheet import): at most 200, each name up to 200 characters. */

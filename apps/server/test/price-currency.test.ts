@@ -1,0 +1,183 @@
+// A price keeps its currency (slice 3.1, ADR 0016): a wish's price may be typed in any currency the server knows and is
+// answered with it; the household's currency is only the default for a new figure; a group gift starts in its wish's
+// currency and says so; and the admins get a one-time list of prices saved before this slice that look typed in
+// another currency, to relabel by hand.
+import { eq } from 'drizzle-orm';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildApp, type BuiltApp } from '../src/app';
+import type { Db } from '../src/db/open';
+import * as t from '../src/db/schema';
+import { ORIGIN, household, sessionCookie, standalone, withM4 } from './helpers';
+
+let built: BuiltApp | undefined;
+afterEach(async () => { await built?.app.close(); built = undefined; });
+
+const BEFORE = '2026-11-01T10:00:00.000Z';
+type Who = 'alex' | 'sam' | 'robin';
+
+async function app(o: { currency?: string | null } = {}) {
+  const db: Db = withM4(household());
+  if (o.currency !== null) db.insert(t.setting).values({ key: 'currency', value: o.currency ?? 'CHF' }).run();
+  built = await buildApp(standalone(), db);
+  const cookies = Object.fromEntries(['alex', 'sam', 'robin'].map((p) => [p, sessionCookie(db, `p_${p}`)]));
+  const send = (who: Who, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: object) =>
+    built!.app.inject({ method, url, ...(payload ? { payload } : {}), headers: { cookie: cookies[who]!, origin: ORIGIN } });
+  const row = (id: string) => db.select({ priceMinor: t.wish.priceMinor, priceCurrency: t.wish.priceCurrency }).from(t.wish).where(eq(t.wish.id, id)).get();
+  return { db, send, row };
+}
+
+describe('a wish\'s price in its own currency', () => {
+  it('is kept in the currency it is typed in, and answered with it, in a household that uses another', async () => {
+    const { send, row } = await app();
+    const r = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A shawl', celebrationId: null, priceMinor: 129900, priceCurrency: 'INR' });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json()).toMatchObject({ priceMinor: 129900, priceCurrency: 'INR' });
+    expect(row(r.json().id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
+    // whoever reads it reads rupees: a giver as its person does
+    expect((await send('robin', 'GET', `/api/people/p_sam`)).json().wishes.find((w: { id: string }) => w.id === r.json().id)).toMatchObject({ priceMinor: 129900, priceCurrency: 'INR' });
+    // and the household's currency changing later changes nothing of it
+    await send('alex', 'PATCH', '/api/household', { currency: 'EUR' });
+    expect(row(r.json().id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
+  });
+
+  it('is in the household\'s currency when none is said; with no price there is no currency, whatever is sent', async () => {
+    const { send } = await app();
+    const plain = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A lamp', celebrationId: null, priceMinor: 4500 });
+    expect(plain.json()).toMatchObject({ priceMinor: 4500, priceCurrency: 'CHF' });
+    const none = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A hug', celebrationId: null, priceMinor: null, priceCurrency: 'JPY' });
+    expect(none.json()).toMatchObject({ priceMinor: null, priceCurrency: null });
+    const nulls = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A pen', celebrationId: null, priceMinor: 1200, priceCurrency: null });
+    expect(nulls.json()).toMatchObject({ priceMinor: 1200, priceCurrency: 'CHF' });
+  });
+
+  it('refuses a code the server does not know, and says which field', async () => {
+    const { send } = await app();
+    for (const priceCurrency of ['XYZ', 'chf', 'EURO', 'Rs', 5, true]) {
+      const r = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A shawl', celebrationId: null, priceMinor: 1000, priceCurrency });
+      expect([r.statusCode, r.json().code, r.json().params?.field], String(priceCurrency)).toEqual([400, 'field_currency_or_null', 'priceCurrency']);
+    }
+  });
+
+  it('needs a household currency only when the writer says none', async () => {
+    const { send } = await app({ currency: null });
+    const said = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A kite', celebrationId: null, priceMinor: 2000, priceCurrency: 'EUR' });
+    expect(said.json()).toMatchObject({ priceMinor: 2000, priceCurrency: 'EUR' });
+    const unsaid = await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A kite', celebrationId: null, priceMinor: 2000 });
+    expect([unsaid.statusCode, unsaid.json().code]).toEqual([409, 'no_currency_yet']);
+    // the same figure again, as a form sends it, keeps its euros without a household currency
+    const again = await send('sam', 'PATCH', `/api/wishes/${said.json().id}`, { note: 'Blue', priceMinor: 2000 });
+    expect(again.json()).toMatchObject({ priceMinor: 2000, priceCurrency: 'EUR' });
+  });
+
+  it('is relabelled by a change that says another currency, with or without the figure, and kept by one that says none', async () => {
+    const { send, row } = await app();
+    const id = (await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A shawl', celebrationId: null, priceMinor: 129900 })).json().id as string;
+    expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'CHF' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 129900, priceCurrency: 'INR' });
+    expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { note: 'Silk', priceMinor: 129900 });
+    expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'INR' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'PKR' });
+    expect(row(id)).toEqual({ priceMinor: 129900, priceCurrency: 'PKR' });
+    // a new figure without a currency is typed in the household's, as the form shows it
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: 9900 });
+    expect(row(id)).toEqual({ priceMinor: 9900, priceCurrency: 'CHF' });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceMinor: null, priceCurrency: 'EUR' });
+    expect(row(id)).toEqual({ priceMinor: null, priceCurrency: null });
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'EUR' });
+    expect(row(id)).toEqual({ priceMinor: null, priceCurrency: null });
+  });
+
+  it('may be said when a wish answers a question', async () => {
+    const { send } = await app();
+    const r = await send('alex', 'POST', '/api/questions/q_wish/wish', { name: 'A reading lamp', celebrationId: null, priceMinor: 4900, priceCurrency: 'GBP' });
+    expect(r.statusCode, r.body).toBeLessThan(300);
+    expect(r.json()).toMatchObject({ priceMinor: 4900, priceCurrency: 'GBP' });
+  });
+
+  it('a group gift starts in its wish\'s currency and says it, for good', async () => {
+    const { send } = await app();
+    const id = (await send('sam', 'POST', '/api/wishes', { personId: 'p_sam', name: 'A sitar', celebrationId: null, priceMinor: 2500000, priceCurrency: 'INR' })).json().id as string;
+    const g = await send('robin', 'POST', `/api/wishes/${id}/group`, { targetMinor: 2500000, myShareMinor: 500000 });
+    expect(g.statusCode, g.body).toBeLessThan(300);
+    expect(g.json().gift.group).toMatchObject({ targetMinor: 2500000, currency: 'INR', myShareMinor: 500000 });
+    // its wish relabelled afterwards leaves the gift's currency as it was
+    await send('sam', 'PATCH', `/api/wishes/${id}`, { priceCurrency: 'PKR' });
+    expect((await send('robin', 'GET', '/api/people/p_sam')).json().wishes.find((w: { id: string }) => w.id === id).gift.group.currency).toBe('INR');
+  });
+});
+
+describe('"Prices that look like another currency" (admins, once)', () => {
+  /** Prices written before this slice (BEFORE, ahead of `prices_own_from`) and one after; only the big early ones list. */
+  function seed(db: Db) {
+    const wish = (id: string, personId: string, priceMinor: number | null, priceCurrency: string | null, createdAt = BEFORE) =>
+      db.insert(t.wish).values({ id, personId, name: id, priceMinor, priceCurrency, state: 'listed', position: 20, addedBy: personId, createdAt, updatedAt: createdAt }).run();
+    wish('w_odd_shawl', 'p_sam', 129900_00, 'CHF'); // ₹1,29,900 saved as 129,900 francs
+    wish('w_odd_yen', 'p_robin', 4500000, 'CHF'); // ¥45,000 saved as 45,000 francs
+    wish('w_fine_bike', 'p_robin', 180000, 'CHF'); // 1,800 francs: under the 2,000 a typist is asked about
+    wish('w_fine_rupees', 'p_sam', 1500000, 'INR'); // ₹15,000: under ₹200,000
+    wish('w_no_price', 'p_sam', null, null);
+    wish('w_after', 'p_sam', 999900, 'CHF', '2999-01-01T00:00:00.000Z'); // typed after this slice, with its currency shown
+  }
+
+  it('lists the early prices that look like another currency, the earliest first, to admins only', async () => {
+    const { db, send } = await app();
+    seed(db);
+    const list = await send('alex', 'GET', '/api/household/odd-prices');
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json()).toEqual({
+      open: true, total: 2,
+      prices: [
+        { wishId: 'w_odd_shawl', name: 'w_odd_shawl', person: { id: 'p_sam', name: 'Sam' }, priceMinor: 12990000, priceCurrency: 'CHF' },
+        { wishId: 'w_odd_yen', name: 'w_odd_yen', person: { id: 'p_robin', name: 'Robin' }, priceMinor: 4500000, priceCurrency: 'CHF' },
+      ],
+    });
+    expect((await send('alex', 'GET', '/api/household')).json().oddPrices).toBe(2);
+    for (const who of ['sam', 'robin'] as const) {
+      expect((await send(who, 'GET', '/api/household/odd-prices')).statusCode).toBe(403);
+      expect((await send(who, 'PUT', '/api/household/odd-prices/w_odd_shawl', { currency: 'INR' })).statusCode).toBe(403);
+      expect((await send(who, 'DELETE', '/api/household/odd-prices')).statusCode).toBe(403);
+      expect((await send(who, 'GET', '/api/household')).json().oddPrices).toBeNull();
+    }
+  });
+
+  it('an admin relabels one: its currency, never its figure, audited, and it leaves the list', async () => {
+    const { db, send, row } = await app();
+    seed(db);
+    const r = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_shawl', { currency: 'INR' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ open: true, total: 1, prices: [{ wishId: 'w_odd_yen' }] });
+    expect(row('w_odd_shawl')).toEqual({ priceMinor: 12990000, priceCurrency: 'INR' });
+    expect(db.select().from(t.audit).where(eq(t.audit.action, 'price_relabelled')).all()).toMatchObject([{ actorId: 'p_alex', subjectId: 'w_odd_shawl' }]);
+    // relabelled to a currency it still looks big in, it stays off: an admin looked at it
+    await send('alex', 'PUT', '/api/household/odd-prices/w_odd_yen', { currency: 'EUR' });
+    expect((await send('alex', 'GET', '/api/household/odd-prices')).json()).toEqual({ open: true, total: 0, prices: [] });
+    // and a price not on the list is not relabelled from it, whether it exists or not
+    for (const id of ['w_odd_yen', 'w_fine_bike', 'w_after', 'w_nope']) expect((await send('alex', 'PUT', `/api/household/odd-prices/${id}`, { currency: 'INR' })).statusCode, id).toBe(404);
+    expect(row('w_fine_bike')).toEqual({ priceMinor: 180000, priceCurrency: 'CHF' });
+    for (const currency of ['XYZ', 'inr', null, undefined]) {
+      const bad = await send('alex', 'PUT', '/api/household/odd-prices/w_odd_shawl', currency === undefined ? {} : { currency });
+      expect([bad.statusCode, bad.json().code], String(currency)).toEqual([400, 'field_currency']);
+    }
+  });
+
+  it('"the rest are right" ends the list for every admin, for good', async () => {
+    const { db, send, row } = await app();
+    seed(db);
+    const done = await send('alex', 'DELETE', '/api/household/odd-prices');
+    expect(done.json()).toEqual({ open: false, total: 0, prices: [] });
+    expect((await send('alex', 'GET', '/api/household')).json().oddPrices).toBeNull();
+    expect(row('w_odd_shawl')).toEqual({ priceMinor: 12990000, priceCurrency: 'CHF' });
+    expect((await send('alex', 'PUT', '/api/household/odd-prices/w_odd_shawl', { currency: 'INR' })).statusCode).toBe(404);
+    expect(db.select().from(t.audit).where(eq(t.audit.action, 'odd_prices_checked')).all()).toHaveLength(1);
+    // said twice, nothing more happens
+    await send('alex', 'DELETE', '/api/household/odd-prices');
+    expect(db.select().from(t.audit).where(eq(t.audit.action, 'odd_prices_checked')).all()).toHaveLength(1);
+  });
+
+  it('is empty where nothing looks odd (a database begun with this slice too: its prices are all typed after it)', async () => {
+    const { send } = await app();
+    expect((await send('alex', 'GET', '/api/household/odd-prices')).json()).toEqual({ open: true, total: 0, prices: [] });
+    expect((await send('alex', 'GET', '/api/household')).json().oddPrices).toBe(0);
+  });
+});

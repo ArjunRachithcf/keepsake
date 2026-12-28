@@ -19,6 +19,7 @@ import { toast } from '../toast';
 import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
+import { OddPrices } from '../odd-prices';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -210,6 +211,8 @@ export function HouseholdPage() {
             </li>
           </ul>
         </Sec>
+
+        {household.oddPrices ? <OddPrices /> : null}
 
         <Sec title={t('household.clock')} sub={t('household.clockSub', { time: batchClock() })}>
           <ul className="group glass">

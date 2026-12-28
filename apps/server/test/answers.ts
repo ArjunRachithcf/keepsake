@@ -156,6 +156,16 @@ const COUSINS = [{ name: 'Cousins\' exchange', day: '2026-12-20' }, { name: 'Chr
 const SOON: Record<string, { name: string; day: string }[]> = { p_alex: COUSINS, p_sam: COUSINS, p_robin: COUSINS, p_mia: [COUSINS[1]!], p_leo: [COUSINS[1]!], p_gone: [] };
 /** The amounts Alex sees in `seeded` (slice 1.4's `Household.amounts`): six wish prices, two group gifts, one budget. */
 const ALEX_AMOUNTS = 9;
+/** The prices Alex's "Prices that look like another currency" lists in `seeded` (slice 3.1): Robin's scarf. */
+const ALEX_ODD_PRICES = 1;
+/** Puts `key` in `o` right after `before`, keeping the order of the keys after it (an answer's JSON is compared as text). */
+function after(o: Record<string, unknown>, before: string, key: string, value: unknown): void {
+  const rest = Object.keys(o).slice(Object.keys(o).indexOf(before) + 1);
+  const moved = rest.map((k) => [k, o[k]] as const);
+  for (const k of rest) delete o[k];
+  o[key] = value;
+  for (const [k, x] of moved) o[k] = x;
+}
 /** The days Sam's guest may give on, as of 10 December 2026 (slice 1.10's `GuestPage.occasions`). */
 const SAM_OCCASIONS = [
   { id: 'c_cousins', name: 'Cousins\' exchange', date: '2026-12-20', birthday: false },
@@ -218,6 +228,12 @@ export function sinceSnapshot(snapshot: string): string {
       }];
       o.parcels = [];
     }
+    // Slice 3.1: a wish names its price's currency (after `priceMinor`) and a group gift its own (after `targetMinor`),
+    // francs everywhere in `seeded`; the household's answer says, after `amounts`, how many prices "Prices that look
+    // like another currency" lists: for Alex, its one admin, Robin's scarf of 999,999.99 francs; null for everyone else.
+    if ('priceMinor' in o && 'mostWanted' in o && !('priceCurrency' in o)) after(o, 'priceMinor', 'priceCurrency', o.priceMinor === null ? null : 'CHF');
+    if ('targetMinor' in o && 'enough' in o && !('currency' in o)) after(o, 'targetMinor', 'currency', 'CHF');
+    if ('addFromLink' in o && 'amounts' in o && !('oddPrices' in o)) after(o, 'amounts', 'oddPrices', (o.me as { role?: string } | undefined)?.role === 'admin' ? ALEX_ODD_PRICES : null);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

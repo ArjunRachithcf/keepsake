@@ -30,6 +30,24 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.view(r).household();
   });
 
+  // "Prices that look like another currency" (slice 3.1, ADR 0016): the admins' one-time list of prices saved before
+  // prices kept their own currency, a relabel of one (its currency only, never its figure), and "the rest are right".
+  api.get('/household/odd-prices', (r) => data.view(r).oddPrices());
+
+  api.put('/household/odd-prices/:wishId', (r) => {
+    admin(r);
+    const b = object(r.body, ['currency']);
+    if (!isCurrency(b.currency)) throw Refused.field('currency', 'currency');
+    data.oddPrices.relabel(r, r.params.wishId, b.currency);
+    return data.view(r).oddPrices();
+  });
+
+  api.delete('/household/odd-prices', (r) => {
+    admin(r);
+    data.oddPrices.done(r);
+    return data.view(r).oddPrices();
+  });
+
   api.post('/people', (r, res) => {
     admin(r);
     standalone();

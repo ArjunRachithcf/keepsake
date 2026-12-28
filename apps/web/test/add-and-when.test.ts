@@ -103,30 +103,37 @@ describe('adding from a link', () => {
     // on to the next step before the shop has answered; the answer still fills what nobody touched
     act(() => button(/^Next/).click());
     type(field(/^What it is/), 'The blue tableware');
-    await act(async () => { page({ status: 200, body: { link: LINK, name: 'Cordoama Azur', priceMinor: 12900, pagePrice: { currency: 'CHF', amountMinor: 12900 } } }); await Promise.resolve(); });
+    await act(async () => { page({ status: 200, body: { link: LINK, name: 'Cordoama Azur', priceMinor: 12900, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 12900 } } }); await Promise.resolve(); });
     await wait(10);
     expect(field(/^What it is/).value).toBe('The blue tableware');
-    expect(field(/^CHF/).value).toBe('129');
+    expect(field(/^Price, if you know it/).value).toBe('129');
+    expect(document.querySelector('.ks-cur')!.textContent).toBe('CHF');
     act(() => button(/^Add to Christmas/).click());
     await wait(10);
-    expect(calls.at(-1)).toEqual({ method: 'POST', url: '/api/wishes', body: { name: 'The blue tableware', link: LINK, quantity: 1, note: null, mostWanted: false, celebrationId: 'c_xmas', priceMinor: 12900, personId: 'p_alex' } });
+    expect(calls.at(-1)).toEqual({ method: 'POST', url: '/api/wishes', body: { name: 'The blue tableware', link: LINK, quantity: 1, note: null, mostWanted: false, celebrationId: 'c_xmas', priceMinor: 12900, priceCurrency: 'CHF', personId: 'p_alex' } });
   });
 
-  it('never stops at a shop that does not answer, and says a price in another currency without filling it in', async () => {
+  it('never stops at a shop that does not answer, and fills in a price in another currency in that currency (slice 3.1)', async () => {
     answer = async (url) => (url.endsWith('/link-preview') ? { status: 502, body: { error: 'the page could not be read' } } : { status: 201 });
     show(); await wait(20);
     type(field(/Paste a link/), 'https://shop.example/p/12345678');
     await wait(400);
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(button(/^Next/).disabled).toBe(false);
-    answer = async () => ({ status: 200, body: { link: LINK, name: 'A set', priceMinor: null, pagePrice: { currency: 'EUR', amountMinor: 9900 } } });
+    answer = async (url) => (url.endsWith('/link-preview') ? { status: 200, body: { link: LINK, name: 'A set', priceMinor: 9900, priceCurrency: 'EUR', pagePrice: { currency: 'EUR', amountMinor: 9900 } } } : { status: 201 });
     type(field(/Paste a link/), LINK);
     await wait(400);
+    // a round price without its ".00" (slice 1.1), in the page's euros, never converted
+    expect(document.body.textContent).toMatch(/(€|EUR.?)99/);
     act(() => button(/^Next/).click());
-    // a round price without its ".00" (slice 1.1)
-    expect(document.body.textContent).toMatch(/(€|EUR.?)99 at /);
-    expect(field(/^Price, if you know it/).value).toBe('');
-    expect(field(/^Price, if you know it/).placeholder).toBe('Price in CHF');
+    expect(field(/^Price, if you know it/).value).toBe('99');
+    expect(document.querySelector('.ks-cur')!.textContent).toBe('EUR');
+    // changing the figure keeps the page's currency
+    type(field(/^Price, if you know it/), '95');
+    expect(document.querySelector('.ks-cur')!.textContent).toBe('EUR');
+    act(() => button(/^Add to Christmas/).click());
+    await wait(10);
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/wishes', body: { link: LINK, priceMinor: 9500, priceCurrency: 'EUR' } });
   });
 
   it('takes a wish in plain words too, and asks no shop', async () => {

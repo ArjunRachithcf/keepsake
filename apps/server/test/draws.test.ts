@@ -570,7 +570,11 @@ describe('the database alone says nothing about who drew whom', () => {
   it('two households with different pairs differ only in the sealed bytes', async () => {
     const [a, b] = twins('nobody');
     const one = dump(await drawn(a)), two = dump(await drawn(b));
-    const blank = (d: ReturnType<typeof dump>) => ({ ...d, draw_assignment: d.draw_assignment!.map((r) => ({ ...r, sealed: '…' })), session: [] });
+    // the moment migration 0021 ran (slice 3.1) is each database's own
+    const blank = (d: ReturnType<typeof dump>) => ({
+      ...d, draw_assignment: d.draw_assignment!.map((r) => ({ ...r, sealed: '…' })), session: [],
+      setting: d.setting!.map((r) => (r.key === 'prices_own_from' ? { ...r, value: '…' } : r)),
+    });
     expect(blank(two)).toEqual(blank(one));
     expect(two.draw_assignment).not.toEqual(one.draw_assignment);
   });

@@ -20,6 +20,8 @@ export type Circle = S['Circle'];
 export type CircleKind = S['CircleKind'];
 export type Circles = S['Circles'];
 export type Parcel = S['Parcel'];
+export type OddPrices = S['OddPrices'];
+export type OddPriceRelabel = S['OddPriceRelabel'];
 export type Passkey = S['Passkey'];
 export type Passkeys = S['Passkeys'];
 export type PasskeyReset = S['PasskeyReset'];
@@ -92,6 +94,19 @@ export const ZONE_RENAMES: Readonly<Record<string, string>> = {
   'America/Mendoza': 'America/Argentina/Mendoza', 'America/Indianapolis': 'America/Indiana/Indianapolis',
   'America/Louisville': 'America/Kentucky/Louisville',
 };
+/**
+ * How many of a currency's units a typed price may reach before its typist is asked whether it is right (slice 1.1),
+ * and before a price saved before prices kept their own currency is listed for the admins (slice 3.1, ADR 0016): 2,000,
+ * or where 2,000 units buy little (¥2,000, ₹2,000) a rounded amount worth about as much, until rates arrive.
+ */
+export const ASKED_OVER: Readonly<Record<string, number>> = {
+  JPY: 300_000, KRW: 3_000_000, INR: 200_000, CNY: 15_000, HKD: 20_000, TWD: 70_000, THB: 80_000, PHP: 130_000,
+  IDR: 40_000_000, VND: 60_000_000, SEK: 25_000, NOK: 25_000, DKK: 15_000, ISK: 300_000, PLN: 10_000, CZK: 50_000,
+  HUF: 800_000, MXN: 40_000, BRL: 12_000, ZAR: 40_000, CLP: 2_000_000, COP: 9_000_000,
+};
+/** The units of `currency` (an ISO 4217 code) a price may reach before it is asked about: `ASKED_OVER`, else 2,000. */
+export const askedOver = (currency: string): number => ASKED_OVER[currency] ?? 2000;
+
 /** A zone under its current IANA name ("Europe/Kiev" is "Europe/Kyiv"; a current name stays). */
 export const currentZone = (zone: string): string => ZONE_RENAMES[zone] ?? zone;
 

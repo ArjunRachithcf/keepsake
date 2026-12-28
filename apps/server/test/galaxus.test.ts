@@ -53,7 +53,7 @@ describe('a pasted link', () => {
 
   it('is asked of the search, in the session it gave, never of the page', async () => {
     const { calls, done } = run(ANY);
-    expect(await done).toEqual({ link: LINK, name: 'LEGO Technic Crane', priceMinor: 5890, pagePrice: { currency: 'CHF', amountMinor: 5890 } });
+    expect(await done).toEqual({ link: LINK, name: 'LEGO Technic Crane', priceMinor: 5890, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 5890 } });
     expect(calls.map((c) => [c.url, c.rules, c.want, c.session, c.body?.method])).toEqual([
       ['https://mcp.galaxus.ch/', 'galaxus', 'json', undefined, 'initialize'], ['https://mcp.galaxus.ch/', 'galaxus', 'json', 's-1', 'tools/call']]);
     expect(calls[1]!.body!.params.arguments).toMatchObject({ query: 'lego technic crane 973 parts', language: 'en' });

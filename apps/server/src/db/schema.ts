@@ -378,6 +378,8 @@ export const AUDIT_ACTIONS = [
   'managers_changed',
   // Circles decide who sees whom (ADR 0018, slice 4.1a): every change to one, and to who is in it, is kept.
   'circle_created', 'circle_changed', 'circle_removed', 'circle_members_set',
+  // An admin relabelled a price from "Prices that look like another currency", or said the rest are right (slice 3.1).
+  'price_relabelled', 'odd_prices_checked',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

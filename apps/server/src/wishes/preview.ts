@@ -12,9 +12,17 @@ import { EgressError, allowed, type Rules } from '../net/egress';
 import { askGalaxus, galaxusLink } from './galaxus';
 import { ANY_SHOP, type Config } from '../config';
 import { Refused } from '../errors';
-import { MONEY_MAX, minorDigits } from '../money/currencies';
+import { MONEY_MAX, isCurrency, minorDigits } from '../money/currencies';
 
-export interface Preview { link: string; name: string | null; priceMinor: number | null; pagePrice: { currency: string; amountMinor: number } | null;
+export interface Preview {
+  link: string; name: string | null;
+  /**
+   * The price proposed, in `priceCurrency` (ADR 0016, slice 3.1): the page's own, in its currency, or the price of the
+   * shop's page for where the household pays, in the household's currency, when it has one (`previewLink`).
+   */
+  priceMinor: number | null; priceCurrency: string | null;
+  /** The price as the page itself states it, in its currency. */
+  pagePrice: { currency: string; amountMinor: number } | null;
   /** The address of the shop's picture of it; it never leaves the server (pictures.ts gives a ticket for it). */
   picture?: string;
 }
@@ -324,16 +332,17 @@ const writtenCurrency = (amount: string): string | null => {
   return amount.includes('\u20ac') ? 'EUR' : amount.includes('\u00a3') ? 'GBP' : amount.includes('\u20b9') ? 'INR' : null;
 };
 
-/** The page's proposal: its name (cleaned, at most 120 characters) and price (in the household's currency only). */
-export function proposal(link: string, f: Found, householdCurrency: string | null): Preview {
+/** The page's proposal: its name (cleaned, at most 120 characters) and its price in its own currency (ADR 0016). */
+export function proposal(link: string, f: Found): Preview {
   const name = f.name ? plain(f.name).slice(0, NAME_MAX).trim() || null : null;
   // A price that names its own currency ("CHF 25.–", "25 €") needs no second word for it; "$" is many countries'.
   const written = f.amount ? writtenCurrency(plain(f.amount)) : null;
   const currency = f.currency ? plain(f.currency).toUpperCase() : written;
   // an amount that writes another currency than the page says ("₹1,299" beside CHF) is no price either can be sure of
-  const amountMinor = f.amount && currency && /^[A-Z]{3}$/.test(currency) && (!written || written === currency) ? minorUnits(plain(f.amount), currency) : null;
+  // and a code no runtime knows ("XYZ") is no currency a price can be kept in
+  const amountMinor = f.amount && currency && isCurrency(currency) && (!written || written === currency) ? minorUnits(plain(f.amount), currency) : null;
   const pagePrice = amountMinor !== null && currency ? { currency, amountMinor } : null;
-  return { link, name, priceMinor: pagePrice && pagePrice.currency === householdCurrency ? pagePrice.amountMinor : null, pagePrice, picture: pictureUrl(f.picture, link) };
+  return { link, name, priceMinor: pagePrice?.amountMinor ?? null, priceCurrency: pagePrice?.currency ?? null, pagePrice, picture: pictureUrl(f.picture, link) };
 }
 
 /** Where a currency is paid with, as shops name countries in their pages' other versions (hreflang "de-CH"). */
@@ -390,7 +399,7 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
     if (g && allowed(new URL(link), rules) && allowed(new URL('https://mcp.galaxus.ch/'), rules)) {
       const p = await askGalaxus(egress, g);
       if (!p) throw new EgressError('network', 'the shop\'s search does not have it');
-      return proposal(link, p, householdCurrency);
+      return proposal(link, p);
     }
     body = (await egress.request(link, rules, 'html')).body;
   } catch (e) {
@@ -400,13 +409,14 @@ export async function previewLink(egress: Egress, rules: Rules | null, link: str
     throw new Refused(409, 'preview_unreadable');
   }
   const html = textOf(body);
-  const p = proposal(link, readPage(html, link), householdCurrency);
-  // A shop that answered in another money, and has a page for where this household pays: its price there. One page more
-  // at most; when it cannot be read or says nothing better, the first answer stands.
-  const local = householdCurrency && p.pagePrice && p.priceMinor === null ? pageFor(html, link, householdCurrency) : null;
+  const p = proposal(link, readPage(html, link));
+  // A shop that answered in another money, and has a page for where this household pays: its price there, which the
+  // shop set itself, wins (Keepsake never converts). One page more at most; when it cannot be read or has no price in
+  // the household's currency, the first answer stands, in the page's own currency (ADR 0016).
+  const local = householdCurrency && p.pagePrice && p.priceCurrency !== householdCurrency ? pageFor(html, link, householdCurrency) : null;
   if (!local) return p;
   try {
-    const there = proposal(link, readPage(textOf((await egress.request(local, rules, 'html')).body), local), householdCurrency);
-    return there.priceMinor === null ? p : { ...there, name: p.name ?? there.name, picture: p.picture ?? there.picture };
+    const there = proposal(link, readPage(textOf((await egress.request(local, rules, 'html')).body), local));
+    return there.priceCurrency !== householdCurrency ? p : { ...there, name: p.name ?? there.name, picture: p.picture ?? there.picture };
   } catch { return p; }
 }

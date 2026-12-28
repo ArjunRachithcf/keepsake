@@ -15,6 +15,7 @@ import { setLocale } from '../src/i18n';
 import { nameInLink } from '../src/shop-link';
 import { ConfirmHost, Sheet } from '../src/ui';
 import { WishForm } from '../src/wish-form';
+import { WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 /** Intl writes some spaces as no-break ones: compared as plain spaces. */
@@ -175,14 +176,18 @@ describe('the price field', () => {
   const posted = () => calls.filter((c) => c.method === 'POST');
   const alert = () => document.querySelector('[role="alert"]')?.textContent ?? '';
 
-  it('is labelled where anyone can see it, and says the currency before anything is typed', async () => {
+  const chip = () => document.querySelector<HTMLButtonElement>('.ks-cur')!;
+  it('is labelled where anyone can see it, and says the currency before anything is typed, on a chip that changes it', async () => {
     await open();
     const label = document.querySelector<HTMLLabelElement>(`label[for="${input().id}"]`)!;
     expect(label.className).not.toContain('sr-only');
     expect(label.textContent).toBe('Price, if you know it');
     expect(input().placeholder).toBe('Price in CHF');
+    expect(chip().textContent).toBe('CHF');
+    expect(chip().getAttribute('aria-label')).toMatch(/^Price in Swiss [Ff]ranc\. Change the currency$/);
+    expect(chip().getAttribute('aria-expanded')).toBe('false');
     type(input(), '129');
-    expect([...document.querySelectorAll(`label[for="${input().id}"]`)].map((l) => l.textContent)).toEqual(['Price, if you know it', 'CHF']);
+    expect([...document.querySelectorAll(`label[for="${input().id}"]`)].map((l) => l.textContent)).toEqual(['Price, if you know it']);
   });
 
   it('saves "50.-" as francs', async () => {
@@ -192,18 +197,104 @@ describe('the price field', () => {
     expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 5000 });
   });
 
-  it('names the currency instead of saving another one as francs', async () => {
+  it('saves "₹1,299" as rupees in a household of francs, and the price is shown as rupees (slice 3.1)', async () => {
     await open();
     type(input(), '₹1,299');
+    expect(chip().textContent).toBe('INR');
+    await save();
+    expect(alert()).toBe('');
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 129900, priceCurrency: 'INR' });
+    // as the list shows it to a giver
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } }, h('ul', null, h(WishRow, {
+      wish: { id: 'w_new', personId: 'p_bo', name: 'A shawl', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 129900, priceCurrency: 'INR', state: 'listed', canEdit: false, canApprove: false, addedBy: null, picture: null,
+        gift: { claimed: 0, left: 1, given: false, claims: [], group: null, mine: null } } as unknown as Wish,
+      celebrations: [], onChanged: () => undefined,
+    })))));
+    expect(page()).toContain('₹1,299');
+    expect(page()).not.toContain('CHF');
+  });
+
+  it('takes the currency a code or a sign names, "45 €", "usd 20", "20 kr" in a household of krona', async () => {
+    for (const [typed, minor, code, hh] of [['45 €', 4500, 'EUR', household], ['usd 20', 2000, 'USD', household], ['20 kr', 2000, 'SEK', { ...household, currency: 'SEK' }], ['¥1500', 1500, 'JPY', { ...household, currency: 'JPY' }]] as const) {
+      calls = [];
+      await open(null, { hh: hh as Household });
+      type(input(), typed);
+      expect(chip().textContent, typed).toBe(code);
+      await save();
+      expect(posted().at(-1)?.body, typed).toMatchObject({ priceMinor: minor, priceCurrency: code });
+      act(() => root.render(h('div')));
+    }
+  });
+
+  it('asks which dollars "$" are, unless the household or the typist has one, and the answer replaces the sign', async () => {
+    await open();
+    type(input(), '$20');
+    expect(page()).toContain('Which currency is “$”?');
+    expect(chip().textContent).toBe('Currency');
     await save();
     expect(posted()).toEqual([]);
-    expect(alert()).toContain('Prices here are in CHF. Type the price in CHF, or leave it empty and write “₹1,299” in the note.');
-    expect(input().value).toBe('₹1,299');
-    // the price says its own currency: the household's code is not put before it as well
-    expect([...document.querySelectorAll(`label[for="${input().id}"]`)].map((l) => l.textContent)).toEqual(['Price, if you know it']);
-    // and the message goes once the price changes
-    type(input(), '24');
-    expect(alert()).toBe('');
+    expect(alert()).toBe('Say which currency “$” is first.');
+    act(() => button(/^CAD$/).click());
+    expect(input().value).toBe('20');
+    expect(chip().textContent).toBe('CAD');
+    expect(page()).not.toContain('Which currency');
+    await save();
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 2000, priceCurrency: 'CAD' });
+    act(() => root.render(h('div')));
+    // the typist reads prices in US dollars: their "$" is theirs, asked nothing
+    calls = [];
+    await open(null, { hh: { ...household, me: { ...me, currency: 'USD' } } as unknown as Household });
+    type(input(), '$20');
+    expect(page()).not.toContain('Which currency');
+    await save();
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 2000, priceCurrency: 'USD' });
+    act(() => root.render(h('div')));
+    // a household in Australian dollars: its own
+    calls = [];
+    await open(null, { hh: { ...household, currency: 'AUD' } as Household });
+    type(input(), '$20');
+    await save();
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 2000, priceCurrency: 'AUD' });
+  });
+
+  it('opens a list of currencies from the chip, searched by name, the likely ones first', async () => {
+    await open(null, { hh: { ...household, me: { ...me, currency: 'INR' } } as unknown as Household });
+    act(() => chip().click());
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    const items = () => [...document.querySelectorAll('.ks-curs-list button')].map((b) => b.textContent);
+    expect(items().slice(0, 2)).toEqual([expect.stringContaining('(CHF)'), expect.stringContaining('(INR)')]);
+    expect(document.activeElement).toBe(document.querySelector('.ks-curs-search'));
+    type(document.querySelector<HTMLInputElement>('.ks-curs-search')!, 'yen');
+    expect(items()).toEqual([expect.stringMatching(/Japanese [Yy]en \(JPY\)/)]);
+    // a word's start, not anywhere in it: "ru" is the rupee and the rouble, not Aruba's florin
+    type(document.querySelector<HTMLInputElement>('.ks-curs-search')!, 'ru');
+    expect(items().some((x) => /\(INR\)/.test(x ?? ''))).toBe(true);
+    expect(items().some((x) => /\(AWG\)/.test(x ?? ''))).toBe(false);
+    type(document.querySelector<HTMLInputElement>('.ks-curs-search')!, 'zzzz');
+    expect(page()).toContain('No currency called “zzzz”.');
+    type(document.querySelector<HTMLInputElement>('.ks-curs-search')!, 'jpy');
+    act(() => (document.querySelector('.ks-curs-list button') as HTMLButtonElement).click());
+    expect(document.querySelector('.ks-curs')).toBeNull();
+    expect(chip().textContent).toBe('JPY');
+    expect(input().placeholder).toBe('Price in JPY');
+    type(input(), '1500');
+    await save();
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 1500, priceCurrency: 'JPY' });
+  });
+
+  it('a price in another currency is asked about against that currency, never the draw\'s budget in francs', async () => {
+    budget = 5000;
+    await open('c_santa');
+    type(input(), '₹1,50,000');
+    await save();
+    expect(calls.some((c) => c.url.endsWith('/draw'))).toBe(false);
+    expect(posted().at(-1)?.body).toMatchObject({ priceMinor: 15000000, priceCurrency: 'INR' });
+    act(() => root.render(h('div')));
+    calls = [];
+    await open();
+    type(input(), '₹3,00,000');
+    await save();
+    expect(page()).toContain('Is it the price in INR?');
   });
 
   it('asks before a price over 2,000 francs, and keeps it for changing when told to', async () => {
@@ -258,7 +349,7 @@ describe('the price field', () => {
 
   it('does not ask about a shop\'s own price in the household currency', async () => {
     const link = 'https://shop.example/p/a-laptop-12345678';
-    preview = { link, name: 'A laptop', priceMinor: 249900, pagePrice: { currency: 'CHF', amountMinor: 249900 } };
+    preview = { link, name: 'A laptop', priceMinor: 249900, priceCurrency: 'CHF', pagePrice: { currency: 'CHF', amountMinor: 249900 } };
     await open(null, { hh: { ...household, addFromLink: true } as Household, said: link });
     expect(input().value).toBe('2499');
     await save();
@@ -267,7 +358,7 @@ describe('the price field', () => {
   });
 
   it('does not ask again about a price that was not changed', async () => {
-    const wish = { id: 'w_bike', personId: 'p_anne', name: 'A bike', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 300000, state: 'listed' } as unknown as Wish;
+    const wish = { id: 'w_bike', personId: 'p_anne', name: 'A bike', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: null, priceMinor: 300000, priceCurrency: 'CHF', state: 'listed' } as unknown as Wish;
     render(h(WishForm, { personId: 'p_anne', wish, celebrations: [santa], onDone: () => undefined }));
     await wait(20);
     type(document.querySelector<HTMLTextAreaElement>('textarea.is-name')!, 'A red bike');

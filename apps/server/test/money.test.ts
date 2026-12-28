@@ -1,7 +1,7 @@
 // Money (slice 0.3b, ADR 0016): every new price, group gift target and draw budget is stamped with the household's
 // currency when it is written, and keeps it when the household's currency changes; an amount's minor units are the
-// currency's own (Intl); the cap is 100,000,000,000 minor units everywhere. The answers do not show a currency yet
-// (slice 3.1 does): these tests read the rows.
+// currency's own (Intl); the cap is 100,000,000,000 minor units everywhere. These tests read the rows; the answers'
+// currencies, and a price typed in another currency, are test/price-currency.test.ts's (slice 3.1).
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';

@@ -59,6 +59,23 @@ const plain = (s: string | null | undefined) => (s ?? '').replace(/[\u00a0\u202f
 const errors = () => [...document.querySelectorAll('.notice-error')].map((x) => x.textContent);
 const asking = () => [...document.querySelectorAll('.sheet')].find((x) => x.querySelector('.sheet-foot'));
 
+describe('a group gift in its wish\'s currency (slice 3.1, ADR 0016)', () => {
+  it('a wish priced in rupees in a household of francs: what it costs and your share are typed in rupees', async () => {
+    await open({ ...wish(2_500_000), priceCurrency: 'INR' } as Wish);
+    expect(field('The gift costs (INR)').value).toBe('25000');
+    type(field('Your share (INR)'), '5000');
+    await click(button('Start the group gift'));
+    expect(posts).toEqual([{ url: '/api/wishes/w_lamp/group', body: { targetMinor: 2_500_000, myShareMinor: 500_000 } }]);
+  });
+
+  it('a share is typed in the group gift\'s own currency, and your share is written in it', async () => {
+    const g = { organizer: null, targetMinor: 2_500_000, currency: 'INR', enough: false, state: 'open', givers: [], myShareMinor: 500_000, canManage: false };
+    await open({ ...wish(2_500_000), priceCurrency: 'PKR', gift: { claimed: 0, left: 0, given: false, claims: [], group: g, mine: null } } as unknown as Wish, () => undefined, 'Change my share');
+    expect(field('Your share (INR)').value).toBe('5000');
+    expect(plain(document.body.textContent)).toContain('₹5,000');
+  });
+});
+
 describe('"Share the cost with others": the gift costs, and your share', () => {
   it('CHF 159 with a share of 40: one POST starts it and chips in, and says so', async () => {
     const changed = vi.fn();

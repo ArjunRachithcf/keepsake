@@ -273,7 +273,7 @@ export function receivedTitle(thanks: Pick<Home['thanks'][number], 'wish'>[], me
 
 function Peek({ wish }: { wish: Wish }) {
   const { household } = useHousehold();
-  return <span><span>{wish.name}</span>{wish.priceMinor !== null && household.currency && <span>{shortMoney(wish.priceMinor, household.currency)}</span>}</span>;
+  return <span><span>{wish.name}</span>{wish.priceMinor !== null && (wish.priceCurrency ?? household.currency) && <span>{shortMoney(wish.priceMinor, (wish.priceCurrency ?? household.currency)!)}</span>}</span>;
 }
 
 function ReceivedRow({ x, onChanged }: { x: Home['thanks'][number]; onChanged: () => void }) {

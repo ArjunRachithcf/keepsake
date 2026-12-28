@@ -114,6 +114,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
   // circles (slice 4.1c): the one everyone is in is renamed; routes.contract.test.ts adds two more, one to remove
   editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
+  relabelOddPrice: { wishId: 'w_robin_odd' }, // routes.contract.test.ts adds it: a price saved before 3.1 that looks like rupees
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
   guestClaim: { wishId: 'w_sam_book' }, guestEditClaim: { wishId: 'w_sam_book' }, guestUnclaim: { wishId: 'w_sam_book' },
 };
@@ -123,7 +124,7 @@ const BODIES: Record<string, unknown> = {
   makeCalendarLink: { celebrations: true, birthdays: true, giftDays: false }, changeCalendarLink: { celebrations: true, birthdays: false, giftDays: true },
   addPerson: { name: 'Jordan', role: 'adult' },
   addChild: { name: 'Nora', birthday: '2021-06-04', guardian: true, managerIds: ['p_sam'] },
-  editHousehold: { currency: 'CHF' },
+  editHousehold: { currency: 'CHF' }, relabelOddPrice: { currency: 'INR' },
   editLink: { language: 'fr', currency: 'EUR' }, editGuestReading: { language: 'fr', currency: 'EUR' },
   setManagers: { managerIds: ['p_sam'] },
   setBirthday: { birthday: '2018-05-09' },

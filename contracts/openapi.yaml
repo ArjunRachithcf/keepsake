@@ -307,6 +307,61 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /household/odd-prices/{wishId}:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    put:
+      tags: [household]
+      operationId: relabelOddPrice
+      summary: Relabels one price on the list (admins); its currency changes, never its figure, and it leaves the list whatever the currency now is (audited)
+      description: >-
+        Not found for a wish that is not on the list as the admin sees it (relabelled already, or the list done).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OddPriceRelabel' }
+      responses:
+        '200':
+          description: The list as it is now
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OddPrices' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /household/odd-prices:
+    get:
+      tags: [household]
+      operationId: oddPrices
+      summary: 'Prices that look like another currency (admins; slice 3.1, ADR 0016): prices saved before prices kept their own currency, over the amount a typist is asked about, for an admin to relabel by hand'
+      description: >-
+        One list for all the admins, once: a price leaves it when an admin relabels it, and the whole list is gone for
+        good once an admin says the rest are right (DELETE). Only the wishes the admin sees; the earliest written first,
+        at most 100 at a time. Nothing is ever relabelled by itself.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OddPrices' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [household]
+      operationId: oddPricesDone
+      summary: The prices left on the list are right (admins); the list is gone for every admin, for good, and the answer is empty
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OddPrices' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /people:
     post:
       tags: [household]
@@ -2421,7 +2476,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, amounts, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName, circles, parcels]
+      required: [mode, me, people, currency, amounts, oddPrices, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName, circles, parcels]
       properties:
         circles:
           description: 'The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in; homes first'
@@ -2431,6 +2486,10 @@ components:
           description: 'Where parcels go (ADR 0018), for each home whose note the caller may read: a grown-up who shares a circle with someone of that home (its own people included); being an admin is not enough; empty for a kid. The only answer that carries a parcel note: never a notice, a push, a feed or a guest answer'
           type: array
           items: { $ref: '#/components/schemas/Parcel' }
+        oddPrices:
+          description: 'Admins only: how many prices "Prices that look like another currency" lists for them (GET /household/odd-prices, slice 3.1); null for everyone else, and for admins once the list is done'
+          type: [integer, 'null']
+          minimum: 0
         placeName:
           description: 'The name an admin typed for the household''s place (setting place_name, ADR 0017): a clock time on a device in another zone reads "19:00 for you (15:30 in {place})". null: none typed (the page names the zone''s main city)'
           type: [string, 'null']
@@ -2542,6 +2601,33 @@ components:
         place: { type: [string, 'null'] }
         note: { type: string }
         people: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'The people of that home the caller sees' }
+    OddPrices:
+      type: object
+      additionalProperties: false
+      required: [open, total, prices]
+      properties:
+        open: { type: boolean, description: 'Whether the list is still there: false for good once an admin said the rest are right. A database begun with slice 3.1 or later has an open list that stays empty' }
+        total: { type: integer, minimum: 0, description: 'How many prices are on it for this admin (`prices` holds the first 100)' }
+        prices:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [wishId, name, person, priceMinor, priceCurrency]
+            properties:
+              wishId: { $ref: '#/components/schemas/Id' }
+              name: { type: string }
+              person: { $ref: '#/components/schemas/PersonRef' }
+              priceMinor: { type: integer, minimum: 0, description: 'In minor units of `priceCurrency`, the currency it is saved in' }
+              priceCurrency: { type: string, pattern: '^[A-Z]{3}$' }
+
+    OddPriceRelabel:
+      type: object
+      additionalProperties: false
+      required: [currency]
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', description: 'The currency the price was really in: an ISO 4217 code the server knows (Intl)' }
 
     HouseholdPatch:
       description: 'The currency, the place name, or both: at least one'
@@ -2673,7 +2759,7 @@ components:
     Wish:
       type: object
       additionalProperties: false
-      required: [id, personId, celebrationId, name, link, priceMinor, quantity, note, mostWanted, picture, state, addedBy, createdAt, updatedAt, canEdit, canApprove]
+      required: [id, personId, celebrationId, name, link, priceMinor, priceCurrency, quantity, note, mostWanted, picture, state, addedBy, createdAt, updatedAt, canEdit, canApprove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         personId: { $ref: '#/components/schemas/Id' }
@@ -2682,7 +2768,8 @@ components:
           anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
         name: { type: string }
         link: { type: [string, 'null'], description: 'As typed; Keepsake never fetches it' }
-        priceMinor: { type: [integer, 'null'], description: 'In minor units of the currency it was typed in (stored with it since money_columns; until slice 3.1 sends it, the household''s for every price written since)' }
+        priceMinor: { type: [integer, 'null'], description: 'In minor units of `priceCurrency`, the currency it was typed in (ADR 0016)' }
+        priceCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency its price was typed in (ISO 4217; slice 3.1), whatever the household''s is now; null without a price' }
         quantity: { type: integer, minimum: 1 }
         note: { type: [string, 'null'] }
         mostWanted: { type: boolean }
@@ -2741,10 +2828,11 @@ components:
     GroupGift:
       type: object
       additionalProperties: false
-      required: [organizer, targetMinor, enough, state, givers, myShareMinor, canManage]
+      required: [organizer, targetMinor, currency, enough, state, givers, myShareMinor, canManage]
       properties:
         organizer: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
-        targetMinor: { type: integer, minimum: 1 }
+        targetMinor: { type: integer, minimum: 1, description: 'In minor units of `currency`, as every share is' }
+        currency: { type: string, pattern: '^[A-Z]{3}$', description: 'The group gift''s currency, its wish''s when it started (ADR 0016), for good: the target and every share are in it, and a share is typed in it (slice 3.1)' }
         enough: { type: boolean, description: 'Whether the shares together reach the target. Never the total: with two sharers it would give the other''s amount (ADR 0003)' }
         state: { $ref: '#/components/schemas/GroupState' }
         givers:
@@ -2957,12 +3045,13 @@ components:
     LinkPreview:
       type: object
       additionalProperties: false
-      required: [link, name, priceMinor, pagePrice, picture]
+      required: [link, name, priceMinor, priceCurrency, pagePrice, picture]
       properties:
         picture: { type: [string, 'null'], description: 'A ticket for the shop''s picture (POST /link-preview/picture), when the page names one' }
         link: { type: string, description: 'The link as given (what a wish keeps)' }
         name: { anyOf: [{ type: string, maxLength: 120 }, { type: 'null' }] }
-        priceMinor: { description: 'The page''s price, only when it is in the household''s currency', anyOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
+        priceMinor: { description: 'The price proposed, in `priceCurrency` (ADR 0016, slice 3.1): the shop''s price for where the household pays, in the household''s currency, when the page names that version of itself and it has one; else the page''s own price in its own currency. Never converted', anyOf: [{ type: integer, minimum: 0 }, { type: 'null' }] }
+        priceCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency of `priceMinor` (ISO 4217, one the server knows); null without a price' }
         pagePrice:
           description: 'The price as the page states it, in its currency'
           anyOf:
@@ -3038,7 +3127,8 @@ components:
         personId: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000, description: 'http(s) only, without credentials; stored, never fetched' }
-        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000, description: 'A new figure needs the household''s currency and is stored with it (ADR 0016); the same figure again keeps the currency it had' }
+        priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000, description: 'In minor units of `priceCurrency` (ADR 0016)' }
+        priceCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household''s currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent' }
         quantity: { type: integer, minimum: 1, maximum: 99, description: 'Default 1' }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
@@ -3053,6 +3143,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000 }
         priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000 }
+        priceCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household''s currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent' }
         quantity: { type: integer, minimum: 1, maximum: 99 }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
@@ -3089,6 +3180,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 120 }
         link: { type: [string, 'null'], maxLength: 2000 }
         priceMinor: { type: [integer, 'null'], minimum: 0, maximum: 100000000000 }
+        priceCurrency: { type: [string, 'null'], pattern: '^[A-Z]{3}$', description: 'The currency the price is typed in (ISO 4217, one the server knows; slice 3.1). Not given or null: a new figure is in the household''s currency (refused 409 `no_currency_yet` when it has none) and the same figure again keeps the currency it had. Given with the same figure (or alone, in a change), it relabels the price. Without a price there is no currency, whatever is sent' }
         quantity: { type: integer, minimum: 1, maximum: 99 }
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }

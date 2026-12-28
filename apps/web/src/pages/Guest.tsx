@@ -360,7 +360,9 @@ const toName = () => {
 };
 
 function GuestWish({ wish, to, occasion, occasions, currency, named, onChanged }: { wish: Wish; to: string; occasion: Occasion | null; occasions: GuestOccasion[]; currency: string | null; named: boolean; onChanged: () => void }) {
-  const meta = [wish.priceMinor !== null && currency ? shortMoney(wish.priceMinor, currency) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
+  // a price in the currency it was typed in (slice 3.1); the household's only for an answer from before it
+  const priceIn = wish.priceCurrency ?? currency;
+  const meta = [wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null, wish.quantity > 1 ? t('guest.wanted', { n: wish.quantity }) : null].filter(Boolean).join(' · ');
   const mine = Boolean(wish.gift?.claims.some((x) => x.mine && x.state !== 'given'));
   const taken = takenByOthers(wish.gift);
   return (
