@@ -1465,7 +1465,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
    cannot take it, the same box with the reason and no press */
 .ks-ask a { text-decoration: none; }
 .ks-ask .is-off { cursor: default; }
-.ks-ask .is-off .icon { background: none; color: var(--k-mute); box-shadow: inset 0 0 0 2px currentColor; }
+.ks-ask .is-off .icon { background: none; color: var(--k-mute); }
 .ks-ask b { display: block; font-size: 1.1875rem; line-height: 1.2632; letter-spacing: -0.02em; }
 .ks-ask button:active, .ks-ask a:active, .ks-year-add button:active { transform: scale(0.98); }
 .ks-year-add { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; padding-bottom: 6px; align-items: center; }

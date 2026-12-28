@@ -303,7 +303,7 @@ function ParentsGroup({ kid, onChanged }: { kid: PersonPage['person']; onChanged
   // parents chosen, whether or not any of them is still a grown-up (`who` is `anyone` when none is)
   const chosen = kid.managers.length > 0;
   const admin = me.role === 'admin';
-  const change = admin ? <button type="button" className="btn btn-plain ks-narrow" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => setOpen(true)}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
+  const change = admin ? <button type="button" className="btn btn-plain" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => setOpen(true)}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
   const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
   // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"
   const own = kid.id === me.id;

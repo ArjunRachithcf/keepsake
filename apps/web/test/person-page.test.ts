@@ -460,6 +460,8 @@ describe('a kid’s parents', () => {
     await wait(30);
     const pages = () => asked.filter((u) => u.startsWith('/api/people/p_ada')).length;
     const pagesBefore = pages();
+    // on every screen: a desktop too, where `ks-narrow` would hide it
+    expect([...document.querySelectorAll('button')].find((b) => b.textContent === 'Change' && b.getAttribute('aria-label') === 'Change Ada’s parents')!.classList.contains('ks-narrow')).toBe(false);
     await press('Change');
     const sheet = [...document.querySelectorAll('dialog')].find((d) => d.querySelector('h2')?.textContent === 'Ada’s parents')!;
     expect(sheet).toBeTruthy();
