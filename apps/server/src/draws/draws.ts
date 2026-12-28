@@ -23,6 +23,7 @@ import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
 import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
 import { stampCurrency, getPerson, type Person } from '../household/people';
+import { keepUnseen, seenBy } from '../household/circles';
 import { today as dayIn } from '../celebrations/dates';
 import { keyId, openRow, sealReceiver, type Keyring } from './sealed';
 
@@ -430,6 +431,16 @@ export function editDraw(db: Db, me: Person, celebrationId: string, patch: Parti
   const d = latestDraw(db, c.id);
   if (!d) throw new Refused(404, 'no_draw');
   const before = inputOf(db, d);
+  // The host's form sends the people and exclusions it was shown: whom the host does not see (view.ts) stays, and so
+  // does an exclusion with them in it (review of 4.1b, 1).
+  if (patch.people) patch = { ...patch, people: keepUnseen(db, me, patch.people, before.people) };
+  if (patch.exclusions) {
+    const seen = seenBy(db, me);
+    const kept = before.exclusions.filter((e) => e.some((id) => !seen.has(id)));
+    const key = (e: readonly string[]) => [...e].sort().join();
+    const sent = new Set(patch.exclusions.map(key));
+    patch = { ...patch, exclusions: [...patch.exclusions, ...kept.filter((e) => !sent.has(key(e)))] };
+  }
   const next = checked(db, c, { ...before, ...patch }, d);
   const budget = budgetCurrency(db, next.budgetMinor, d);
   const same = (k: keyof DrawInput) => JSON.stringify(k === 'people' ? [...next.people].sort() : k === 'exclusions' ? next.exclusions.map((e) => [...e].sort().join()).sort() : next[k])

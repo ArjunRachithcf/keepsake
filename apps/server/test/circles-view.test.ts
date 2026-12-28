@@ -9,9 +9,8 @@ import * as t from '../src/db/schema';
 import { Refused } from '../src/errors';
 import { getPerson } from '../src/household/people';
 import { addWish, canSee, getWish } from '../src/wishes/wishes';
-import { getCelebration } from '../src/celebrations/celebrations';
-import { LANTERN, twoCircles } from './leak-sweep';
-import { ORIGIN, sessionCookie, standalone } from './helpers';
+import { LANTERN, SWAP, twoCircles } from './leak-sweep';
+import { jpeg, ORIGIN, sessionCookie, standalone } from './helpers';
 
 const INSIDE = new Date('2026-12-10T09:00:00.000Z');
 const OUTSIDE = new Date('2026-10-15T09:00:00.000Z');
@@ -20,7 +19,6 @@ const wish = (db: Db, id: string) => getWish(db, id)!;
 
 describe('canSee: whose a wish is comes first', () => {
   const db = twoCircles();
-  const lantern = getCelebration(db, LANTERN)!;
 
   it('someone in their circle sees their wishes; someone in no circle with them does not', () => {
     expect(canSee(db, who(db, 'p_uma'), wish(db, 'w_quinn_drum'))).toBe(true);
@@ -36,14 +34,16 @@ describe('canSee: whose a wish is comes first', () => {
     expect(canSee(db, who(db, 'p_uma'), wish(db, 'w_sam_book'))).toBe(false);
   });
 
-  it('the co-celebrant grant: that celebration\'s listed wishes, inside its window, and only with it', () => {
-    const inside = { celebration: lantern, today: '2026-12-10' };
-    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_lantern'), { grant: inside })).toBe(true);
-    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_drum'), { grant: inside })).toBe(false);
+  it('the co-celebrant grant: that celebration\'s listed wishes, inside its window, and only with the day', () => {
+    const inside = { today: '2026-12-10' };
+    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_lantern'), inside)).toBe(true);
+    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_drum'), inside)).toBe(false);
     expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_lantern'))).toBe(false);
-    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_lantern'), { grant: { celebration: lantern, today: '2026-10-15' } })).toBe(false);
-    // Sam is not one of its people.
-    expect(canSee(db, who(db, 'p_sam'), wish(db, 'w_quinn_lantern'), { grant: inside })).toBe(false);
+    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_quinn_lantern'), { today: '2026-10-15' })).toBe(false);
+    // Sam is not one of its people; a birthday grants nothing (Uma's atlas is for hers).
+    expect(canSee(db, who(db, 'p_sam'), wish(db, 'w_quinn_lantern'), inside)).toBe(false);
+    expect(canSee(db, who(db, 'p_quinn'), wish(db, 'w_uma_atlas'), inside)).toBe(true);
+    expect(canSee(db, who(db, 'p_robin'), wish(db, 'w_uma_atlas'), inside)).toBe(false);
   });
 
   it('the ids the caller already has give the same answers as asking `sees`', () => {
@@ -119,5 +119,133 @@ describe('the view layer: the household is the people the viewer sees', () => {
     } finally {
       vi.setSystemTime(INSIDE);
     }
+  });
+});
+
+describe('what the view leaves out is never lost, and what it grants works (review of 4.1b)', () => {
+  const db = twoCircles();
+  // The book swap's draw has Alex too: Sam, Robin and Alex of A, Uma of B; Robin never draws Uma.
+  db.insert(t.celebrationPerson).values({ celebrationId: SWAP, personId: 'p_alex' }).run();
+  db.insert(t.drawParticipant).values({ id: 'dp_swap_p_alex', drawId: 'd_swap', kind: 'person', personId: 'p_alex', createdAt: '2026-11-01T10:00:00.000Z' }).run();
+  db.insert(t.drawExclusion).values({ drawId: 'd_swap', a: 'dp_swap_p_robin', b: 'dp_swap_p_uma' }).run();
+  db.insert(t.wishPicture).values({ wishId: 'w_quinn_lantern', jpeg: jpeg() }).run();
+  db.update(t.wish).set({ pictureId: 'pic_w_quinn_lantern' }).where(eq(t.wish.id, 'w_quinn_lantern')).run();
+  // Sam hosts Uma's birthday (as one could before circles parted them); Robin asked about Quinn, who answered.
+  db.update(t.celebration).set({ hostId: 'p_sam' }).where(eq(t.celebration.id, 'c_bu')).run();
+  db.insert(t.question).values({ id: 'q_robin_quinn', personId: 'p_quinn', askerId: 'p_robin', text: 'Which colour?', askedAt: '2026-01-01T07:00:00.000Z', deliverAt: '2026-01-01T07:00:00.000Z', state: 'answered', answer: 'Red' }).run();
+  db.insert(t.notice).values({ id: 'n_answered', personId: 'p_robin', kind: 'answered', subjectId: 'q_robin_quinn', day: '2026-12-09' }).run();
+  let app: Awaited<ReturnType<typeof buildApp>>['app'];
+  const send = async (as: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object) => {
+    const r = await app.inject({ method, url, payload, headers: { origin: ORIGIN, cookie: sessionCookie(db, as) } });
+    return { status: r.statusCode, body: r.body, json: () => r.json() as Record<string, unknown> };
+  };
+  const at = (d: Date) => vi.setSystemTime(d);
+  const swapPeople = () => db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, SWAP)).all().map((r) => r.personId).sort();
+  const drawPeople = () => db.select().from(t.drawParticipant).where(eq(t.drawParticipant.drawId, 'd_swap')).all().map((r) => r.personId).sort();
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: OUTSIDE });
+    app = (await buildApp(standalone(), db, {})).app;
+    await app.ready();
+  });
+  afterAll(async () => { vi.useRealTimers(); await app.close(); });
+
+  it('1: a host who does not see someone saves the people shown to them, and nobody unseen leaves the celebration, its draw or an exclusion', async () => {
+    at(OUTSIDE);
+    const page = (await send('p_sam', 'GET', `/api/celebrations/${SWAP}`)).json() as { celebration: { people: string[] } };
+    expect(page.celebration.people.sort()).toEqual(['p_alex', 'p_robin', 'p_sam']);
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}`, { place: 'The library', people: page.celebration.people })).status).toBe(200);
+    expect(swapPeople()).toEqual(['p_alex', 'p_robin', 'p_sam', 'p_uma']);
+    type Draw = { people: { id: string }[]; exclusions: { id: string }[][] };
+    const draw = (await send('p_sam', 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
+    expect(draw.exclusions).toEqual([]);
+    const sent = { budgetMinor: 2000, people: draw.people.map((p) => p.id), exclusions: draw.exclusions.map((e) => e.map((p) => p.id)) };
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, sent)).status).toBe(200);
+    expect(drawPeople()).toEqual(['p_alex', 'p_robin', 'p_sam', 'p_uma']);
+    expect(db.select().from(t.drawExclusion).where(eq(t.drawExclusion.drawId, 'd_swap')).all().map((e) => [e.a, e.b])).toEqual([['dp_swap_p_robin', 'dp_swap_p_uma']]);
+    // Taking someone they see out still works.
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_robin'] })).status).toBe(200);
+    expect(drawPeople()).toEqual(['p_robin', 'p_sam', 'p_uma']);
+    expect((await send('p_sam', 'PATCH', `/api/celebrations/${SWAP}/draw`, { people: ['p_sam', 'p_robin', 'p_alex'] })).status).toBe(200);
+  });
+
+  it('2: the wish a co-celebrant\'s page lists opens, shows its picture and can be claimed, inside the window only', async () => {
+    at(OUTSIDE);
+    expect((await send('p_robin', 'GET', '/api/wishes/w_quinn_lantern/picture')).status).toBe(404);
+    expect((await send('p_robin', 'PUT', '/api/wishes/w_quinn_lantern/claim', { quantity: 1 })).status).toBe(404);
+    at(INSIDE);
+    expect((await send('p_robin', 'GET', '/api/wishes/w_quinn_lantern/picture')).status).toBe(200);
+    expect((await send('p_robin', 'GET', '/api/wishes/w_quinn_drum/picture')).status).toBe(404);
+    const claimed = await send('p_robin', 'PUT', '/api/wishes/w_quinn_lantern/claim', { quantity: 1 });
+    expect(claimed.status).toBe(200);
+    expect((claimed.json().gift as { mine: unknown }).mine).not.toBeNull();
+    // Promised, it stays Robin's to see after the window (a promise never vanishes).
+    at(OUTSIDE);
+    expect((await send('p_robin', 'GET', '/api/wishes/w_quinn_lantern/picture')).status).toBe(200);
+  });
+
+  it('3: asking, an idea or "Remind me" about someone unseen is refused before anything is written, as for nobody', async () => {
+    at(INSIDE);
+    const count = () => [db.select().from(t.question).all().length, db.select().from(t.idea).all().length, db.select().from(t.reminder).all().length];
+    const before = count();
+    for (const [method, tail, payload] of [['POST', '/questions', { text: 'Big or small?' }], ['POST', '/ideas', { text: 'A torch' }], ['PUT', '/reminder', { days: 10 }]] as const) {
+      const unseen = await send('p_robin', method, `/api/people/p_quinn${tail}`, payload);
+      const nobody = await send('p_robin', method, `/api/people/p_nobody${tail}`, payload);
+      expect([unseen.status, unseen.body], tail).toEqual([nobody.status, nobody.body]);
+      expect(unseen.json().code, tail).toBe('no_such_person');
+    }
+    expect(count()).toEqual(before);
+    // Someone they see, as before.
+    expect((await send('p_robin', 'PUT', '/api/people/p_sam/reminder', { days: 10 })).status).toBe(200);
+  });
+
+  it('4: hosting the birthday of someone unseen shows neither it, nor their name, nor their age', async () => {
+    at(INSIDE);
+    const all = await send('p_sam', 'GET', '/api/celebrations');
+    expect(all.body).not.toMatch(/c_bu|Uma|1990/);
+    for (const tail of ['', '/draw', '/event.ics']) {
+      const unseen = await send('p_sam', 'GET', `/api/celebrations/c_bu${tail}`);
+      const nobody = await send('p_sam', 'GET', `/api/celebrations/c_nobody${tail}`);
+      expect([unseen.status, unseen.body], tail).toEqual([nobody.status, nobody.body]);
+    }
+    expect((await send('p_quinn', 'GET', '/api/celebrations/c_bu')).status).toBe(200);
+  });
+
+  it('5: a giver learns whom they drew; the pairs after the reveal are only between the people the viewer counts', async () => {
+    at(INSIDE);
+    // Four people with one pair kept apart would let someone work their pair out: none here.
+    db.delete(t.drawExclusion).where(eq(t.drawExclusion.drawId, 'd_swap')).run();
+    expect((await send('p_sam', 'POST', `/api/celebrations/${SWAP}/draw/run`)).status).toBe(200);
+    for (const p of ['p_sam', 'p_robin', 'p_alex', 'p_uma']) expect((await send(p, 'POST', `/api/celebrations/${SWAP}/draw/open`)).status, p).toBe(200);
+    type Ref = { id: string; name: string } | null;
+    type Draw = { total: number; people: { id: string }[]; mine: { receiver: Ref }; pairs: { giver: Ref; receiver: Ref }[] | null };
+    const umas = (await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
+    // Everyone else in it is someone Uma does not see: still, she is told whom she drew, by name.
+    expect(['p_sam', 'p_robin', 'p_alex']).toContain(umas.mine.receiver?.id);
+    expect(umas.mine.receiver?.name).toBeTruthy();
+    db.update(t.draw).set({ revealedAt: '2026-12-10' }).where(eq(t.draw.id, 'd_swap')).run();
+    for (const who of ['p_uma', 'p_sam', 'p_robin']) {
+      const d = (await send(who, 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw;
+      const counted = new Set(d.people.map((p) => p.id));
+      expect(d.pairs, who).not.toBeNull();
+      for (const pair of d.pairs!) {
+        expect(pair.giver && counted.has(pair.giver.id), who).toBe(true);
+        expect(pair.receiver && counted.has(pair.receiver.id), who).toBe(true);
+      }
+      expect(d.pairs!.length, who).toBeLessThanOrEqual(d.total);
+    }
+    expect(((await send('p_uma', 'GET', `/api/celebrations/${SWAP}/draw`)).json() as Draw).pairs).toEqual([]);
+  });
+
+  it('6: a co-celebrant on the page is a name, not a sign-in, a photo setting or parents', async () => {
+    at(INSIDE);
+    const page = (await send('p_sam', 'GET', `/api/celebrations/${SWAP}`)).json() as { lists: { person: Record<string, unknown> }[] };
+    const uma = page.lists.find((l) => l.person.id === 'p_uma')?.person;
+    expect(uma).toMatchObject({ name: 'Uma', birthday: null, signsIn: null, ownPhotos: false, managers: [] });
+  });
+
+  it('7: the asker of a question about someone they no longer see is not told it was answered', async () => {
+    at(INSIDE);
+    const notices = (await send('p_robin', 'GET', '/api/notices')).json().notices as { kind: string; question: string | null }[];
+    expect(notices.filter((n) => n.question === 'q_robin_quinn')).toEqual([]);
   });
 });

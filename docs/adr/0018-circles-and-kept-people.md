@@ -217,9 +217,13 @@ kid may do to their own list, and that a kid can record a gift of their own with
   household's list holds only them, and a kid's `managers` only the parents the viewer sees. Every entry that takes a
   person id looks it up with `mustSee` (person, person page, profile, settings, "Remind me", ordering, a passkey reset):
   someone unseen gets the 404 of someone who does not exist; `test/architecture.test.ts` holds every such entry to it.
-  A question or an idea about someone unseen is a 404 too, its asker or author included.
+  A question or an idea about someone unseen is a 404 too, its asker or author included, and its asker is not told it
+  was answered. Asking, an idea or "Remind me" about someone unseen is refused before anything is written, with the
+  404 of someone who does not exist (`data.ts` `about`).
 - **Celebrations follow their people.** A viewer sees a celebration when they are an admin, its host, or see someone of
-  its people (themselves included); one with nobody in it, when they see its host (anyone, when it has none). Any other
+  its people (themselves included); one with nobody in it, when they see its host (anyone, when it has none). A
+  birthday (one person's, or two made one) only when they see whose it is: hosting it is not enough, since its name
+  and date say who and how old. Any other
   is a 404 of a missing celebration for its page, its draw and its calendar file, is left out of every list, names
   nothing in a notice, a link or a thank-you, and a list `for` it is refused as for one that does not exist. Inside one
   they see, its people, birthdays, plans (asked, waiting, answers) and draw (`total`, `opened`, its people) count only
@@ -229,14 +233,25 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - **`canSee` asks whose a wish is first**, then its state as before: someone who `sees` its person; whoever has a gift
   on it (a promise never vanishes: their claim, their share or the group gift they started, now for a listed wish of
   someone they do not see too, so a giver whose circles part from the person keeps the wish they promised, its picture
-  and their gift on it); and, on a celebration's page, its co-celebrants. Suggesting for someone unseen is refused as
-  for someone not in the household (`addWish`); claiming and the rest go through `seeWish`, so they refuse an unseen
-  wish as a missing one. Asking, reminders and who can be added to a celebration or draw are 4.1c's.
-- **The co-celebrant grant is on the celebration's page only** (`celebrationPage`): inside the window, its people the
-  viewer does not see are on it (`celebration.people`, and a list each), with their listed wishes for that celebration
-  and nothing else of theirs (no any-time wish), and their `birthday` null (no age). Outside the window, or anywhere
-  else (a person page, the Year, the Family block), they are not there. A one-off with people of two circles (the
-  sweep's book swap) grants the same as a yearly one.
+  and their gift on it); and a co-celebrant, given the household's day (`today`): a listed wish for a celebration that
+  is not a birthday, which the viewer and its person are both people of, inside its window. Suggesting for someone
+  unseen is refused as for someone not in the household (`addWish`); claiming and the rest go through `seeWish`, so
+  they refuse an unseen wish as a missing one, but the wish a co-celebrant's page lists opens its picture and takes a
+  claim (once claimed, the promise keeps it after the window). Who can be added to a celebration or draw is 4.1c's.
+- **The co-celebrant grant shows on the celebration's page only** (`celebrationPage`): inside the window, its people
+  the viewer does not see are on it (`celebration.people`, and a list each), with their listed wishes for that
+  celebration and nothing else of theirs (no any-time wish), as a name and whether a kid: `birthday` (no age),
+  `signsIn`, `ownPhotos` and `managers` say nothing. Outside the window, or anywhere else (a person page, the Year, the
+  Family block), they are not there. A one-off with people of two circles (the sweep's book swap) grants the same as a
+  yearly one. They are on the page by the grant, not seen: its draw's `total` and `opened` still count only the people
+  the viewer sees and its guests.
+- **A draw names your own receiver.** A giver in a draw is told whom they drew by name even when they do not see them
+  (the host put both in it, and a giver has to know whom to give to); nothing else of them. After the reveal, `pairs`
+  holds only the pairs between people the viewer counts (and one with someone who left, as before), so no pair names
+  or counts anyone that `total` leaves out.
+- **What the view leaves out is never lost.** A celebration's and a draw's forms send their people (and a draw's
+  exclusions) back whole, as they were shown: whom the caller does not see stays in them, and so does an exclusion with
+  them in it (`circles.ts` `keepUnseen`). A kid's parents are set by admins only, who see everyone.
 - **A group gift's givers** (settled here, as 4.1a left it): `givers` lists only the givers the viewer sees (and someone
   who left, a share with no giver, as before); `enough` still counts every share, so nobody gives twice, and says no
   sum. A guest reads the givers the list's person sees (the guest gives to them). A claim by someone unseen stays in

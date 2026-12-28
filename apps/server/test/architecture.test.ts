@@ -125,6 +125,14 @@ describe('no view entry takes a person id without `mustSee` (ADR 0018, slice 4.1
     expect(takes.filter((e) => !e.body.includes('mustSee(personId)')).map((e) => e.name)).toEqual([]);
   });
 
+  it('each entry that takes a celebration looks it up with `mustSeeCelebration` (one unseen is one that does not exist)', () => {
+    const takes = entries.filter((e) => /\b(?:celebrationId|asked)\b/.test(e.params) || /\bshownAs\(db, id\)/.test(e.body));
+    expect(takes.map((e) => e.name)).toEqual(expect.arrayContaining(['celebration', 'celebrationPage', 'draw', 'celebrationFile']));
+    expect(takes.filter((e) => !e.body.includes('mustSeeCelebration(')).map((e) => e.name)).toEqual([]);
+    // No entry reads a celebration around it.
+    expect(entries.filter((e) => /\b(?:getCelebration|mustGetCelebration)\(/.test(e.body)).map((e) => e.name)).toEqual([]);
+  });
+
   it('the viewer\'s view never looks a person up around the people they see', () => {
     expect(viewFor.includes('mustGetPerson(')).toBe(false);
     // The household is read once, for `people()`, and only the people the viewer sees are kept.

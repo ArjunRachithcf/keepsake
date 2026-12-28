@@ -155,12 +155,21 @@ function found(body: string, other: Side): string[] {
  *   festival's and the book swap's: the clock is inside both or neither), its people of the other side, and their
  *   wishes for it (not an any-time wish): Robin and Quinn each other and each other's lantern wish, Sam and Robin Uma,
  *   and Uma them;
+ * - that grant reaches each such wish's own picture too (inside the window: the page shows it);
  * - a promise never vanishes: a wish of the other side the viewer has a gift on, wherever they read it (Uma's share
  *   of Sam's pan: its picture), which is no "made-up id" either (`promised`).
  */
 function allowed(db: Db, viewer: string, url: string, inside: boolean, other: Side): { ok: Set<string>; co: boolean } {
   const ok = new Set<string>();
   for (const w of promised(db, viewer)) if (other.ids.has(w.id)) { ok.add(w.id); ok.add(w.name); }
+  // The wish a co-celebrant's page lists is that wish's own too: its picture (and a claim on it, not a GET).
+  const pic = /^\/api\/wishes\/([^/?]+)\/picture$/.exec(url);
+  const shared = inside && pic ? db.select().from(t.wish).where(eq(t.wish.id, pic[1]!)).get() : undefined;
+  if (shared && shared.state === 'listed' && shared.celebrationId && other.ids.has(shared.id)) {
+    const sc = db.select().from(t.celebration).where(eq(t.celebration.id, shared.celebrationId)).get();
+    const people = db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, shared.celebrationId)).all().map((r) => r.personId);
+    if (sc && !sc.birthdayOf && people.includes(viewer) && people.includes(shared.personId)) { ok.add(shared.id); ok.add(shared.name); }
+  }
   const m = /^\/api\/celebrations\/([^/?]+)$/.exec(url);
   const c = inside && m ? db.select().from(t.celebration).where(eq(t.celebration.id, m[1]!)).get() : undefined;
   const its = c && !c.birthdayOf ? db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, c.id)).all().map((r) => r.personId) : [];

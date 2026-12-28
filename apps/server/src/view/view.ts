@@ -35,7 +35,7 @@ import { coCelebrant, seenBy } from '../household/circles';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type CoCelebration, type Wish } from '../wishes/wishes';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -249,6 +249,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   });
 
   /**
+   * A co-celebrant on a celebration's page (ADR 0018): who they are and whether a kid (the page reads to them so), and
+   * nothing else of them: no age, no sign-in, no photo setting, no parents (review of 4.1b, 6). Nothing in it is the
+   * viewer's to change (`person` gives them none: they neither keep them nor, as no admin, see everyone).
+   */
+  const coPerson = (p: Person): api.Person => ({ ...person(p), managers: [], signsIn: null, ownPhotos: false, birthday: null });
+
+  /**
    * Review H1: while a draw is drawn and not revealed, a gift by one of its people to another (made up to its day, on
    * any of their wishes) names no giver to anyone but the giver: "Sam claimed Robin's wish" would say "Sam drew Robin".
    * The counts stay, so nobody buys twice. This depends on who is in which draw, never on who drew whom.
@@ -316,9 +323,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * it read before: `asBefore`; never to a sealed viewer, whose own gifts read as anyone's), and gifts read only for the
    * wishes of a giver's.
    */
-  const sees = (w: Wish, grant?: CoCelebration) => canSee(db, viewer, w, { seen: seenIds(), grant }) && !(w.state === 'removed' && sealedFor(w.personId));
-  const seen = (rows: Wish[], grant?: CoCelebration): Seen[] => {
-    const shown = rows.filter((w) => sees(w, grant)).map(asBefore);
+  /**
+   * `canSee` for this viewer, today: the co-celebrant grant reaches a wish its celebration's page lists (and so that
+   * wish's own answer, its picture and a claim on it), never a list of its person's (`mustSee` keeps their pages shut).
+   */
+  const mayRead = (w: Wish) => canSee(db, viewer, w, { seen: seenIds(), today: now });
+  const sees = (w: Wish) => mayRead(w) && !(w.state === 'removed' && sealedFor(w.personId));
+  const seen = (rows: Wish[]): Seen[] => {
+    const shown = rows.filter((w) => sees(w)).map(asBefore);
     const gifts = giftsOf(db, shown.filter((w) => seesGifts(viewer, w)).map((w) => w.id));
     return shown.map((w) => (seesGifts(viewer, w) ? { w, gift: gift(w, gifts.get(w.id) ?? NO_GIFTS) } : { w }));
   };
@@ -337,16 +349,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   });
   const wish = ({ w, gift: g }: Seen): api.Wish => (g ? { ...wishOf(w), gift: g } : wishOf(w));
   const wishes = (rows: Wish[]) => seen(rows).sort(byPosition).map(wish);
-  const listOf = (personId: string, f: ListFor, grant?: CoCelebration) => onList(present(seen(wishesOf(db, [personId]), grant)), f).sort(byPosition).map(wish);
+  const listOf = (personId: string, f: ListFor) => onList(present(seen(wishesOf(db, [personId]))), f).sort(byPosition).map(wish);
 
   const celebrationPeople = lazy(() => peopleByCelebration(db));
   /**
    * Whether the viewer sees a celebration (slice 4.1b): an admin; its host; or someone of its people they see
-   * (themselves included). One with nobody in it, whoever sees its host (anyone, when it has none).
+   * (themselves included). One with nobody in it, whoever sees its host (anyone, when it has none). A birthday (one
+   * person's, or two made one) only through whose it is: hosting it says nobody's name or age (review of 4.1b, 4).
    */
   const seesCelebration = (c: Celebration): boolean => {
+    if (viewer.role === 'admin') return true;
+    const whose = birthdaysIn(db, c).map((b) => b.birthdayOf);
+    if (c.birthdayOf !== null || whose.length) return whose.some(seesPerson) || seesPerson(c.birthdayOf);
     const its = celebrationPeople().get(c.id) ?? [];
-    return viewer.role === 'admin' || c.hostId === viewer.id || its.some(seesPerson) || (its.length === 0 && (c.hostId === null || seesPerson(c.hostId)));
+    return c.hostId === viewer.id || its.some(seesPerson) || (its.length === 0 && (c.hostId === null || seesPerson(c.hostId)));
   };
   /** A celebration the viewer sees, or the 404 of a missing one (whether it exists or not). */
   const mustSeeCelebration = (id: string): Celebration => {
@@ -430,7 +446,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     if (!n.autoName) return n;
     const ids = birthdaysIn(db, c).map((b) => b.birthdayOf!);
     const shown = ids.filter(seesPerson);
-    return shown.length === ids.length || !shown.length ? n : { name: birthdayName(lang, shown.map((id) => people().get(id)!.name)), autoName: true };
+    // Never a name the viewer does not see: a birthday they see has someone of it they see (`seesCelebration`).
+    return shown.length === ids.length ? n : { name: birthdayName(lang, shown.map((id) => people().get(id)!.name)), autoName: true };
   };
   /**
    * A celebration as the viewer sees it: its people, plans, birthdays and draw counted after leaving out whom they do
@@ -470,7 +487,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   // A removed wish names itself to a sealed viewer no more than a list shows it (`seen`, `seeOne`): own gifts read as anyone's.
   const wishName = (id: string) => {
     const w = getWish(db, id);
-    return w && canSee(db, viewer, w) && !(w.state === 'removed' && sealedFor(w.personId)) ? w.name : null;
+    return w && mayRead(w) && !(w.state === 'removed' && sealedFor(w.personId)) ? w.name : null;
   };
   const asked = (q: Question) => askedOf(q, !sealedFor(q.personId) && isAsker(q, { personId: viewer.id }), instant, cfg.timezone, wishName);
   const seesQ = (q: Question) => seesQuestion(db, viewer, q, instant, { asAsker: !sealedFor(q.personId) });
@@ -526,9 +543,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       if (sealedFor(row.personId)) throw new Refused(404, 'no_such_wish');
       const owner = people().get(row.personId);
       const reader = row.personId === viewer.id || (owner !== undefined && managesKid(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
-      if (reader && revealed(db, now).over.some((o) => o.wishId === row.id) && canSee(db, viewer, asBefore(row))) return asBefore(row);
+      if (reader && revealed(db, now).over.some((o) => o.wishId === row.id) && mayRead(asBefore(row))) return asBefore(row);
     }
-    return seeWish(db, viewer, id);
+    return seeWish(db, viewer, id, now);
   };
   const thanksList = (): api.Thanks[] => {
     const xs = thanksFor(db, viewer, now);
@@ -548,7 +565,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const thankedList = (): api.ThankedYou[] => (viewer.role === 'kid' ? [] : thankedBy(db, viewer.id, now).flatMap((x) => {
     const row = getWish(db, x.wishId);
     const w = row && hadIt(row);
-    if (!w || !canSee(db, viewer, w) || sealedFor(w.personId)) return [];
+    if (!w || !mayRead(w) || sealedFor(w.personId)) return [];
     return [{ id: x.id, wish: { id: w.id, name: w.name }, from: ref(x.personId), by: x.writtenBy && x.writtenBy !== x.personId ? ref(x.writtenBy) : null, text: x.text, on: x.day }];
   }));
   /**
@@ -577,7 +594,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       }
       case 'answered': {
         const q = getQuestion(db, n.subjectId);
-        if (!q || !isAsker(q, { personId: viewer.id }) || q.state === 'open' || sealedFor(q.personId)) return [];
+        // A question about someone the viewer no longer sees is gone for its asker too (`question`).
+        if (!q || !isAsker(q, { personId: viewer.id }) || q.state === 'open' || sealedFor(q.personId) || !seesPerson(q.personId)) return [];
         return [{ ...base, person: ref(q.personId), question: q.id }];
       }
       case 'reveal': {
@@ -653,7 +671,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {
         const w = getWish(db, n.subjectId);
-        if (!w || !canSee(db, viewer, w) || !seesGifts(viewer, w) || sealedFor(w.personId)) return [];
+        if (!w || !mayRead(w) || !seesGifts(viewer, w) || sealedFor(w.personId)) return [];
         return [{ ...base, person: ref(w.personId) }];
       }
       case 'thanked': {
@@ -814,6 +832,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (p?.kind === 'guest' && p.guestId) { const name = guestNames().get(p.guestId); return name ? { id: p.id, name } : null; }
         return p?.personId ? ref(p.personId) : null;
       };
+      // The viewer's own receiver, by name even when unseen (the draw grant, review of 4.1b, 5): the host put them both
+      // in it, and a giver has to know whom to give to. Nothing else of them.
+      const drew = (pid: string) => {
+        const p = byId.get(pid);
+        const them = p?.kind === 'person' && p.personId && !seesPerson(p.personId) ? getPerson(db, p.personId) : undefined;
+        return them ? { id: them.id, name: nameOf(them) } : pref(pid);
+      };
+      // A pair after the reveal only between people the viewer counts (`shown`, `total`); one with someone who left (no
+      // participant any more) stays, as before.
+      const hidden = (pid: string) => { const p = byId.get(pid); return p !== undefined && !counted(p); };
       const manages = managesDraw(viewer, c, hostRoleOf(db, c));
       const mine = ps.find(isMine);
       const revealed = revealedNow(db, c, d, now);
@@ -823,7 +851,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const own = !sealed && mine?.openedAt && d.drawnAt ? openOwn(db, ring(), d, mine) : null;
       const receiver = own === 'unreadable' ? null : own;
       const pairs = !sealed && revealed && d.drawnAt && (mine || manages)
-        ? [...openAll(db, ring(), d)].map(([g, r]) => ({ giver: pref(g), receiver: r ? pref(r) : null })).sort((a, b) => byName(a.giver, b.giver))
+        ? [...openAll(db, ring(), d)].filter(([g, r]) => !hidden(g) && !(r && hidden(r)))
+          .map(([g, r]) => ({ giver: pref(g), receiver: r ? pref(r) : null })).sort((a, b) => byName(a.giver, b.giver))
         : null;
       return answer({
         celebrationId: c.id, year: d.year, on: drawDay(c, d),
@@ -841,7 +870,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         canManage: manages,
         canRedraw: manages && canRedraw(db, viewer, c, d, now),
         mine: mine ? {
-          opened: mine.openedAt !== null, canOpen: !sealed && mine.openedAt === null && opensNow(d, instant), receiver: receiver ? pref(receiver) : null, sealed,
+          opened: mine.openedAt !== null, canOpen: !sealed && mine.openedAt === null && opensNow(d, instant), receiver: receiver ? drew(receiver) : null, sealed,
           receiverGuest: receiver ? byId.get(receiver)?.kind === 'guest' : false,
           unreadable: own === 'unreadable',
         } : null,
@@ -922,16 +951,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     celebrationPage: (asked: string): Viewed<api.CelebrationPage> => {
       const id = shownAs(db, asked); // an address from before two birthdays became one
       const c = mustSeeCelebration(id);
-      // Its co-celebrants (ADR 0018): each other, with no age, and only their wishes for it.
+      // Its co-celebrants (ADR 0018): each other, by name, with no age, and only their wishes for it (`mayRead`).
       const co = coSeen(c);
-      const grant = { celebration: c, today: now };
       const view = celebration(c, waiting(), co);
       return answer({
         celebration: view,
         lists: view.people.map((pid) => people().get(pid) ?? co.get(pid)).filter((p): p is Person => Boolean(p))
           .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
           .map((p) => co.has(p.id)
-            ? { person: { ...person(p), birthday: null }, wishes: listOf(p.id, { celebration: id }, grant).filter((w) => w.celebrationId === id) }
+            ? { person: coPerson(p), wishes: listOf(p.id, { celebration: id }).filter((w) => w.celebrationId === id) }
             : { person: person(p), wishes: listOf(p.id, { celebration: id }) }),
       });
     },

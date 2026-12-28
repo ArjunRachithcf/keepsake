@@ -15,16 +15,17 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
 import { Refused } from './errors';
 import { ulid } from 'ulid';
 import {
-  addPerson, currency, editPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
+  addPerson, currency, editPerson, getPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
+import { keepUnseen, sees } from './household/circles';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
@@ -172,9 +173,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (w && sealedMate(p, w.personId)) throw new Refused(404, 'no_such_wish');
     return p;
   };
+  /**
+   * Asking, an idea, "Remind me" about someone: refused before anything is written (review of 4.1b, 3) when the caller
+   * does not see them (ADR 0018), as for someone not in the household, or is sealed from them.
+   */
   const about = (r: Req, personId: string): Person => {
     const p = me(r);
-    if (sealedMate(p, personId)) throw new Refused(404, 'no_such_person');
+    const them = getPerson(db, personId);
+    if (!them || !sees(db, p, them) || sealedMate(p, personId)) throw new Refused(404, 'no_such_person');
     return p;
   };
   pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
@@ -438,7 +444,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
-      claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity).id),
+      claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity, day()).id),
       /** Bought, given or back, and when it is given: both or neither. */
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const by = onWish(r, wishId);
@@ -659,6 +665,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
         if (!canChange(me(r), mustGetCelebration(db, id))) throw new Refused(403, 'celebration_change_not_yours');
+        // The form sends back the people it was shown: whom the caller does not see stays in it (review of 4.1b, 1).
+        if (patch.people) patch = { ...patch, people: keepUnseen(db, me(r), patch.people, peopleOf(db, id)) };
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);

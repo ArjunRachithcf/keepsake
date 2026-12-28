@@ -212,10 +212,11 @@ export function gaveBy(db: Db, giverId: string, today: string): Gave[] {
 
 /**
  * The wish a giver acts on: one they may see (else 404, as for any hidden wish), and theirs to give (else 403). Both
- * are decided from the wish and the caller alone, before anything about gifts is read.
+ * are decided from the wish and the caller alone, before anything about gifts is read. `today`: the household's day,
+ * so a co-celebrant gives on the wish its celebration's page lists (wishes.ts `canSee`).
  */
-function giving(db: Db, me: Person, wishId: string): Wish {
-  const w = seeWish(db, me, wishId);
+function giving(db: Db, me: Person, wishId: string, today?: string): Wish {
+  const w = seeWish(db, me, wishId, today);
   if (me.id === w.personId) throw new Refused(403, 'own_wish_give');
   if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
   return w;
@@ -256,8 +257,8 @@ function mustGroup(db: Db, wishId: string): GroupGift {
 const ts = () => new Date().toISOString();
 
 /** "I'll get this" (or change how many): within what is left, not on a group gift, not once you have given it. */
-export function claimWish(db: Db, me: Person, wishId: string, quantity: number): Wish {
-  return claimFor(db, giving(db, me, wishId), { personId: me.id }, quantity);
+export function claimWish(db: Db, me: Person, wishId: string, quantity: number, today?: string): Wish {
+  return claimFor(db, giving(db, me, wishId, today), { personId: me.id }, quantity);
 }
 /** The same for any giver, on a wish already checked as theirs to give (giving(), or guests/guests.ts for a guest). */
 export function claimFor(db: Db, w: Wish, who: Giver, quantity: number): Wish {
@@ -283,7 +284,7 @@ export function claimFor(db: Db, w: Wish, who: Giver, quantity: number): Wish {
 
 /** Bought, given (today), or back: a given gift its person has by now stays given. */
 export function setClaimState(db: Db, me: Person, wishId: string, state: ClaimState, today: string): Wish {
-  return setClaimStateFor(db, giving(db, me, wishId), { personId: me.id }, state, today);
+  return setClaimStateFor(db, giving(db, me, wishId, today), { personId: me.id }, state, today);
 }
 export function setClaimStateFor(db: Db, w: Wish, who: Giver, state: ClaimState, today: string): Wish {
   const c = claimOf(db, who, w.id);
@@ -299,7 +300,7 @@ const RECEIVED = 'received_stays' as const;
 export const GIVE_AHEAD_DAYS = 366;
 /** When its giver gives it (null: not said). Changed or cleared up to and on that day; from the next it is given. */
 export function setGiveOn(db: Db, me: Person, wishId: string, giveOn: string | null, today: string): Wish {
-  return setGiveOnFor(db, giving(db, me, wishId), { personId: me.id }, giveOn, today);
+  return setGiveOnFor(db, giving(db, me, wishId, today), { personId: me.id }, giveOn, today);
 }
 export function setGiveOnFor(db: Db, w: Wish, who: Giver, giveOn: string | null, today: string): Wish {
   const c = claimOf(db, who, w.id);
@@ -340,7 +341,7 @@ export function releaseImported(db: Db, me: Person, wishId: string): Wish {
 
 /** Once its person has it, a giver puts their name on what they gave (or takes it off), so they can thank them. */
 export function setNamed(db: Db, me: Person, wishId: string, named: boolean, today: string): Wish {
-  const w = giving(db, me, wishId);
+  const w = giving(db, me, wishId, today);
   const g = groupOf(db, w.id);
   const mine = g ? myShare(db, me, w.id) : myClaim(db, me, w.id);
   const given: Given | undefined = g ?? (mine as Claim | undefined);
@@ -358,7 +359,7 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
  * the day's changes.
  */
 export function startGroup(db: Db, me: Person, wishId: string, targetMinor: number, myShareMinor: number | undefined, today: string): Wish {
-  const w = giving(db, me, wishId);
+  const w = giving(db, me, wishId, today);
   listed(w);
   const code = w.priceCurrency ?? stampCurrency(db);
   if (!code) throw new Refused(409, 'no_currency_yet');
@@ -382,7 +383,7 @@ export function managesGroup(db: Db, me: Pick<Person, 'id'>, g: GroupGift): bool
 }
 
 export function editGroup(db: Db, me: Person, wishId: string, patch: { targetMinor?: number; state?: GroupState }, today: string, raised: (sharers: string[]) => void = () => {}): Wish {
-  const w = giving(db, me, wishId);
+  const w = giving(db, me, wishId, today);
   const g = mustGroup(db, w.id);
   if (!managesGroup(db, me, g)) throw new Refused(403, 'group_gift_starter');
   if (patch.targetMinor !== undefined && g.state !== 'open') throw new Refused(409, 'bought_target_stays');
@@ -434,7 +435,7 @@ function countShareChange(db: Db, me: Person, wishId: string, today: string): vo
 
 /** Chips in (or changes your share) while the group gift is open, up to its target all together. */
 export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, today: string): Wish {
-  const w = giving(db, me, wishId);
+  const w = giving(db, me, wishId, today);
   const g = mustGroup(db, w.id);
   if (g.state !== 'open') throw new Refused(409, 'bought_shares_stay');
   // A share alone within the target; the shares together may go past it ("enough"): a refusal for what others put in
@@ -454,7 +455,7 @@ export function chipIn(db: Db, me: Person, wishId: string, amountMinor: number, 
 }
 
 export function withdrawShare(db: Db, me: Person, wishId: string, today: string): void {
-  const w = giving(db, me, wishId);
+  const w = giving(db, me, wishId, today);
   const g = mustGroup(db, w.id);
   if (g.state !== 'open') throw new Refused(409, 'bought_shares_stay');
   const mine = myShare(db, me, w.id);

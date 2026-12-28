@@ -5,9 +5,10 @@
 // `giverSees`). A home also says where its people live and where parcels go (`homeOf`, `parcelFor`).
 //
 // Slice 4.1a added this module; 4.1b puts `sees` behind the view layer (view.ts `people()`, `mustSee`, through
-// `seenBy`) and wishes.ts `canSee` (with `coCelebrant` on a celebration's page); 4.1c behind celebrations, the calendar
-// feed, draws, reminders, guest names and the import, with the circles API. With everyone in the one circle the
-// migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
+// `seenBy`; a giver is told whom they drew, by name), wishes.ts `canSee` (with `coCelebrant` given the day), asking,
+// ideas and reminders (data.ts `about`), and keeps whom a form could not show (`keepUnseen`); 4.1c behind
+// celebrations, the calendar feed, draws, guest names and the import, with the circles API. With everyone in the one
+// circle the migration made, every answer is byte for byte what it was (test/circles.contract.test.ts).
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ulid } from 'ulid';
@@ -104,6 +105,17 @@ export function seenBy(db: Db, viewer: Viewer): Set<string> {
   for (const r of together) out.add(r.id);
   for (const p of everyone) if (!out.has(p.id) && keeps(db, viewer, p)) out.add(p.id);
   return out;
+}
+
+/**
+ * A full list of people sent back by someone who was shown only the people they see (view.ts `people()`): the list as
+ * sent, and the ones of `existing` they do not see, kept (review of 4.1b, 1). A celebration's or a draw's form sends its
+ * people whole, so leaving out whom the viewer could not see would remove them. Adding someone unseen is not refused
+ * here (4.1c: who can be added to a celebration or a draw).
+ */
+export function keepUnseen(db: Db, viewer: Viewer, sent: readonly string[], existing: readonly string[]): string[] {
+  const seen = seenBy(db, viewer);
+  return [...new Set([...sent, ...existing.filter((id) => !seen.has(id))])];
 }
 
 /** How many days before a celebration's day co-celebrants who share no circle see its wishes of each other. */
