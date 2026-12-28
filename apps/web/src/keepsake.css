@@ -773,6 +773,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-page .row.ks-odd .row-main { flex: 1 1 200px; min-width: 0; }
 .ks-page .row.ks-odd .select { flex: 1 1 200px; min-width: 0; min-height: 44px; inline-size: auto; }
 .ks-page .row.ks-odd .btn { flex: none; min-height: 44px; align-self: center; }
+/* "The same person?" (slice 4.5): the question over its two answers, side by side while they fit, then stacked */
+.ks-page .row.ks-same { flex-wrap: wrap; gap: 10px 12px; }
+.ks-page .row.ks-same .row-main { flex: 1 1 260px; min-width: 0; }
+.ks-same-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-page .ks-same-act .btn { flex: 1 1 auto; min-height: 44px; background: color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.ks-same-pick { margin-block-start: 12px; }
 @media (min-width: 641px) {
   :is(.ks-open, .ks-hero).tone-violet.has-orbs::after { right: 250px; top: 130px; }
   :root:has(.ks-page > :is(.ks-open, .ks-hero)) .ks-bar .ks-tabbar a[aria-current="page"] { --tab-fill: var(--k-lens); }

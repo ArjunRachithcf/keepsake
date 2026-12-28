@@ -22,7 +22,7 @@ import { Refused } from '../errors';
 import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
-import { stampCurrency, getPerson, keeps, managesKid, mustGetPerson, type Person } from '../household/people';
+import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -230,7 +230,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   checkFor(db, owner.id, i.celebrationId);
   const price = priced(db, i.priceMinor, i.priceCurrency);
   const state: WishState = owner.id === me.id ? (me.role === 'kid' ? 'awaiting_parent' : 'listed')
-    : managesKid(db, me, owner) ? 'listed' : 'suggested';
+    : keepsFor(db, me, owner) ? 'listed' : 'suggested';
   if (state === 'suggested') {
     const waiting = db.select({ n: count() }).from(t.wish)
       .where(and(eq(t.wish.personId, owner.id), eq(t.wish.addedBy, me.id), eq(t.wish.state, 'suggested'))).get()?.n ?? 0;

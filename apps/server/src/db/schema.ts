@@ -59,12 +59,27 @@ export const person = sqliteTable('person', {
    * admins' answer is judged as of this week's start, so a visit this week changes nothing until the next one.
    */
   seenWeekBefore: text('seen_week_before'),
+  /**
+   * Someone without an account, kept by family members (ADR 0018, slice 4.5): an older relative, a small child. Their
+   * keepers (`manager`, as a kid's parents; the admins while none is set) keep their list, birthday and profile; they
+   * get no notices and never meet the birthday gate. Backfilled for the kids who could not sign in (no edge id, no
+   * passkey); a kept person who enrols with a sign-in link stops being kept, and so does one joined with an account.
+   */
+  kept: integer('kept').notNull().default(0),
+  /**
+   * "The same person?" (slice 4.5): the kept person this new account's name matched on its first request, while their
+   * keepers and the admins have not answered. Yes joins the two (household/kept.ts `joinPeople`); No clears it.
+   */
+  joinCandidateOf: text('join_candidate_of').references((): AnySQLiteColumn => person.id, { onDelete: 'set null' }),
 }, (t) => [
   uniqueIndex('person_external_id').on(t.externalId),
   check('person_role', sql`${t.role} IN ('admin', 'adult', 'kid')`),
 ]);
 
-/** Who manages a kid (their parents): they approve the kid's wishes and keep the kid's list and profile. */
+/**
+ * Who manages a kid (their parents), or keeps a kept grown-up (their keepers, slice 4.5): they keep the person's list
+ * and profile, and a kid's parents approve the kid's wishes. The column keeps its first name, `kid_id`.
+ */
 export const manager = sqliteTable('manager', {
   kidId: text('kid_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
   managerId: text('manager_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
@@ -415,6 +430,9 @@ export const AUDIT_ACTIONS = [
   'celebration_zone_changed',
   // A kid changed whether others read their age (slice 4.3, ADR 0018 "parents told"): 4.6's `kid_did` points at it.
   'show_age_kid_changed',
+  // "The same person?" (slice 4.5): an account joined with a kept person (subject: the kept person, who stays), or
+  // said to be someone else (subject: the account).
+  'people_joined', 'not_same_person',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
@@ -758,9 +776,10 @@ export const idea = sqliteTable('idea', {
  * someone else ended your sessions (you, at once: C2), the target of a group gift you chipped in to went up (its
  * sharers, at the batch: Q3). `day_asked` and `day_set`: which day to celebrate on, and the day chosen (days.ts).
  * `link_asked`: a guest asked for a new link (to whoever made it). `birthday_asked`, `birthday_joined`: someone born on
- * the same day would like one celebration, and the yes to it (birthdays.ts).
+ * the same day would like one celebration, and the yes to it (birthdays.ts). `same_person`: a new account's name matched
+ * a kept person's, "the same person?", to their keepers and the admins (slice 4.5, household/kept.ts).
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

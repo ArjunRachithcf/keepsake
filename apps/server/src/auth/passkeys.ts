@@ -71,6 +71,8 @@ export function enrol(db: Db, cfg: Pick<Config, 'dataDir' | 'keysDir'>, o: { inv
           : invite.kind === 'self' && invite.invitedBy && tx.select({ id: t.person.id }).from(t.person).where(eq(t.person.id, invite.invitedBy)).get() ? invite.invitedBy : null,
       }).run();
       spendInvites(asDb(tx), personId);
+      // someone kept who signs in with their link has an account now (slice 4.5)
+      tx.update(t.person).set({ kept: 0 }).where(eq(t.person.id, personId)).run();
       if (recovery) {
         tx.delete(t.session).where(eq(t.session.personId, personId)).run();
         tx.delete(t.passkey).where(and(eq(t.passkey.personId, personId), ne(t.passkey.id, cred.id))).run();

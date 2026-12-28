@@ -6,7 +6,7 @@ import type { Config } from '../config';
 import { isBirthday, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Req, Router } from '../router';
-import { bool, ids, isCurrency, nullablePlainText, object, oneOf, plainText, sizes, strings } from '../validate';
+import { bool, id, ids, isCurrency, nullablePlainText, object, oneOf, plainText, sizes, strings } from '../validate';
 
 export function householdRoutes(api: Router, cfg: Config, data: Data) {
   const admin = (r: Req) => {
@@ -67,11 +67,33 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     return data.view(r).person(id);
   });
 
+  // Someone without an account, kept by family members (slice 4.5, ADR 0018): any grown-up, in both modes.
+  api.post('/people/kept', (r, res) => {
+    const b = object(r.body, ['name', 'birthday', 'keeperIds', 'circleIds', 'confirmName']);
+    const name = plainText(b, 'name', 60, { required: true })!;
+    if (b.birthday === undefined) throw Refused.field('birthday', 'required');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_date');
+    const id = data.people.addKept(r, { name, birthday: b.birthday, keeperIds: ids(b, 'keeperIds', { max: 20 }) ?? [], circleIds: ids(b, 'circleIds', { max: 20 }) ?? [] }, bool(b, 'confirmName') ?? false);
+    res.created();
+    return data.view(r).person(id);
+  });
+
+  // "The same person?" (slice 4.5): yes joins the account with the kept person, no clears the question.
+  api.post('/people/:personId/join', (r) => {
+    const account = id(object(r.body, ['accountId']), 'accountId', { required: true })!;
+    data.people.join(r, r.params.personId, account);
+    return data.view(r).person(r.params.personId);
+  });
+
+  api.delete('/people/:personId/join/:accountId', (r) => {
+    data.people.notSame(r, r.params.personId, r.params.accountId);
+  });
+
   api.get('/people/:personId', (r) => data.view(r).personPage(r.params.personId, data.listFor(r.query)));
 
   api.patch('/people/:personId', (r) => {
     admin(r);
-    standalone();
+    if (!data.people.isKeptHere(r.params.personId)) standalone();
     const b = object(r.body, ['name', 'role', 'confirmName']);
     data.people.edit(r, r.params.personId, { name: plainText(b, 'name', 60), role: oneOf(b, 'role', ROLES) }, bool(b, 'confirmName') ?? false);
     return data.view(r).person(r.params.personId);

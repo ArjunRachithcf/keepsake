@@ -27,6 +27,7 @@ import {
 } from './household/people';
 import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
 import { seesCelebration } from './celebrations/seen';
+import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
@@ -197,6 +198,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     return p;
   };
   pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
+  // "The same person?" (slice 4.5): the kept person's keepers and the admins, while the account still waits.
+  pusher.resolve('same_person', (id) => samePersonAsked(db, id));
   /** A change that may draw names, draw them again or clear them: the draw's people (but whoever did it) are told. */
   // The change and its pending row in one transaction: kept or lost together (PR #12 third review, L3).
   const atomically = <T>(f: () => T): T => db.transaction(() => f());
@@ -383,7 +386,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (!confirmed) checkMemberName(db, by, i.name);
         return atomically(() => {
           // the child lives where whoever adds them lives (slice 4.4): in their home, when they have one
-          const p = addPerson(db, { name: i.name, role: 'kid' }, homeOf(db, by.id)?.id);
+          // kept (slice 4.5): no account until a sign-in link of theirs is used (standalone), never under HomersLab
+          const p = addPerson(db, { name: i.name, role: 'kid', kept: true }, homeOf(db, by.id)?.id);
           setManagers(db, p.id, [by.id, ...i.managerIds]);
           setBirthday(db, by, p.id, i.birthday, day());
           db.insert(t.audit).values({ id: ulid(), at: p.createdAt, actorId: by.id, action: 'person_created', subjectId: p.id }).run();
@@ -393,11 +397,58 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           return changed(p.id);
         });
       },
-      /** Under HomersLab people come and go there, but for the kids added here. */
+      /**
+       * Someone without an account (slice 4.5), by any grown-up, in both modes: kept by them and the keepers named, who
+       * are told as a kid's other parents are. Audited like anyone added.
+       */
+      addKept: (r: Req, i: KeptInput, confirmed: boolean) => {
+        const by = me(r);
+        if (by.role === 'kid') throw new Refused(403, 'kept_by_grown_up');
+        if (!confirmed) checkMemberName(db, by, i.name);
+        return atomically(() => {
+          const p = addKept(db, by, i, day());
+          db.insert(t.audit).values({ id: ulid(), at: p.createdAt, actorId: by.id, action: 'person_created', subjectId: p.id }).run();
+          const others = managersOf(db, p.id).filter((m) => m !== by.id);
+          if (others.length) tellParentsMade(by.id, p.id, others);
+          return changed(p.id);
+        });
+      },
+      /**
+       * "The same person?" Yes (slice 4.5): an admin, by hand too, or one of the kept person's keepers when the account
+       * was asked about them. Nobody joins their own account. Audited; what the household received is rebuilt after.
+       */
+      join: (r: Req, keptId: string, accountId: string) => {
+        const by = me(r);
+        const kept = getPerson(db, keptId);
+        const account = getPerson(db, accountId);
+        if (!kept || !sees(db, by, kept)) throw new Refused(404, 'no_such_person');
+        if (!answersSame(db, by, kept)) throw new Refused(kept.kept === 1 ? 403 : 409, kept.kept === 1 ? 'join_admins_keepers' : 'join_not_kept');
+        // a keeper joins only the account asked about; an admin any account (refused as unknown when not seen: never)
+        if (!account || (by.role !== 'admin' && account.joinCandidateOf !== kept.id)) throw new Refused(by.role === 'admin' ? 404 : 409, by.role === 'admin' ? 'no_such_person' : 'join_not_asked');
+        if (account.id === by.id) throw new Refused(409, 'join_yourself');
+        atomically(() => {
+          joinPeople(db, kept.id, account.id);
+          db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: by.id, action: 'people_joined', subjectId: kept.id }).run();
+        });
+        settled(0);
+      },
+      /** "The same person?" No (slice 4.5): the account is someone else; audited. */
+      notSame: (r: Req, keptId: string, accountId: string) => {
+        const by = me(r);
+        const kept = getPerson(db, keptId);
+        if (!kept || !sees(db, by, kept)) throw new Refused(404, 'no_such_person');
+        atomically(() => {
+          notSamePerson(db, by, kept.id, accountId);
+          db.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: by.id, action: 'not_same_person', subjectId: accountId }).run();
+        });
+      },
+      /** Under HomersLab people come and go there, but for the kids added here and the people kept here (slice 4.5). */
       isKeptHere: (id: string) => cfg.mode === 'standalone' || keptHere(mustGetPerson(db, id)),
       edit: (r: Req, id: string, patch: Partial<PersonInput>, confirmed: boolean) => {
         const by = admin(r);
         if (patch.name !== undefined && !confirmed && !sameName(mustGetPerson(db, id).name, patch.name)) checkMemberName(db, by, patch.name, id);
+        // someone without an account signs in nowhere, so is no admin (slice 4.5)
+        if (patch.role === 'admin' && mustGetPerson(db, id).kept === 1) throw new Refused(409, 'kept_not_admin');
         atomically(() => {
           const was = mustGetPerson(db, id).role;
           editPerson(db, id, patch);

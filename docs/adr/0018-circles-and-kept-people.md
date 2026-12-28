@@ -461,6 +461,65 @@ kid may do to their own list, and that a kid can record a gift of their own with
   each reader, the plus, the grown-up's form and link, Family settings, "lives in", "What {name} sees"), with the
   parents' sheet in `apps/web/test/person-page.test.ts`.
 
+## As built in 4.5
+
+- **Data** (migration `kept_people`): `person.kept`, and `person.join_candidate_of` (the kept person a new account
+  may be; `ON DELETE SET NULL`, so removing the kept person only clears the question). The kids who could not sign in
+  (no edge id, no passkey: the children a parent added) are backfilled as kept, nobody else; a child added since is
+  kept from the start. A kept person who enrols with a sign-in link (standalone: an admin, or a kid's parent, makes one
+  as for anyone without a passkey) stops being kept. `manager` is generalised without a rebuild: its rows are a kid's
+  parents or a kept person's keepers, the column keeps its name `kid_id`. `keepsFor` (people.ts) is the one rule: the
+  keepers as set, or the admins while none is set, never the person, never a kid, and nobody keeps a grown-up who has
+  an account. `keeps`, and so `sees`, reads it; so do the places where a kid's parent acts for the kid and a keeper now
+  acts for whom they keep: a keeper's wish is listed at once, they set the birthday (and host it), answer questions
+  (`keeper_knows` refuses their asking), answer which day suits, read and write the thank-yous (a kept adult's keepers
+  see who gives them what), and get `say_thanks`. What stays a kid's parent's alone (`managesKid`): saying yes to a
+  kid's waiting wish, a kid's own photos, and a kid's sign-out. Keepers sign in: someone kept keeps nobody (400
+  `keeper_kept`) and is never an admin (409 `kept_not_admin`).
+- **`POST /people/kept`** `{ name, birthday, keeperIds, circleIds, confirmName }`, any grown-up, in both modes: always
+  a grown-up (a kept child is `POST /children`), kept by whoever adds them and the keepers named (people the adder
+  sees), with a birthday (the year optional; required, as a child's is, since a kept person is mostly there for it), in
+  the circles named (an admin any; anyone else circles they are in, any other reads as one that does not exist) and the
+  circles that take new people, one home at most; audited (`person_created`), the other keepers told (`parent_made`,
+  which now also reads "a keeper of"). Under HomersLab an admin may rename and remove someone kept there, as a kid
+  added there (`keptHere`).
+- **No notices**: `tell` drops anyone kept, whatever told them; their keepers get what concerns them where a kid's
+  parents would (`say_thanks`, questions, days).
+- **"The same person?"** On a new account's first request (under HomersLab when the edge first brings them;
+  standalone their session's first request, `last_seen_at` still empty), a name that matches a kept person who was
+  here before them (`nameSkeleton` equal, or a kept person known by one word that is the account's first word: "Ada"
+  and "Ada Lovelace"; the same name before a first name, then the one kept longest) marks the account and leaves a
+  pending `same_person` for the next tick, told to the kept person's keepers and the admins. It is shown while the
+  account still waits and the reader still answers it; the account is named as it signed up, even to a keeper who
+  shares no circle with it, since they cannot answer otherwise (a narrow grant beside `sees`, like the co-celebrants').
+  The account reads only `joining` on its own `Person`, and the birthday gate waits. The kept person's page lists the
+  accounts waiting (`PersonPage.samePerson`) for whoever answers.
+- **Yes** (`POST /people/{id}/join { accountId }`): an admin, by hand too, with any account; one of the keepers only
+  for the account asked about; nobody for their own account (409 `join_yourself`). `joinPeople` (household/kept.ts),
+  one transaction: the kept row stays, with its birthday (the account's own goes, its wishes for it moving to the kept
+  one's), parents while a kid, wishes (the account's join after them), profile and circles (the account's join them, but
+  a second home); it takes the account's name, role, edge id, passkeys and sessions (a standalone newcomer stays signed
+  in, as the kept person), and its language, zone, currency and display name where it chose one. A rule for every
+  column that names a person (`JOIN_RULES`; `test/kept.test.ts` reads every foreign key to `person` from the database
+  and fails on one it lacks). What the account asked, thought or set a reminder about for the kept person would be
+  about themselves: it goes, and a share link of theirs to the kept person's list is stopped. Refused while the
+  account has a gift on the kept person's wishes (`join_own_gift`) or both are in one draw (`join_same_draw`): those
+  would give to themselves or draw twice for one person, and either is undone by hand first. Audited
+  (`people_joined`, subject the kept person). Not in the plan: these two refusals, and the account's name winning
+  (under HomersLab the edge's next request would rename them anyway).
+- **No** (`DELETE /people/{id}/join/{accountId}`): an admin or a keeper clears the mark; audited (`not_same_person`).
+  The account is asked about once only: it has had its first request.
+- **The web**: "Add someone" offers "Someone without an account" (name, birthday, other keepers among the grown-ups
+  with an account, and circles that do not take new people where the reader may place them); a kept grown-up's page
+  has "Kept by" (an admin changes the keepers there) and, for their keepers and the admins, "The same person?" with
+  Yes (asked once more: it cannot be undone) and No, and for an admin "Join {name} with someone who has an account";
+  the news reads "{account} joined with a name like {name}'s: are they the same person?" and leads to that page;
+  Family settings rows say "no account · Kept by …".
+- **Tests**: `apps/server/test/kept.test.ts` (adding, keepers, no notices, enrolment, the ask in both modes, yes with
+  an empty new row, with a wish already made and with two birthdays, one block left, no, who may answer, the two
+  refusals, HomersLab's rename and removal, every foreign key), the `kept_people` migration in
+  `migrations.contract.test.ts`, and `apps/web/test/kept-people.test.ts`.
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

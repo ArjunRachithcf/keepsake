@@ -40,7 +40,7 @@ describe('circles', () => {
   it('keeps every row and every answer of the release before, and puts everyone in one circle that takes new people', async () => {
     const { db, before, done } = migrated();
     try {
-      expect(everyRow(db.$client, { circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from'] })).toEqual(before); // celebration_zone (0023) and suggestions (0024) came after
+      expect(everyRow(db.$client, { circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from'], person: ['kept', 'join_candidate_of'] })).toEqual(before); // celebration_zone (0023), suggestions (0024) and kept_people (0025) came after
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       const circles = db.select().from(t.circle).all();
       // As old as the household: its first person's arrival (a new install: the release's day, below).

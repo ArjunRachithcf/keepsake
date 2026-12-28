@@ -86,6 +86,8 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     // slice 1.4: an admin ticked the reader as a kid's parent (or added the child with them as one)
     case 'parent_made': return { text: t('notice.parentMade', { by: n.by?.name ?? t('person.someone'), kid: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
     case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 4.5: someone signed up with a kept person's name; the kept person's page asks whether they are the same
+    case 'same_person': return { text: t('notice.samePerson', { account: n.by?.name ?? t('person.someone'), name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
   }
 }

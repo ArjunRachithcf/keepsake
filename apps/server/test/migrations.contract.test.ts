@@ -358,7 +358,7 @@ describe('migrations', () => {
       const from = (now.prepare("select value from setting where key = 'prices_own_from'").get() as { value: string }).value;
       // written as a wish's created_at is, so the two compare as text (money/odd-prices.ts)
       expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      expect(everyRow(sansLater(now), { celebration: ['time_zone'], ...SINCE_0024 })).toEqual(before);
+      expect(everyRow(sansLater(now), { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -375,7 +375,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0022 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select count(*) as n from fx_rate').get()).toEqual({ n: 0 });
-      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024 })).toEqual(before);
+      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
       const rate = now.prepare("insert into fx_rate (code, per_eur, as_of, fetched_at) values ('CHF', ?, '2026-12-24', '2026-12-28T05:00:00.000Z')");
       expect(() => rate.run(0)).toThrow(/CHECK constraint failed: fx_rate_per_eur/);
       expect(() => rate.run(-0.92)).toThrow(/CHECK constraint failed/);
@@ -396,7 +396,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0023 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select id, time_zone from celebration order by id').all()).toEqual([{ id: 'c0', time_zone: null }, { id: 'c1', time_zone: null }]);
-      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024 })).toEqual(before);
+      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -414,7 +414,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       const empty = { decided_at: null, decided_by: null, decline_word: null, declined_from: null };
       expect(now.prepare('select id, decided_at, decided_by, decline_word, declined_from from wish order by id').all()).toEqual([{ id: 'w1', ...empty }, { id: 'w2', ...empty }]);
-      expect(everyRow(now, SINCE_0024)).toEqual(before);
+      expect(everyRow(now, { ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       // Who said no is a person; when they go, the declined wish stays, with nobody named.
@@ -422,6 +422,37 @@ describe('migrations', () => {
       expect(() => now.prepare("update wish set decided_by = 'nobody' where id = 'w2'").run()).toThrow(/FOREIGN KEY/);
       now.prepare("delete from person where id = 'k1'").run();
       expect(now.prepare("select state, declined_from, decided_by from wish where id = 'w2'").get()).toEqual({ state: 'declined', declined_from: 'suggested', decided_by: null });
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0025 (kept_people) marks the kids who could not sign in as kept, and nobody else; nobody is asked about anyone; removing the kept person clears the question', () => {
+    const { file, cleanup } = head(24);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      // a second kid who signs in (a passkey) and one the edge brings: neither is kept
+      const at = '2026-11-01T10:00:00.000Z';
+      c.prepare("insert into person (id, name, role, created_at) values ('k2','D','kid',?),('k3','E','kid',?)").run(at, at);
+      c.prepare("update person set external_id = 'edge-e' where id = 'k3'").run();
+      c.prepare("insert into passkey (id, person_id, public_key, label, created_at) values ('pk-k2','k2',x'01','Phone',?)").run(at);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0025 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select id, kept, join_candidate_of from person order by id').all()).toEqual([
+        { id: 'k1', kept: 1, join_candidate_of: null }, { id: 'k2', kept: 0, join_candidate_of: null }, { id: 'k3', kept: 0, join_candidate_of: null },
+        { id: 'p1', kept: 0, join_candidate_of: null }, { id: 'p2', kept: 0, join_candidate_of: null },
+      ]);
+      expect(everyRow(now, SINCE_0025)).toEqual(before);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.prepare("update person set join_candidate_of = 'k1' where id = 'p2'").run();
+      expect(() => now.prepare("update person set join_candidate_of = 'nobody' where id = 'p2'").run()).toThrow(/FOREIGN KEY/);
+      now.prepare("delete from person where id = 'k1'").run();
+      expect(now.prepare("select join_candidate_of from person where id = 'p2'").get()).toEqual({ join_candidate_of: null });
       now.close();
     } finally {
       cleanup();
@@ -610,9 +641,11 @@ const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
  */
 /** The columns suggestions (0024) adds, empty on every row it finds: left out when an earlier migration is compared. */
 const SINCE_0024: Record<string, string[]> = { wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from'] };
+/** The columns kept_people (0025) adds: `kept` (filled for the kids who could not sign in) and the question it asks. */
+const SINCE_0025: Record<string, string[]> = { person: ['kept', 'join_candidate_of'] };
 /** The setting prices_own_from (0021) is a row, not a column: left out the same way, by taking it away after migrating. */
 const sansLater = (db: Database.Database) => { db.prepare("delete from setting where key = 'prices_own_from'").run(); return db; };
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!], person: ['seen_week_before', ...FILLED.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'] };
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!], person: ['seen_week_before', ...FILLED.person!, ...SINCE_0025.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'] };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
@@ -638,6 +671,10 @@ function seedChildren(c: Database.Database) {
   // Who last said yes or no to a wish (suggestions, 0024), where the database has the column: a link to person too.
   if ((c.prepare("select count(*) n from pragma_table_info('wish') where name = 'decided_by'").get() as { n: number }).n) {
     c.prepare("update wish set decided_at = ?, decided_by = 'p2' where id = 'w1'").run(at);
+  }
+  // The kept person a new account may be (kept_people, 0025), where the database has the column: a link to person too.
+  if ((c.prepare("select count(*) n from pragma_table_info('person') where name = 'join_candidate_of'").get() as { n: number }).n) {
+    c.prepare("update person set join_candidate_of = 'k1' where id = 'p2'").run();
   }
   c.prepare("insert into guest_link (id, kind, person_id, label, token_hash, created_by, approved_at, created_at) values ('g1','share','p1','Gran','h1','p2',?,?)").run(at, at);
   c.prepare("insert into guest_session (id, link_id, device_hash, created_at, last_seen_at, expires_at) values ('gs1','g1','d1',?,?,?)").run(at, at, at);

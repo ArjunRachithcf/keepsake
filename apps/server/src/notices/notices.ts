@@ -13,7 +13,9 @@
 //   first batch inside that lead time, so one set late, or a batch missed, still comes once (slice 1.6);
 // - `reveal`: a draw's reveal date has come, for its people and its host;
 // - `say_thanks`: gifts reached their person (after the celebration, as `GET /home` `thanks` shows them);
-// - `thanked`: someone thanked the caller for a gift the caller gave.
+// - `thanked`: someone thanked the caller for a gift the caller gave;
+// - `same_person`: a new account's name matched a kept person's (slice 4.5), to their keepers and the admins.
+// Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { Db } from '../db/open';
@@ -40,7 +42,11 @@ export const NEW_DAYS = 7;
  */
 export function tell(db: Db, personIds: Iterable<string>, kind: NoticeKind, subjectId: string, day: string, o: { aboutId?: string | null; again?: boolean; toldOn?: string } = {}): string[] {
   const told: string[] = [];
-  for (const personId of new Set(personIds)) {
+  const ids = [...new Set(personIds)];
+  // Someone kept has no account (slice 4.5, ADR 0018): no notices; their keepers are told where it concerns them.
+  const kept = new Set(ids.length ? db.select({ id: t.person.id }).from(t.person).where(and(inArray(t.person.id, ids), eq(t.person.kept, 1))).all().map((p) => p.id) : []);
+  for (const personId of ids) {
+    if (kept.has(personId)) continue;
     const q = db.insert(t.notice).values({ id: noticeId(personId, kind, subjectId, day), personId, kind, subjectId, aboutId: o.aboutId ?? null, day: o.toldOn ?? day });
     // `again`: a draw drawn again the same day is news again (unread, and a push).
     const r = o.again ? q.onConflictDoUpdate({ target: t.notice.id, set: { readAt: null } }).run() : q.onConflictDoNothing().run();

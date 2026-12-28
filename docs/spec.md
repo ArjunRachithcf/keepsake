@@ -413,6 +413,11 @@ Amends §2 "Adults ... see everyone else's".
   optional), circles, a list, a place on Family and the Year; no notices.
 - When someone signs up with a kept person's name, their keepers and the admins are asked "the same person?"; yes joins
   the two (the kept one's birthday, parents, wishes and circles stay), no leaves them apart.
+- Built (slice 4.5): "Add someone" offers "Someone without an account", a grown-up kept by whoever adds them and the
+  keepers they name (a child without an account is added as a child); keepers keep their list, birthday and profile,
+  answer questions for them and write their thank-yous; they get no notices. A new account whose name matches a kept
+  person's on its first visit is asked about on the kept person's page and in the news; the birthday gate waits.
+  Yes makes them one person, signed in as the account was; an admin may join any account with a kept person by hand.
 - A birth year is optional for everyone; ages show by default, and anyone may hide theirs (a kid too, parents told).
   Hidden, others (the admins too) read the day and month and no age; the person and whoever keeps them read the whole
   date, and a birthday's first date carries no year to the others (slice 4.3: the switch sits beside the birthday until

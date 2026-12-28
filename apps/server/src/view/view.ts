@@ -30,7 +30,8 @@ import { birthdayName, languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
-import { currency, hasPasskey, household, keeps, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
+import { answersSame, askedAbout } from '../household/kept';
+import { currency, hasPasskey, household, isKeptOrKid, keeps, keepsFor, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
@@ -303,10 +304,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   });
   const person = (p: Person): api.Person => ({
     id: p.id, name: nameOf(p), role: p.role,
+    // Someone without an account (slice 4.5): their keepers are `managers`.
+    kept: p.kept === 1,
     // Their circles the viewer may read, and where they live, from their home's place (slice 4.1c).
     circles: (circlesByPerson().get(p.id) ?? []).filter((c) => circleIdsSeen().has(c.id)).map((c) => c.id),
     livesIn: (circlesByPerson().get(p.id) ?? []).find((c) => c.kind === 'home')?.place ?? null,
-    managers: p.role === 'kid' ? managersOf(db, p.id).filter(seesPerson) : [],
+    managers: isKeptOrKid(p) ? managersOf(db, p.id).filter(seesPerson) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
     birthday: birthdayFor(p),
@@ -322,6 +325,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     // When they last opened Keepsake (slice 1.12), never the day: to the admins only, for Family settings; absent for
     // anyone else.
     ...(viewer.role === 'admin' ? { opened: openedOf(p, instant) } : {}),
+    // "The same person?" waits for an answer about them (slice 4.5): to themselves only, and only while it does, so the
+    // birthday gate waits; absent otherwise.
+    ...(viewer.id === p.id && p.joinCandidateOf && getPerson(db, p.joinCandidateOf)?.kept === 1 ? { joining: true as const } : {}),
   });
 
   /**
@@ -503,7 +509,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         return { id: o.id, date: o.date, from: o.fromTime, to: o.toTime, yes: of(xs, 'yes'), maybe: of(xs, 'maybe'), no: of(xs, 'no') };
       }) : [],
       asked: sees ? asked : [], waiting: sees ? waitingOn(db, c, p).filter(seesPerson) : [], reminded: p.remindedOn === houseDay,
-      answersFor: sees ? asked.filter((id) => id === viewer.id || managesKid(db, viewer, people().get(id)!)) : [],
+      answersFor: sees ? asked.filter((id) => id === viewer.id || keepsFor(db, viewer, people().get(id)!)) : [],
     };
   };
   /** Another birthday on the same day, as one that could be celebrated together: whose each is, and who asked. */
@@ -645,7 +651,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     if (row?.state === 'removed') {
       if (sealedFor(row.personId)) throw new Refused(404, 'no_such_wish');
       const owner = people().get(row.personId);
-      const reader = row.personId === viewer.id || (owner !== undefined && managesKid(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
+      const reader = row.personId === viewer.id || (owner !== undefined && keepsFor(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
       if (reader && revealed(db, houseDay).over.some((o) => o.wishId === row.id) && mayRead(asBefore(row))) return asBefore(row);
     }
     return seeWish(db, viewer, id, houseDay);
@@ -769,8 +775,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       case 'parent_made': {
         const a = db.select().from(t.audit).where(eq(t.audit.id, n.subjectId)).get();
         const kid = a ? people().get(a.subjectId) : undefined;
-        return a && kid && kid.role === 'kid' && managersOf(db, kid.id).includes(viewer.id) && latestParentMade().get(kid.id) === a.id
+        return a && kid && isKeptOrKid(kid) && managersOf(db, kid.id).includes(viewer.id) && latestParentMade().get(kid.id) === a.id
           ? [{ ...base, person: ref(kid.id), by: ref(a.actorId) }] : [];
+      }
+      // "The same person?" (slice 4.5): while the account still waits for an answer and the viewer answers it (an admin,
+      // one of the kept person's keepers). The account is named as they signed up, to answer it, seen or not.
+      case 'same_person': {
+        const a = getPerson(db, n.subjectId);
+        const kept = a?.joinCandidateOf ? people().get(a.joinCandidateOf) : undefined;
+        return a && kept && answersSame(db, viewer, kept) && a.id !== viewer.id ? [{ ...base, person: ref(kept.id), by: { id: a.id, name: nameOf(a) } }] : [];
       }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {
@@ -941,6 +954,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // What was said no to on a kid's list (slice 5.1a), for whoever could have said yes or no to it; on one's own page,
       // never: home has it.
       const saidNo = p.id === viewer.id ? [] : saidNoOf(declinedFor(db, viewer, [p.id]));
+      // "The same person?" (slice 4.5): the accounts asked about for this kept person, to whoever answers it; each named
+      // as they signed up, to answer it, though the viewer may share no circle with them (ADR 0018).
+      const samePerson = askedAbout(db, viewer, p).map((a): api.PersonRef => ({ id: a.id, name: nameOf(a) }));
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
@@ -954,6 +970,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         ...(givesTo(viewer, p.id) ? { questions: questionsOf(p.id) } : {}),
         ...(seesIdeas(viewer, p.id) ? { ideas: ideasOf(p.id) } : {}),
         ...(removed.length ? { removed } : {}),
+        ...(samePerson.length ? { samePerson } : {}),
         ...(saidNo.length ? { saidNo } : {}),
       });
     },

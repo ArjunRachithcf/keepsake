@@ -26,6 +26,11 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     db.insert(t.circle).values(['ci_spare', 'ci_extra'].map((id) => ({ id, name: id, kind: 'kin' as const, createdAt: '2026-11-01T10:00:00.000Z' }))).run();
     // Robin's ₹1,29,900 saved as 129,900 francs before prices kept their own currency (slice 3.1), for the admin to relabel.
     db.insert(t.wish).values({ id: 'w_robin_odd', personId: 'p_robin', name: 'A shawl', priceMinor: 129900_00, priceCurrency: 'CHF', state: 'listed', position: 9, addedBy: 'p_robin', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
+    // Two kept people (slice 4.5), each with a newer account asked about them: one to join, one to say no to.
+    for (const n of ['one', 'two']) {
+      db.insert(t.person).values({ id: `p_kept_${n}`, name: `Kept ${n}`, role: 'adult', kept: 1, createdAt: '2026-11-01T10:00:00.000Z' }).run();
+      db.insert(t.person).values({ id: `p_new_${n}`, name: `Kept ${n}`, role: 'adult', joinCandidateOf: `p_kept_${n}`, createdAt: '2026-11-02T10:00:00.000Z' }).run();
+    }
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');
     guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, today('UTC')).device}`, 'x-keepsake-link': 'l_sam' };
     // Egress on, with stand-ins: a shop that answers a page, and push services that accept every push (nothing leaves).

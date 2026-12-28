@@ -22,7 +22,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { nextDay } from '../celebrations/dates';
-import { stampCurrency, getPerson, managesKid, type Person } from '../household/people';
+import { stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { seeWish, type Wish } from '../wishes/wishes';
 
 export type Claim = typeof t.claim.$inferSelect;
@@ -192,7 +192,7 @@ export function thanksFor(db: Db, viewer: Person, today: string): Thanks[] {
   const mine = (personId: string) => {
     if (personId === viewer.id) return true;
     const owner = getPerson(db, personId);
-    return Boolean(owner && managesKid(db, viewer, owner));
+    return Boolean(owner && keepsFor(db, viewer, owner));
   };
   return revealed(db, today).over.filter((o) => mine(o.personId)).slice(0, 100).map((o) => ({
     wishId: o.wishId, celebrationId: o.celebrationId, on: o.on,

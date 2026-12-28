@@ -92,6 +92,7 @@ describe('the chooser', () => {
     expect(choices()).toEqual([
       { tag: 'BUTTON', title: 'A child', sub: 'Only their parent or legal guardian adds them. Signing in can wait.' },
       { tag: 'BUTTON', title: 'A grown-up who signs in', sub: 'You get a one-time link to send them, to set up their passkey.' },
+      { tag: 'BUTTON', title: 'Someone without an account', sub: 'An older relative, say. You keep their list and birthday for them.' },
     ]);
   });
 
@@ -101,6 +102,7 @@ describe('the chooser', () => {
     expect(choices()).toEqual([
       { tag: 'BUTTON', title: 'A child', sub: 'Only their parent or legal guardian adds them. Signing in can wait.' },
       { tag: 'DIV', title: 'A grown-up who signs in', sub: 'Only admins add grown-ups. Ask Anne.' },
+      { tag: 'BUTTON', title: 'Someone without an account', sub: 'An older relative, say. You keep their list and birthday for them.' },
     ]);
     expect(chooser()!.querySelector('.is-off button, .is-off a')).toBeNull();
   });
@@ -155,6 +157,7 @@ describe('the chooser', () => {
     expect(choices().map((c) => [c.title, c.sub])).toEqual([
       ['Un enfant', 'Seul un de ses parents ou représentants légaux l’ajoute. La connexion peut attendre.'],
       ['Un adulte qui se connecte', 'Seuls les admins ajoutent des adultes. Demandez à Anne.'],
+      ['Quelqu’un sans compte', 'Un parent âgé, par exemple. Vous tenez sa liste et son anniversaire à sa place.'],
     ]);
   });
 
@@ -165,6 +168,7 @@ describe('the chooser', () => {
     expect(choices().map((c) => [c.title, c.sub])).toEqual([
       ['Un enfant', 'Seul un de ses parents ou représentants légaux l’ajoute.'],
       ['Un adulte qui se connecte', 'Les adultes rejoignent la famille avec Hearth, invités par un admin. Demandez à Anne.'],
+      ['Quelqu’un sans compte', 'Un parent âgé, par exemple. Vous tenez sa liste et son anniversaire à sa place.'],
     ]);
   });
 });

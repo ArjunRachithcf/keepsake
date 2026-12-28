@@ -31,6 +31,7 @@ import { SavingSelect } from '../account';
 import { languageOptions } from '../language-pick';
 import { ParcelGroup, PersonCircles, WhatTheySee } from '../circles';
 import { ParentsSheet } from '../parents';
+import { KeepersGroup, SamePerson } from '../kept';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person, who } = useHousehold();
@@ -142,6 +143,8 @@ export function Person({ id }: { id: string }) {
           <button type="button" className="btn" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : self ? 'person.addYourBirthday' : 'person.addBirthday', { name: p.name })}</button>
         </div>
       )}
+      {/* "the same person?" (slice 4.5): for a kept person's keepers and the admins, above everything else on the page */}
+      {p.kept && (page.samePerson || me.role === 'admin') && <SamePerson person={p} asked={page.samePerson ?? []} onChanged={load} />}
       <div className="ks-two">
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
@@ -160,6 +163,7 @@ export function Person({ id }: { id: string }) {
         </div>
         <div>
           {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} onChanged={load} />}
+          {p.role !== 'kid' && p.kept && <KeepersGroup person={p} onChanged={load} />}
           {me.role === 'admin' && household.circles && <PersonCircles person={p} />}
           {me.role === 'admin' && !self && <WhatTheySee person={p} />}
           {hasProfile ? (

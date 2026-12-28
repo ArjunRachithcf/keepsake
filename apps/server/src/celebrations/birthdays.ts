@@ -9,7 +9,7 @@ import { LANGUAGES, type Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { household, managersOf, managesKid, mustGetPerson, type Person } from '../household/people';
+import { household, isKeptOrKid, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
 import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 import { birthdayName } from '../words';
@@ -47,10 +47,11 @@ export function birthdayOf(db: Db, personId: string): Celebration | undefined {
 
 /**
  * The person; and for a kid, the kid's parents (the admins when none is set) too, signed in or not, so a parent can
- * correct a kid's birthdate (slice 1.13, ADR 0018). A grown-up's is theirs alone.
+ * correct a kid's birthdate (slice 1.13, ADR 0018); for a kept person, their keepers (slice 4.5). A grown-up's is
+ * theirs alone.
  */
-export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role'>) =>
-  me.id === p.id || managesKid(db, me, p);
+export const maySetBirthday = (db: Db, me: Pick<Person, 'id' | 'role'>, p: Pick<Person, 'id' | 'role' | 'kept'>) =>
+  me.id === p.id || keepsFor(db, me, p);
 
 
 /**
@@ -104,8 +105,8 @@ export function setBirthday(db: Db, me: Person, personId: string, birthday: stri
     db.update(t.celebration).set({ birthdayOf: p.id, birthYear, ...(dayOfYear(c) === day ? {} : { date: lastTime(day, today) }) }).where(eq(t.celebration.id, c.id)).run();
     return;
   }
-  // Grown-ups host their own; a kid's is hosted by whoever set it, or a parent when the kid did.
-  const host = p.role !== 'kid' ? p.id : me.role !== 'kid' ? me.id : managersOf(db, p.id)[0] ?? null;
+  // Grown-ups host their own; a kid's (or a kept person's) is hosted by whoever set it, or a parent when the kid did.
+  const host = !isKeptOrKid(p) ? p.id : me.role !== 'kid' ? me.id : managersOf(db, p.id)[0] ?? null;
   const id = ulid();
   db.transaction((tx) => {
     tx.insert(t.celebration).values({ id, name: birthdayName('en', [p.name]), date: lastTime(day, today), place: null, poster: 'berry', recurrence: 'yearly', hostId: host, birthdayOf: p.id, birthYear, createdAt: new Date().toISOString() }).run();
@@ -186,9 +187,9 @@ function carry(db: Db, personId: string, from: string, to: string): void {
   db.update(t.wish).set({ celebrationId: to }).where(and(eq(t.wish.celebrationId, from), eq(t.wish.personId, personId))).run();
 }
 
-/** Whether someone's yes counts for a birthday: a grown-up's own (or one they share), or a kid's they are a parent of. */
+/** Whether someone's yes counts for a birthday: a grown-up's own (or one they share), or a kid's or kept person's they keep. */
 const speaksFor = (db: Db, me: Person, c: Celebration) => me.role !== 'kid'
-  && birthdaysIn(db, c).some((b) => b.birthdayOf === me.id || managesKid(db, me, mustGetPerson(db, b.birthdayOf!)));
+  && birthdaysIn(db, c).some((b) => b.birthdayOf === me.id || keepsFor(db, me, mustGetPerson(db, b.birthdayOf!)));
 /** Whoever's yes counts for a birthday. */
 export const askedFor = (db: Db, c: Celebration): string[] => household(db).filter((p) => speaksFor(db, p, c)).map((p) => p.id);
 
