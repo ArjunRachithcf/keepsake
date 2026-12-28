@@ -28,9 +28,12 @@ zone, never geolocation.
   `myToday`, renamed from one `today` so every use was looked at: the countdown, "today" on a birthday and a
   reminder's days read `myToday`; a day chosen to give on or ask about, a link's end and a guest's page read
   `houseToday`. "For you" in a clock time stays the device's (1.2). The device's zone is sent after the page is drawn,
-  and a zone found chosen by hand is read again once a day. A keeper can already choose a kid's or kept person's zone
-  through `PATCH /people/:id/settings` (slice 0.2), but no screen offers it yet: it only moves what they read until
-  3.6 makes a kid's zone count for rules, and that slice adds the control to the child's settings.
+  and a zone found chosen by hand is read again once a day. Once a zone is sent (or chosen in the account sheet), the
+  household and the page on screen are read again (`useMyDay` in `household.tsx`), and an answer asked on the old zone
+  that comes late is dropped, so the server's counts and the web's own never disagree on one page. A keeper can
+  already choose a kid's or kept person's zone through `PATCH /people/:id/settings` (slice 0.2), but no screen offers
+  it yet: it only moves what they read until 3.6 makes a kid's zone count for rules, and that slice adds the control
+  to the child's settings.
 - **A time zone per person**: `person.time_zone` and `time_zone_auto` (on by default; slice 0.2). With auto on, the
   web sends the device's zone (with `timeZoneAuto: true` in the same change); a zone sent without `timeZoneAuto` is a
   choice by hand and turns automatic off (clearing the zone turns it back on), so a device that sends its zone only

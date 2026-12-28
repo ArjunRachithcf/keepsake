@@ -10,7 +10,7 @@ import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, isOwnBirthday, Large, nameFor, type Tone } from '../blocks';
 import { ago, eitherOf, listOf, since } from '../format';
-import { decidersOf, parentNames, useHousehold } from '../household';
+import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
@@ -44,18 +44,21 @@ export function Person({ id }: { id: string }) {
   const loaded = page !== null;
   useLayoutEffect(() => { if (loaded) rise(body.current); }, [loaded]);
   usePageTitle(page?.person.name ?? t('tab.family'), h1);
+  const { zone, newest } = useMyDay();
   const load = useCallback(async () => {
+    const last = newest();
     try {
       const [p, c] = await Promise.all([
         api<PersonPage>(`/people/${id}`),
         api<{ upcoming: Celebration[]; past: Celebration[] }>('/celebrations'),
       ]);
+      if (!last()) return;
       setAll(c.upcoming);
       setPage(p);
       setError(null);
-    } catch (e) { setError(message(e)); }
-  }, [id, setPage]);
-  useEffect(() => { void load(); }, [load, added]);
+    } catch (e) { if (last()) setError(message(e)); }
+  }, [id, setPage, newest]);
+  useEffect(() => { void load(); }, [load, added, zone]);
   // a chip whose list has no wish left is no longer offered: the page goes back to All and stays there, and the plus
   // and the add row then agree on the list a new wish goes on
   useEffect(() => { if (page && chosenChip(page, chip) !== chip) setChip('all'); }, [page, chip]);

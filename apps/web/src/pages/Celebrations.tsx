@@ -10,7 +10,7 @@ import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
 import { celebrationLine, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
-import { useHousehold } from '../household';
+import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { useGo } from '../router';
@@ -67,8 +67,13 @@ export function Celebrations() {
   const [list, setList] = useRows<List>();
   const [error, setError] = useState<string | null>(null);
   const { celebrate } = useAdding();
-  const load = useCallback(() => api<List>('/celebrations').then(setList, (e) => setError(message(e))), [setList]);
-  useEffect(() => { void load(); }, [load]);
+  // read again when the reader's day moves to another zone (useMyDay)
+  const { zone, newest } = useMyDay();
+  const load = useCallback(() => {
+    const last = newest();
+    return api<List>('/celebrations').then((l) => { if (last()) setList(l); }, (e) => { if (last()) setError(message(e)); });
+  }, [setList, newest]);
+  useEffect(() => { void load(); }, [load, zone]);
   const canAdd = me.role !== 'kid';
   usePlus(canAdd ? t('adding.newCelebration') : null, celebrate);
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -146,15 +151,18 @@ export function CelebrationView({ id }: { id: string }) {
   const [sheet, setSheet] = useState<PageSheet>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(page ? nameFor(page.celebration, me.id) : t('year.celebration'), h1);
+  const { zone, newest } = useMyDay();
   const load = useCallback(async () => {
+    const last = newest();
     try {
       const [p, l] = await Promise.all([api<CelebrationPage>(`/celebrations/${id}`), api<List>('/celebrations')]);
+      if (!last()) return;
       setAll(l.upcoming);
       setPage(p);
       setError(null);
-    } catch (e) { setError(message(e)); }
-  }, [id, setPage]);
-  useEffect(() => { void load(); }, [load]);
+    } catch (e) { if (last()) setError(message(e)); }
+  }, [id, setPage, newest]);
+  useEffect(() => { void load(); }, [load, zone]);
   const back = { to: '/celebrations', label: t('year.back') };
   if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><Notice kind="error">{error}</Notice></div></>;
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;

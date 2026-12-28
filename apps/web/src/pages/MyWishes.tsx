@@ -7,7 +7,7 @@ import { api, message, type Home, type Wish } from '../api';
 import { ageToday, Block, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, countedIn, Orbs } from '../countdown';
 import { day, listOf, shortMoney } from '../format';
-import { useHousehold } from '../household';
+import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
 import { TogetherAsks } from '../same-day';
@@ -55,11 +55,14 @@ export function MyWishes({ list: open }: { list?: string }) {
   const [opened, setOpened] = useState(unwrapped);
   const [current, setCurrent] = useState<string | null>(null);
   const [said, setSaid] = useState('');
+  // read again when the reader's day moves to another zone (useMyDay), so the countdown agrees with its line
+  const { zone, newest } = useMyDay();
   const load = useCallback(async () => {
+    const last = newest();
     setLoaded((n) => n + 1);
-    try { setHome(await api<Home>('/home')); setError(null); } catch (e) { setError(message(e)); }
-  }, [setHome]);
-  useEffect(() => { void load(); }, [load, added]);
+    try { const h = await api<Home>('/home'); if (last()) { setHome(h); setError(null); } } catch (e) { if (last()) setError(message(e)); }
+  }, [setHome, newest]);
+  useEffect(() => { void load(); }, [load, added, zone]);
 
   const lists = home ? listsOf(home, me.id) : [];
   const list = lists.find((l) => l.id === open);

@@ -150,6 +150,101 @@ describe('the app, signed in on a device in another zone', () => {
   });
 });
 
+describe('the page on screen, once the reader\'s zone is sent', () => {
+  // 15:30 on 24 December in Los Angeles, 00:30 on the 25th in Zurich
+  const LATE_EVE = new Date('2026-12-24T23:30:00.000Z');
+  const xmas = (mine: boolean) => ({ id: 'c_xmas', name: 'Christmas Eve', people: ['p_anne', 'p_leo'], date: '2020-12-24', recurrence: 'yearly', birthdays: [], host: null,
+    nextDate: mine ? '2026-12-24' : '2027-12-24', ownDate: mine ? '2026-12-24' : '2027-12-24', houseDate: '2027-12-24', daysUntil: mine ? 0 : 364, lists: [], draw: null, sameDay: [] }) as unknown as Celebration;
+  const homeOf = (mine: boolean) => ({ toApprove: [], celebrations: [xmas(mine)], wishes: [], together: [], suggestions: [], suggested: [], thanks: [], thanked: [], gave: [], questions: [], next: xmas(mine) });
+
+  // `id`: each test its own person, as a zone already asked about on this page is not asked again (account.tsx)
+  const start = (id: string, hold: (n: number) => Promise<void> | undefined = () => undefined, at = '/') => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(LATE_EVE);
+    setDeviceZone('America/Los_Angeles');
+    const me = { id, name: 'Anne', role: 'admin', managers: [], signsIn: true, birthday: '1990-05-03', timeZone: 'Europe/Zurich' as string | null };
+    let saved: Settings = { ...AUTO, timeZone: 'Europe/Zurich' };
+    const calls: string[] = [];
+    let homes = 0;
+    let asked = () => undefined as void;
+    const homeAsked = new Promise<void>((r) => { asked = r; });
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      const path = url.replace(/^\/api/, '').split('?')[0]!;
+      calls.push(`${init.method ?? 'GET'} ${path}`);
+      if (path === '/home' || path === '/celebrations') asked();
+      // as on a network: the settings come back after the page has asked for its own answer
+      if (path === '/me/settings' && (init.method ?? 'GET') === 'GET') await homeAsked;
+      if (path === '/me/settings' && init.method === 'PATCH') { saved = { ...saved, ...JSON.parse(init.body!) }; me.timeZone = saved.timeZone; }
+      // the server counts on the zone saved when the question arrives
+      const mine = me.timeZone === 'America/Los_Angeles';
+      if (path === '/home') await hold(++homes);
+      const body = path === '/auth/session' ? { mode: 'homerslab', signedIn: true, setupNeeded: false, person: me }
+        : path === '/household' ? { me: { ...me }, people: [me], currency: 'CHF', addFromLink: false, mode: 'homerslab', timeZone: 'Europe/Zurich', placeName: null } as unknown as Household
+        : path === '/me/settings' ? saved
+        : path === '/celebrations' ? { upcoming: [xmas(mine)], past: [] } : path === '/home' ? homeOf(mine)
+        : path === '/notices' ? { notices: [], unread: 0 } : {};
+      return { status: 200, ok: true, type: 'basic', json: async () => body };
+    });
+    history.replaceState(null, '', at);
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    return { calls, root };
+  };
+  const settle = async (calls: string[], page = 'GET /home') => {
+    for (let i = 0; i < 20 && calls.filter((c) => c === page).length < 2; i++) await act(() => new Promise<void>((r) => setTimeout(r, 10)));
+    await act(() => new Promise<void>((r) => setTimeout(r, 30)));
+  };
+  const shown = () => ({
+    count: document.querySelector('.ks-reel > p')?.textContent,
+    line: document.querySelector('.ks-reel-zone')?.textContent,
+  });
+
+  it('Home reads /home again after the zone is sent: the countdown is the reader\'s day, as its line under it is', async () => {
+    const { calls, root } = start('p_anne');
+    await act(async () => { root.render(h(App)); });
+    await settle(calls);
+    const patched = calls.indexOf('PATCH /me/settings');
+    expect(patched).toBeGreaterThan(-1);
+    expect(calls.indexOf('GET /home')).toBeLessThan(patched);
+    expect(calls.lastIndexOf('GET /home')).toBeGreaterThan(patched);
+    expect([timeZone(), myZone()]).toEqual(['Europe/Zurich', 'America/Los_Angeles']);
+    // today for Anne in Los Angeles, already the 25th in Zurich: never "364 days" over that line
+    expect(shown()).toEqual({ count: 'today', line: 'It is already the 25th in Zurich.' });
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+  });
+
+  it('Year, too, is read again: its days are the reader\'s', async () => {
+    const { calls, root } = start('p_ada', undefined, '/celebrations');
+    await act(async () => { root.render(h(App)); });
+    await settle(calls, 'GET /celebrations');
+    const patched = calls.indexOf('PATCH /me/settings');
+    expect(patched).toBeGreaterThan(-1);
+    expect(calls.indexOf('GET /celebrations')).toBeLessThan(patched);
+    expect(calls.lastIndexOf('GET /celebrations')).toBeGreaterThan(patched);
+    // this year's Christmas Eve (today in Los Angeles, as the server now counts it), not next year's under 2027
+    const text = document.querySelector('main')?.textContent ?? '';
+    expect(text.indexOf('Christmas Eve')).toBeGreaterThan(-1);
+    expect(text.indexOf('Christmas Eve')).toBeLessThan(text.indexOf('2027'));
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+  });
+
+  it('an answer asked on the old zone that comes after the new one is dropped', async () => {
+    let releaseFirst = () => undefined as void;
+    const first = new Promise<void>((r) => { releaseFirst = r; });
+    const { calls, root } = start('p_leo', (n) => (n === 1 ? first : undefined));
+    await act(async () => { root.render(h(App)); });
+    await settle(calls);
+    expect(shown().count).toBe('today');
+    // the first /home (counted on Zurich's day) only now comes back
+    releaseFirst();
+    await act(() => new Promise<void>((r) => setTimeout(r, 30)));
+    expect(shown().count).toBe('today');
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+  });
+});
+
 describe('two days on the page', () => {
   it('the reader\'s own today and the household\'s; a guest (no zone of their own) and a reader not yet known read the household\'s', () => {
     vi.useFakeTimers({ toFake: ['Date'] });

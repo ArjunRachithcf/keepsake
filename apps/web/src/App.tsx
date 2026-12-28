@@ -56,7 +56,8 @@ function Keepsake() {
     await applyPersonLanguage(h.me, (language) => api('/me/settings', { method: 'PATCH', body: { language } }));
     show(h);
     // their zone follows this device while it is automatic (slice 3.5), after the page is drawn so nobody waits on it;
-    // once one is sent the household is read again, and the days counted are then this device's
+    // once one is sent the household is read again, and the days counted are then this device's: the page on screen
+    // reads its own answer again as the reader's zone changes (useMyDay), so its counts and the web's agree
     if (await followDeviceZone(h.me, () => api<Settings>('/me/settings'), (body: SettingsPatch) => api('/me/settings', { method: 'PATCH', body }))) show(await api<Household>('/household'));
   }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and

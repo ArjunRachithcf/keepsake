@@ -35,13 +35,13 @@ export function kidsDrawWords(on: boolean, kids: string[]): string {
   return t('draw.kidsOn', { n: kids.length, names: listOf(kids) });
 }
 
-/** Whether the viewer runs this celebration's draw (its host; an admin when it has none or its host is now a kid; never a kid). */
 /**
  * A draw may still be set up: its day has not come on the household's day (draws.ts `createDraw`, ADR 0017), whatever
  * the reader's own day; so a reader whose day is behind is not offered one that would be refused.
  */
 export const drawMayStart = (c: Pick<Celebration, 'houseDate'>, now = houseToday()): boolean => c.houseDate > now;
 
+/** Whether the viewer runs this celebration's draw (its host; an admin when it has none or its host is now a kid; never a kid). */
 export function useManagesDraw(c: Celebration): boolean {
   const { me, person } = useHousehold();
   const host = c.host ? person(c.host.id) : undefined;
