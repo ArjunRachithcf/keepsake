@@ -2,7 +2,7 @@
 // (test/migrations.contract.test.ts checks they agree). Routes never import this file: they go through the domain
 // modules, and every answer is built by the view layer (src/view, ADR 0003).
 import { sql } from 'drizzle-orm';
-import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { blob, check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 /** A CHECK's list of values: 'a', 'b'. The constants are ours, never input. */
 const quoted = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ');
@@ -829,3 +829,15 @@ export const jobRun = sqliteTable('job_run', {
   day: text('day').notNull(),
   at: text('at').notNull(),
 }, (t) => [primaryKey({ columns: [t.name, t.day] })]);
+
+/**
+ * Exchange rates (ADR 0016, slice 3.2): one row per currency the European Central Bank publishes, `per_eur` of it for
+ * one euro, of the day `as_of` the bank gave it, asked for at `fetched_at` (money/rates.ts). Public data, the same for
+ * everyone; a good answer replaces every row, a bad one leaves them.
+ */
+export const fxRate = sqliteTable('fx_rate', {
+  code: text('code').primaryKey(),
+  perEur: real('per_eur').notNull(),
+  asOf: text('as_of').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+}, (t) => [check('fx_rate_per_eur', sql`${t.perEur} > 0`)]);

@@ -65,7 +65,9 @@ config:
   - { key: KEEPSAKE_EDGE_GUESTS, optional: true, description: 'homerslab-guests-v1 once the edge lets guest_paths through as contracts/edge-paths-v1.md says: guest links work. Unset: off; anything else refuses to start' }
   - { key: KEEPSAKE_EDGE_CALENDARS, optional: true, description: 'homerslab-calendars-v1 once the edge lets the calendar path through as well: calendar links work. Unset: off; anything else refuses to start' }
   - { key: KEEPSAKE_VAPID_SUBJECT, optional: true, description: 'Who runs this Keepsake, for the push services (mailto: or https:; default mailto:keepsake@example.org, which names no household)' }
-  - { key: KEEPSAKE_EGRESS, optional: true, description: 'off: nothing leaves Keepsake (no push, no shop page); default on' }
+  - { key: KEEPSAKE_EGRESS, optional: true, description: 'off: nothing leaves Keepsake (no push, no shop page, no exchange rates); default on' }
+  - { key: KEEPSAKE_RATES, optional: true, description: 'off: no exchange rates, so a price in another currency shows alone, with no "about" amount in the reader''s currency (ADR 0016); default on, and off with KEEPSAKE_EGRESS=off. On: once a day, all of the European Central Bank''s rates against EUR from one host, the same request for every household' }
+  - { key: KEEPSAKE_RATES_HOST, optional: true, description: 'Where the exchange rates are asked for: a copy of the Frankfurter service someone runs, by host name (https on 443, a public address; no scheme, port or path). Default api.frankfurter.dev' }
   - { key: KEEPSAKE_SIGN_OUT_URL, optional: true, description: "The edge's sign-out, which the account's Sign out opens (a path on this origin such as /outpost.goauthentik.io/sign_out, or an https:// address; anything else refused at start). Unset: no Sign out in Keepsake" }
   - { key: KEEPSAKE_INVITE_URL, optional: true, description: "Where an admin invites someone into the household (the edge's invitation; a path on this origin or an https:// address). Unset: no Invite someone on the Household page" }
   - { key: KEEPSAKE_SIGN_IN_URL, optional: true, description: "The edge's start of sign-in, which the public welcome's Sign in opens (ADR 0014; a path on this origin such as /outpost.goauthentik.io/start?rd=/, or an https:// address; anything else refused at start). Unset: the welcome shows no button" }
@@ -78,6 +80,9 @@ network:
   egress: ['${KEEPSAKE_SHOP_HOSTS}']
   # Web Push (ADR 0010): the browsers' push services, https on 443; only the encrypted, fixed {"v":1}.
   push_egress: [fcm.googleapis.com, updates.push.services.mozilla.com, web.push.apple.com, '*.notify.windows.com']
+  # Exchange rates (ADR 0016, slice 3.2): one JSON request a day, https on 443, to api.frankfurter.dev or the host in
+  # KEEPSAKE_RATES_HOST; the same request for every household. None with KEEPSAKE_RATES=off or KEEPSAKE_EGRESS=off.
+  rates_egress: ['${KEEPSAKE_RATES_HOST:-api.frankfurter.dev}']
 # How the runner must start it (Gate routes, Info): as docker-compose.yml and scripts/smoke.sh do. The image runs as
 # `node`; nothing needs root, a writable root or a capability.
 runtime:

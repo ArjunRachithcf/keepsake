@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
-import { EDGE_IDENTITY } from '../src/config';
+import { DEFAULT_RATES_HOST, EDGE_IDENTITY } from '../src/config';
 import { PUSH_HOSTS } from '../src/net/egress';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
@@ -111,12 +111,14 @@ describe('the HomersLab manifest', () => {
     expect(m.audience).toBe('household');
   });
 
-  it('names its egress: the push services the client allows, and the shops from KEEPSAKE_SHOP_HOSTS; the VAPID key as a secret file', () => {
+  it('names its egress: the push services the client allows, the shops from KEEPSAKE_SHOP_HOSTS and the rate service; the VAPID key as a secret file', () => {
     const m = parse(readFileSync(new URL('../../../contracts/homerslab-app.yaml', import.meta.url), 'utf8'));
     // Philobiblos' convention (PR #12 review, N2): config as '${VAR}' in egress, the push services as push_egress.
     expect(m.network.egress).toEqual(['${KEEPSAKE_SHOP_HOSTS}']);
     expect(m.network.push_egress).toEqual(PUSH_HOSTS.map((h) => (typeof h === 'string' ? h : '*.notify.windows.com')));
-    expect(Object.keys(m.network).sort()).toEqual(['egress', 'push_egress']);
+    // The rate service as its own key (as push has), the host the client asks: KEEPSAKE_RATES_HOST, else the default.
+    expect(m.network.rates_egress).toEqual([`\${KEEPSAKE_RATES_HOST:-${DEFAULT_RATES_HOST}}`]);
+    expect(Object.keys(m.network).sort()).toEqual(['egress', 'push_egress', 'rates_egress']);
     expect(m.secrets.map((x: { key: string; file: boolean }) => [x.key, x.file])).toEqual([['KEEPSAKE_SEALING_KEY', true], ['KEEPSAKE_VAPID_KEY', true]]);
     expect(Object.keys(m.env)).not.toContain('KEEPSAKE_VAPID_KEY');
   });

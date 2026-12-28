@@ -484,7 +484,7 @@ client name `Keepsake/<version>`. With egress off nothing is sent: original pric
 
 | Feature | Request | What the other side learns |
 |---|---|---|
-| Rates (`KEEPSAKE_RATES`) | one a day, all rates against EUR, one fixed host | the home's address and the client name; not which currencies the family uses |
+| Rates (`KEEPSAKE_RATES`, `KEEPSAKE_RATES_HOST`) | one a day, all of the ECB's rates against EUR, one fixed host (`api.frankfurter.dev`; slice 3.2) | the home's address and the client name; not which currencies the family uses |
 | Holiday calendars (`KEEPSAKE_HOLIDAYS`) | one per listed country, about monthly | the home's address, the client name and the countries listed; no names or dates of birth |
 | Push | as today | unchanged: the payload stays `{"v":1}` |
 | Shop pages | as today (ADR 0011) | unchanged |
