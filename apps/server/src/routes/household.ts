@@ -61,7 +61,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   api.post('/children', (r, res) => {
     const b = object(r.body, ['name', 'birthday', 'guardian', 'managerIds', 'confirmName']);
     if (b.guardian !== true) throw new Refused(400, 'child_by_guardian');
-    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_whole_date');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_date');
     const id = data.people.addChild(r, { name: plainText(b, 'name', 60, { required: true })!, birthday: b.birthday, managerIds: ids(b, 'managerIds', { max: 20 }) ?? [] }, bool(b, 'confirmName') ?? false);
     res.created();
     return data.view(r).person(id);
@@ -94,7 +94,7 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
   api.put('/people/:personId/birthday', (r) => {
     const b = object(r.body, ['birthday']);
     if (b.birthday === undefined) throw Refused.field('birthday', 'required');
-    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_whole_date');
+    if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_date');
     data.people.setBirthday(r, r.params.personId, b.birthday);
     return data.view(r).person(r.params.personId);
   });

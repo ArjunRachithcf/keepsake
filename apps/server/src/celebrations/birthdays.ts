@@ -1,6 +1,8 @@
 // Birthdays (ADR 0007): a person's birthday is a yearly celebration marked as theirs (`birthday_of`), and nothing else
-// is stored, so the two cannot disagree. Everyone has one and sets their own (the app asks before anything else); it is a
-// whole date, and its year gives the age they turn (`birth_year`). One from before may lack its year: MM-DD until they say.
+// is stored, so the two cannot disagree. Everyone has one and sets their own (the app asks before anything else). The
+// year is optional (slice 4.3, ADR 0018): YYYY-MM-DD, whose year gives the age they turn (`birth_year`), or MM-DD without
+// one. Who reads the year is view.ts's to say (`readsAge`): the person and whoever keeps them always, others while the
+// person shows their age (`person.show_age`, on by default).
 import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { LANGUAGES, type Language } from '@keepsake/contracts';
@@ -12,8 +14,14 @@ import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCele
 import { isDate } from './dates';
 import { birthdayName } from '../words';
 
-/** YYYY-MM-DD: a day that year has. Whether it has come yet is setBirthday's to say. */
-export const isBirthday = (v: unknown): v is string => typeof v === 'string' && isDate(v);
+/**
+ * YYYY-MM-DD, a day that year has; or MM-DD without the year (slice 4.3), a day some year has (29 February too). Whether
+ * a whole date has come yet is setBirthday's to say.
+ */
+export const isBirthday = (v: unknown): v is string => typeof v === 'string' && (isDate(v) || (/^\d{2}-\d{2}$/.test(v) && isDate(`2000-${v}`)));
+
+/** A birthday without its year, MM-DD: what a reader who may not read someone's age gets (view.ts `readsAge`). */
+export const withoutYear = (birthday: string) => birthday.slice(-5);
 
 /** The day a yearly celebration comes back on, MM-DD. */
 export const dayOfYear = (c: Pick<Celebration, 'date'>) => c.date.slice(5);
@@ -76,11 +84,14 @@ function onlyTheirs(db: Db, c: Celebration, personId: string): void {
 /** The celebration a new birthday would be: theirs already, or one made by hand. */
 export const birthdayCelebration = (db: Db, p: Person, day: string) => birthdayOf(db, p.id) ?? madeByHand(db, p, day);
 
-/** Sets a birthday: its celebration is made, or moved to that day. Everything else about it stays as it is. */
+/**
+ * Sets a birthday: its celebration is made, or moved to that day. Everything else about it stays as it is. MM-DD sets it
+ * without a year (slice 4.3): one known before is dropped, so nobody turns an age any more.
+ */
 export function setBirthday(db: Db, me: Person, personId: string, birthday: string, today: string): void {
-  const day = birthday.slice(-5);
-  const birthYear = Number(birthday.slice(0, 4));
-  if (birthday > today) throw new Refused(400, 'birthday_has_come');
+  const day = withoutYear(birthday);
+  const birthYear = birthday.length === 10 ? Number(birthday.slice(0, 4)) : null;
+  if (birthYear !== null && birthday > today) throw new Refused(400, 'birthday_has_come');
   const p = mustGetPerson(db, personId);
   const c = birthdayCelebration(db, p, day);
   if (c) {

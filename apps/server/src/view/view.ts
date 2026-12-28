@@ -25,7 +25,7 @@ import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, type SameDay } from '../celebrations/birthdays';
+import { asksFor, birthdays, birthdaysIn, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
@@ -246,6 +246,21 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   };
 
   const birthdaysSet = lazy(() => birthdays(db));
+  /**
+   * Whether the viewer reads someone's birth year, and so the age they turn (slice 4.3, ADR 0018): the person and whoever
+   * keeps them always; anyone else (the admins too) only while the person shows their age. Without it a birthday is
+   * MM-DD and no celebration says what age they turn.
+   */
+  const readsAge = (p: Person) => p.showAge === 1 || keeps(db, viewer, p);
+  /** The age someone turns on a day of their birthday `b`, to a viewer who reads their year; null to anyone else. */
+  const ageOn = (b: Celebration, on: string) => {
+    const p = b.birthdayOf ? people().get(b.birthdayOf) : undefined;
+    return p && readsAge(p) ? turns(b, on) : null;
+  };
+  const birthdayFor = (p: Person) => {
+    const b = birthdaysSet().get(p.id);
+    return !b ? null : readsAge(p) ? b : withoutYear(b);
+  };
   const handsLinks = (p: Person) => cfg.mode === 'standalone' && (viewer.role === 'admin' || managesKid(db, viewer, p));
   /** The sign-in link waiting for someone, for admins and a kid's parents only: when it was made and until when it works, never the link. */
   const inviteOf = (p: Person): api.Person['invite'] => {
@@ -278,14 +293,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     managers: p.role === 'kid' ? managersOf(db, p.id).filter(seesPerson) : [],
     signsIn: cfg.mode === 'standalone' ? hasPasskey(db, p.id) : null,
     invite: inviteOf(p),
-    birthday: birthdaysSet().get(p.id) ?? null,
+    birthday: birthdayFor(p),
     setsBirthday: maySetBirthday(db, viewer, p),
     ownPhotos: mayAddPhotos(p),
     letsPhotos: managesKid(db, viewer, p),
     canInvite: handsLinks(p) && !hasPasskey(db, p.id),
     canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
     // Their language, zone and currency (slice 0.2): to themselves, whoever keeps them and the admins; absent for anyone else.
-    ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency } : {}),
+    // Whether others read their age (slice 4.3) goes with them, so whoever may change it (they, their keepers) reads it.
+    ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency, showAge: p.showAge === 1 } : {}),
     // When they last opened Keepsake (slice 1.12), never the day: to the admins only, for Family settings; absent for
     // anyone else.
     ...(viewer.role === 'admin' ? { opened: openedOf(p, instant) } : {}),
@@ -514,7 +530,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, ...namingOf(c), date: c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
       poster: c.poster, recurrence: c.recurrence,
-      birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
+      // the age only to whoever reads that person's year (`readsAge`, slice 4.3)
+      birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: ageOn(b, on) })),
       sameDay: sameDay(db, viewer, c).filter(seenTogether).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId),
       people: (celebrationPeople().get(c.id) ?? []).filter((id) => seesPerson(id) || co.has(id)),
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,

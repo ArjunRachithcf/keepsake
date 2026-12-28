@@ -247,6 +247,10 @@ export function sinceSnapshot(snapshot: string): string {
     if ('nextDate' in o && 'canPlan' in o && !('houseDate' in o)) after(o, 'nextDate', 'houseDate', o.nextDate);
     // Slice 3.8: a celebration names its own time zone (after `place`): none in `seeded`, so each is on the household's.
     if ('canPlan' in o && 'place' in o && 'poster' in o && !('timeZone' in o)) after(o, 'place', 'timeZone', null);
+    // Slice 4.3: whether others read someone's age is one of their settings (last), and goes with a person's language,
+    // zone and currency to whoever reads those (after `currency`): on, everyone's in `seeded`, so every age still shows.
+    if ('timeZoneAuto' in o && 'kidNotices' in o && !('showAge' in o)) o.showAge = true;
+    if ('setsBirthday' in o && 'timeZone' in o && 'currency' in o && !('showAge' in o)) after(o, 'currency', 'showAge', true);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

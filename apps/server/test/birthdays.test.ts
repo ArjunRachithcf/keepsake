@@ -81,8 +81,92 @@ describe('setting a birthday', () => {
   });
 
   it('only days that exist and have come', async () => {
-    for (const b of ['1985-02-29', '02-30', '13-01', '2026-11-27', '1850-01-01', '85-03-12', '03-12', '', 5, null, undefined]) expect((await set('p_robin', 'p_robin', b)).statusCode, String(b)).toBe(400);
+    for (const b of ['1985-02-29', '02-30', '13-01', '00-12', '04-31', '3-12', '0312', '--03-12', '2026-11-27', '1850-01-01', '85-03-12', '', 5, null, undefined]) {
+      const r = await set('p_robin', 'p_robin', b);
+      expect(r.statusCode, String(b)).toBe(400);
+      if (typeof b === 'string' && b !== '2026-11-27') expect(r.json().code, b).toBe('birthday_date');
+    }
     expect(rows('p_robin')).toEqual([]);
+  });
+});
+
+describe('the year is optional (slice 4.3)', () => {
+  it('a day and a month alone make the birthday, with no age', async () => {
+    const r = await set('p_robin', 'p_robin', '03-12');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ id: 'p_robin', birthday: '03-12' });
+    expect(rows('p_robin')).toMatchObject([{ birthYear: null, recurrence: 'yearly' }]);
+    expect(await celebration('p_robin')).toMatchObject({ name: 'Robin’s birthday', nextDate: '2027-03-12', birthdays: [{ personId: 'p_robin', turns: null }] });
+  });
+
+  it('a day without its year drops the year known before, and the whole date brings it back, on the one celebration', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    const id = rows('p_robin')[0]!.id;
+    expect((await set('p_robin', 'p_robin', '03-12')).json().birthday).toBe('03-12');
+    expect(await celebration('p_robin')).toMatchObject({ id, birthdays: [{ turns: null }] });
+    await set('p_robin', 'p_robin', '04-02');
+    expect(await celebration('p_robin')).toMatchObject({ id, nextDate: '2027-04-02', birthdays: [{ turns: null }] });
+    expect((await set('p_robin', 'p_robin', '1985-04-02')).json().birthday).toBe('1985-04-02');
+    expect(await celebration('p_robin')).toMatchObject({ id, birthdays: [{ turns: 42 }] });
+    expect(rows('p_robin').map((c) => c.id)).toEqual([id]);
+  });
+
+  it('29 February without a year is a day, and comes on the 28th in other years', async () => {
+    expect((await set('p_robin', 'p_robin', '02-29')).statusCode).toBe(200);
+    expect(await celebration('p_robin')).toMatchObject({ nextDate: '2027-02-28', birthdays: [{ turns: null }] });
+    expect(await birthday('p_robin')).toBe('02-29');
+  });
+
+  it('a kid\'s parent sets one without the year, and a child is added with none', async () => {
+    expect((await set('p_sam', 'p_mia', '05-09')).json().birthday).toBe('05-09');
+    const r = await send('p_robin', 'POST', '/children', { name: 'Nora', birthday: '06-04', guardian: true });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().birthday).toBe('06-04');
+  });
+});
+
+describe('whether others read the age (slice 4.3)', () => {
+  const as = async (who: string, of: string) => {
+    const person = (await send(who, 'GET', `/people/${of}`)).json().person;
+    const id = rows(of)[0]!.id;
+    const one = (await send(who, 'GET', `/celebrations/${id}`)).json().celebration;
+    const list = (await send(who, 'GET', '/celebrations')).json() as Record<'upcoming' | 'past', { id: string; birthdays: unknown[] }[]>;
+    const listed = [...list.upcoming, ...list.past].find((c) => c.id === id);
+    const inHousehold = ((await send(who, 'GET', '/household')).json().people as { id: string; birthday: string }[]).find((p) => p.id === of);
+    // the same everywhere the person or their birthday shows
+    expect(inHousehold?.birthday, `${who} reads ${of} in the household`).toBe(person.birthday);
+    expect(listed?.birthdays, `${who} reads ${of}'s birthday in the list`).toEqual(one.birthdays);
+    return { birthday: person.birthday as string, turns: one.birthdays.find((b: { personId: string }) => b.personId === of).turns as number | null, showAge: person.showAge as boolean | undefined };
+  };
+
+  it('on by default: everyone reads the year and the age', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    for (const who of ['p_robin', 'p_sam', 'p_alex', 'p_mia']) expect(await as(who, 'p_robin'), who).toMatchObject({ birthday: '1985-03-12', turns: 42 });
+    expect((await as('p_robin', 'p_robin')).showAge).toBe(true);
+  });
+
+  it('off: the person reads the whole date and their age, everyone else (an admin too) the day alone and no age', async () => {
+    await set('p_robin', 'p_robin', '1985-03-12');
+    expect((await send('p_robin', 'PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+    expect(await as('p_robin', 'p_robin')).toEqual({ birthday: '1985-03-12', turns: 42, showAge: false });
+    for (const who of ['p_sam', 'p_mia']) expect(await as(who, 'p_robin'), who).toEqual({ birthday: '03-12', turns: null, showAge: undefined });
+    // an admin reads whether it is shown (as the person's other settings), never the year
+    expect(await as('p_alex', 'p_robin')).toEqual({ birthday: '03-12', turns: null, showAge: false });
+    // still kept: shown again, it is all there
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: true });
+    expect(await as('p_sam', 'p_robin')).toMatchObject({ birthday: '1985-03-12', turns: 42 });
+  });
+
+  it('a kid\'s: the kid and the kid\'s parents read it whole; the admins only when they keep the kid', async () => {
+    await set('p_sam', 'p_mia', '2018-05-09');
+    await set('p_alex', 'p_leo', '2019-07-01');
+    expect((await send('p_sam', 'PATCH', '/people/p_mia/settings', { showAge: false })).statusCode).toBe(200);
+    expect((await send('p_leo', 'PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+    for (const who of ['p_mia', 'p_sam']) expect(await as(who, 'p_mia'), who).toMatchObject({ birthday: '2018-05-09', turns: 9 });
+    for (const who of ['p_alex', 'p_robin', 'p_leo']) expect(await as(who, 'p_mia'), who).toMatchObject({ birthday: '05-09', turns: null });
+    // nobody is set for Leo, so the admins keep him
+    for (const who of ['p_leo', 'p_alex']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '2019-07-01', turns: 8 });
+    for (const who of ['p_sam', 'p_robin', 'p_mia']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '07-01', turns: null });
   });
 });
 

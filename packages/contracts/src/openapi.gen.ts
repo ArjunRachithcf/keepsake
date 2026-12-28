@@ -432,7 +432,7 @@ export interface paths {
         get?: never;
         /**
          * A birthdate (the person; for a kid, the kid's parents too, signed in or not; both modes)
-         * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it). It is not cleared again, and the celebration is not removed (ADR 0007).
+         * @description A birthday is a yearly celebration of that person: setting it makes the celebration, or moves it to that day (one made by hand before becomes it). The year is optional (slice 4.3): MM-DD sets the day alone, and drops a year set before. It is not cleared again, and the celebration is not removed (ADR 0007).
          */
         put: operations["setBirthday"];
         post?: never;
@@ -1793,7 +1793,7 @@ export interface components {
                 createdAt: components["schemas"]["DateTime"];
                 expiresAt: components["schemas"]["DateTime"];
             } | null;
-            /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD for one from before without its year; null until they set it */
+            /** @description Their birthday, the day of their birthday celebration: YYYY-MM-DD, or MM-DD without its year (the year is optional, slice 4.3). MM-DD too to anyone but the person and whoever keeps them while they do not show their age (showAge). null until they set it */
             birthday: string | null;
             /** @description May add photos of their own to a wish: a grown-up, or a kid whose parent lets them */
             ownPhotos: boolean;
@@ -1811,6 +1811,8 @@ export interface components {
             timeZone?: string | null;
             /** @description The currency they read amounts in (ISO 4217, ADR 0016); null: the household's. Only for themselves, their keepers and admins; absent for anyone else */
             currency?: string | null;
+            /** @description Whether others read the year of their birthday, and so the age they turn (slice 4.3). Only for themselves, their keepers and admins; absent for anyone else */
+            showAge?: boolean;
             /**
              * @description When they last opened Keepsake (under HomersLab, when the edge last brought them; standalone, a request of their session), judged as of the start of this week (Monday, UTC) on the visits before it, so a visit changes it only from the next Monday, when every answer turns at once; never the day or the hour, which would say who opened it before an anonymous question came: never (or not since Keepsake kept it; a child added without an account never opens it), recently (in the 4 whole weeks before this one) or longAgo. Only for admins; absent for anyone else
              * @enum {unknown}
@@ -1818,7 +1820,7 @@ export interface components {
             opened?: "never" | "recently" | "longAgo";
         };
         BirthdayInput: {
-            /** @description A day that has come, YYYY-MM-DD */
+            /** @description A day that has come, YYYY-MM-DD; or MM-DD without the year (slice 4.3), which drops a year set before */
             birthday: string;
         };
         AuthSession: {
@@ -2013,6 +2015,8 @@ export interface components {
             nightPush: boolean;
             /** @description A parent's: whether they are told what their kids do (on by default; ADR 0018) */
             kidNotices: boolean;
+            /** @description Whether others read the year of their birthday, and so the age they turn (on by default; slice 4.3, ADR 0018). The person and whoever keeps them read it either way */
+            showAge: boolean;
         };
         SettingsPatch: {
             language?: components["schemas"]["Language"] | null;
@@ -2023,6 +2027,7 @@ export interface components {
             currency?: string | null;
             nightPush?: boolean;
             kidNotices?: boolean;
+            showAge?: boolean;
         };
         PersonInput: {
             name: string;
@@ -2032,6 +2037,7 @@ export interface components {
         };
         ChildInput: {
             name: string;
+            /** @description YYYY-MM-DD, a day that has come; or MM-DD without the year (slice 4.3) */
             birthday: string;
             /**
              * @description The caller says they are the child's parent or legal guardian; refused without it
@@ -2762,7 +2768,7 @@ export interface components {
             /** @description Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration */
             birthdays: {
                 personId: components["schemas"]["Id"];
-                /** @description The age they turn on nextDate, when the year is known */
+                /** @description The age they turn on nextDate, when the year is known and the caller reads it: the person and whoever keeps them always, anyone else while they show their age (Person.showAge, slice 4.3) */
                 turns: number | null;
             }[];
             /** @description A birthday: the others on the same day, for whoever speaks for either (the person; a kid's parent) */

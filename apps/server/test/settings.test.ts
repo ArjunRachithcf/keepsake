@@ -20,10 +20,10 @@ afterEach(() => built.app.close());
 const send = (who: string, method: 'GET' | 'PATCH', url: string, payload?: unknown) =>
   built.app.inject({ method, url: `/api${url}`, payload: payload as object, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
 const row = (id: string) => db.select().from(t.person).where(eq(t.person.id, id)).get()!;
-const DEFAULTS = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true };
+const DEFAULTS = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true, showAge: true };
 
 describe('your own settings', () => {
-  it('start as the defaults: nothing chosen, the zone automatic, no night pushes, kid notices on', async () => {
+  it('start as the defaults: nothing chosen, the zone automatic, no night pushes, kid notices on, the age shown', async () => {
     const r = await send('p_robin', 'GET', '/me/settings');
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toEqual(DEFAULTS);
@@ -33,12 +33,12 @@ describe('your own settings', () => {
     const r = await send('p_robin', 'PATCH', '/me/settings', { language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toEqual({ ...DEFAULTS, language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false });
-    const again = await send('p_robin', 'PATCH', '/me/settings', { currency: 'NZD', nightPush: true, kidNotices: false });
-    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false, currency: 'NZD', nightPush: true, kidNotices: false });
+    const again = await send('p_robin', 'PATCH', '/me/settings', { currency: 'NZD', nightPush: true, kidNotices: false, showAge: false });
+    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false, currency: 'NZD', nightPush: true, kidNotices: false, showAge: false });
     expect((await send('p_robin', 'GET', '/me/settings')).json()).toEqual(again.json());
-    expect(row('p_robin')).toMatchObject({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: 0, currency: 'NZD', nightPush: 1, kidNotices: 0 });
+    expect(row('p_robin')).toMatchObject({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: 0, currency: 'NZD', nightPush: 1, kidNotices: 0, showAge: 0 });
     // Nobody else's row moved.
-    expect(row('p_sam')).toMatchObject({ language: null, timeZone: null, timeZoneAuto: 1, currency: null, nightPush: 0, kidNotices: 1 });
+    expect(row('p_sam')).toMatchObject({ language: null, timeZone: null, timeZoneAuto: 1, currency: null, nightPush: 0, kidNotices: 1, showAge: 1 });
   });
 
   it('null goes back to the household\'s (or the device\'s language); an empty change changes nothing', async () => {
@@ -47,8 +47,9 @@ describe('your own settings', () => {
     expect((await send('p_robin', 'PATCH', '/me/settings', {})).json()).toEqual(DEFAULTS);
   });
 
-  it('a kid sets their own', async () => {
+  it('a kid sets their own, whether others read their age too (ADR 0018)', async () => {
     expect((await send('p_mia', 'PATCH', '/me/settings', { language: 'hi' })).json()).toMatchObject({ language: 'hi' });
+    expect((await send('p_mia', 'PATCH', '/me/settings', { showAge: false })).json()).toMatchObject({ showAge: false });
   });
 
   it('the zone keeps its current IANA name, not the one Intl would rename it to', async () => {
@@ -99,7 +100,8 @@ describe('what is accepted', () => {
     ['a currency of four letters', { currency: 'CHFX' }],
     ['a switch as text', { nightPush: 'yes' }],
     ['a switch as a number', { timeZoneAuto: 1 }],
-    ['a field it does not have', { showAge: false }],
+    ['the age shown as text', { showAge: 'no' }],
+    ['a field it does not have', { birthday: '1985-03-12' }],
     ['a list in place of an object', []],
   ])('refused with 400 and nothing kept: %s', async (_n, body) => {
     // Opened first: a request marks its person seen (slice 1.12), which a refusal does not undo.
@@ -145,6 +147,13 @@ describe('someone else\'s settings', () => {
   it('the admins keep a kid nobody was set for, so they change his', async () => {
     expect((await send('p_alex', 'PATCH', '/people/p_leo/settings', { language: 'de' })).statusCode).toBe(200);
     expect(row('p_leo').language).toBe('de');
+  });
+
+  it('a kid\'s parent shows or hides the kid\'s age (slice 4.3)', async () => {
+    expect((await send('p_sam', 'PATCH', '/people/p_mia/settings', { showAge: false })).json()).toEqual({ ...DEFAULTS, showAge: false });
+    expect(row('p_mia').showAge).toBe(0);
+    expect((await send('p_alex', 'PATCH', '/people/p_mia/settings', { showAge: true })).statusCode).toBe(403);
+    expect((await send('p_alex', 'PATCH', '/people/p_robin/settings', { showAge: false })).statusCode).toBe(403);
   });
 
   it('the person may use the same route for their own', async () => {

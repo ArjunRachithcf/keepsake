@@ -70,7 +70,10 @@ admin-run named circles with homes (Model R). The user chose **Model R**.
   a kid's parents make their kid's sign-in link.
 - **Birth year optional, age shown by default** (4.3): a birthday is `YYYY-MM-DD` or `MM-DD`; `show_age` is on by
   default; with it off others get `MM-DD` and no "turns"; the person and their keepers always see the whole date. A
-  kid may switch their own "show my age" (parents told).
+  kid may switch their own "show my age" (parents told). Built (slice 4.3): the birth year sits on the birthday
+  celebration as before (`birth_year`, nullable since 0007), so no migration; `person.show_age` (0015) is a setting
+  (`Settings.showAge`); the admins read the day alone like anyone who does not keep the person; the switch sits beside
+  the birthday until "About you" (4.8) takes it; parents are told with the other kid notices (4.6).
 
 ## Decision: kids act alone, parents are told
 

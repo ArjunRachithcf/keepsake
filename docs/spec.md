@@ -38,7 +38,7 @@ admin. Lessons kept in §10.
 | Object | Meaning |
 |---|---|
 | **Wish** | Belongs to the person it is for. Name, optional link, price (household currency, no default; in the currency it was typed in since 2026-12-25, §12), quantity, note, *most wanted*. **For one celebration or for any time** (ADR 0007). Added by the person, a manager, or as a suggestion by anyone |
-| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own whole birthdate when they sign up, and nobody else can (a kid's parent can set or correct a kid's, 2026-12-26, §16). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
+| **Celebration** | A date gifts are given for: Christmas, a birthday, the cousins' exchange. Name, date, place, poster, people. Owns the draw if it has one. Recurring ones (birthdays, Christmas) come back each year (on a date that may move since 2026-12-25, §17). A person's **birthday** is their yearly celebration: everyone sets their own birthdate when they sign up, the year optional (slice 4.3, §15), and nobody else can (a kid's parent can set or correct a kid's, 2026-12-26, §16). Two on the same day are two celebrations, which may be made one and split again (ADR 0007) |
 | **A celebration's list** (for a person) | Their wishes for that celebration plus their any-time wishes. A wish given once is gone everywhere |
 | **Suggestion** | A wish someone else adds for you: you approve or decline it (a no is kept 30 days under "Said no", to bring back, since 2026-12-28) |
 | **Idea** | A gift idea an adult keeps **for** a person, shared with the other givers, never shown to that person |
@@ -414,6 +414,8 @@ Amends §2 "Adults ... see everyone else's".
 - When someone signs up with a kept person's name, their keepers and the admins are asked "the same person?"; yes joins
   the two (the kept one's birthday, parents, wishes and circles stay), no leaves them apart.
 - A birth year is optional for everyone; ages show by default, and anyone may hide theirs (a kid too, parents told).
+  Hidden, others (the admins too) read the day and month and no age; the person and whoever keeps them read the whole
+  date (slice 4.3: the switch sits beside the birthday until "About you", 4.8; telling parents comes with 4.6).
 - "Add a child" stays open to every grown-up under "Manage", with the guardian wording (the 2026-12-25 line after §10); the
   child joins the adder's home circle. Whether to narrow it is decided once circles are in use.
 - "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account.

@@ -382,6 +382,7 @@ const messages = {
   'refusal.sign_in_at_edge': 'Here you sign in with the family’s account, not with a link from Keepsake.',
   // the birthday asked first, as the server checks it again
   'refusal.birthday_whole_date': 'Choose the day and the month, and write the year.',
+  'refusal.birthday_date': 'Choose the day and the month. The year is optional.',
   'refusal.birthday_has_come': 'That day has not come yet: check the year.',
   // a session that ended under a page (standalone: the server's signed_out; under HomersLab: the edge's redirect on a
   // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
@@ -551,20 +552,29 @@ const messages = {
   'askBirthday.lede': 'Everyone in the family has one here, so nobody’s day is missed. Only you can set or change yours.',
   'askBirthday.continue': 'Continue',
   'askBirthday.notYou': 'Not {name}? Sign out',
-  // the three boxes of a birthday and their form (birthday.tsx), wherever a birthday is set; the hint says whose age
-  // the family sees: the reader's own, or the person's whose birthday it is
+  // the three boxes of a birthday and their form (birthday.tsx), wherever a birthday is set; the hint says the year is
+  // optional (slice 4.3) and whose age the family sees: the reader's own, or the person's whose birthday it is
   'birthdayForm.day': 'Day',
   'birthdayForm.month': 'Month',
   'birthdayForm.year': 'Year',
   'birthdayForm.save': 'Save',
-  'birthdayForm.hintSelf': 'It becomes a celebration every year. The family sees the day and the age you turn; guests never do.',
-  'birthdayForm.hintOther': 'It becomes a celebration every year. The family sees the day and the age they turn; guests never do.',
+  'birthdayForm.hintSelf': 'The year is optional. It becomes a celebration every year. The family sees the day, and the age you turn if you show it; guests never do.',
+  'birthdayForm.hintOther': 'The year is optional. It becomes a celebration every year. The family sees the day, and the age they turn if it is shown; guests never do.',
+  // the switch under a birthday with its year (slice 4.3): whether the family reads the age; on by default. {name} is
+  // the person whose birthday it is (a kid, set by their parent)
+  'birthdayForm.showAgeSelf': 'Show my age',
+  'birthdayForm.showAgeOther': 'Show {name}’s age',
+  'birthdayForm.ageShownSelf': 'The family sees the age you turn.',
+  'birthdayForm.ageShownOther': 'The family sees the age {name} turns.',
+  'birthdayForm.ageHiddenSelf': 'The family sees the day only. Only you see the year.',
+  'birthdayForm.ageHiddenSelf@kid': 'The family sees the day only. Only you and your parents see the year.',
+  'birthdayForm.ageHiddenOther': 'The family sees the day only. Only {name} and their parents see the year.',
   // what is wrong with the boxes: {month} is the month's name ("February"), {year} the year as written ("1985"),
-  // {days} how many days that month has (28 to 30)
+  // {days} how many days that month has (28 to 30; 29 for February without a year)
   'birthdayForm.dayMonth': 'Choose the day and the month.',
-  'birthdayForm.yearToo': 'Write the year too.',
   'birthdayForm.fourDigits': 'Write the year with four digits, like 1985.',
   'birthdayForm.shortMonth': '{month} {year} has only {days} days.',
+  'birthdayForm.shortMonthAny': '{month} has only {days} days.',
   'birthdayForm.notYet': 'That day has not come yet: check the year.',
 
   // people as the reader reads them (household.tsx)
@@ -1154,7 +1164,7 @@ const messages = {
   'child.onlyParents': 'Only for their parents and legal guardians.',
   'child.name': 'Name',
   'child.born': 'When they were born',
-  'child.bornHint': 'It becomes a celebration every year.',
+  'child.bornHint': 'The year is optional. It becomes a celebration every year.',
   'child.signsInOn': 'You get a link to open on their own phone or tablet.',
   'child.signsInOff': 'No: you keep their list. You can change this later.',
   'child.iAm': 'I am {name}’s parent or legal guardian',

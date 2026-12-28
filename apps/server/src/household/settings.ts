@@ -1,5 +1,6 @@
 // A person's own settings (slice 0.2; spec §11–13): the language they read (ADR 0015), their time zone (ADR 0017), the
-// currency they read amounts in (ADR 0016), night pushes (ADR 0017) and a parent's notices about their kids (ADR 0018).
+// currency they read amounts in (ADR 0016), night pushes (ADR 0017), a parent's notices about their kids and whether
+// others read their age (ADR 0018, slice 4.3).
 // Each is kept and read back here and used from the slice that needs it. The person sets their own; whoever keeps them
 // sets theirs (`keeps`: a kid's parents, and the admins only for a kid with no parent set, `managesKid`); nobody else
 // does, so admins get a 403 for grown-ups and for kids who have a parent.
@@ -18,6 +19,8 @@ export interface Settings {
   currency: string | null;
   nightPush: boolean;
   kidNotices: boolean;
+  /** Whether others read the year of their birthday, and so the age they turn (slice 4.3): on by default. */
+  showAge: boolean;
 }
 /** A change: only the fields given change. The values are checked already (validate.ts `settingsPatch`). */
 export type SettingsPatch = Partial<Settings>;
@@ -25,7 +28,7 @@ export type SettingsPatch = Partial<Settings>;
 export function settingsOf(p: Person): Settings {
   return {
     language: p.language as Language | null, timeZone: p.timeZone, timeZoneAuto: p.timeZoneAuto === 1, currency: p.currency,
-    nightPush: p.nightPush === 1, kidNotices: p.kidNotices === 1,
+    nightPush: p.nightPush === 1, kidNotices: p.kidNotices === 1, showAge: p.showAge === 1,
   };
 }
 
@@ -49,7 +52,7 @@ export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
   const auto = patch.timeZoneAuto ?? (patch.timeZone === undefined ? undefined : patch.timeZone === null);
   const set = {
     language: patch.language, timeZone: patch.timeZone, timeZoneAuto: bit(auto), currency: patch.currency,
-    nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices),
+    nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices), showAge: bit(patch.showAge),
   };
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
   if (Object.keys(given).length) db.update(t.person).set(given).where(eq(t.person.id, p.id)).run();
