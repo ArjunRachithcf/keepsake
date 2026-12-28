@@ -19,7 +19,7 @@ import { Person } from '../src/pages/Person';
 import { AskSheet, HomeQuestions, QuestionsGroup } from '../src/questions';
 import { ConfirmHost } from '../src/ui';
 import { suggestionAbout, WishForm } from '../src/wish-form';
-import { WishRow } from '../src/wish';
+import { waitingFor, WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -70,6 +70,18 @@ describe('who says yes to a suggestion for a kid', () => {
     expect(decidersOf(ada, people)).toEqual({ ids: ['p_anne', 'p_robin'], who: 'parents' });
     expect(decidersOf({ managers: ['p_robin', 'p_robin'] }, people)).toEqual({ ids: ['p_robin'], who: 'parent' });
     expect(decidersOf({ managers: [] }, people)).toEqual({ ids: ['p_anne'], who: 'admin' });
+  });
+
+  // slice 4.2 (ADR 0018, 4.1b): `managers` holds only the parents the reader sees, so to a reader who is no admin an
+  // empty list names nobody; an admin sees everyone, so to them it still means the admins decide
+  it('to a reader who is no admin, a kid with no parent they see names nobody, and still has someone to answer', () => {
+    expect(decidersOf({ managers: [] }, people, { role: 'adult' })).toEqual({ ids: [], who: 'anyone', unnamed: true });
+    expect(decidersOf({ managers: [] }, people, { role: 'kid' })).toEqual({ ids: [], who: 'anyone', unnamed: true });
+    expect(decidersOf({ managers: [] }, people, { role: 'admin' })).toEqual({ ids: ['p_anne'], who: 'admin' });
+    expect(decidersOf(ada, people, { role: 'adult' })).toEqual({ ids: ['p_anne', 'p_robin'], who: 'parents' });
+    expect(suggestionAbout({ ...ada, managers: [] }, 'p_ada', people, 'p_leo', who, { role: 'adult' })).toBe('A suggestion: a grown-up who looks after Ada’s list says yes before it joins it.');
+    expect(waitingFor({ managers: [] }, people, { role: 'adult' })).toBe('Waiting for a grown-up');
+    expect(waitingFor({ managers: [] }, people, { role: 'admin' })).toBe('Waiting for an admin');
   });
 
   it('leaves out a manager who is a kid, as the server does, and names no one when nobody is left', () => {
@@ -363,27 +375,26 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
   const NOBODY = [/The admins? (answers?|get|would)/, /the admins? keeps?/i, /Ada’s parents? (answers?|get|would)/, /Ask Ada something/];
   const none = (text: string) => { for (const w of NOBODY) expect(text, String(w)).not.toMatch(w); };
 
-  it('with no admin: the page names no one, says nobody keeps the list, and offers no Ask', async () => {
+  // Slice 4.2 (ADR 0018, 4.1b): a kid's `managers` lists only the parents the reader sees, and the admins a reader sees
+  // are only those they share a circle with. So with no parent and no admin in sight, a reader who is no admin cannot
+  // tell "nobody keeps Ada's list" from "her parents are in another circle": the page names no one, says nothing of
+  // who keeps the list (no Parents group), and still offers Ask, as someone may answer.
+  it('with no parent or admin in sight: the page names no one, says nothing of who keeps the list, and still offers Ask', async () => {
     answers['/people/p_ada'] = pageOf(orphan, [q({})]);
     const text = await render(leo, h(Person, { id: 'p_ada' }), { people: noAdmin });
     expect(text).toContain('A grown-up who looks after Ada’s list would rather not say');
     expect(text).toContain('A grown-up who looks after Ada’s list answers for Ada');
-    expect(text).toContain('No parents are chosen and the household has no admin yet, so nobody keeps Ada’s list or says yes to the wishes others suggest.');
-    none(text); sweep(text);
+    expect(text).not.toContain('nobody keeps');
+    expect(text).not.toContain('No parents chosen');
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.includes('Ask Ada'))).toBe(true);
+    for (const w of NOBODY.slice(0, 3)) expect(text, String(w)).not.toMatch(w);
+    sweep(text);
   });
 
-  it('with no admin and no question yet, there is no Questions group to ask in', async () => {
-    answers['/people/p_ada'] = pageOf(orphan);
-    const text = await render(leo, h(Person, { id: 'p_ada' }), { people: noAdmin });
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.includes('Ask Ada'))).toBe(false);
-    none(text);
-  });
-
-  it('Ada on her own page, in a household with no admin, reads that nobody keeps her list', async () => {
+  it('Ada on her own page, with no parent or admin in sight, is told nothing of who keeps her list', async () => {
     answers['/people/p_ada'] = { ...pageOf(orphan), keeps: true };
     const text = await render(orphan, h(Person, { id: 'p_ada' }), { people: noAdmin });
-    expect(text).toContain('No parents are chosen and the household has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.');
-    expect(text).not.toMatch(/the admins? keeps?/i);
+    expect(text).not.toMatch(/nobody keeps|No parents chosen|the admins? keeps?/i);
   });
 
   it('with only kids chosen as parents: no Ask either, the question lines name no one, and the Parents block says none is left', async () => {
@@ -395,14 +406,20 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
     none(text); sweep(text);
   });
 
-  it('a draw of such a kid offers no Ask', async () => {
+  it('a draw of a kid with only kids chosen as parents offers no Ask; one with no parent in sight still does', async () => {
     const celebration = { id: 'c1', name: 'Christmas', host: null };
     const draw = { drawn: true, redrawnAt: null, drawTogetherAt: null, budgetMinor: null, mine: { opened: true, canOpen: true, sealed: false, unreadable: false, receiverGuest: false, receiver: { id: 'p_ada', name: 'Ada' } } };
-    await render(leo, h(DrawCard, { draw, setDraw: () => undefined, setError: () => undefined, celebration, onChanged: () => undefined, url: '/celebrations/c1/draw' } as unknown as Parameters<typeof DrawCard>[0]), { people: noAdmin });
-    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tap to see who you drew')!.click(); });
-    await wait(0);
-    expect(document.body.textContent).toContain('See Ada’s wishes');
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Ask Ada something')).toBe(false);
+    const asks = async (people: typeof noAdmin) => {
+      act(() => root.unmount()); host.remove();
+      host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+      await render(leo, h(DrawCard, { draw, setDraw: () => undefined, setError: () => undefined, celebration, onChanged: () => undefined, url: '/celebrations/c1/draw' } as unknown as Parameters<typeof DrawCard>[0]), { people });
+      await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tap to see who you drew')!.click(); });
+      await wait(0);
+      expect(document.body.textContent).toContain('See Ada’s wishes');
+      return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Ask Ada something');
+    };
+    expect(await asks(withKidParent)).toBe(false);
+    expect(await asks(noAdmin)).toBe(true);
   });
 
   it('every question and Ask sentence has a branch that names no one, in English and in French', async () => {

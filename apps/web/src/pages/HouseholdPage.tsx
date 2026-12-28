@@ -2,7 +2,8 @@
 // server) and the name of the household's place that clock times give (ADR 0017), the people (each row opens their
 // page and sums them up, with when they last opened Keepsake and, where an action is missing, why; kids' parents,
 // one-time sign-in links shown right under whom they are for, signing out and resetting passkeys; under HomersLab
-// inviting someone at the edge, when it gives its address), every guest link, and the sheet's one-time import.
+// inviting someone at the edge, when it gives its address), the circles that decide who sees whom (slice 4.2), every
+// guest link, and the sheet's one-time import.
 // Removing someone is on their own page, which their row opens.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, refused, type Celebration, type Household, type OneTimeLink, type PasskeyReset, type Person } from '../api';
@@ -20,6 +21,7 @@ import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
 import { OddPrices } from '../odd-prices';
+import { CirclesSection } from '../circles';
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -263,6 +265,8 @@ export function HouseholdPage() {
                       {p.id !== me.id && (p.opened === 'recently' || p.opened === 'longAgo') && <span className="row-sub wrap">{t('settings.opened', { when: p.opened })}</span>}
                       {p.invite && <span className="row-sub wrap">{t('household.linkMade', { made: day(p.invite.createdAt), until: day(p.invite.expiresAt) })}</span>}
                       {why && <span className="row-sub wrap">{why}</span>}
+                      {/* in no circle, they see only themselves until placed below (slice 4.2); an admin sees everyone */}
+                      {household.circles && p.role !== 'admin' && p.circles?.length === 0 && <span className="row-sub wrap">{t('settings.noCircle', { name: p.name })}</span>}
                       {standalone && p.role === 'admin' && p.signsIn && <span className="row-sub wrap">{t('settings.adminRecovers')}</span>}
                     </span>
                     <Icon name="chevronRight" className="icon row-chev" />
@@ -312,6 +316,10 @@ export function HouseholdPage() {
           </ul>
           <p className="group-foot">{standalone ? t('settings.foot') : t('settings.footEdge', { edge })}</p>
         </Sec>
+
+        {household.circles && <Sec title={t('circles.title')} sub={t('circles.sub')}>
+          <CirclesSection />
+        </Sec>}
 
         <Sec title={t('household.links')} sub={t('household.linksSub')}>
           <LinksList plain title={t('household.links')} />

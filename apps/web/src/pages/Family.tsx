@@ -1,6 +1,7 @@
 // Family (spec §4): a block per person, whoever celebrates next first and largest, with how many wishes they have and
 // how many wait for your yes. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
-// "Manage": adding a child, and for admins Family settings.
+// "Manage": adding a child, for a circle's stewards who is in it, and for admins Family settings. Only the people the
+// reader sees are here (ADR 0018); in two or more circles, a chip row shows one circle at a time (slice 4.2).
 import { useEffect, useRef, useState } from 'react';
 import { useAdding } from '../adding';
 import { api, DEFAULT_EDGE_NAME, type Celebration, type Home, type Person, type PersonPage } from '../api';
@@ -11,7 +12,8 @@ import { Block, comingLine, isOwnDay, type Tone } from '../blocks';
 import { eitherOf } from '../format';
 import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { rich, t } from '../i18n';
-import { Group, Link, Notice, usePageTitle } from '../ui';
+import { Chips, Group, Link, Notice, usePageTitle } from '../ui';
+import { KeptCircles, myCircles } from '../circles';
 import { knownWishes } from '../wish';
 
 /** Everyone else's colours, in turn; never `soft`, which is yours (your page, the account's "About you"). */
@@ -48,6 +50,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const [waiting, setWaiting] = useState<Record<string, number>>(() => familySeen(me.id)?.waiting ?? {});
   const [wishes, setWishes] = useState<Record<string, number>>(() => familySeen(me.id)?.wishes ?? {});
   const [adding, setAdding] = useState(false);
+  const [chip, setChip] = useState('all');
   const go = useGo();
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(t('tab.family'), h1);
@@ -76,7 +79,12 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
     return d.who === 'parent' || d.who === 'parents' ? t('parents.line', { names: parentNames(d.ids, me.id, household, t('parents.you')) }) : null;
   };
   const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
-  const order = inOrder(others, upcoming ?? []);
+  // the chip row (slice 4.2): the circles the reader is in, when two or more; a chip whose circle is gone shows All
+  const mine = myCircles(household);
+  const circle = mine.length > 1 ? mine.find((c) => c.id === chip) : undefined;
+  const order = inOrder(circle ? others.filter((p) => p.circles?.includes(circle.id)) : others, upcoming ?? []);
+  // in no circle, they see only themselves (and the kids they keep): said instead of "Nobody else is here yet."
+  const alone = Boolean(household.circles) && me.role !== 'admin' && me.circles?.length === 0;
   const sub = (p: Person) => {
     const c = at(p);
     const n = wishes[p.id];
@@ -95,12 +103,15 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
     <>
       <header className="ks-plain-head">
         <h1 className="ks-step-title" ref={h1} tabIndex={-1}>{t('tab.family')}</h1>
-        <p className="ks-step-sub">{t(others.length ? 'family.sub' : 'family.empty')}</p>
+        <p className="ks-step-sub">{t(alone ? 'family.unplaced' : others.length ? 'family.sub' : 'family.empty')}</p>
         {!others.length && admin && <p className="ks-step-sub">{rich('family.emptyAdmin', { how: household.mode !== 'standalone' && !household.inviteUrl ? 'edge' : 'other', edge: household.edgeName ?? DEFAULT_EDGE_NAME }, { link: (c) => <Link key="settings" to="/household" className="ks-inline-link">{c}</Link> })}</p>}
         {askAdmin && <Notice>{t('family.onlyAdmins', { who: admins.length ? 'some' : 'none', names: eitherOf(admins) })}</Notice>}
+        {mine.length > 1 && others.length > 0 && <Chips label={t('family.chipsLabel')} value={circle?.id ?? 'all'} options={[{ id: 'all', label: t('family.chipAll') }, ...mine.map((c) => ({ id: c.id, label: c.name }))]} onChange={setChip} />}
       </header>
-      {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label={t('family.blocks')}>
-        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={TONES[i % TONES.length]!} large={p.name} sub={sub(p) || t(p.role === 'kid' ? 'role.kid' : 'role.adult')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
+      {upcoming && circle && order.length === 0 && <p className="ks-step-sub">{t('family.circleEmpty', { name: circle.name })}</p>}
+      {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label={circle ? t('family.blocksOf', { name: circle.name }) : t('family.blocks')}>
+        {/* each keeps its colour (their page's) whichever circle shows; the next of those shown is the biggest */}
+        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={circle ? toneOf(p.id, me.id, household.people, upcoming) : TONES[i % TONES.length]!} large={p.name} sub={sub(p) || t(p.role === 'kid' ? 'role.kid' : 'role.adult')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
       </nav>}
       {/* after a gap, under headings of their own, so "You" no longer reads as one more person, and clear of the tab bar */}
       {upcoming && <div className="ks-family-more">
@@ -115,6 +126,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
             <li><button type="button" className="row row-link" onClick={() => setAdding(true)}>
               <span className="row-main"><span className="row-title">{t('child.title')}</span><span className="row-sub wrap">{t('family.addChildSub', { mode: household.mode === 'standalone' ? 'standalone' : 'other' })}</span></span>{chev}
             </button></li>
+            <KeptCircles />
             {admin && <li><Link to="/household" className="row row-link">
               <span className="row-main"><span className="row-title">{t('family.settings')}</span><span className="row-sub wrap">{t('family.settingsSub')}</span></span>{chev}
             </Link></li>}

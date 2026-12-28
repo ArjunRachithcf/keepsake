@@ -350,7 +350,11 @@ describe('what a new wish\'s toast says', () => {
     expect(addedNote({ ...base, personId: 'papa', owner: { role: 'adult', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Papa says yes or no.' });
     // a kid's yes alone does not list it (wishes.ts: it then waits for a parent), so a kid is not named as deciding
     expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })).toEqual({ text: 'Suggested. Papa or Maman says yes or no.' });
-    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Sam says yes or no.' });
+    // a kid with no parent: to an admin, the other admins decide; to anyone else nobody is named, as the kid's parents
+    // may be in a circle they are not in (slice 4.2)
+    const asAdmin = { ...base, me: { id: 'me', role: 'admin' as const }, people: base.people.map((p) => (p.id === 'me' ? { ...p, role: 'admin' as const } : p)) };
+    expect(addedNote({ ...asAdmin, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. Sam says yes or no.' });
+    expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: [] }, keeps: false })).toEqual({ text: 'Suggested. A grown-up who looks after Robin’s list says yes before it joins it.' });
     expect(addedNote({ ...base, me: { id: 'kim', role: 'kid' }, personId: 'robin', owner: { role: 'kid', managers: ['papa'] }, keeps: false })?.text).toBe('Suggested. Papa says yes or no.');
   });
 

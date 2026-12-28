@@ -416,11 +416,12 @@ describe('a kid’s parents', () => {
     expect(text).toContain('Vous et Anne vous occupez de la liste d’Ada et dites oui aux souhaits que d’autres suggèrent.');
   });
 
-  it('with none chosen, say the admins keep the list; an admin is offered to choose them', async () => {
+  it('with none the reader sees, say nothing of who keeps the list unless the reader is an admin, who is offered to choose them', async () => {
     routes['/people/p_tom'] = page(tom);
+    // the kid's parents may be in a circle Léo is not in (ADR 0018, slice 4.2): no Parents group, no admin named
     let text = await show(leo, h(Person, { id: 'p_tom' }));
-    expect(text).toContain('No parents chosen yet');
-    expect(text).toContain('Until parents are chosen, the admin keeps Tom’s list and says yes to the wishes others suggest.');
+    expect(text).not.toContain('No parents chosen yet');
+    expect(text).not.toMatch(/the admins? keeps?|Until parents are chosen/);
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     // the admin reading it keeps the list themselves
     text = await show(anne, h(Person, { id: 'p_tom' }));
@@ -449,9 +450,10 @@ describe('a kid’s parents', () => {
     expect(text).toContain('Anne and Robin keep your list and say yes to the wishes others suggest.');
     expect(text).not.toContain('Ada’s list');
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    // a kid with no parent they see is told nothing of who keeps their list (slice 4.2): they may be in another circle
     routes['/people/p_tom'] = page(tom, { keeps: false });
     text = await show(tom, h(Person, { id: 'p_tom' }));
-    expect(text).toContain('Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.');
+    expect(text).not.toMatch(/the admins? keeps?|Until parents are chosen|No parents chosen/);
   });
 
   it('on the kid’s own page, read in the singular with one parent, in French too', async () => {

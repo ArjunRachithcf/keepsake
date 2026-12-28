@@ -48,7 +48,7 @@ export const roleLabel = (p: Pick<Person, 'role'>) => t(`role.${p.role}`);
  * Who says yes for a kid: how many, and whether they are the kid's parents or, while the kid has none, the admins;
  * `anyone` when nobody can be named (a household with no admin, or only kids chosen as parents).
  */
-export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' | 'anyone' };
+export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'admins' | 'anyone'; unnamed?: true };
 /**
  * Who settles what is for a kid (slice 1.3): a suggestion for them, a question to them and its answer. Their parents,
  * or the admins while they have none, as the server's `managesKid` has it; never the kid alone (a kid's own yes to a
@@ -56,9 +56,16 @@ export type Deciders = { ids: string[]; who: 'parent' | 'parents' | 'admin' | 'a
  * on the server, so is left out; `ids` may then be empty (as in a household with no admin), and `who` is then `anyone`:
  * every sentence about a kid names no one in that one place, never "the admins" or "Ada's parents" for nobody. Whether
  * parents are chosen at all is the kid's `managers`, not `who`.
+ *
+ * `viewer`, when given, is the reader (slice 4.2, ADR 0018 4.1b): a kid's `managers` lists only the parents the reader
+ * sees, so once circles are shaped an empty list may hide parents in another circle. To a reader who is no admin it
+ * then says nobody: `who` is `anyone` (the sentences that name no one) and `unnamed` is set, so a page still offers
+ * what it offers when someone answers (Ask) and says nothing about who keeps the list. Admins see everyone, so to them
+ * an empty list is no parent chosen.
  */
-export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[]): Deciders {
+export function decidersOf(kid: Pick<Person, 'managers'>, people: Pick<Person, 'id' | 'role'>[], viewer?: Pick<Person, 'role'>): Deciders {
   const admins = kid.managers.length === 0;
+  if (admins && viewer && viewer.role !== 'admin') return { ids: [], who: 'anyone', unnamed: true };
   const roleOf = (id: string) => people.find((p) => p.id === id)?.role;
   const ids = admins ? people.filter((p) => p.role === 'admin').map((p) => p.id)
     : kid.managers.filter((x, i, all) => all.indexOf(x) === i && roleOf(x) !== 'kid');

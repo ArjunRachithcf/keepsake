@@ -2,7 +2,8 @@
 // keeper (the person, a kid's parent) changes it, anyone else suggests. A giver claims and chips in on each wish
 // (gift.tsx); the server sends the gifts to givers only. Givers also see the person's answers (and ask anonymously)
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
-// admin removes someone here, on their own page. On a desktop: the list on the left, the rest beside it.
+// admin removes someone here, on their own page, and reads and changes their circles (slice 4.2); a grown-up the
+// server sends it to reads where parcels for them go. On a desktop: the list on the left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
@@ -28,6 +29,7 @@ import { toast } from '../toast';
 import { rich, t } from '../i18n';
 import { SavingSelect } from '../account';
 import { languageOptions } from '../language-pick';
+import { ParcelGroup, PersonCircles } from '../circles';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person, who } = useHousehold();
@@ -93,10 +95,12 @@ export function Person({ id }: { id: string }) {
   const pr = page.profile;
   const hasProfile = pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
   // a kid's questions reach their parents, who answer them (slice 1.3); a parent reading the page is one of them
-  const deciders = p.role === 'kid' ? decidersOf(p, household.people) : undefined;
+  // to a reader who is no admin, a kid with no parent they see names nobody (`unnamed`, slice 4.2): their parents may
+  // be in a circle the reader is not in, so the page says nothing of who keeps the list, and Ask is still offered
+  const deciders = p.role === 'kid' ? decidersOf(p, household.people, me) : undefined;
   const kidAnswers = deciders?.who;
   // nobody can answer for a kid nobody looks after (no admin, or only kids chosen as parents): no Ask is offered then
-  const canAsk = Boolean(page.questions) && !page.keeps && kidAnswers !== 'anyone';
+  const canAsk = Boolean(page.questions) && !page.keeps && (kidAnswers !== 'anyone' || Boolean(deciders?.unnamed));
   // a keeper cannot ask, so an empty Questions group would offer them nothing (slice 1.8): it shows once there is one
   const showQuestions = page.questions && (canAsk || knownQuestions(page.questions).length > 0);
   const suggest = () => setSheet({ for: current?.id ?? null });
@@ -154,7 +158,8 @@ export function Person({ id }: { id: string }) {
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
-          {p.role === 'kid' && <ParentsGroup kid={p} />}
+          {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} />}
+          {me.role === 'admin' && household.circles && <PersonCircles person={p} />}
           {hasProfile ? (
             <Group title={t('profile.title')} head={page.keeps ? <button type="button" className="btn btn-plain ks-narrow" onClick={() => setSheet('profile')}>{t('person.profileChange')}</button> : undefined}>
               {pr.sizes.map((s) => <li key={`s-${s.label}`} className="row"><span className="row-main"><span className="row-label">{s.label}</span></span><span className="row-value">{s.value}</span></li>)}
@@ -167,6 +172,7 @@ export function Person({ id }: { id: string }) {
           )}
           {page.ideas && <IdeasGroup personId={p.id} name={p.name} ideas={page.ideas} onChanged={load} />}
           {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />}
+          {!self && <ParcelGroup person={p} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
           {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} usual={page.shareUntil} /> : null}
           {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}

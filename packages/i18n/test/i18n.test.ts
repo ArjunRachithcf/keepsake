@@ -201,7 +201,9 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     'signOut.', 'wishForm.', 'wish.', 'price.', 'account.', 'glass.', 'motion.', 'zone.', 'role.', 'saidNo.', 'birthday.', 'wishes.', 'next.',
     'countdown.', 'sameDay.', 'remind.', 'unwrap.', 'made.', 'adding.', 'thanks.', 'lists.', 'coming.', 'year.',
     // 2.4: the draw, the day to celebrate on, guest links, a celebration's form, adding a child, the import, Family settings
-    'draw.', 'days.', 'links.', 'celebrationForm.', 'child.', 'newPerson.', 'signInLink.', 'import.', 'household.', 'settings.', 'currency.', 'budget.'];
+    'draw.', 'days.', 'links.', 'celebrationForm.', 'child.', 'newPerson.', 'signInLink.', 'import.', 'household.', 'settings.', 'currency.', 'budget.',
+    // 4.2: circles on screen and where parcels go
+    'circles.', 'parcels.'];
   it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);

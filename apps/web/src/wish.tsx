@@ -24,10 +24,11 @@ export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => 
 /**
  * The tag on a kid's wish waiting for a yes (slice 1.3): whom it waits for, as `decidersOf` has it. One of the kid's
  * parents, an admin while the kid has none, or a grown-up when nobody can be named (a household with no admin). A kid
- * nobody here knows reads as having parents, as the state's name says.
+ * nobody here knows reads as having parents, as the state's name says. `viewer`: the reader, to whom a kid with no
+ * parent they see waits for a grown-up, unless they are an admin (`decidersOf`, slice 4.2).
  */
-export function waitingFor(kid: Pick<Person, 'managers'> | undefined, people: Pick<Person, 'id' | 'role'>[]): string {
-  return t('wish.waiting', { who: kid ? decidersOf(kid, people).who : 'parent' });
+export function waitingFor(kid: Pick<Person, 'managers'> | undefined, people: Pick<Person, 'id' | 'role'>[], viewer?: Pick<Person, 'role'>): string {
+  return t('wish.waiting', { who: kid ? decidersOf(kid, people, viewer).who : 'parent' });
 }
 
 /**
@@ -97,7 +98,7 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const label = STATE_LABEL[wish.state];
-  const state = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people) : label && t(label);
+  const state = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people, household.me) : label && t(label);
   const edit = wish.canEdit && onEdit;
   // a wish with nothing for a giver to do on it opens as a whole, and shows that it does
   const opens = Boolean(edit && !wish.gift);

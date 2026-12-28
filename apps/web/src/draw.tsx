@@ -79,9 +79,11 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   if (!d || d === 'none' || !d.mine) return null;
   const mine = d.mine;
   const receiver = mine.receiver;
-  // drawing a kid: a question to them reaches their parents (slice 1.3); with nobody to answer for them, no Ask
+  // drawing a kid: a question to them reaches their parents (slice 1.3); with nobody to answer for them, no Ask (but a
+  // kid with no parent the reader sees still has one, unnamed: `decidersOf`, slice 4.2)
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
-  const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
+  const deciders = drawn?.role === 'kid' ? decidersOf(drawn, household.people, household.me) : undefined;
+  const kidAnswers = deciders?.who;
   // the budget, a sentence before the one it goes with, in its own currency, which a change of the family's leaves as
   // it was (slice 3.4), and about what it is in the reader's (slice 3.3b)
   const budgetIn = d.budgetCurrency ?? household.currency;
@@ -107,7 +109,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
           <div className="ks-draw-do">
             {!mine.receiverGuest && <Link to={`/family/${receiver.id}`} className="ks-cta"><span>{t('draw.seeWishes', { name: receiver.name })}</span><Icon name="chevronRight" /></Link>}
             <div>
-              {!mine.receiverGuest && kidAnswers !== 'anyone' && <button type="button" onClick={() => setAsk(true)}>{t('draw.ask', { name: receiver.name })}</button>}
+              {!mine.receiverGuest && (kidAnswers !== 'anyone' || deciders?.unnamed) && <button type="button" onClick={() => setAsk(true)}>{t('draw.ask', { name: receiver.name })}</button>}
               <button type="button" onClick={() => { if (performance.now() - shownAt.current > 500) setShown(false); }}>{t('draw.hide')}</button>
             </div>
           </div>
