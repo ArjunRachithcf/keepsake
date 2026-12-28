@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, message, ApiError, type Celebration, type Draw, type DrawInput } from './api';
 import { Large } from './blocks';
-import { dateTime, day, deviceZone, fromZoned, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
+import { budgetAbout, dateTime, day, deviceZone, fromZoned, isBigAmount, listOf, mediumDate, namesOther, parseMoney, shortMoney, toMoneyText, toZoned, zoneName, yourClock } from './format';
 import { Icon } from './icons';
 import { decidersOf, useHousehold } from './household';
 import { Check, Field, Group, Link, Notice, SR, Sheet, Switch, useConfirm, useBusy } from './ui';
@@ -77,9 +77,9 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
   const drawn = receiver ? household.people.find((p) => p.id === receiver.id) : undefined;
   const kidAnswers = drawn?.role === 'kid' ? decidersOf(drawn, household.people).who : undefined;
   // the budget, a sentence before the one it goes with, in its own currency, which a change of the family's leaves as
-  // it was (slice 3.4)
+  // it was (slice 3.4), and about what it is in the reader's (slice 3.3b)
   const budgetIn = d.budgetCurrency ?? household.currency;
-  const about = (sentence: string) => (d.budgetMinor !== null && budgetIn ? `${t('draw.about', { amount: shortMoney(d.budgetMinor, budgetIn) })} ${sentence}` : sentence);
+  const about = (sentence: string) => (d.budgetMinor !== null && budgetIn ? `${budgetAbout(d.budgetMinor, budgetIn, d.budgetApprox)} ${sentence}` : sentence);
   const open = async () => {
     if (!guard.start()) return; setError(null);
     try { setDraw(await api<Draw>(`${url}/open`, { method: 'POST' })); show(); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }

@@ -10,6 +10,7 @@ import type { Celebration, Household, SameDay } from '../src/api';
 import { AddingProvider } from '../src/adding';
 import { ageToday, isBirthdayToday, nameFor, turnsText } from '../src/blocks';
 import { DrawCard } from '../src/draw';
+import { budgetAbout } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
 import { CelebrationView, sameDayLine } from '../src/pages/Celebrations';
@@ -339,6 +340,27 @@ describe('the draw', () => {
     page = await show(card({ opened: true, receiver: { id: 'p_leo', name: 'Léo' } }));
     expect(page).toContain('De nouveau caché');
     expect(page).toContain('Touchez pour voir qui vous avez tiré');
+  });
+  it('the budget, and about what it is in the reader\'s currency (slice 3.3b): dated when the rate is old, for a kid in French with "toi"', async () => {
+    const budgeted = (budgetApprox?: object) => h(DrawCard, {
+      draw: { drawn: true, redrawnAt: null, drawTogetherAt: null, budgetMinor: 5000, budgetCurrency: 'CHF', ...(budgetApprox ? { budgetApprox } : {}),
+        mine: { opened: false, canOpen: true, sealed: false, unreadable: false, receiverGuest: false, receiver: null } },
+      setDraw: () => undefined, setError: () => undefined, error: null, load: async () => undefined, celebration: xmas, onChanged: () => undefined, url: '/celebrations/c_xmas/draw',
+    } as unknown as Parameters<typeof DrawCard>[0]);
+    const again = () => { act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div'))); };
+    const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+    expect(plain(await show(budgeted()))).toContain('About CHF 50. Only you will know.');
+    again();
+    expect(plain(await show(budgeted({ amountMinor: 537000, currency: 'INR', rateOf: null })))).toContain('About CHF 50 (about ₹5,370 for you). Only you will know.');
+    again();
+    expect(plain(await show(budgeted({ amountMinor: 537000, currency: 'INR', rateOf: '2026-12-12' })))).toContain('About CHF 50 (about ₹5,370 for you, rate of 12 Dec).');
+    // a guest's page reads its own words, the same in English
+    expect(plain(budgetAbout(5000, 'CHF', { amountMinor: 9360, currency: 'JPY', rateOf: null }, true))).toBe('About CHF 50 (about JP¥9,360 for you).');
+    await act(async () => { await setLocale('fr'); setReader({ kid: true }); });
+    again();
+    expect(plain(await show(budgeted({ amountMinor: 537000, currency: 'INR', rateOf: null })))).toMatch(/Environ 50 CHF \(environ 5 ?370 ₹ pour toi\)\./);
+    act(() => setReader({ kid: false }));
+    expect(plain(budgetAbout(5000, 'CHF', { amountMinor: 5400, currency: 'EUR', rateOf: '2026-12-12' }, true))).toMatch(/^Environ 50 CHF \(environ 54 € pour vous, taux du 12 déc\.?\)\.$/);
   });
   it('a celebration with no draw is not asked for one; one with a draw is', async () => {
     routes = { '/celebrations/c_xmas': { celebration: xmas, lists: [] }, '/celebrations': { upcoming: [xmas], past: [] } };

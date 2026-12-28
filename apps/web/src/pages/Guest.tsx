@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, ApiError, EdgeRedirect, keepFailure, message, refused, setGuestLink, type AskedQuestion, type Failure, type GuestOccasion, type GuestPage, type Language, type Wish } from '../api';
 import { Large } from '../blocks';
 import { AddToCalendar } from '../calendar';
-import { aboutMoney, batchAt, batchDaily, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
+import { aboutMoney, batchAt, batchDaily, budgetAbout, dateTime, day, host, longDay, mediumDate, setTimeZone, shortMoney, since, throughDay, until } from '../format';
 import { GiftLine } from '../gift';
 import { Icon, Star } from '../icons';
 import { WishPicture } from '../picture';
@@ -313,9 +313,10 @@ function GuestDraw({ page, onChanged }: { page: GuestPage; onChanged: (p: GuestP
   const d = page.draw;
   if (!c || !d) return null;
   const open = async () => { try { onChanged(await api<GuestPage>('/guest/draw/open', { method: 'POST' })); setRevealing(true); } catch (e) { setError(keepFailure(e)); } };
-  // in the budget's own currency (slice 3.4), which a change of the family's leaves as it was
+  // in the budget's own currency (slice 3.4), which a change of the family's leaves as it was, and about what it is in
+  // the one the guest reads prices in (slice 3.3b)
   const budgetIn = d.budgetCurrency ?? page.currency;
-  const budget = d.budgetMinor !== null && budgetIn ? t('guest.drawBudget', { amount: shortMoney(d.budgetMinor, budgetIn) }) : null;
+  const budget = d.budgetMinor !== null && budgetIn ? budgetAbout(d.budgetMinor, budgetIn, d.budgetApprox, true) : null;
   const to = page.person?.name ?? d.receiverGuest ?? t('person.someone');
   /** The line under the draw: its sentences one after another. */
   const line = (...xs: (string | null | false)[]) => xs.filter(Boolean).join(' ');

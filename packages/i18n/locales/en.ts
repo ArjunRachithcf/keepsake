@@ -778,6 +778,10 @@ const messages = {
   'draw.soon': 'Soon.',
   'draw.whoTitle': 'Who will it be?',
   'draw.about': 'About {amount}.',
+  // the budget in another currency than the reader's (slice 3.3b): {amount} the budget in its own currency, {mine}
+  // about what it is in the reader's, already rounded, {day} the day of an exchange rate that is not recent ("12 Dec")
+  'draw.aboutFor': 'About {amount} (about {mine} for you).',
+  'draw.aboutForDated': 'About {amount} (about {mine} for you, rate of {day}).',
   'draw.onlyYouKnow': 'Only you will know.',
   'draw.lead': 'For {celebration} you give to',
   'draw.onlyYouSee': 'Only you can see this name.',
@@ -1321,6 +1325,9 @@ const messages = {
   'guest.drawTogether': 'Opens together',
   'guest.drawAtOnce': 'Everyone opens theirs at once: {when}.',
   'guest.drawBudget': 'About {amount}.',
+  // the budget in another currency than the one the guest reads prices in, as 'draw.aboutFor' and 'draw.aboutForDated'
+  'guest.drawBudgetFor': 'About {amount} (about {mine} for you).',
+  'guest.drawBudgetForDated': 'About {amount} (about {mine} for you, rate of {day}).',
   'guest.drawOpened': '{opened} of {total} opened theirs.',
   'guest.drawTotal': '{n} drawing names.',
   'guest.drawAt': 'At {place}.',

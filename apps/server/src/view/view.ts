@@ -225,10 +225,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** The viewer's language (ADR 0015): the names Keepsake gives (a birthday's, "Someone") are written in it. */
   const lang = languageOf(viewer.language);
   const nameOf = (p: Pick<Person, 'name'>) => personName(lang, p.name);
-  /** The exchange rates kept (none with rates off), and what a price is about in the viewer's currency (slice 3.3a). */
+  /**
+   * The exchange rates kept (none with rates off), and what an amount is about in the viewer's currency: a wish's price
+   * (slice 3.3a), a draw's budget (slice 3.3b).
+   */
   const rates = lazy(() => loadRates(db, { rates: cfg.rates === true }));
   const readsIn = lazy(() => viewer.currency ?? currency(db));
-  const approx = (w: Wish) => approxOf(rates(), w.priceMinor, w.priceCurrency, readsIn(), instant);
+  const about = (minor: number | null, from: string | null) => approxOf(rates(), minor, from, readsIn(), instant);
+  const approx = (w: Wish) => about(w.priceMinor, w.priceCurrency);
   const ref = (id: string | null): api.PersonRef | null => {
     const p = id ? people().get(id) : undefined;
     return p ? { id: p.id, name: nameOf(p) } : null;
@@ -924,7 +928,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         : null;
       return answer({
         celebrationId: c.id, year: d.year, on: drawDay(c, d),
-        budgetMinor: d.budgetMinor, budgetCurrency: d.budgetMinor === null ? null : d.budgetCurrency, kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
+        budgetMinor: d.budgetMinor, budgetCurrency: d.budgetMinor === null ? null : d.budgetCurrency,
+        // about what the budget is in the viewer's currency (slice 3.3b); absent, not null, without one
+        ...budgetApprox(about(d.budgetMinor, d.budgetMinor === null ? null : d.budgetCurrency)),
+        kidsDraw: d.kidsDraw === 1, notLastYear: d.notLastYear === 1,
         drawTogetherAt: d.drawTogetherAt, revealOn: d.revealOn,
         people: ps.filter((p) => p.kind === 'person').map((p) => ref(p.personId!)).filter((r): r is api.PersonRef => r !== null).sort(byName),
         guests: ps.filter((p) => p.kind === 'guest' && p.guestId).map((p) => guestNames().get(p.guestId!) ?? '').filter(Boolean).sort((a, b) => a.localeCompare(b)),
@@ -1054,6 +1061,9 @@ function answeredBy(db: Db, p: Person): api.GuestPage['answeredBy'] {
   return set.length ? (ids.length === 1 ? 'parent' : 'parents') : ids.length === 1 ? 'admin' : 'admins';
 }
 
+/** A draw's `budgetApprox` (slice 3.3b, ADR 0016) when there is one: absent, not null, without it, as a wish's `approx`. */
+const budgetApprox = (a: api.Approx | null): { budgetApprox?: api.Approx } => (a ? { budgetApprox: a } : {});
+
 /** A link's language when it is one of the five (a code from before a language was dropped reads as none). */
 const linkLanguage = (l: GuestLink): api.Language | null => (LANGUAGES as readonly string[]).includes(l.language ?? '') ? l.language as api.Language : null;
 
@@ -1080,14 +1090,15 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   const lang = languageOf((LANGUAGES as readonly unknown[]).includes(shown) ? shown as api.Language : l.language);
   let read: { rates: ReturnType<typeof loadRates>; readsIn: string | null } | undefined;
   /**
-   * About what a price is in the currency the guest reads prices in, the link's, else the household's (slice 3.3a),
-   * from the exchange rates kept (both read once for the answer; no rates with rates off).
+   * About what an amount is in the currency the guest reads prices in, the link's, else the household's: a wish's price
+   * (slice 3.3a), their draw's budget (slice 3.3b), from the exchange rates kept (both read once for the answer; no
+   * rates with rates off).
    */
-  const approx = (w: Wish) => {
+  const about = (minor: number | null, from: string | null) => {
     read ??= { rates: loadRates(db, { rates: cfg.rates === true }), readsIn: l.currency ?? currency(db) };
-    const a = approxOf(read.rates, w.priceMinor, w.priceCurrency, read.readsIn, instant);
-    return a ? { approx: a } : {};
+    return approxOf(read.rates, minor, from, read.readsIn, instant);
   };
+  const approx = (w: Wish) => { const a = about(w.priceMinor, w.priceCurrency); return a ? { approx: a } : {}; };
 
   /** Whom a list's person sees (circles.ts): a group gift's givers on their list are counted among them only (slice 4.1b). */
   const seenOf = new Map<string, ReadonlySet<string>>();
@@ -1187,7 +1198,9 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         draw: place ? {
           drawn: place.d.drawnAt !== null, opened: place.me.openedAt !== null, canOpen: place.me.openedAt === null && opensNow(place.d, instant),
           total: ps.length, openedCount: ps.filter((p) => p.openedAt).length, budgetMinor: place.d.budgetMinor,
-          budgetCurrency: place.d.budgetMinor === null ? null : place.d.budgetCurrency, drawTogetherAt: place.d.drawTogetherAt,
+          budgetCurrency: place.d.budgetMinor === null ? null : place.d.budgetCurrency,
+          ...budgetApprox(about(place.d.budgetMinor, place.d.budgetMinor === null ? null : place.d.budgetCurrency)),
+          drawTogetherAt: place.d.drawTogetherAt,
           receiverGuest: receiver?.kind === 'guest' && receiver.guestId ? guestNamesOf(db).get(receiver.guestId) ?? null : null,
         } : null,
         wishes: rows.map(({ w, g }) => wishOf(w, g)),
