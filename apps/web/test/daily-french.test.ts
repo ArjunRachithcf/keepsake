@@ -38,15 +38,9 @@ const ENGLISH = (() => {
   const french = new Set(words(messagesText(fr.messages)));
   return new Set(words(messagesText(en.messages)).filter((w) => w.length > 2 && !french.has(w)));
 })();
-/**
- * The groups of a page that the sweep's last part (slice 2.4: hosting and admin) puts in French, by their English
- * heading: a person's "Shared by link" (links.tsx). Left out here until then; 2.4 drops them from this list.
- */
-const LATER = ['Shared by link'];
 /** The words of what a page shows and says (a dialog's too), with its tab's title. */
 function pageWords(): string[] {
   const body = document.body.cloneNode(true) as HTMLElement;
-  for (const s of body.querySelectorAll('section')) if (LATER.includes(s.querySelector('h2')?.textContent ?? '')) s.remove();
   const said = [...body.querySelectorAll('[aria-label], [title], [placeholder], [alt]')]
     .flatMap((e) => ['aria-label', 'title', 'placeholder', 'alt'].map((a) => e.getAttribute(a) ?? ''));
   return words([body.textContent ?? '', ...said, document.title].join(' '));

@@ -319,7 +319,7 @@ describe('"Draw together" is typed on the device\'s clock, and says so', () => {
     setDeviceZone('Australia/Adelaide');
     await setLocale('fr');
     const { hint } = draw('2026-12-24T19:00');
-    expect(hint).toBe('Votre heure, Adelaide. Facultatif : personne n’ouvre le sien avant cette heure, pour que tout le monde ouvre en même temps. Ouverture\u00a0: jeu. 24 déc. 2026 à 19:00 pour vous (09:30 à Zurich).');
+    expect(hint).toBe('Votre heure, Adelaide. Facultatif\u00a0: personne n’ouvre le sien avant cette heure, pour que tout le monde ouvre en même temps. Ouverture\u00a0: jeu. 24 déc. 2026 à 19:00 pour vous (09:30 à Zurich).');
   });
   it('a year of fewer than four digits, as the field holds one half typed, is the same error, never 1926', () => {
     setTimeZone('Europe/Zurich');

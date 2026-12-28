@@ -7,21 +7,31 @@ import { nextOn, today } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
+import { t, type MessageKey } from './i18n';
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** Whom one tap ticks: everyone, the grown-ups, the kids. Nothing where ticking one by one is as quick. */
-export function groupsOf(people: Pick<Person, 'id' | 'role'>[]): { label: string; ids: string[] }[] {
+/** Whom one tap ticks: everyone, the grown-ups, the kids (each named by its catalogue key). Nothing where ticking one by one is as quick. */
+export function groupsOf(people: Pick<Person, 'id' | 'role'>[]): { label: MessageKey; ids: string[] }[] {
   if (people.length < 3) return [];
   const of = (kid: boolean) => people.filter((p) => (p.role === 'kid') === kid).map((p) => p.id);
-  const all = { label: 'Everyone', ids: people.map((p) => p.id) };
-  return of(true).length && of(false).length ? [all, { label: 'Adults only', ids: of(false) }, { label: 'Kids only', ids: of(true) }] : [all];
+  const all = { label: 'celebrationForm.everyone' as const, ids: people.map((p) => p.id) };
+  return of(true).length && of(false).length ? [all, { label: 'celebrationForm.adults', ids: of(false) }, { label: 'celebrationForm.kids', ids: of(true) }] : [all];
 }
 
-const YEARLY = /birthday|christmas|xmas|easter|secret santa|anniversary|name day|hanukkah|diwali|eid/i;
+/**
+ * Names that come back each year, in the languages Keepsake is written in (a name is typed in the family's language):
+ * English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding anniversary alike.
+ */
+const YEARLY = /birthday|christmas|xmas|easter|secret santa|anniversary|name day|hanukkah|diwali|eid|anniversaire|noël|p[âa]ques|père noël secret|geburtstag|weihnachten|ostern|wichteln|namenstag|जन्मदिन|दिवाली|होली|ईद|പിറന്നാൾ|ഓണം|ക്രിസ്മസ്|വിഷു/iu;
+/**
+ * A name that says it is someone's birthday, which Keepsake makes by itself. In French "anniversaire" alone, since an
+ * "anniversaire de mariage" is a wedding anniversary, made by hand.
+ */
+const BIRTHDAY = /birthday|anniversaire(?! de mariage)|geburtstag|जन्मदिन|പിറന്നാൾ/iu;
 
-/** The names many families start from; the last comes with its draw. */
-const COMMON = ['Christmas', 'Easter', 'Secret Santa'];
+/** The names many families start from, in the reader's language; the last comes with its draw. */
+const COMMON = ['celebrationForm.christmas', 'celebrationForm.easter', 'celebrationForm.secretSanta'] as const satisfies readonly MessageKey[];
 
 export function CelebrationForm({ celebration, onDone }: { celebration?: Celebration; onDone: (c?: Celebration) => void }) {
   const { household, me, reload } = useHousehold();
@@ -29,7 +39,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const birthday = Boolean(celebration?.birthdays.length);
   const [name, setName] = useState(celebration?.name ?? '');
   // Birthdays make themselves: none is made by hand, and nobody is added to one made by hand before.
-  const called = /birthday/i.test(name);
+  const called = BIRTHDAY.test(name);
   const [date, setDate] = useState(celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
   const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
@@ -82,55 +92,55 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   if (made) {
     return (
       <>
-        <Notice kind="error" title={`${made.c.name} is added, without its draw`}>{made.why}</Notice>
-        <p className="hint">Set up the draw on the celebration’s page with other options.</p>
-        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => onDone(made.c)}>Open {made.c.name}</button>
+        <Notice kind="error" title={t('celebrationForm.addedNoDraw', { name: made.c.name })}>{made.why}</Notice>
+        <p className="hint">{t('celebrationForm.setUpLater')}</p>
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => onDone(made.c)}>{t('celebrationForm.open', { name: made.c.name })}</button>
       </>
     );
   }
   return (
     <form onSubmit={save} noValidate>
-      <Field label="Name" id={`${id}-n`}>
+      <Field label={t('celebrationForm.name')} id={`${id}-n`}>
         <input className="input" id={`${id}-n`} value={name} maxLength={60} required onChange={(e) => call(e.target.value)} />
       </Field>
-      {!celebration && <div className="ks-picks" role="group" aria-label="Common names">
-        {COMMON.map((n) => <button key={n} type="button" className="chip" aria-pressed={name === n} onClick={() => { call(n); if (n === 'Secret Santa') drawOn(true); }}>{n}</button>)}
+      {!celebration && <div className="ks-picks" role="group" aria-label={t('celebrationForm.common')}>
+        {COMMON.map((k) => { const n = t(k); return <button key={k} type="button" className="chip" aria-pressed={name === n} onClick={() => { call(n); if (k === 'celebrationForm.secretSanta') drawOn(true); }}>{n}</button>; })}
       </div>}
       <div className="fields fields-2">
-        {!birthday && <Field label="Date" id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>}
-        <Field label="Place" id={`${id}-p`} hint="Optional."><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
+        {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>}
+        <Field label={t('celebrationForm.place')} id={`${id}-p`} hint={t('celebrationForm.optional')}><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
       </div>
       {/* a birthday stays yearly, and theirs */}
-      {!birthday && <Switch label="Every year" hint={yearly ? 'On: it comes back each year, and its wishes follow.' : 'Off: once, on this day.'} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
-      {birthday ? <p className="hint">Only for whoever was born that day: nobody else’s wishes are on it. Its date follows their birthdate.</p>
-        : !celebration && called ? <Notice title="Birthdays come by themselves.">Everyone in the family sets their own birthdate, and it becomes a celebration here. For any other day, give it another name.</Notice>
+      {!birthday && <Switch label={t('celebrationForm.yearly')} hint={t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
+      {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
+        : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
         : <fieldset className="ks-checks">
-        <legend className="field-label">For whom</legend>
-        <p className="hint">Whose wishes it has: whoever is ticked can put their own wishes on it.</p>
-        {!called && groups.length > 0 && <div className="ks-picks" role="group" aria-label="Tick a group">
+        <legend className="field-label">{t('celebrationForm.forWhom')}</legend>
+        <p className="hint">{t('celebrationForm.forWhomHint')}</p>
+        {!called && groups.length > 0 && <div className="ks-picks" role="group" aria-label={t('celebrationForm.tickGroup')}>
           {groups.map((g) => {
             const on = same(g.ids, people);
-            return <button key={g.label} type="button" className="chip" aria-pressed={on} onClick={() => pick(on ? [me.id] : g.ids)}><Icon name="check" className="icon chip-check" />{g.label}</button>;
+            return <button key={g.label} type="button" className="chip" aria-pressed={on} onClick={() => pick(on ? [me.id] : g.ids)}><Icon name="check" className="icon chip-check" />{t(g.label)}</button>;
           })}
         </div>}
         <span className="ks-checks-row">
           {household.people.map((p) => (
-            <Check key={p.id} label={p.id === me.id ? `${p.name} (you)` : p.name} checked={people.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => {
+            <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={people.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => {
               setPeople(on ? [...people, p.id] : people.filter((x) => x !== p.id));
               if (on && (p.role !== 'kid' || draw.kidsDraw)) setDraw({ ...draw, people: [...draw.people, p.id] });
             }} />
           ))}
         </span>
-        {same(people, [me.id]) && household.people.length > 1 && <p className="hint">Only you for now: nobody else can put wishes on it.</p>}
+        {same(people, [me.id]) && household.people.length > 1 && <p className="hint">{t('celebrationForm.onlyYou')}</p>}
       </fieldset>}
       {!celebration && !called && (
         <>
-          <Switch label="Draw names" hint={drawing ? 'On: each person draws someone to give to; only they learn who.' : 'Off: no draw (you can set one up later).'} checked={drawing} onChange={drawOn} />
+          <Switch label={t('celebrationForm.draw')} hint={t(drawing ? 'celebrationForm.drawOn' : 'celebrationForm.drawOff')} checked={drawing} onChange={drawOn} />
           {drawing && <DrawFields value={drawOpts} onChange={setDraw} people={people} yearly={yearly} on={next || undefined} />}
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || people.length === 0}>{celebration ? 'Save' : 'Add the celebration'}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || people.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
     </form>
   );
 }

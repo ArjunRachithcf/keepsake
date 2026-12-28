@@ -321,7 +321,7 @@ describe('a link\'s language and currency (slice 2.5)', () => {
   it('a draw invite is made in the maker\'s own language', async () => {
     await setLocale('fr');
     await render(h(DrawGuests, { celebrationId: 'c_xmas' }));
-    const field = document.querySelector<HTMLInputElement>('input[placeholder="The guest’s name"]')!;
+    const field = document.querySelector<HTMLInputElement>('input[placeholder="Nom de la personne"]')!;
     act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Bea'); field.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { field.closest('form')!.requestSubmit(); });
     await wait();

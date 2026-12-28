@@ -192,14 +192,16 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
 
   // docs/i18n.md: a narrow screen never leaves "?" alone on a line. The keys written since the rule; the sweep (2.1–2.4)
   // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's; 2.2: the pages before an
-  // account and the birthday asked first; 2.3: daily use)
+  // account and the birthday asked first; 2.3: daily use; 2.4: hosting and admin)
   const NO_BREAK_FROM = ['welcome.', 'guest.', 'claim.', 'when.', 'gift.', 'ask.', 'question.', 'idea.', 'calendar.', 'picture.', 'profile.',
     'sheet.', 'refusal.', 'error.', 'chip.', 'group.', 'amount.', 'clock.', 'format.', 'textSize.',
     'signIn.', 'enrol.', 'passkey.', 'askBirthday.', 'birthdayForm.', 'shell.',
     // 2.3: daily use, with the keys of the shared pieces it shows (the plus, toasts, notices, a person's parents)
     'tab.', 'plus.', 'toast.', 'removed.', 'suggest.', 'suggested.', 'notice.', 'received.', 'photos.', 'person.', 'parents.', 'family.',
     'signOut.', 'wishForm.', 'wish.', 'price.', 'account.', 'glass.', 'motion.', 'zone.', 'role.', 'decline.', 'birthday.', 'wishes.', 'next.',
-    'countdown.', 'sameDay.', 'remind.', 'unwrap.', 'made.', 'adding.', 'thanks.', 'lists.', 'coming.', 'year.'];
+    'countdown.', 'sameDay.', 'remind.', 'unwrap.', 'made.', 'adding.', 'thanks.', 'lists.', 'coming.', 'year.',
+    // 2.4: the draw, the day to celebrate on, guest links, a celebration's form, adding a child, the import, Family settings
+    'draw.', 'days.', 'links.', 'celebrationForm.', 'child.', 'import.', 'household.', 'settings.', 'currency.', 'budget.'];
   it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);

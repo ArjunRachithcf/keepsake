@@ -28,23 +28,22 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
   const [made, setMade] = useState<{ child: Person; link: OneTimeLink } | null>(null);
   const [busy, guard] = useBusy();
   const n = name.trim();
-  const them = n || 'The child';
   const grownUps = household.people.filter((p) => p.role !== 'kid' && p.id !== me.id);
 
   const add = async (birthday: string): Promise<Person | null> => {
     const body = { name: n, birthday, guardian, managerIds: others };
     try { return await api<Person>('/children', { method: 'POST', body }); } catch (e) {
       if (!(refused(e, 409, 'member_name_like') || refused(e, 409, 'member_name_guest_like'))) throw e;
-      if (!(await ask({ title: `Add ${n} anyway?`, body: `Someone here has a name like ${n} already, so the two would read alike.`, confirm: `Add ${n}`, dismiss: 'Change the name' }))) return null;
+      if (!(await ask({ title: t('child.anywayTitle', { name: n }), body: t('child.anywayBody', { name: n }), confirm: t('child.anywayYes', { name: n }), dismiss: t('child.changeName') }))) return null;
       return api<Person>('/children', { method: 'POST', body: { ...body, confirmName: true } });
     }
   };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!n) return setError('Write their name.');
+    if (!n) return setError(t('child.writeName'));
     const r = readBirthday(born.day, born.month, born.year);
     if ('error' in r) return setError(r.error);
-    if (!guardian) return setError(`Only ${n}’s parent or legal guardian can add them. Tick the box if that is you.`);
+    if (!guardian) return setError(t('child.onlyGuardian', { name: n }));
     if (!guard.start()) return;
     setError(null);
     try {
@@ -60,11 +59,11 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
   if (made) return (
     <div className="ks-steps">
       <div className="ks-step">
-        <h3 className="ks-step-title">{made.child.name} is in the family</h3>
-        <p className="ks-step-sub">Open this link on {made.child.name}’s own phone or tablet.</p>
+        <h3 className="ks-step-title">{t('child.inFamily', { name: made.child.name })}</h3>
+        <p className="ks-step-sub">{t('child.openOn', { name: made.child.name })}</p>
         <ul className="ks-child-link"><LinkFor name={made.child.name} link={made.link} /></ul>
       </div>
-      <Level><button type="button" className="ks-cta" onClick={() => onAdded(made.child.id)}><span>Done</span></button></Level>
+      <Level><button type="button" className="ks-cta" onClick={() => onAdded(made.child.id)}><span>{t('child.done')}</span></button></Level>
     </div>
   );
   return (
@@ -72,11 +71,11 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
       <div className="ks-step">
         {/* one title (slice 1.7): the sheet's heading, which names the dialog, says it to a screen reader; this is it on the screen */}
         <p className="ks-step-title" aria-hidden="true">{t('child.title')}</p>
-        <p className="ks-step-sub">Only for their parents and legal guardians.</p>
-        <label className="ks-step-label" htmlFor={`${id}-name`}>Name</label>
+        <p className="ks-step-sub">{t('child.onlyParents')}</p>
+        <label className="ks-step-label" htmlFor={`${id}-name`}>{t('child.name')}</label>
         <input className="ks-box" id={`${id}-name`} value={name} maxLength={60} autoComplete="off" onChange={(e) => { setName(e.target.value); setError(null); }} />
-        <div className="ks-child-born" role="group" aria-label="When they were born">
-          <BirthdayBoxes value={born} onChange={(b) => { setBorn(b); setError(null); }} hint="It becomes a celebration every year." />
+        <div className="ks-child-born" role="group" aria-label={t('child.born')}>
+          <BirthdayBoxes value={born} onChange={(b) => { setBorn(b); setError(null); }} hint={t('child.bornHint')} />
         </div>
         <p className="ks-step-label" id={`${id}-yes`}>{t('parents.title')}</p>
         <div className="ks-child-yes" role="group" aria-labelledby={`${id}-yes`}>
@@ -85,16 +84,16 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
           {grownUps.map((g) => <Check key={g.id} label={g.name} checked={others.includes(g.id)} onChange={(on) => setOthers(on ? [...others, g.id] : others.filter((o) => o !== g.id))} />)}
         </div>
         {standalone && (
-          <div className="ks-step-row is-switch ks-child-signs"><Switch label={`${them} signs in`} checked={signsIn} onChange={setSignsIn}
-            hint={signsIn ? 'You get a link to open on their own phone or tablet.' : 'No: you keep their list. You can change this later.'} /></div>
+          <div className="ks-step-row is-switch ks-child-signs"><Switch label={n ? t('child.signsIn', { name: n }) : t('child.signsInNone')} checked={signsIn} onChange={setSignsIn}
+            hint={t(signsIn ? 'child.signsInOn' : 'child.signsInOff')} /></div>
         )}
         <label className="ks-child-guardian">
           <input type="checkbox" checked={guardian} onChange={(e) => { setGuardian(e.target.checked); setError(null); }} />
-          <span><b>I am {n ? `${n}’s` : 'their'} parent or legal guardian</b><span>Nobody else should add a child. The whole family sees {n || 'them'}, their birthday and their wishes.</span></span>
+          <span><b>{n ? t('child.iAm', { name: n }) : t('child.iAmTheir')}</b><span>{n ? t('child.everyoneSees', { name: n }) : t('child.everyoneSeesThem')}</span></span>
         </label>
       </div>
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
-        <button type="submit" className="ks-cta" disabled={busy} aria-busy={busy}><span>{n ? `Add ${n}` : 'Add'}</span></button>
+        <button type="submit" className="ks-cta" disabled={busy} aria-busy={busy}><span>{n ? t('child.anywayYes', { name: n }) : t('child.add')}</span></button>
       </Level>
     </form>
   );
@@ -102,8 +101,8 @@ function ChildForm({ onAdded }: { onAdded: (id: string) => void }) {
 
 function LinkFor({ name, link }: { name: string; link: OneTimeLink }) {
   return (
-    <MadeLink title={`A one-time link for ${name}`} url={link.url}>
-      <p>It works once, until {weekdayDate(link.expiresAt)}. Whoever has it can sign in as {name}.</p>
+    <MadeLink title={t('child.linkTitle', { name })} url={link.url}>
+      <p>{t('child.linkBody', { date: weekdayDate(link.expiresAt), name })}</p>
     </MadeLink>
   );
 }
@@ -115,7 +114,7 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
   const [link, setLink] = useState<OneTimeLink | null>(null);
   const [error, setError] = useState<string | null>(null);
   const make = async () => {
-    if (kid.invite && !(await ask({ title: `A new link for ${kid.name}?`, body: 'The one made before stops working at once.', confirm: 'Make a new link', dismiss: 'Not now' }))) return;
+    if (kid.invite && !(await ask({ title: t('child.newLinkTitle', { name: kid.name }), body: t('child.newLinkBody'), confirm: t('child.newLinkYes'), dismiss: t('child.notNow') }))) return;
     setError(null);
     try {
       const l = await freshly(() => api<OneTimeLink>(`/people/${kid.id}/invites`, { method: 'POST' }));
@@ -123,18 +122,18 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
     } catch (e) { setError(message(e)); }
   };
   const cancel = async () => {
-    if (!(await ask({ title: `Cancel ${kid.name}’s link?`, body: 'It stops working at once, whoever has it. You can make a new one any time.', confirm: 'Cancel the link', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: t('child.cancelTitle', { name: kid.name }), body: t('child.cancelBody'), confirm: t('child.cancelYes'), dismiss: t('child.keepIt'), destructive: true }))) return;
     try { await api(`/people/${kid.id}/invites`, { method: 'DELETE' }); setLink(null); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
-    <section className="ks-section" aria-label={`${kid.name}’s sign-in`}>
-      <div className="group-head"><h2>{kid.name}’s sign-in</h2></div>
+    <section className="ks-section" aria-label={t('child.signIn', { name: kid.name })}>
+      <div className="group-head"><h2>{t('child.signIn', { name: kid.name })}</h2></div>
       {error && <Notice kind="error">{error}</Notice>}
       {link ? <ul className="ks-child-link"><LinkFor name={kid.name} link={link} /></ul>
-        : <p className="ks-step-hint">{kid.invite ? `A link waits for ${kid.name}, until ${weekdayDate(kid.invite.expiresAt)}.` : `${kid.name} does not sign in: you keep their list.`}</p>}
+        : <p className="ks-step-hint">{kid.invite ? t('child.waits', { name: kid.name, date: weekdayDate(kid.invite.expiresAt) }) : t('child.noSignIn', { name: kid.name })}</p>}
       <div className="ks-buttons">
-        <button type="button" className="btn ks-child-let" onClick={() => void make()}>{kid.invite ? 'Make a new link' : `Let ${kid.name} sign in`}</button>
-        {kid.invite && <button type="button" className="btn btn-destructive" onClick={() => void cancel()}>Cancel the link</button>}
+        <button type="button" className="btn ks-child-let" onClick={() => void make()}>{kid.invite ? t('child.newLinkYes') : t('child.let', { name: kid.name })}</button>
+        {kid.invite && <button type="button" className="btn btn-destructive" onClick={() => void cancel()}>{t('child.cancelYes')}</button>}
       </div>
     </section>
   );

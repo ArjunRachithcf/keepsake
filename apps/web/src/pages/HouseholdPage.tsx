@@ -11,14 +11,17 @@ import { AddChild } from '../child';
 import { useFreshSignIn } from '../fresh';
 import { batchClock, birthdayText, dateTime, day, fractionDigits, money, weekdayDate, zoneName } from '../format';
 import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
-import { ImportWizard } from '../import';
+import { ImportWizard, SHEET } from '../import';
 import { LinksList } from '../links';
 import { Icon } from '../icons';
 import { AddRow, Avatar, Check, Link, MadeLink, Notice, PageHead, Sheet, TopLine, useConfirm } from '../ui';
 import { toast } from '../toast';
-import { language, locale, t, useLocale } from '../i18n';
+import { language, locale, rich, t, useLocale } from '../i18n';
 import { withEdgeLanguage } from '../edge-language';
 import { currencyOptions } from '../account';
+
+/** What a screen reader alone hears (<sr> in a message). */
+const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 
 function Sec({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -142,14 +145,14 @@ export function HouseholdPage() {
       await api('/people', { method: 'POST', body: { name: n, role } });
     } catch (e) {
       if (!refused(e, 409, 'member_name_guest_like')) throw e;
-      if (!(await ask({ title: `Add ${n} anyway?`, body: `A guest by link is called ${n} too, so their claims would read alike.`, confirm: `Add ${n}`, dismiss: 'Change the name' }))) return;
+      if (!(await ask({ title: t('child.anywayTitle', { name: n }), body: t('household.anywayBody', { name: n }), confirm: t('child.anywayYes', { name: n }), dismiss: t('child.changeName') }))) return;
       await api('/people', { method: 'POST', body: { name: n, role, confirmName: true } });
     }
     setName('');
   };
   /** A one-time sign-in link; with one waiting, the new one ends it. */
   const invite = async (p: Person) => {
-    if (p.invite && !(await ask({ title: `A new link for ${p.name}?`, body: 'The one made before stops working at once.', confirm: 'Make a new link', dismiss: 'Not now' }))) return;
+    if (p.invite && !(await ask({ title: t('child.newLinkTitle', { name: p.name }), body: t('child.newLinkBody'), confirm: t('child.newLinkYes'), dismiss: t('child.notNow') }))) return;
     setUnder(null);
     try {
       const link = await freshly(() => api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }));
@@ -159,27 +162,27 @@ export function HouseholdPage() {
     } catch (e) { setUnder({ person: p.id, text: message(e) }); }
   };
   const cancelInvite = async (p: Person) => {
-    if (!(await ask({ title: `Cancel ${p.name}’s link?`, body: `It stops working at once, whoever has it. ${p.name} and their wishes stay; you can make a new link any time.`, confirm: 'Cancel the link', dismiss: 'Keep it', destructive: true }))) return;
+    if (!(await ask({ title: t('child.cancelTitle', { name: p.name }), body: t('household.cancelBody', { name: p.name }), confirm: t('child.cancelYes'), dismiss: t('child.keepIt'), destructive: true }))) return;
     void run(async () => { await api(`/people/${p.id}/invites`, { method: 'DELETE' }); setUnder(null); });
   };
   const signOutDevices = async (p: Person) => {
-    if (!(await ask({ title: `Sign ${p.name} out on every device?`, body: 'Their passkeys stay: they sign in again with one.', confirm: 'Sign out', dismiss: 'Not now' }))) return;
+    if (!(await ask({ title: t('household.signOutTitle', { name: p.name }), body: t('household.signOutBody'), confirm: t('household.signOutYes'), dismiss: t('household.notNow') }))) return;
     void run(() => api(`/people/${p.id}/sessions/end`, { method: 'POST' }));
   };
   const reset = async (p: Person) => {
     if (!(await ask({
-      title: `Reset ${p.name}’s passkeys?`,
-      body: `For when they lost every device. ${p.name} is told at once and can call it off. Their passkeys go and they are signed out everywhere an hour after another admin says yes too (or a day from now); then you send them a new sign-in link.`,
-      confirm: 'Reset passkeys', dismiss: 'Not now', destructive: true,
+      title: t('household.resetTitle', { name: p.name }),
+      body: t('household.resetBody', { name: p.name }),
+      confirm: t('household.resetYes'), dismiss: t('household.notNow'), destructive: true,
     }))) return;
     void run(async () => {
       setUnder(null);
       const r = await api<PasskeyReset>(`/people/${p.id}/passkeys/reset`, { method: 'POST' });
       if (r.state === 'done') { setUnder({ person: p.id, link: await api<OneTimeLink>(`/people/${p.id}/invites`, { method: 'POST' }) }); return; }
-      const from = r.notBefore ? dateTime(r.notBefore) : 'tomorrow';
+      const from = { when: r.notBefore ? 'at' : 'tomorrow', from: r.notBefore ? dateTime(r.notBefore) : '', name: p.name };
       setUnder({ person: p.id, text: r.waitsFor === 'an_hour'
-        ? `${r.approvedBy?.name ?? 'Another admin'} said yes: press Reset passkeys again from ${from} to reset them. ${p.name} is told, and can call it off until then.`
-        : `Asked: press Reset passkeys again from ${from} to reset them, or sooner, an hour after another admin presses it too. ${p.name}, the other admins and the people of their draws are told; ${p.name} can call it off.` });
+        ? t('household.resetApproved', { ...from, admin: r.approvedBy?.name ?? t('household.anotherAdmin') })
+        : t('household.resetAsked', from) });
     });
   };
 
@@ -219,18 +222,18 @@ export function HouseholdPage() {
           <p className="group-foot" id={`${id}-place-hint`}>{t('household.placeNameHint', { place: place.trim() || zoneName(household.timeZone) })}</p>
         </Sec>
 
-        <Sec title="People" sub={standalone ? 'Add someone, then make them a one-time sign-in link. It appears right where you made it.' : `People and roles come from ${edge}. Children can be added here, and kids’ parents are set here.`}>
+        <Sec title={t('household.people')} sub={standalone ? t('household.peopleSub') : t('household.peopleSubEdge', { edge })}>
           {standalone && (
             <ul className="group glass">
               <li className="row">
                 <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(add); }}>
-                  <label className="sr-only" htmlFor={`${id}-name`}>Name</label>
-                  <input className="input" id={`${id}-name`} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" />
-                  <label className="sr-only" htmlFor={`${id}-role`}>Role</label>
+                  <label className="sr-only" htmlFor={`${id}-name`}>{t('household.name')}</label>
+                  <input className="input" id={`${id}-name`} placeholder={t('household.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" />
+                  <label className="sr-only" htmlFor={`${id}-role`}>{t('household.role')}</label>
                   <select className="select" style={{ width: 140, height: 36, flex: 'none' }} id={`${id}-role`} value={role} onChange={(e) => setRole(e.target.value as Person['role'])}>
-                    <option value="adult">Grown-up</option><option value="admin">Admin</option>
+                    <option value="adult">{t('role.adult')}</option><option value="admin">{t('role.admin')}</option>
                   </select>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>Add</button>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>{t('household.add')}</button>
                 </form>
               </li>
             </ul>
@@ -253,7 +256,7 @@ export function HouseholdPage() {
                       <span className="row-title">{p.id === me.id ? t('settings.you', { name: p.name }) : p.name}</span>
                       <span className="row-sub wrap">{personSummary(p, household)}</span>
                       {p.id !== me.id && (p.opened === 'recently' || p.opened === 'longAgo') && <span className="row-sub wrap">{t('settings.opened', { when: p.opened })}</span>}
-                      {p.invite && <span className="row-sub wrap">Link made {day(p.invite.createdAt)}, works until {day(p.invite.expiresAt)}</span>}
+                      {p.invite && <span className="row-sub wrap">{t('household.linkMade', { made: day(p.invite.createdAt), until: day(p.invite.expiresAt) })}</span>}
                       {why && <span className="row-sub wrap">{why}</span>}
                       {standalone && p.role === 'admin' && p.signsIn && <span className="row-sub wrap">{t('settings.adminRecovers')}</span>}
                     </span>
@@ -280,12 +283,12 @@ export function HouseholdPage() {
                           {standalone && <>
                             {p.signsIn === false && (
                               <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>
-                                {p.invite ? 'Make a new link' : 'Make a sign-in link'}<span className="sr-only"> for {p.name}</span>
+                                {rich(p.invite ? 'household.newLink' : 'household.makeLink', { name: p.name }, SR)}
                               </button>
                             )}
-                            {p.signsIn === false && p.invite && <button type="button" className="btn btn-sm btn-destructive" onClick={() => void cancelInvite(p)}>Cancel link<span className="sr-only"> ({p.name})</span></button>}
-                            {signsOut && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>Sign out their devices<span className="sr-only"> ({p.name})</span></button>}
-                            {resets && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>Reset passkeys<span className="sr-only"> ({p.name})</span></button>}
+                            {p.signsIn === false && p.invite && <button type="button" className="btn btn-sm btn-destructive" onClick={() => void cancelInvite(p)}>{rich('household.cancelLink', { name: p.name }, SR)}</button>}
+                            {signsOut && <button type="button" className="btn btn-sm" onClick={() => void signOutDevices(p)}>{rich('household.signOutDevices', { name: p.name }, SR)}</button>}
+                            {resets && <button type="button" className="btn btn-sm" onClick={() => void reset(p)}>{rich('household.resetButton', { name: p.name }, SR)}</button>}
                           </>}
                         </span>
                       )}
@@ -293,8 +296,8 @@ export function HouseholdPage() {
                   )}
                 </li>,
                 under?.person === p.id && under.link ? (
-                  <MadeLink key={`${p.id}-link`} indented title={`A one-time link for ${p.name}`} url={under.link.url}>
-                    <p>Send it to {p.name} yourself. It works once, until {weekdayDate(under.link.expiresAt)}.</p>
+                  <MadeLink key={`${p.id}-link`} indented title={t('child.linkTitle', { name: p.name })} url={under.link.url}>
+                    <p>{t('household.linkSend', { name: p.name, date: weekdayDate(under.link.expiresAt) })}</p>
                   </MadeLink>
                 ) : under?.person === p.id && under.text ? (
                   <li key={`${p.id}-asked`} className="ks-made is-indented" role="status"><p>{under.text}</p></li>
@@ -305,16 +308,16 @@ export function HouseholdPage() {
           <p className="group-foot">{standalone ? t('settings.foot') : t('settings.footEdge', { edge })}</p>
         </Sec>
 
-        <Sec title="Guest links" sub="Every share link and personal draw link but those to your own wishes. No address is shown again; Stop ends one at once.">
-          <LinksList plain title="Guest links" />
+        <Sec title={t('household.links')} sub={t('household.linksSub')}>
+          <LinksList plain title={t('household.links')} />
         </Sec>
 
-        <Sec title="Import the sheet, once" sub="The “Gift List” tab saved as CSV. First a dry run: nothing is written until you import.">
+        <Sec title={t('household.import')} sub={t('household.importSub', { tab: SHEET.tab })}>
           <ImportWizard celebrations={celebrations} />
         </Sec>
       </div>
       <AddChild open={child} onClose={() => setChild(false)} onAdded={() => { setChild(false); void reload(); }} />
-      <Sheet title={birthday?.id === me.id ? 'Your birthday' : `${birthday?.name ?? ''}’s birthday`} open={birthday !== null} onClose={() => setBirthday(null)}>
+      <Sheet title={birthday?.id === me.id ? t('birthday.yours') : t('household.birthdayOf', { name: birthday?.name ?? '' })} open={birthday !== null} onClose={() => setBirthday(null)}>
         {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
       </Sheet>
     </>
@@ -331,7 +334,7 @@ export function InviteRow({ url, edgeName = DEFAULT_EDGE_NAME }: { url: string; 
       <li>
         <a className="row row-link row-action" href={withEdgeLanguage(url, language())} target="_blank" rel="noopener noreferrer">
           <span className="row-lead" style={{ color: 'var(--accent)' }}><Icon name="plus" className="icon icon-md" /></span>
-          <span className="row-main"><span className="row-label">Invite someone</span><span className="row-sub">In {edgeName}, in a new tab. They appear here once they open Keepsake.</span></span>
+          <span className="row-main"><span className="row-label">{t('household.invite')}</span><span className="row-sub">{t('household.inviteSub', { edge: edgeName })}</span></span>
           <Icon name="external" className="icon row-chev" />
         </a>
       </li>

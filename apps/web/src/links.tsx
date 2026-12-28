@@ -5,36 +5,42 @@
 // who lost it or used up the two devices it opens on; Stop ends it and frees what they only said they would get. A new
 // link's address is shown to its maker once: only its hash is kept.
 // Where the edge lets no guest in (household.guestLinks), no link is made.
-import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, DEFAULT_EDGE_NAME, message, type GuestLink, type GuestLinkMade, type GuestLinks, type Language, type LinkLimitsInput, type LinkReadingInput, type ShareUntil } from './api';
 import { addDays, ago, day, longDay, mediumDate, throughDay, today, until } from './format';
 import { HouseholdContext } from './household';
 import { rows } from './motion';
 import { AddRow, Chips, Field, Group, MadeLink, Notice, Sheet, useBusy, useConfirm } from './ui';
 import { toast } from './toast';
-import { language, locale, t } from './i18n';
+import { language, locale, rich, t, type MessageKey } from './i18n';
 import { currencyOptions, SavingSelect } from './account';
 import { languageOptions } from './language-pick';
 
-/** "Works until 16 May, or 20 opens." */
-const works = (l: GuestLink) => [l.endsAt ? `until ${until(l.endsAt)}` : null, l.maxOpens ? `${l.maxOpens} ${l.maxOpens === 1 ? 'open' : 'opens'}` : null].filter(Boolean).join(', or ');
+/** "Works until 16 May, or 20 opens.", or null for a link with neither limit. */
+const works = (l: GuestLink): string | null => {
+  if (l.endsAt && l.maxOpens) return t('links.worksUntilOpens', { until: until(l.endsAt), opens: l.maxOpens });
+  if (l.endsAt) return t('links.worksUntilOnly', { until: until(l.endsAt) });
+  return l.maxOpens ? t('links.worksOpens', { opens: l.maxOpens }) : null;
+};
+/** What a screen reader alone hears (<sr> in a message). */
+const SR = { sr: (c: ReactNode[]) => <span key="sr" className="sr-only">{c}</span> };
 
 /** What to tell the maker of a link they have just been shown. */
 function MadeWords({ made }: { made: GuestLinkMade }) {
   const l = made.link;
   return (
-    <MadeLink title={`The link for ${l.label}`} url={made.url} share>
-      {works(l) && <p><strong>Works {works(l)}.</strong></p>}
-      <p>Send it yourself: it is shown only now, and it opens on two devices.</p>
+    <MadeLink title={t('links.madeTitle', { label: l.label })} url={made.url} share>
+      {works(l) && <p><strong>{works(l)}</strong></p>}
+      <p>{t('links.sendYourself')}</p>
       {l.person
-        ? <p>Don’t open it yourself, and never send it to {l.person.name}: it shows what is taken.</p>
-        : <p>Don’t open it yourself, and never send it to anyone in the draw: it shows whom {l.label} drew and what is taken.</p>}
+        ? <p>{t('links.dontOpenPerson', { name: l.person.name })}</p>
+        : <p>{t('links.dontOpenDraw', { label: l.label })}</p>}
     </MadeLink>
   );
 }
 
 type Choice = 'gift' | 'quick' | 'own';
-const TIMES = [{ id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: '1y', label: 'A year' }] as const;
+const TIMES = [{ id: '24h', label: 'links.24h' }, { id: '7d', label: 'links.7d' }, { id: '30d', label: 'links.30d' }, { id: '1y', label: 'links.1y' }] as const satisfies readonly { id: string; label: MessageKey }[];
 const OPENS = ['1', '3', '5', '10', '20', 'any'] as const;
 const DAYS = { '7d': 7, '30d': 30, '1y': 365 } as const;
 const DAY_MS = 86_400_000;
@@ -83,16 +89,16 @@ function Limits({ usual, onChange }: { usual: ShareUntil; onChange: (l: LinkLimi
   );
   return (
     <fieldset className="ks-choices">
-      <legend>How long it works</legend>
-      {option('gift', 'Choosing a gift', `Until ${throughDay(usual.day)}${usual.celebration ? `, a week after ${usual.celebration}` : ''}. Opens 20 times.`)}
-      {option('quick', 'A quick look', '24 hours. Opens 5 times.')}
-      {choice === 'quick' && <p className="ks-choice-note">After that they can’t come back to change what they said they’d get.</p>}
-      {option('own', 'Your own', 'Pick the time and the number.')}
+      <legend>{t('links.howLong')}</legend>
+      {option('gift', t('links.gift'), usual.celebration ? t('links.giftSub', { day: throughDay(usual.day), celebration: usual.celebration }) : t('links.giftSubNoCelebration', { day: throughDay(usual.day) }))}
+      {option('quick', t('links.quick'), t('links.quickSub'))}
+      {choice === 'quick' && <p className="ks-choice-note">{t('links.quickNote')}</p>}
+      {option('own', t('links.own'), t('links.ownSub'))}
       {choice === 'own' && <div className="ks-choice-own" ref={ownRef}>
-        <p>It works for</p>
-        <Chips label="How long it works" value={lasts} options={[...TIMES]} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
-        <p>It opens</p>
-        <Chips label="How often it opens" value={opens} options={OPENS.map((o) => ({ id: o, label: o === 'any' ? 'Any number' : o === '1' ? 'Once' : `${o} times` }))} onChange={(v) => { setOpens(v); onChange(own(lasts, v)); }} />
+        <p>{t('links.worksFor')}</p>
+        <Chips label={t('links.howLong')} value={lasts} options={TIMES.map((x) => ({ id: x.id, label: t(x.label) }))} onChange={(v) => { setLasts(v); onChange(own(v, opens)); }} />
+        <p>{t('links.opensLabel')}</p>
+        <Chips label={t('links.howOften')} value={opens} options={OPENS.map((o) => ({ id: o, label: o === 'any' ? t('links.anyNumber') : o === '1' ? t('links.once') : t('links.times', { n: Number(o) }) }))} onChange={(v) => { setOpens(v); onChange(own(lasts, v)); }} />
         <p className="ks-choice-note">{t('links.worksUntil', { day: endsIn(limits, usual) })}</p>
       </div>}
       {before && <div className="ks-link-before">
@@ -159,22 +165,21 @@ function LinkSheet({ open, onClose, name, personId, usual, keep, onDone }: {
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={made ? `The link for ${made.link.label}` : keep ? `Keep ${keep.label}’s link longer` : `A link to ${name}’s list`}
-      sub={made || !keep ? undefined : 'The same link works again, and they keep everything they did with it.'}>
+    <Sheet open={open} onClose={onClose} title={made ? t('links.madeTitle', { label: made.link.label }) : keep ? t('links.keepTitle', { label: keep.label }) : t('links.newTitle', { name })}
+      sub={made || !keep ? undefined : t('links.keepSub')}>
       {made ? <ul className="ks-made-only"><MadeWords made={made} /></ul> : (
         <form className="ks-stack" onSubmit={(e) => void save(e)} noValidate>
-          {!keep && <Field label="Who it is for" id={`${id}-l`}><input className="input" id={`${id}-l`} maxLength={60} placeholder="Godmother, the neighbours" value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" /></Field>}
+          {!keep && <Field label={t('links.whoFor')} id={`${id}-l`}><input className="input" id={`${id}-l`} maxLength={60} placeholder={t('links.whoForPlaceholder')} value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" /></Field>}
           {open && <Limits usual={usual} onChange={setLimits} />}
           {!keep && <Reading value={reading} onChange={setReading} />}
           {error && <Notice kind="error">{error}</Notice>}
-          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!keep && !label.trim())}>{keep ? 'Keep it longer' : 'Make the link'}</button>
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!keep && !label.trim())}>{t(keep ? 'links.keepLonger' : 'links.make')}</button>
         </form>
       )}
     </Sheet>
   );
 }
 
-const gifts = (n: number) => `${n} ${n === 1 ? 'gift' : 'gifts'}`;
 /** Where a link stands, in a line: ended, asked for, or how much is left. */
 function stands(l: GuestLink, me?: string): string {
   if (l.revokedAt) {
@@ -184,10 +189,10 @@ function stands(l: GuestLink, me?: string): string {
     // but a claim a draw still covers (or one on a wish waiting for a parent) stays theirs.
     return l.holds ? `${line} · ${t('links.stillTaken', { n: l.holds })}` : line;
   }
-  if (l.askedOn) return `Asked for a new link ${ago(l.askedOn)}`;
-  if (l.ended) return [l.ended === 'time' ? `Ended ${ago(new Date(Date.parse(l.endsAt!) - 1).toISOString())}` : `All ${l.maxOpens} opens are used`, l.holds ? `${gifts(l.holds)} still taken` : null].filter(Boolean).join(' · ');
-  if (l.kind === 'draw') return `Until ${l.lastDay ? throughDay(l.lastDay, mediumDate) : mediumDate(l.createdAt)}`;
-  return [l.endsAt ? `Until ${until(l.endsAt)}` : 'No end', l.maxOpens ? `${l.maxOpens - l.opensUsed} of ${l.maxOpens} opens left` : null].filter(Boolean).join(' · ');
+  if (l.askedOn) return t('links.asked', { when: ago(l.askedOn) });
+  if (l.ended) return [l.ended === 'time' ? t('links.endedAgo', { when: ago(new Date(Date.parse(l.endsAt!) - 1).toISOString()) }) : t('links.opensUsed', { n: l.maxOpens ?? 0 }), l.holds ? t('links.stillTaken', { n: l.holds }) : null].filter(Boolean).join(' · ');
+  if (l.kind === 'draw') return t('links.untilDay', { day: l.lastDay ? throughDay(l.lastDay, mediumDate) : mediumDate(l.createdAt) });
+  return [l.endsAt ? t('links.untilDay', { day: until(l.endsAt) }) : t('links.noEnd'), l.maxOpens ? t('links.opensLeft', { left: l.maxOpens - l.opensUsed, max: l.maxOpens }) : null].filter(Boolean).join(' · ');
 }
 
 /** The open links the caller manages, filtered (one person's, one celebration's, or all). */
@@ -230,18 +235,18 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
     !l.madeBy ? null : l.madeBy.id === me ? t('links.byYou') : t('links.by', { name: l.madeBy.name }),
   ].filter(Boolean).join(' · ');
   const more = (l: GuestLink) => [
-    l.openedAt ? `opened ${ago(l.openedAt)}${l.guestName && l.guestName !== l.label ? ` as ${l.guestName}` : ''}` : 'not opened yet',
-    l.secondOpenedAt ? `on a second device ${ago(l.secondOpenedAt)}` : null,
-    l.reissuedAt ? `new address ${ago(l.reissuedAt)}${l.reissueCount > 1 ? ` (${l.reissueCount} so far)` : ''}` : null,
-    `made ${day(l.createdAt)}`,
+    !l.openedAt ? t('links.notOpened') : l.guestName && l.guestName !== l.label ? t('links.openedAs', { when: ago(l.openedAt), name: l.guestName }) : t('links.opened', { when: ago(l.openedAt) }),
+    l.secondOpenedAt ? t('links.secondDevice', { when: ago(l.secondOpenedAt) }) : null,
+    !l.reissuedAt ? null : l.reissueCount > 1 ? t('links.newAddressCount', { when: ago(l.reissuedAt), n: l.reissueCount }) : t('links.newAddress', { when: ago(l.reissuedAt) }),
+    t('links.made', { day: day(l.createdAt) }),
   ].filter(Boolean).join(' · ');
   const address = async (l: GuestLink) => {
-    if (!(await ask({ title: `A new address for ${l.label}?`, body: `The old one stops working at once, on every device. ${l.label} keeps everything done with it.`, confirm: 'Make a new address', dismiss: 'Not now' }))) return;
+    if (!(await ask({ title: t('links.addressTitle', { label: l.label }), body: t('links.addressBody', { label: l.label }), confirm: t('links.addressYes'), dismiss: t('links.notNow') }))) return;
     void run(async () => { setMade({ at: l.id, made: await api<GuestLinkMade>(`/links/${l.id}/address`, { method: 'POST' }) }); toast({ text: t('toast.addressMade', { label: l.label }) }); });
   };
   const stop = async (l: GuestLink) => {
-    const frees = l.kind === 'share' && l.holds ? ' What they only said they’d get is free for others again.' : '';
-    if (!(await ask({ title: `Stop the link for ${l.label}?`, body: `It stops working at once, on every device, for good.${frees}`, confirm: 'Stop it', dismiss: 'Keep it', destructive: true }))) return;
+    const frees = l.kind === 'share' && l.holds ? ` ${t('links.stopFrees')}` : '';
+    if (!(await ask({ title: t('links.stopTitle', { label: l.label }), body: t('links.stopBody') + frees, confirm: t('links.stopYes'), dismiss: t('links.keepIt'), destructive: true }))) return;
     void run(async () => { await api(`/links/${l.id}`, { method: 'DELETE' }); setLanding(l.id); setStoppedHere(true); });
   };
   /** A link stopped from this list: the section stays, with the stopped row to land on, until the page is left. */
@@ -273,7 +278,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
   return (
     <>
       <Group title={plain ? undefined : title} label={plain ? title : undefined} footer={footer}>
-        {links?.length === 0 && !make && !share && <li className="row"><span className="row-sub">No links yet.</span></li>}
+        {links?.length === 0 && !make && !share && <li className="row"><span className="row-sub">{t('links.none')}</span></li>}
         {listed?.map((l) => {
           const stopped = Boolean(l.revokedAt);
           const calls = !stopped && Boolean(l.ended || l.askedOn);
@@ -298,17 +303,17 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
                   } catch (e) { setError(message(e)); }
                 }} />}
                 {!stopped && <span className="ks-link-actions">
-                  {l.kind === 'share' && l.until && !off && <button type="button" className={`btn btn-sm${l.askedOn ? ' btn-primary' : ''}`} onClick={() => setKeeping({ link: l, open: true })}>Keep longer<span className="sr-only"> for {l.label}</span></button>}
-                  {!off && <button type="button" className="btn btn-sm" onClick={() => void address(l)}>New address<span className="sr-only"> for {l.label}</span></button>}
-                  <button type="button" className="btn btn-sm btn-destructive" onClick={() => void stop(l)}>Stop<span className="sr-only"> the link for {l.label}</span></button>
+                  {l.kind === 'share' && l.until && !off && <button type="button" className={`btn btn-sm${l.askedOn ? ' btn-primary' : ''}`} onClick={() => setKeeping({ link: l, open: true })}>{rich('links.keepLongerFor', { label: l.label }, SR)}</button>}
+                  {!off && <button type="button" className="btn btn-sm" onClick={() => void address(l)}>{rich('links.newAddressFor', { label: l.label }, SR)}</button>}
+                  <button type="button" className="btn btn-sm btn-destructive" onClick={() => void stop(l)}>{rich('links.stopFor', { label: l.label }, SR)}</button>
                 </span>}
               </>}
             </li>,
             made?.at === l.id ? <MadeWords key={`${l.id}-made`} made={made.made} /> : null,
           ];
         })}
-        {(make || share) && off && <li className="row"><span className="row-sub wrap">Links for guests work once {household?.edgeName ?? DEFAULT_EDGE_NAME} lets guests in. Until then nobody outside the household can open one.</span></li>}
-        {share && !off && <AddRow label="Make a link" icon="plus" onClick={() => setMaking(true)} />}
+        {(make || share) && off && <li className="row"><span className="row-sub wrap">{t('links.off', { edge: household?.edgeName ?? DEFAULT_EDGE_NAME })}</span></li>}
+        {share && !off && <AddRow label={t('links.makeRow')} icon="plus" onClick={() => setMaking(true)} />}
         {make && !off && (
           <li className="row">
             <form className="row-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { const m = await api<GuestLinkMade>(make.url, { method: 'POST', body: { name: text.trim(), language: ownLanguage() } }); setMade({ at: 'new', made: m }); setText(''); toast({ text: t('toast.linkMade', { label: m.link.label }) }); }); }}>
@@ -331,8 +336,8 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
 export function ShareLinks({ personId, name, usual }: { personId: string; name: string; usual: ShareUntil | null }) {
   const filter = useCallback((l: GuestLink) => l.kind === 'share' && l.person?.id === personId, [personId]);
   return (
-    <LinksList title="Shared by link" filter={filter}
-      footer={`People outside the family see ${name}’s wishes by your link and can say they’ll get one, so nobody buys a thing twice. ${name} never sees the link or who.`}
+    <LinksList title={t('links.shared')} filter={filter}
+      footer={t('links.sharedFoot', { name })}
       share={{ personId, name, usual: usual ?? { day: '', celebration: null, soon: [] } }} />
   );
 }
@@ -341,8 +346,8 @@ export function ShareLinks({ personId, name, usual }: { personId: string; name: 
 export function DrawGuests({ celebrationId }: { celebrationId: string }) {
   const filter = useCallback((l: GuestLink) => l.kind === 'draw' && l.celebration?.id === celebrationId, [celebrationId]);
   return (
-    <LinksList title="Cousins by link" filter={filter}
-      footer="Each guest draws with everyone, sees their own person’s list and can ask them a question. The link ends with the celebration’s day. Inviting after the draw draws the names again."
-      make={{ label: 'The guest’s name', url: `/celebrations/${celebrationId}/guests`, button: 'Invite' }} />
+    <LinksList title={t('links.cousins')} filter={filter}
+      footer={t('links.cousinsFoot')}
+      make={{ label: t('links.guestName'), url: `/celebrations/${celebrationId}/guests`, button: t('links.invite') }} />
   );
 }

@@ -94,8 +94,10 @@ describe('the words that follow a state', () => {
     expect(rowsLeftOut(1)).toBe('1 row left out');
     expect(rowsLeftOut(2)).toBe('2 rows left out');
     expect(rowsLeftOut(0)).toBe('0 rows left out');
-    expect(count(1, 'wish', 'wishes')).toBe('1 wish');
-    expect(count(6, 'wish', 'wishes')).toBe('6 wishes');
+    expect(count(1, 'wishes')).toBe('1 wish');
+    expect(count(6, 'wishes')).toBe('6 wishes');
+    expect(count(1, 'claims')).toBe('1 claim');
+    expect(count(3, 'rows')).toBe('3 rows');
   });
   it('titles a page once: never "Keepsake · Keepsake"', () => {
     expect(tabTitle('Keepsake')).toBe('Keepsake');
