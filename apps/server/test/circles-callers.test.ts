@@ -15,7 +15,8 @@ import { keyring } from '../src/draws/sealed';
 import { refusal } from '../src/errors';
 import { getPerson } from '../src/household/people';
 import { morning, nextReminder } from '../src/jobs/morning';
-import { A, CIRCLE_A, CIRCLE_B, PARCEL_NOTE, SWAP, twoCircles } from './leak-sweep';
+import { A, CIRCLE_A, CIRCLE_B, KAI_BIRTHDAY, PARCEL_NOTE, SWAP, twoCircles } from './leak-sweep';
+import { askedOf, concerned, waitingOn } from '../src/celebrations/days';
 import { expectValid, ops, ORIGIN, sessionCookie, standalone } from './helpers';
 
 const NOW = '2026-11-01T10:00:00.000Z';
@@ -128,6 +129,8 @@ describe('the circles API', () => {
     expect((await as('p_sam').send('PUT', `/api/circles/${CIRCLE_B}/members`, members([['p_sam', false]]))).json()).toEqual(refusal('no_such_circle'));
     // A steward leaves the stewards as they are; a kid is never one.
     expect((await as('p_uma').send('PUT', `/api/circles/${CIRCLE_B}/members`, members([['p_quinn', true], ['p_uma', true], ['p_kai', false]]))).json()).toEqual(refusal('circle_stewards_by_admin'));
+    // Nor takes themselves out: that changes the stewards too, so only an admin does it (review of 4.1c, 2).
+    expect((await as('p_uma').send('PUT', `/api/circles/${CIRCLE_B}/members`, members([['p_quinn', false], ['p_kai', false]]))).json()).toEqual(refusal('circle_stewards_by_admin'));
     expect((await as('p_alex').send('PUT', `/api/circles/${CIRCLE_B}/members`, members([['p_kai', true]]))).json()).toEqual(refusal('circle_steward_grown_up'));
     // Uma takes Kai out; the answer is the circles as she reads them.
     const out = await as('p_uma').send('PUT', `/api/circles/${CIRCLE_B}/members`, members([['p_quinn', false], ['p_uma', true]]));
@@ -251,6 +254,53 @@ describe('the calendar feed and reminders follow the circles', () => {
   });
 });
 
+describe('day plans and birthday asks follow the circles', () => {
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T09:00:00.000Z') }); });
+  afterAll(() => { vi.useRealTimers(); });
+  const OTHER = ['p_sam', 'p_robin', 'p_gone', 'p_mia', 'p_leo'];
+  const toldOf = (db: Db, subjectId: string) => db.select().from(t.notice).where(eq(t.notice.subjectId, subjectId)).all().map((n) => n.personId);
+
+  it('a birthday\'s day is asked of, waited on, told and reminded to whoever sees it, nobody of another circle (review of 4.1c, 1)', async () => {
+    const db = twoCircles();
+    const as = await start(db);
+    // Kai's birthday (27 December): Robin is one of its people, from before circles, and does not see it.
+    const asked = await as('p_quinn').send('POST', `/api/celebrations/${KAI_BIRTHDAY}/day`, { options: [{ date: '2026-12-26', from: null, to: null }, { date: '2026-12-28', from: null, to: null }], kids: true });
+    expect(asked.statusCode, asked.body).toBe(200);
+    const planId = asked.json().plans[0].id as string;
+    // Quinn reads whom he sees of it (not Alex, the admin, though Alex sees it and is asked).
+    expect(asked.json().plans[0].asked.sort()).toEqual(['p_kai', 'p_quinn', 'p_uma']);
+    const c = db.select().from(t.celebration).where(eq(t.celebration.id, KAI_BIRTHDAY)).get()!;
+    const p = db.select().from(t.dayPlan).where(eq(t.dayPlan.id, planId)).get()!;
+    expect(concerned(db, c, p).sort()).toEqual(['p_alex', 'p_kai', 'p_quinn', 'p_uma']);
+    expect(askedOf(db, c, p).sort()).toEqual(['p_alex', 'p_kai', 'p_quinn', 'p_uma']);
+    expect(waitingOn(db, c, p).sort()).toEqual(['p_alex', 'p_kai', 'p_quinn', 'p_uma']);
+    expect((await as('p_quinn').send('POST', `/api/celebrations/${KAI_BIRTHDAY}/day/${planId}/remind`)).statusCode).toBe(200);
+    const pending = db.select().from(t.pendingNotice).where(eq(t.pendingNotice.subjectId, KAI_BIRTHDAY)).all();
+    expect(pending.length).toBeGreaterThan(0);
+    for (const r of pending) for (const who of OTHER) expect(r.people ?? '').not.toContain(who);
+    await built!.pusher.idle();
+    const told = toldOf(db, KAI_BIRTHDAY);
+    expect(told).toContain('p_uma');
+    for (const who of OTHER) expect(told).not.toContain(who);
+  });
+
+  it('an ask to celebrate two birthdays together pushes nobody who does not see whose the asking one is', async () => {
+    const db = twoCircles();
+    db.insert(t.celebration).values([
+      { id: 'c_ba', name: 'Alex’s birthday', date: '1980-05-20', poster: 'berry', recurrence: 'yearly', hostId: 'p_alex', birthdayOf: 'p_alex', birthYear: 1980, createdAt: NOW },
+      { id: 'c_bq', name: 'Quinn’s birthday', date: '1985-05-20', poster: 'berry', recurrence: 'yearly', hostId: 'p_quinn', birthdayOf: 'p_quinn', birthYear: 1985, createdAt: NOW },
+    ]).run();
+    const as = await start(db);
+    // Alex, an admin, sees Uma; Uma does not see Alex, so the ask is never shown to her, and she is not pushed for it.
+    expect((await as('p_alex').send('POST', '/api/celebrations/c_ba/merge', { with: 'c_bu' })).statusCode).toBeLessThan(300);
+    // Quinn, whom Uma sees: she is.
+    expect((await as('p_quinn').send('POST', '/api/celebrations/c_bq/merge', { with: 'c_bu' })).statusCode).toBeLessThan(300);
+    await built!.pusher.idle();
+    expect(toldOf(db, 'c_ba')).toEqual([]);
+    expect(toldOf(db, 'c_bq')).toEqual(['p_uma']);
+  });
+});
+
 describe('names, the import, share links and a child\'s parents', () => {
   it('a new member\'s name is checked only against the people the caller sees; so is a draw guest\'s, by its host', async () => {
     const db = twoCircles();
@@ -270,6 +320,12 @@ describe('names, the import, share links and a child\'s parents', () => {
     const as = await start(db);
     expect((await as('p_sam').send('POST', '/api/people/p_quinn/links', { label: 'Neighbour' })).json()).toEqual(refusal('no_such_person'));
     expect((await as('p_sam').send('POST', '/api/people/p_robin/links', { label: 'Neighbour' })).statusCode).toBe(201);
+    // Only circles decide it: Sam's draws sealed after a reset, Robin an unrevealed draw-mate of his, he still makes one
+    // (review of 4.1c, 3); asking about Robin, a write on what concerns the draw, is still refused.
+    db.update(t.draw).set({ drawnAt: NOW }).where(eq(t.draw.id, 'd_xmas')).run();
+    db.update(t.person).set({ drawsSealedAt: NOW }).where(eq(t.person.id, 'p_sam')).run();
+    expect((await as('p_sam').send('POST', '/api/people/p_robin/links', { label: 'Book club' })).statusCode).toBe(201);
+    expect((await as('p_sam').send('PUT', '/api/people/p_robin/reminder', { days: 7 })).json()).toEqual(refusal('no_such_person'));
   });
 
   it('the import gives a reservation to its buyer only when they see the wish\'s person; otherwise it is nobody\'s', async () => {

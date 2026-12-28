@@ -18,6 +18,7 @@ import { household, managersOf, managesKid, mustGetPerson, type Person } from '.
 import { birthdaysIn } from './birthdays';
 import { canChange, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { addDays, daysBetween, occurrence } from './dates';
+import { seesCelebration } from './seen';
 
 export type DayPlan = typeof t.dayPlan.$inferSelect;
 export type DayOption = typeof t.dayOption.$inferSelect;
@@ -58,11 +59,15 @@ export function timeOn(db: Db, me: Pick<Person, 'id'>, c: Celebration, on: strin
   return p?.fromTime && p.toTime ? { from: p.fromTime, to: p.toTime } : null;
 }
 
-/** Everyone it concerns: the household for a birthday, else its people and its host; never whom it is hidden from. */
+/**
+ * Everyone it concerns: for a birthday, whoever in the household sees it (seen.ts; review of 4.1c, 1: someone in another
+ * circle is neither asked, waited on, told nor reminded), else its people and its host; never whom it is hidden from.
+ */
 export function concerned(db: Db, c: Celebration, p: Pick<DayPlan, 'hidden'>): string[] {
   const theirs = born(db, c);
   const its = new Set(peopleOf(db, c.id));
-  const all = theirs.length ? household(db).map((x) => x.id) : household(db).map((x) => x.id).filter((id) => id === c.hostId || its.has(id));
+  const all = theirs.length ? household(db).filter((x) => seesCelebration(db, x, c)).map((x) => x.id)
+    : household(db).map((x) => x.id).filter((id) => id === c.hostId || its.has(id));
   return p.hidden ? all.filter((id) => !theirs.includes(id)) : all;
 }
 /** Who is asked: the same, without the kids unless they answer too. */

@@ -369,7 +369,7 @@ const messages = {
   'refusal.circle_one_home': 'Someone here already lives in another home. A person lives in one home.',
   'refusal.circle_one_auto_home': 'Only one home can take new people.',
   'refusal.circle_home_only': 'Only a home has a place and “Where parcels go”.',
-  'refusal.draw_people_apart': 'Everyone in a draw sees each other, and some of these people share no circle.',
+  'refusal.draw_people_apart': 'Everyone in a draw has to see each other, and some of these people share no circle.',
 
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',

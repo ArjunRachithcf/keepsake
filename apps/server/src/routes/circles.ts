@@ -42,7 +42,8 @@ export function circleRoutes(api: Router, data: Data) {
 
   api.delete('/circles/:circleId', (r) => data.circles.remove(r, r.params.circleId));
 
-  // The circles as the caller reads them after the change: a steward who takes themselves out no longer reads it.
+  // The circles as the caller reads them after the change, the same answer as GET /circles, so the screen redraws from
+  // it. A steward cannot take themselves out (that changes the stewards, an admin's to do: circles.ts `setMembers`).
   api.put('/circles/:circleId/members', (r) => {
     data.circles.setMembers(r, r.params.circleId, circleMembers(object(r.body, ['members']), MAX_MEMBERS));
     return data.view(r).circles();

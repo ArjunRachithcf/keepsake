@@ -309,8 +309,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   they joined, are kept apart when the names are drawn (`apart`): each such pair is an exclusion the drawing obeys but
   nothing stores or shows. A draw those pairs make impossible (or guessable) while the host's own rules allow it is
   refused with `draw_people_apart` (409), never with a rule of the host's that would not explain it. While everyone is in
-  one circle there are no such pairs. What this still tells a host: that some people of the draw do not see each other,
-  never who, nor how many.
+  one circle there are no such pairs. What this still tells a host: on the form, that the person they add shares no
+  circle with someone of the draw they see (the 400; adding and taking out people one by one, a host can find which two
+  of the people they see share no circle, a fact about people they see); when drawing, that some people of the draw do
+  not see each other, never who, nor how many (the 409).
 - **The form is checked as it was shown** (4.1b's open point). A kid of the draw the host does not see stays when "Kids
   draw too" goes off, on the form and when drawing (as someone who became a kid after the draw stays), and the most
   exclusions a draw takes (200) counts those the host sees; the ones kept unseen were counted when they were made, and a
@@ -319,6 +321,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   no birthday of someone in another circle, even one the reader is among the people of (data from before circles), each
   named as the reader reads it (a birthday Keepsake names, only the people of it they see), in the feed and in one
   celebration's file. The leak sweep's list of what leaks is empty.
+- **A birthday's day** (`days.ts` `concerned`): asked of, waited on, told and reminded only to whoever in the household
+  sees it, so nobody of another circle is pushed when its day is asked, chosen or reminded (review of 4.1c, 1); an ask
+  to celebrate two birthdays together pushes only whoever sees whose each birthday of the asking one is, as only they
+  are shown it (view.ts `seenTogether`).
 - **Reminders** (`jobs/morning.ts`): a celebration reminds only whoever sees it, and a "Remind me" fires only while its
   owner still sees whom it is about (and the celebration); one whose person their circles parted from them waits, and
   counts for nothing in `nextReminder`, until they meet again.
@@ -331,14 +337,17 @@ kid may do to their own list, and that a kid can record a gift of their own with
   it is nobody's imported reservation (`buyer_unknown`), so a sheet cannot widen what anyone sees (a promise never
   vanishes). Admins import, and they see everyone, so mapping names is unchanged.
 - **Share links and a child's parents.** A share link to someone the maker does not see is refused as someone not in
-  the household (404, `data.ts` `about`, before 7.7's shared-circle rule); the other parents named when adding a child
+  the household (404, `data.ts` `links.share`, before 7.7's shared-circle rule); only circles decide it, so a caller
+  whose draws are sealed after a reset still makes one for an unrevealed draw-mate, as before (a link is no write on
+  the draw; review of 4.1c, 3); the other parents named when adding a child
   must be people the adder sees (400 `manager_not_in_household`).
 - **The first sync** (new people joining the circles that take them) was built in 4.1a; the architecture rule that no
   view entry takes a person id without `mustSee`, in 4.1b.
 - **The API.** `GET /api/circles` (the circles the caller reads: every one for an admin, else the ones they are in, with
   their people and stewards), `POST /api/circles`, `PATCH` and `DELETE /api/circles/{id}` (admins), `PUT
   /api/circles/{id}/members` (an admin, or a circle's stewards among the people they see; it answers the circles as the
-  caller reads them afterwards, so a steward who leaves reads it no more). Names and places are plain text up to 60
+  caller reads them afterwards, the same answer as `GET`, so the screen redraws from it; a steward keeps the stewards as
+  they are, themselves included, so only an admin takes a steward out or makes one). Names and places are plain text up to 60
   characters, a parcel note up to 300; the refusals have catalogue keys in English and French. The unnamed circle the
   migration made stays unnamed when its form sends back "Family" in any language. `Household.circles`, and
   `Household.parcels`: each home's note, its place and the people of it the caller sees, for a grown-up who shares a

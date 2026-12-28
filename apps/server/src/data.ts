@@ -14,7 +14,7 @@ import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
 import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
@@ -511,8 +511,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       share: (r: Req, personId: string, label: string, limits?: Limits, reading?: Reading) => {
         guestsOn();
         // Someone the caller does not see (ADR 0018, slice 4.1c) is someone not in the household; who else may make a
-        // link (a shared circle with each person on it) is slice 7.7's.
-        const made = createShareLink(db, about(r, personId), personId, label, cfg.timezone, limits, undefined, reading);
+        // link (a shared circle with each person on it) is slice 7.7's. Only circles: a link is no write on someone's
+        // draw, so a caller whose draws are sealed still makes one for a draw-mate, as before (review of 4.1c, 3).
+        const by = me(r);
+        const them = getPerson(db, personId);
+        if (them && !sees(db, by, them)) throw new Refused(404, 'no_such_person');
+        const made = createShareLink(db, by, personId, label, cfg.timezone, limits, undefined, reading);
         return viewOf(r).linkMade(made.id, linkUrl(cfg, made.token, getLink(db, made.id)?.language));
       },
       /** A personal draw link: the guest joins the draw in the same transaction (a re-draw once drawn). */
@@ -730,7 +734,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const by = onCelebration(r, id);
         onCelebration(r, withId);
         const told = togetherBirthdays(db, by, id, withId, day());
-        if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id) });
+        // An ask is shown only to whoever sees whose each birthday of the asking one is (view.ts `seenTogether`), so
+        // nobody else is pushed for it (review of 4.1c, 1).
+        const whose = told?.kind === 'birthday_asked' ? birthdaysIn(db, mustGetCelebration(db, told.id)).map((b) => b.birthdayOf!) : [];
+        if (told) tellLater(told.kind, told.id, { again: true, people: told.people.filter((p) => p !== by.id && whose.every((w) => sees(db, mustGetPerson(db, p), mustGetPerson(db, w)))) });
         return changed(undefined);
       }),
       dropAsk: (r: Req, id: string, withId: string) => { const by = onCelebration(r, id); onCelebration(r, withId); dropBirthdayAsk(db, by, id, withId); },

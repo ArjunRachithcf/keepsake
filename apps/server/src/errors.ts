@@ -151,7 +151,7 @@ export const REFUSALS = {
   no_draw: 'this celebration has no draw',
   draw_host_only: 'only the celebration\'s host runs its draw',
   draw_people_in_celebration: 'people: someone is not in the celebration',
-  draw_people_apart: 'people: everyone in a draw sees each other, and some of them share no circle',
+  draw_people_apart: 'people: everyone in a draw has to see each other, and some of them share no circle',
   draw_kids: 'people: a kid draws only when kids draw too',
   exclusion_pairs: 'exclusions: two different people of the draw each',
   reveal_on_after: 'revealOn: a day after the celebration, or never',

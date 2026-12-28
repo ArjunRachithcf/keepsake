@@ -296,7 +296,7 @@ export const fr: Catalogue<Messages> = {
     'refusal.circle_one_home': 'Quelqu’un ici vit déjà dans un autre foyer. Une personne vit dans un seul foyer.',
     'refusal.circle_one_auto_home': 'Un seul foyer peut accueillir les nouveaux.',
     'refusal.circle_home_only': 'Seul un foyer a un lieu et «\u00a0Où envoyer les colis\u00a0».',
-    'refusal.draw_people_apart': 'Dans un tirage, tout le monde se voit, et certaines de ces personnes ne partagent aucun cercle.',
+    'refusal.draw_people_apart': 'Dans un tirage, tout le monde doit se voir, et certaines de ces personnes ne partagent aucun cercle.',
 
     'account.aboutYou': 'À propos de vous',
     'account.aboutYou@kid': 'À propos de toi',
