@@ -401,6 +401,22 @@ export function aboutMoney(a: Approx): string {
   return a.rateOf ? t('price.aboutDated', { amount, day: dayMonthShort(a.rateOf) }) : t('price.about', { amount });
 }
 
+/**
+ * A draw's budget as the sentence before the one it goes with (slice 3.3b, ADR 0016): "About CHF 50.", or with about
+ * what it is in the reader's currency, "About CHF 50 (about ₹5,370 for you)." and "(…, rate of 12 Dec)" when the rate
+ * is not recent. `guest` picks the guest page's words, which a kid never reads.
+ */
+export function budgetAbout(minor: number, currency: string, a: Approx | undefined, guest = false): string {
+  const amount = shortMoney(minor, currency);
+  if (!a) return guest ? t('guest.drawBudget', { amount }) : t('draw.about', { amount });
+  const mine = shortMoney(a.amountMinor, a.currency);
+  if (a.rateOf) {
+    const day = dayMonthShort(a.rateOf);
+    return guest ? t('guest.drawBudgetForDated', { amount, mine, day }) : t('draw.aboutForDated', { amount, mine, day });
+  }
+  return guest ? t('guest.drawBudgetFor', { amount, mine }) : t('draw.aboutFor', { amount, mine });
+}
+
 /** A price as someone typed it: its minor units, and the currency it names ("€20": EUR), if it names one. */
 export interface TypedPrice {
   minor: number;

@@ -1,12 +1,13 @@
 // "About" amounts (slice 3.3a, ADR 0016): a price in another currency than its reader's carries `approx`, what it is
 // about in the reader's currency (their own, else the household's; a guest's link's, else the household's), rounded as
-// a hint; none without a rate, with rates off, or in the reader's own currency; the stored price never changes.
+// a hint; none without a rate, with rates off, or in the reader's own currency; the stored price never changes. A draw's
+// budget the same way (slice 3.3b): `budgetApprox` for each member and a draw guest, the budget frozen in its own.
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as t from '../src/db/schema';
 import { approxOf, roughly } from '../src/money/approx';
 import type { Rates } from '../src/money/rates';
-import { ops, expectValid } from './helpers';
+import { ops, expectValid, ORIGIN, withDraws } from './helpers';
 import { as, makeHome, type Home } from './m4';
 
 let h: Home | undefined;
@@ -143,5 +144,83 @@ describe('the currencies that convert', () => {
     expect(await household()).toEqual([]);
     keepRates(h);
     expect(await household()).toEqual(['CHF', 'EUR', 'INR', 'JPY', 'USD']);
+  });
+});
+
+describe('a draw\'s budget, about in each reader\'s currency (slice 3.3b)', () => {
+  /** Christmas's draw (Alex hosts; Alex, Sam, Robin and Mia, a kid, with kids in it) with a budget of CHF 50. */
+  const budget = (h: Home, budgetMinor: number | null = 5000, budgetCurrency: string | null = 'CHF') => {
+    if (!h.db.select().from(t.draw).get()) withDraws(h.db);
+    h.db.update(t.draw).set({ budgetMinor, budgetCurrency }).where(eq(t.draw.id, 'd_xmas')).run();
+  };
+  const drawOf = async (h: Home, who: 'alex' | 'sam' | 'mia') => {
+    const r = await as(h, who).get('/api/celebrations/c_xmas/draw');
+    expect(r.statusCode, r.body).toBe(200);
+    expectValid(ops.find((o) => o.op.operationId === 'getDraw')!, 200, r.json());
+    return r.json() as { budgetMinor: number | null; budgetCurrency: string | null; budgetApprox?: unknown };
+  };
+
+  it('reads in rupees for whoever chose rupees, a kid too, and not at all for whoever reads the budget\'s own francs', async () => {
+    h = await makeHome(ON);
+    keepRates(h);
+    budget(h);
+    readsIn(h, 'sam', 'INR');
+    readsIn(h, 'mia', 'INR');
+    // CHF 50.00 is ₹5,370.90 (99.3505 / 0.9249): about ₹5,370
+    expect(await drawOf(h, 'sam')).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF', budgetApprox: { amountMinor: 537000, currency: 'INR', rateOf: null } });
+    expect((await drawOf(h, 'mia')).budgetApprox).toEqual({ amountMinor: 537000, currency: 'INR', rateOf: null });
+    expect(await drawOf(h, 'alex')).not.toHaveProperty('budgetApprox');
+    // nothing stored moved
+    expect(h.db.select({ m: t.draw.budgetMinor, c: t.draw.budgetCurrency }).from(t.draw).get()).toEqual({ m: 5000, c: 'CHF' });
+  });
+
+  it('keeps the budget in francs when the household\'s currency changes, and those reading the new one see about it in theirs', async () => {
+    h = await makeHome(ON);
+    keepRates(h);
+    budget(h);
+    expect((await as(h, 'alex').send('PATCH', '/api/household', { currency: 'EUR' })).statusCode).toBe(200);
+    // CHF 50.00 is EUR 54.06: about EUR 54
+    expect(await drawOf(h, 'alex')).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF', budgetApprox: { amountMinor: 5400, currency: 'EUR', rateOf: null } });
+  });
+
+  it('dates an old rate, and is absent without a budget, without a rate, and with rates off', async () => {
+    h = await makeHome(ON);
+    readsIn(h, 'sam', 'INR');
+    budget(h);
+    expect(await drawOf(h, 'sam')).not.toHaveProperty('budgetApprox');
+    keepRates(h, { asOf: dayBefore(12), fetchedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() });
+    expect((await drawOf(h, 'sam')).budgetApprox).toEqual({ amountMinor: 537000, currency: 'INR', rateOf: dayBefore(12) });
+    budget(h, 5000, 'GBP');
+    expect(await drawOf(h, 'sam')).not.toHaveProperty('budgetApprox');
+    budget(h, null, null);
+    expect(await drawOf(h, 'sam')).not.toHaveProperty('budgetApprox');
+    await h.built.app.close();
+    const db = h.db;
+    h = await makeHome();
+    readsIn(h, 'sam', 'INR');
+    db.select().from(t.fxRate).all().forEach((r) => h!.db.insert(t.fxRate).values(r).run());
+    budget(h);
+    expect(await drawOf(h, 'sam')).not.toHaveProperty('budgetApprox');
+  });
+
+  it('reads in the currency a draw guest reads prices in: the link\'s, else the household\'s', async () => {
+    h = await makeHome(ON);
+    keepRates(h);
+    budget(h);
+    const made = await as(h, 'alex').send('POST', '/api/celebrations/c_xmas/guests', { name: 'Cousin Ada' });
+    expect(made.statusCode, made.body).toBe(201);
+    const opened = await h.built.app.inject({ method: 'POST', url: '/api/guest/session', payload: { token: made.json().url.split('#')[1] }, headers: { origin: ORIGIN } });
+    expect(opened.statusCode, opened.body).toBe(200);
+    const headers = { cookie: String([opened.headers['set-cookie']].flat()[0]).split(';')[0]!, 'x-keepsake-link': opened.json().link as string };
+    const draw = async () => {
+      const r = await h!.built.app.inject({ url: '/api/guest', headers });
+      expect(r.statusCode, r.body).toBe(200);
+      expectValid(ops.find((o) => o.op.operationId === 'getGuestPage')!, 200, r.json());
+      return r.json().draw as { budgetMinor: number; budgetCurrency: string; budgetApprox?: unknown };
+    };
+    expect(await draw()).not.toHaveProperty('budgetApprox');
+    expect((await h.built.app.inject({ method: 'PATCH', url: '/api/guest', payload: { currency: 'JPY' }, headers: { ...headers, origin: ORIGIN } })).statusCode).toBe(200);
+    // CHF 50.00 is ¥9,363.71 (173.21 / 0.9249): about ¥9,360
+    expect(await draw()).toMatchObject({ budgetMinor: 5000, budgetCurrency: 'CHF', budgetApprox: { amountMinor: 9360, currency: 'JPY', rateOf: null } });
   });
 });

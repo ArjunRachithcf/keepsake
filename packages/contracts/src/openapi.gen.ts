@@ -2629,6 +2629,8 @@ export interface components {
                 budgetMinor: number | null;
                 /** @description The currency of `budgetMinor` (ISO 4217; slice 3.4), whatever the household's is now; null without a budget */
                 budgetCurrency: string | null;
+                /** @description About what the budget is in the currency the guest reads prices in, the link's, else the household's (ADR 0016, slice 3.3b). Absent, not null, as a wish's `approx` is: without a budget, in that same currency, without an exchange rate for either or with rates off, and when it rounds to nothing */
+                budgetApprox?: components["schemas"]["Approx"];
                 drawTogetherAt: components["schemas"]["DateTime"] | null;
                 /** @description Their person, when it is another guest (by name; no list) */
                 receiverGuest: string | null;
@@ -2877,6 +2879,8 @@ export interface components {
             budgetMinor: number | null;
             /** @description The budget's currency (ISO 4217; slice 3.4): the household's when the figure was last typed, kept when the household's changes; null without a budget */
             budgetCurrency: string | null;
+            /** @description About what the budget is in the reader's currency, their own (`Person.currency`), else the household's (ADR 0016, slice 3.3b): "About CHF 50 (about ₹4,800 for you)". Absent, not null, as a wish's `approx` is: without a budget, in the reader's own currency, without an exchange rate for either or with rates off, and when it rounds to nothing. A hint: nothing stores or decides by it */
+            budgetApprox?: components["schemas"]["Approx"];
             kidsDraw: boolean;
             notLastYear: boolean;
             /** @description Nobody opens theirs before it */

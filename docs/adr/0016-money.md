@@ -148,6 +148,16 @@ for currencies with small units (¥, ₩). `setCurrency(null)` can leave prices 
   and group gifts (3.3c) get their "about" amounts in their own slices.
 - **Draw budgets** start in the household currency and keep their own afterwards (`budget_currency`, 3.4); each
   participant sees "About EUR 50 (about ¥8,000 for you)".
+- **As built in 3.3b.** A draw's answer (`Draw`, and a draw guest's `GuestPage.draw`) carries `budgetApprox`, an
+  `Approx` built by the same `approxOf` from the budget and its frozen `budget_currency`, for the same reader as a
+  wish's `approx`: a member's own currency, else the household's (a kid in a kids' draw too, who already reads the
+  budget); a draw guest's link's, else the household's. Absent, not null, on the same terms (no budget, the reader's
+  own currency, no rate, rates off, a figure that rounds to nothing), so with rates off every answer is as before.
+  The page puts it in the budget's sentence: "About CHF 50 (about ₹5,370 for you).", "(about ₹5,370 for you, rate of
+  12 Dec)" when the rate is not recent, on one's own draw card and a draw guest's. The budget is still typed, kept
+  and held against prices (20 times, slice 1.1) in its own currency only: the "about" figure is never a budget, a
+  limit or a sum. Typing the budget in the household currency with `budget_currency` frozen, which the plan also
+  listed under 3.3b, came with 3.4.
 - **Group gifts** are in the wish's currency; each share is in it too, with `approx` for the reader. "The gift costs"
   is prefilled from the price (1.14). Whether a reader may be offered "share the cost" (`gift.shareOffered`) is decided
   on the server after the visibility filter. How the 100-or-more rule of 2026-12-24 reads a price in another currency
