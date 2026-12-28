@@ -17,7 +17,7 @@ const EVE = new Date('2026-12-24T17:30:00.000Z');
 // 00:30 on 25 December in Zurich: 15:30 on the 24th in Los Angeles
 const PAST_MIDNIGHT = new Date('2026-12-24T23:30:00.000Z');
 
-interface Celebration { id: string; nextDate: string; daysUntil: number; upcoming: boolean; canPlan: boolean }
+interface Celebration { id: string; nextDate: string; houseDate: string; daysUntil: number; upcoming: boolean; canPlan: boolean }
 
 describe('whose day a celebration is counted on', () => {
   let db: Db;
@@ -28,6 +28,7 @@ describe('whose day a celebration is counted on', () => {
     return r.json();
   };
   const patch = (who: string, url: string, payload: object) => app.inject({ method: 'PATCH', url, payload, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
+  const put = (who: string, url: string, payload: object) => app.inject({ method: 'PUT', url, payload, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
   const xmas = async (who: string): Promise<Celebration> => (await get(who, '/api/celebrations/c_xmas')).celebration;
   const zone = (id: string, timeZone: string | null) => db.update(t.person).set({ timeZone }).where(eq(t.person.id, id)).run();
   beforeAll(async () => {
@@ -72,6 +73,47 @@ describe('whose day a celebration is counted on', () => {
       // shown next year's, while planning would write this year's: not offered
       expect(await xmas('p_alex')).toMatchObject({ nextDate: '2027-12-24', canPlan: false });
     } finally { zone('p_alex', null); }
+  });
+
+  it('a one-off whose day has gone in Zurich is not offered for planning to a reader whose own day it still is', async () => {
+    vi.setSystemTime(PAST_MIDNIGHT);
+    db.insert(t.celebration).values({ id: 'c_party', name: 'Party', date: '2026-12-24', poster: 'gold', recurrence: 'none', hostId: 'p_alex', createdAt: EVE.toISOString() }).run();
+    zone('p_alex', 'America/Los_Angeles');
+    try {
+      // still today on the 24th in Los Angeles, but planning would be refused: the household's day is the 25th
+      const party = (await get('p_alex', '/api/celebrations/c_party')).celebration as Celebration;
+      expect(party).toMatchObject({ nextDate: '2026-12-24', houseDate: '2026-12-24', daysUntil: 0, upcoming: true, canPlan: false });
+      const tried = await put('p_alex', '/api/celebrations/c_party/day', { date: '2026-12-27' });
+      expect(tried.json(), tried.body).toMatchObject({ code: 'day_has_come' });
+    } finally {
+      zone('p_alex', null);
+      db.delete(t.celebration).where(eq(t.celebration.id, 'c_party')).run();
+    }
+  });
+
+  it('the household\'s next time is sent beside the reader\'s, for what rules count from (the day to give, a draw)', async () => {
+    vi.setSystemTime(EVE);
+    expect(await xmas('p_sam')).toMatchObject({ nextDate: '2027-12-24', houseDate: '2026-12-24' });
+    expect(await xmas('p_robin')).toMatchObject({ nextDate: '2026-12-24', houseDate: '2026-12-24' });
+    vi.setSystemTime(PAST_MIDNIGHT);
+    zone('p_robin', 'America/Los_Angeles');
+    try {
+      expect(await xmas('p_robin')).toMatchObject({ nextDate: '2026-12-24', houseDate: '2027-12-24' });
+    } finally { zone('p_robin', null); }
+  });
+
+  it('a notice about the day chosen stays while the household\'s time it is about stands, whatever the reader\'s day', async () => {
+    vi.setSystemTime(EVE);
+    // Sam is in Tokyo, where Christmas Eve has gone; the day was chosen for this year's, the household's
+    db.insert(t.dayPlan).values({ id: 'dp_xmas', celebrationId: 'c_xmas', forDate: '2026-12-24', was: '2026-12-24', date: '2026-12-24', askedBy: 'p_alex', createdAt: EVE.toISOString() }).run();
+    db.insert(t.notice).values({ id: 'n_day', personId: 'p_sam', kind: 'day_set', subjectId: 'c_xmas', day: '2026-12-24' }).run();
+    try {
+      const notices = (await get('p_sam', '/api/notices')) as { notices: { id: string }[] };
+      expect(notices.notices.map((n) => n.id)).toContain('n_day');
+    } finally {
+      db.delete(t.notice).where(eq(t.notice.id, 'n_day')).run();
+      db.delete(t.dayPlan).where(eq(t.dayPlan.id, 'dp_xmas')).run();
+    }
   });
 
   it('a rule stays on the household\'s day: a gift given for Christmas is not received on a reader\'s own day after it', async () => {

@@ -21,10 +21,16 @@ zone, never geolocation.
 - **As built (slice 3.5).** `myDay` gives a celebration's next date, its days until, whether it is still to come and
   its plans as the reader sees them, and the week a notice is "New"; `houseDay` everything else in `view.ts`. A
   celebration's `canPlan` is offered only while the time it comes is the same on both days, as planning writes the
-  household's (`data.ts`), so a reader whose day is already past it is never asked about next year's. The web keeps
-  two zones in `format.ts`, `houseToday` and `myToday`, renamed from one `today` so every use was looked at: the
-  countdown, "today" on a birthday and a reminder's days read `myToday`; a day chosen to give on or ask about, a link's
-  end and a guest's page read `houseToday`. "For you" in a clock time stays the device's (1.2).
+  household's (`days.ts`), so a reader whose day is already past it is never asked about next year's, and not for a
+  one-off whose day has gone on the household's day. A notice about a day plan follows the household's time, which it
+  is about. `houseDate` beside `nextDate` is the household's next time, which the web's rules start from (the day "I'll
+  get it" starts at, whether a draw may still be set up). The web keeps two zones in `format.ts`, `houseToday` and
+  `myToday`, renamed from one `today` so every use was looked at: the countdown, "today" on a birthday and a
+  reminder's days read `myToday`; a day chosen to give on or ask about, a link's end and a guest's page read
+  `houseToday`. "For you" in a clock time stays the device's (1.2). The device's zone is sent after the page is drawn,
+  and a zone found chosen by hand is read again once a day. A keeper can already choose a kid's or kept person's zone
+  through `PATCH /people/:id/settings` (slice 0.2), but no screen offers it yet: it only moves what they read until
+  3.6 makes a kid's zone count for rules, and that slice adds the control to the child's settings.
 - **A time zone per person**: `person.time_zone` and `time_zone_auto` (on by default; slice 0.2). With auto on, the
   web sends the device's zone (with `timeZoneAuto: true` in the same change); a zone sent without `timeZoneAuto` is a
   choice by hand and turns automatic off (clearing the zone turns it back on), so a device that sends its zone only

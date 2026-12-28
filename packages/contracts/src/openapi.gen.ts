@@ -2733,6 +2733,8 @@ export interface components {
             date: components["schemas"]["Day"];
             /** @description The next time it comes from the caller's own today (their time zone, else the household's; ADR 0017): on their own birthday, it is today for them */
             nextDate: components["schemas"]["Day"];
+            /** @description The day it is celebrated the next time from the household's today (ADR 0017), which every rule counts from (the day first offered for giving a gift for it, a day plan): nextDate, unless the caller's own today is not the household's and the two next times differ */
+            houseDate: components["schemas"]["Day"];
             /** @description Its own day the next time it comes: nextDate, unless it is celebrated on another day this once */
             ownDate: components["schemas"]["Day"];
             /** @description From when to when, when chosen with its day */

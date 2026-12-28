@@ -19,7 +19,7 @@ import { AddRow, Group, Link, Notice, Sheet, TopLine, usePageTitle, useConfirm, 
 import { Loading } from '../logo';
 import { knownWishes } from '../wish';
 import { WishForm } from '../wish-form';
-import { DrawCard, DrawForm, DrawRest, useDraw, useManagesDraw } from '../draw';
+import { DrawCard, DrawForm, DrawRest, drawMayStart, useDraw, useManagesDraw } from '../draw';
 
 /** A celebration's draw, in a few words, for its row. */
 const drawLine = (c: Celebration) => {
@@ -197,7 +197,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   // A day someone chose or asks about is news; that one could be asked about is not, but for a birthday away from its day.
   const dayFirst = c.plans.length > 0 || c.birthdays.length > 0;
   // the rail only when there is a draw to show (or to set up, for its host)
-  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && c.upcoming && !c.birthdays.length)));
+  const hasDraw = draw.error !== null || (draw.draw !== null && (draw.draw !== 'none' || (manages && drawMayStart(c) && !c.birthdays.length)));
   return (
     <>
       <TopLine back={back} />

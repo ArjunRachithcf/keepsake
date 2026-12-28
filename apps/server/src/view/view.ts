@@ -504,13 +504,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const days = daysBetween(myDay, next);
     const plans = plansFor(db, viewer, c, myDay);
     const chosen = plans.find((p) => p.date === next);
-    // Planning writes the household's time it comes (data.ts): offered only while that is the one shown, so a viewer
-    // whose day is already past it, or not yet at it, is never asked about another year's.
-    const plansThisTime = occurrence(shown, houseDay).on === on;
+    // Planning writes the household's time it comes (days.ts `plan`): offered only while that is the one shown, so a
+    // viewer whose day is already past it, or not yet at it, is never asked about another year's; and a one-off whose
+    // day has gone on the household's day is refused there, so it is not offered to a viewer whose own day it still is.
+    const house = occurrence(shown, houseDay);
+    const plansThisTime = house.on === on && !(c.recurrence === 'none' && house.on < houseDay);
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, ...namingOf(c), date: c.date, nextDate: next, daysUntil: days, upcoming: days >= 0, place: c.place,
+      id: c.id, ...namingOf(c), date: c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place,
       poster: c.poster, recurrence: c.recurrence,
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: turns(b, on) })),
       sameDay: sameDay(db, viewer, c).filter(seenTogether).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId),
@@ -677,10 +679,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         return c && cr && on && on >= n.day && daysBetween(n.day, on) <= MAX_REMIND_DAYS && !(n.aboutId && sealedFor(n.aboutId))
           ? [{ ...base, celebration: cr, person: n.aboutId ? ref(n.aboutId) : null, on }] : [];
       }
-      // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so.
+      // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so. The plans are the
+      // household's time's, which the notice is about (ADR 0017), whatever the viewer's own day.
       case 'day_asked': case 'day_set': {
         const c = getCelebration(db, n.subjectId);
-        const ps = c && seesCelebration(c) ? plansFor(db, viewer, c, myDay) : [];
+        const ps = c && seesCelebration(c) ? plansFor(db, viewer, c, houseDay) : [];
         return c && ps.some((p) => (n.kind === 'day_set' ? p.date !== null : p.open === 1)) ? [{ ...base, celebration: { id: c.id, name: celebrationName(c) } }] : [];
       }
       // While the ask waits for the viewer's yes; once they are one celebration with whoever they asked.

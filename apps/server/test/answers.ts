@@ -240,6 +240,9 @@ export function sinceSnapshot(snapshot: string): string {
     // Slice 3.3a: the household's answer lists the currencies with an exchange rate (after `parcels`): none, as no rate
     // is kept in `seeded`, so no wish has an "about" amount either.
     if ('addFromLink' in o && 'parcels' in o && !('converts' in o)) o.converts = [];
+    // Slice 3.5: a celebration names the household's next time (after `nextDate`), which every rule counts from: the
+    // reader's own next time in `seeded`, where nobody has a zone of their own.
+    if ('nextDate' in o && 'canPlan' in o && !('houseDate' in o)) after(o, 'nextDate', 'houseDate', o.nextDate);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

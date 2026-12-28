@@ -6,14 +6,17 @@
 import { act, createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Celebration, Household, Notice, Settings, SettingsPatch } from '../src/api';
+import type { Celebration, Household, Notice, Settings, SettingsPatch, Wish } from '../src/api';
 import { followDeviceZone } from '../src/account';
 import { App } from '../src/App';
 import { isBirthdayToday } from '../src/blocks';
 import { countedIn } from '../src/countdown';
+import { drawMayStart } from '../src/draw';
 import { houseToday, myToday, myZone, setDeviceZone, setTimeZone, timeZone } from '../src/format';
+import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
 import { noticeText } from '../src/notify';
+import { WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,7 +24,7 @@ import { noticeText } from '../src/notify';
 const EVE = new Date('2026-12-24T17:30:00.000Z');
 const AUTO: Settings = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true };
 
-afterEach(async () => { vi.useRealTimers(); vi.unstubAllGlobals(); setTimeZone(null); setDeviceZone(undefined); await setLocale('en'); });
+afterEach(async () => { vi.useRealTimers(); vi.unstubAllGlobals(); setTimeZone(null); setDeviceZone(undefined); localStorage.clear(); await setLocale('en'); });
 
 describe('the saved zone follows this device while it is automatic', () => {
   const run = (me: { id: string; timeZone?: string | null }, saved: Settings | Error, here = 'Asia/Tokyo') => {
@@ -53,7 +56,71 @@ describe('the saved zone follows this device while it is automatic', () => {
   });
 });
 
+describe('a zone chosen by hand, across starts', () => {
+  it('is read once a day, not at every start: the next day it is read again', async () => {
+    const chosen = { ...AUTO, timeZone: 'Europe/Zurich', timeZoneAuto: false };
+    let reads = 0;
+    const start = async (on: string) => {
+      // a new start of the page: nothing kept in memory, only what this device stored
+      vi.resetModules();
+      const { followDeviceZone: follow } = await import('../src/account');
+      return follow({ id: 'p_h', timeZone: 'Europe/Zurich' }, async () => { reads += 1; return chosen; }, async () => undefined, 'Asia/Tokyo', on);
+    };
+    expect(await start('2026-12-24')).toBe(false);
+    expect(await start('2026-12-24')).toBe(false);
+    expect(reads).toBe(1);
+    expect(await start('2026-12-25')).toBe(false);
+    expect(reads).toBe(2);
+  });
+
+  it('an automatic zone is not remembered: a start on a device elsewhere still sends its zone', async () => {
+    vi.resetModules();
+    const { followDeviceZone: follow } = await import('../src/account');
+    const sent: SettingsPatch[] = [];
+    expect(await follow({ id: 'p_i', timeZone: 'Europe/Zurich' }, async () => ({ ...AUTO, timeZone: 'Asia/Tokyo' }), async (p) => { sent.push(p); }, 'Asia/Tokyo', '2026-12-24')).toBe(false);
+    vi.resetModules();
+    const again = await import('../src/account');
+    expect(await again.followDeviceZone({ id: 'p_i', timeZone: 'Europe/Zurich' }, async () => ({ ...AUTO, timeZone: 'Europe/Zurich' }), async (p) => { sent.push(p); }, 'Asia/Tokyo', '2026-12-24')).toBe(true);
+    expect(sent).toEqual([{ timeZone: 'Asia/Tokyo', timeZoneAuto: true }]);
+  });
+});
+
 describe('the app, signed in on a device in another zone', () => {
+  it('draws the page first, and does not wait on reading the settings', async () => {
+    setDeviceZone('Asia/Tokyo');
+    const me = { id: 'p_ada', name: 'Ada', role: 'admin', managers: [], signsIn: true, birthday: '1990-05-03', timeZone: 'Europe/Zurich' };
+    const calls: string[] = [];
+    let release = () => undefined as void;
+    const held = new Promise<void>((r) => { release = r; });
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      const path = url.replace(/^\/api/, '').split('?')[0]!;
+      calls.push(`${init.method ?? 'GET'} ${path}`);
+      if (path === '/me/settings') await held;
+      const body = path === '/auth/session' ? { mode: 'homerslab', signedIn: true, setupNeeded: false, person: me }
+        : path === '/household' ? { me, people: [me], currency: 'CHF', addFromLink: false, mode: 'homerslab', timeZone: 'Europe/Zurich', placeName: null } as unknown as Household
+        : path === '/me/settings' ? { ...AUTO, timeZone: 'Europe/Zurich', timeZoneAuto: false }
+        : path === '/celebrations' ? { upcoming: [], past: [] } : path === '/home' ? { toApprove: [], celebrations: [], wishes: [], together: [], suggestions: [], suggested: [], thanks: [], thanked: [], gave: [], questions: [], next: null }
+        : path === '/notices' ? { notices: [], unread: 0 } : {};
+      return { status: 200, ok: true, type: 'basic', json: async () => body };
+    });
+    history.replaceState(null, '', '/family');
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () => { root.render(h(App)); });
+    for (let i = 0; i < 10 && !calls.includes('GET /me/settings'); i++) await act(() => new Promise<void>((r) => setTimeout(r, 10)));
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    // the settings are still being read, and the page is there
+    expect(calls).toContain('GET /me/settings');
+    expect(calls).toContain('GET /celebrations');
+    expect(document.querySelector('main')).not.toBeNull();
+    release();
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    // chosen by hand: nothing sent, the household not read again
+    expect(calls.filter((c) => c.includes('/household') || c.includes('/me/settings'))).toEqual(['GET /household', 'GET /me/settings']);
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+  });
+
+
   it('sends the device\'s zone, reads the household again, and counts the reader\'s days from then', async () => {
     setDeviceZone('Asia/Tokyo');
     const me = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true, birthday: '1990-05-03', timeZone: null as string | null };
@@ -107,5 +174,39 @@ describe('two days on the page', () => {
     setTimeZone('Europe/Zurich', null, 'Asia/Tokyo');
     expect(isBirthdayToday(c, 'p_leo')).toBe(true);
     expect(noticeText(remind, () => false)!.text).toBe('Léo’s birthday is today');
+  });
+});
+
+describe('rules on the household\'s day, read on a reader\'s own', () => {
+  it('a draw may be set up until its day on the household\'s day, whatever the reader\'s', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(EVE);
+    setTimeZone('Europe/Zurich', null, 'America/Los_Angeles');
+    expect(drawMayStart({ houseDate: '2026-12-25' })).toBe(true);
+    // the day itself: refused by the server (draws.ts), so not offered
+    expect(drawMayStart({ houseDate: '2026-12-24' })).toBe(false);
+    // after midnight in Zurich, a reader in Los Angeles is still on the 24th: the household's next time is next year's
+    vi.setSystemTime(new Date('2026-12-24T23:30:00.000Z'));
+    expect(drawMayStart({ houseDate: '2026-12-24' })).toBe(false);
+  });
+
+  it('"I\'ll get it" starts at the household\'s next time, for a reader whose own day is already past it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(EVE);
+    setTimeZone('Europe/Zurich', null, 'Asia/Tokyo');
+    const me = { id: 'p_leo', name: 'Léo', role: 'adult', managers: [], signsIn: true, timeZone: 'Asia/Tokyo' };
+    const anne = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true };
+    const household = { me, people: [me, anne], currency: 'CHF', addFromLink: false, mode: 'standalone', timeZone: 'Europe/Zurich', converts: [] } as unknown as Household;
+    // Christmas Eve has gone in Tokyo (next year's for Léo), and is today in Zurich, where the days to give on are counted
+    const xmas = { id: 'c_xmas', name: 'Christmas', people: ['p_anne', 'p_leo'], date: '2020-12-24', nextDate: '2027-12-24', houseDate: '2026-12-24', recurrence: 'yearly', birthdays: [] } as unknown as Celebration;
+    const wish = { id: 'w_scarf', personId: 'p_anne', name: 'A scarf', link: null, quantity: 1, note: null, mostWanted: false, celebrationId: 'c_xmas', priceMinor: null, priceCurrency: null, state: 'listed', canEdit: false, canApprove: false, addedBy: null, picture: null,
+      gift: { claimed: 0, left: 1, given: false, claims: [], group: null, mine: null } } as unknown as Wish;
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } }, h('ul', null, h(WishRow, { wish, celebrations: [xmas], onChanged: () => undefined })))));
+    act(() => ([...document.querySelectorAll('button')].find((b) => /I’ll get it/.test(b.textContent ?? '')) as HTMLButtonElement).click());
+    const chosen = document.querySelector<HTMLButtonElement>('button[aria-pressed="true"][aria-label]');
+    expect(chosen?.getAttribute('aria-label')).toBe('Thursday 24 December, today');
+    act(() => root.unmount());
+    document.body.innerHTML = '';
   });
 });

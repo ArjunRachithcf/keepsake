@@ -50,14 +50,14 @@ function Keepsake() {
   const [account, setAccount] = useState(false);
 
   const reload = useCallback(async () => {
-    let h = await api<Household>('/household');
+    const show = (h: Household) => { setTimeZone(h.timeZone, h.placeName, h.me.timeZone ?? null); setHousehold(h); };
+    const h = await api<Household>('/household');
     // their language (a choice made on this device while signed out is saved to them first), before anything is drawn in it
     await applyPersonLanguage(h.me, (language) => api('/me/settings', { method: 'PATCH', body: { language } }));
-    // their zone follows this device while it is automatic (slice 3.5), and the days counted then are this device's
-    const moved = await followDeviceZone(h.me, () => api<Settings>('/me/settings'), (body: SettingsPatch) => api('/me/settings', { method: 'PATCH', body }));
-    if (moved) h = await api<Household>('/household');
-    setTimeZone(h.timeZone, h.placeName, h.me.timeZone ?? null);
-    setHousehold(h);
+    show(h);
+    // their zone follows this device while it is automatic (slice 3.5), after the page is drawn so nobody waits on it;
+    // once one is sent the household is read again, and the days counted are then this device's
+    if (await followDeviceZone(h.me, () => api<Settings>('/me/settings'), (body: SettingsPatch) => api('/me/settings', { method: 'PATCH', body }))) show(await api<Household>('/household'));
   }, []);
   // A guest's page and the welcome ask nothing of the household: under HomersLab their visitors are not signed in, and
   // /auth/session would answer them with the edge's redirect. Every other tab asks again when it is opened.
