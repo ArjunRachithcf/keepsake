@@ -213,9 +213,9 @@ kid may do to their own list, and that a kid can record a gift of their own with
 - The tests' households (`test/helpers.ts`) insert people directly, so they are in no circle; 4.1b, the first slice to
   read circles, puts them in (below).
 - **Open for later slices.** New people join every circle that takes them, whoever adds them, so two later slices must
-  choose instead: 4.4 (a child joins the adder's home) has to place a child added through `addPerson` in the adder's
-  home and not in another home that takes new people, which the one-home rule would otherwise stop; and 8.3 (a host
-  chooses circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
+  choose instead. 4.4 (a child joins the adder's home) did: a child added through `addPerson` goes in the adder's home
+  first and not in another home that takes new people (see "As built in 4.4" below). Still open: 8.3 (a host chooses
+  circles for an applicant at the edge) has to replace the joining at the edge's first request. Whether a
   group gift's givers and raised sum count a share by someone the viewer does not see was 4.1b's to settle (below).
 
 ## As built in 4.1b
@@ -441,8 +441,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   child (the add-child form as before) and a grown-up who signs in: standalone, for an admin, a name (an admin too if
   ticked) and then the one-time sign-in link, shown in the sheet; under HomersLab, for an admin, the edge's invitation
   in a new tab, in the admin's language. Where the reader cannot add a grown-up the choice is shown without a press
-  and says why and whom to ask: standalone "Only admins add grown-ups. Ask Anne.", under HomersLab "Grown-ups join with
-  Hearth, invited by an admin." (or, to an admin with no invitation address, that they appear once they sign in).
+  and says why and whom to ask: standalone "Only admins add grown-ups. Ask Anne.", under HomersLab "Grown-ups join the
+  family with Hearth, invited by an admin." (or, to an admin with no invitation address, that they appear once they sign in).
   Someone without an account is not offered yet: it needs kept people (4.5), which adds it to the same chooser.
 - **Parents** (Family answer 4): shown to everyone who sees the kid (as since 1.8), changed by admins only, now on the
   kid's page too: an admin's Change or Choose opens a sheet with a tick per grown-up, the same ticks, questions and

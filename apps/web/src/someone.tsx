@@ -46,7 +46,7 @@ export function AddSomeone({ open, onClose, onAdded }: { open: boolean; onClose:
     <>
       <Sheet title={t('someone.title')} open={open && step === 'choose'} onClose={onClose}>
         <div className="ks-ask ks-someone">
-          <button type="button" className="is-child" onClick={() => setStep('child')}><Icon name="plus" /><span><b>{t('someone.child')}</b>{t('someone.childSub')}</span></button>
+          <button type="button" className="is-child" onClick={() => setStep('child')}><Icon name="plus" /><span><b>{t('someone.child')}</b>{t('someone.childSub', { mode: household.mode === 'standalone' ? 'standalone' : 'other' })}</span></button>
           {'form' in way && <button type="button" className="is-grown" onClick={() => setStep('grownUp')}><Icon name="plus" /><span><b>{t('someone.grownUp')}</b>{t('someone.grownUpLink')}</span></button>}
           {'invite' in way && (
             // another site, so a new tab, asking the edge's flow page for the reader's language (slice 2.5)

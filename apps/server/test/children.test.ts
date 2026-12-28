@@ -133,10 +133,15 @@ describe('where a new child lives (slice 4.4, ADR 0018)', () => {
     expect(circlesOf(r.json().id)).toEqual([...auto, 'ci_open_home'].sort());
   });
 
-  it('a refused child leaves no membership behind', async () => {
+  it('a child refused once the person and the memberships are written leaves none of them behind', async () => {
+    // A birthday after the pinned day is refused by setBirthday, inside the transaction and after addPerson has put the
+    // child in Robin's home and the circles that take new people: the whole of it has to roll back.
     add({ id: 'ci_robins', kind: 'home', members: ['p_robin'] });
-    const before = db.select().from(t.circleMember).all().length;
-    expect((await send('p_robin', 'POST', '/children', { ...NORA, managerIds: ['p_nobody'] })).statusCode).toBe(400);
-    expect(db.select().from(t.circleMember).all().length).toBe(before);
+    add({ id: 'ci_abroad', kind: 'kin', autoJoin: true });
+    const before = [people(), db.select().from(t.circleMember).all().length];
+    const r = await send('p_robin', 'POST', '/children', { ...NORA, birthday: '2027-06-04' });
+    expect(r.statusCode, r.body).toBe(400);
+    expect(r.json()).toMatchObject({ code: 'birthday_has_come' });
+    expect([people(), db.select().from(t.circleMember).all().length]).toEqual(before);
   });
 });

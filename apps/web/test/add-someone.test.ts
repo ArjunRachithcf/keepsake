@@ -112,6 +112,8 @@ describe('the chooser', () => {
     expect(a.getAttribute('href')).toBe(`${url}?locale=en`);
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    // a kid added in Keepsake never signs in under HomersLab, so the child's choice does not promise it
+    expect(choices()[0]).toEqual({ tag: 'BUTTON', title: 'A child', sub: 'Only their parent or legal guardian adds them.' });
     expect(choices()[1]).toEqual({ tag: 'A', title: 'A grown-up who signs in', sub: 'In Hearth, in a new tab. They appear here once they open Keepsake.' });
     // choosing it leaves the chooser: the invitation goes on in the other tab (the test's page goes nowhere)
     a.addEventListener('click', (e) => e.preventDefault());
@@ -119,7 +121,7 @@ describe('the chooser', () => {
     await settle();
     expect(openSheets()).toEqual([]);
     expect(grownUpWay({ mode: 'homerslab', edgeName: 'Hearth', inviteUrl: null, me: anne, people: everyone })).toEqual({ why: 'Grown-ups appear here once they sign in with Hearth.' });
-    expect(grownUpWay({ mode: 'homerslab', edgeName: null, inviteUrl: null, me: robin, people: everyone })).toEqual({ why: 'Grown-ups join with Homeward, invited by an admin. Ask Anne.' });
+    expect(grownUpWay({ mode: 'homerslab', edgeName: null, inviteUrl: null, me: robin, people: everyone })).toEqual({ why: 'Grown-ups join the family with Homeward, invited by an admin. Ask Anne.' });
     // nobody to name: no "Ask" at all
     expect(grownUpWay({ mode: 'standalone', me: robin, people: [robin] })).toEqual({ why: 'Only admins add grown-ups.' });
     expect(grownUpWay({ mode: 'standalone', me: robin, people: [anne, robin, { ...leo, role: 'admin' }] })).toEqual({ why: 'Only admins add grown-ups. Ask Anne or Léo.' });
@@ -142,6 +144,16 @@ describe('the chooser', () => {
     expect(choices().map((c) => [c.title, c.sub])).toEqual([
       ['Un enfant', 'Seul un de ses parents ou représentants légaux l’ajoute. La connexion peut attendre.'],
       ['Un adulte qui se connecte', 'Seuls les admins ajoutent des adultes. Demandez à Anne.'],
+    ]);
+  });
+
+  it('in French under HomersLab, the child\'s choice says nothing of signing in and grown-ups join the family', async () => {
+    await setLocale('fr');
+    await show(household(robin, everyone, { mode: 'homerslab', edgeName: 'Hearth' }), h(Family));
+    await click([...document.querySelectorAll('.ks-family-more button.row')][0]);
+    expect(choices().map((c) => [c.title, c.sub])).toEqual([
+      ['Un enfant', 'Seul un de ses parents ou représentants légaux l’ajoute.'],
+      ['Un adulte qui se connecte', 'Les adultes rejoignent la famille avec Hearth, invités par un admin. Demandez à Anne.'],
     ]);
   });
 });
@@ -293,6 +305,6 @@ describe('What {name} sees', () => {
     routes['/people/p_mia'] = { person: mia, shareUntil: null, reminder: null, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false };
     await show(household(anne), h(Person, { id: 'p_mia' }));
     expect(group()!.querySelector('h2')!.textContent).toBe('Ce que voit Mia');
-    expect(rowsOf()).toEqual(['Voit2 personnes : Anne et Léo', 'LangueFrançais', 'Fuseau horaireTokyo', 'Prix enJPY']);
+    expect(rowsOf()).toEqual(['Voit2 personnes : Anne et Léo', 'LangueFrançais', 'Fuseau horaireTokyo', 'DeviseJPY']);
   });
 });
