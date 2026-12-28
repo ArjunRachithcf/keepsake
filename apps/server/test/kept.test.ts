@@ -10,6 +10,7 @@ import { enrol } from '../src/auth/passkeys';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { unrevealedDraws } from '../src/draws/draws';
+import { managesLink, mayOpenAsGuest, sharesFor, type GuestLink } from '../src/guests/guests';
 import { JOIN_JSON, JOIN_RULES, namesMatch } from '../src/household/kept';
 import { tell } from '../src/notices/notices';
 import { fakeWebAuthn, hl, homerslab, household, ORIGIN, sessionCookie, standalone } from './helpers';
@@ -86,11 +87,14 @@ describe('someone without an account', () => {
     const ada = (await send('p_robin', 'POST', '/people/kept', ADA)).json();
     expect((await send('p_alex', 'POST', `/people/${ada.id}/invites`)).statusCode).toBe(201);
     const row = db.select().from(t.invite).where(eq(t.invite.personId, ada.id)).get()!;
+    // an account asked whether it was them (slice 4.5) is someone else once they sign in themselves
+    db.insert(t.person).values({ id: 'p_new', name: 'Ada', role: 'adult', joinCandidateOf: ada.id, createdAt: '2026-11-20T10:00:00.000Z' }).run();
     const dir = mkdtempSync(join(tmpdir(), 'keepsake-kept-'));
     try {
       expect(enrol(db, { dataDir: dir, keysDir: dir }, { inviteId: row.id }, { id: 'cred-ada', publicKey: new Uint8Array([1]), counter: 0, transports: [], backedUp: false }, 'Phone')).toBe(ada.id);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     expect(person(ada.id)!.kept).toBe(0);
+    expect(person('p_new')!.joinCandidateOf).toBeNull();
     expect(db.select().from(t.manager).where(eq(t.manager.kidId, ada.id)).all()).toEqual([]);
     // so an admin who makes them a kid later finds no stale parents
     db.update(t.person).set({ role: 'kid' }).where(eq(t.person.id, ada.id)).run();
@@ -200,6 +204,56 @@ describe('"the same person?"', () => {
       const wishes = db.select().from(t.wish).where(eq(t.wish.personId, 'p_ada')).all().sort((a, b) => a.position - b.position);
       expect(wishes.map((x) => [x.name, x.position, x.celebrationId])).toEqual([['A shawl', 0, 'c_ada'], ['A kettle', 1, 'c_ada']]);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
+    });
+
+    it('while it waits, the account is the kept person for the surprise: no gifts or ideas for them, nothing given; after a no they show', async () => {
+      db.insert(t.circleMember).values({ circleId: 'family', personId: 'p_ada', steward: 0 }).onConflictDoNothing().run();
+      db.insert(t.claim).values({ id: 'cl_shawl', wishId: 'w_ada_shawl', giverId: 'p_robin', quantity: 1, state: 'claimed', createdAt: BEFORE, updatedAt: BEFORE }).run();
+      db.insert(t.idea).values({ id: 'i_tea', personId: 'p_ada', authorId: 'p_robin', text: 'Tea', createdAt: BEFORE }).run();
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      const page = async (who: typeof alex) => {
+        const r = await who('GET', '/people/p_ada');
+        expect(r.statusCode, r.body).toBe(200);
+        const b = r.json();
+        return { gift: b.wishes.find((w: { id: string }) => w.id === 'w_ada_shawl').gift, ideas: b.ideas };
+      };
+      // someone else of the household reads both; the account, as Ada would, neither
+      expect((await page(sam)).gift.claims).toHaveLength(1);
+      expect((await page(sam)).ideas.map((i: { text: string }) => i.text)).toEqual(['Tea']);
+      expect(await page(newcomer)).toEqual({ gift: undefined, ideas: undefined });
+      for (const [method, url, payload] of [['PUT', '/wishes/w_ada_shawl/claim', { quantity: 1 }], ['POST', '/wishes/w_ada_shawl/group', { targetMinor: 5000 }],
+        ['PUT', '/wishes/w_ada_shawl/group/share', { amountMinor: 1000 }]] as const) {
+        const r = await newcomer(method, url, payload);
+        expect([r.statusCode, r.json().code], url).toEqual([403, 'own_wish_give']);
+      }
+      expect((await newcomer('POST', '/people/p_ada/ideas', { text: 'A torch' })).json().code).toBe('ideas_for_others');
+      expect(db.select().from(t.claim).where(eq(t.claim.giverId, id)).all()).toEqual([]);
+      // nor does it make, manage or open as a guest a share link of Ada's list (it shows what is taken)
+      const share = { kind: 'share', personId: 'p_ada', createdBy: id } as GuestLink;
+      const ada = person('p_ada')!;
+      expect([sharesFor(db, person(id)!, ada), managesLink(db, person(id)!, share), mayOpenAsGuest(db, person(id)!, share)]).toEqual([false, false, false]);
+      expect([sharesFor(db, person('p_sam')!, ada), mayOpenAsGuest(db, person('p_sam')!, share)]).toEqual([true, true]);
+      // after a no it is someone else: the gifts and ideas show again
+      expect((await alex('DELETE', `/people/p_ada/join/${id}`)).statusCode).toBe(204);
+      expect((await page(newcomer)).gift.claims).toHaveLength(1);
+      expect((await page(newcomer)).ideas.map((i: { text: string }) => i.text)).toEqual(['Tea']);
+    });
+
+    it('yes clears every question about the kept person, and the account\'s suggestions for their list become their own wishes', async () => {
+      db.insert(t.circleMember).values({ circleId: 'family', personId: 'p_ada', steward: 0 }).onConflictDoNothing().run();
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      const other = as(hl('hl-ada2', 'ADA', 'adult'));
+      const second = (await other('GET', '/household')).json().me.id as string;
+      expect(person(second)!.joinCandidateOf).toBe('p_ada');
+      const w = await newcomer('POST', '/wishes', { personId: 'p_ada', name: 'A teapot', celebrationId: null });
+      expect(w.json().state, w.body).toBe('suggested');
+      expect((await robin('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      // the other account is someone else now: no mark naming someone no longer kept, and the gifts are its to see
+      expect(person(second)!.joinCandidateOf).toBeNull();
+      expect((await other('GET', '/household')).json().me.joining).toBeUndefined();
+      expect(db.select().from(t.wish).where(eq(t.wish.id, w.json().id)).get()).toMatchObject({ personId: 'p_ada', addedBy: 'p_ada', state: 'listed', decidedBy: 'p_ada' });
+      const mine = (await newcomer('GET', '/people/p_ada')).json();
+      expect(mine.wishes.map((x: { name: string; addedBy: unknown }) => [x.name, x.addedBy])).toEqual([['A shawl', { id: 'p_robin', name: 'Robin' }], ['A teapot', null]]);
     });
 
     it('no: the question goes, the account stays someone else and meets the birthday gate', async () => {

@@ -39,6 +39,14 @@ export function managersOf(db: Db, kidId: string): string[] {
 export const isKeptOrKid = (p: Pick<Person, 'role' | 'kept'>) => p.role === 'kid' || p.kept === 1;
 
 /**
+ * Whether `me` is, for the surprise, the person `personId`: that person, or an account still asked whether it is them
+ * ("the same person?", slice 4.5: `join_candidate_of`, which only ever names someone still kept). Until a yes or a no,
+ * the account sees no gifts or ideas for them and gives nothing to them, as the person would.
+ */
+export const asThePerson = (me: Pick<Person, 'id'> & { joinCandidateOf?: string | null }, personId: string): boolean =>
+  me.id === personId || (me.joinCandidateOf != null && me.joinCandidateOf === personId);
+
+/**
  * Whether `me` keeps `p` for them (`manager` generalised, slice 4.5): a kid's parent or a kept person's keeper as set,
  * or, while none is set, any admin (so a kid's wish never waits for nobody, and a kept person is never nobody's). Never
  * themselves, never a kid, and nobody keeps a grown-up who has an account.

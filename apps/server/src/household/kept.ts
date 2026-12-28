@@ -302,7 +302,14 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
     tx.update(t.idea).set({ authorId: k.id }).where(eq(t.idea.authorId, a.id)).run();
     tx.delete(t.reminder).where(and(eq(t.reminder.personId, a.id), eq(t.reminder.aboutId, k.id))).run();
     carry(tx, 'reminder', 'person_id', 'merge', k.id, a.id);
-    tx.update(t.person).set({ joinCandidateOf: null }).where(eq(t.person.joinCandidateOf, a.id)).run();
+    // the questions still open about the kept person (other accounts that matched) go with its being kept: a mark only
+    // ever names someone kept (people.ts `asThePerson`); those accounts meet the birthday gate at their next request
+    tx.update(t.person).set({ joinCandidateOf: null }).where(or(eq(t.person.joinCandidateOf, a.id), eq(t.person.joinCandidateOf, k.id))).run();
+    // the account's suggestions for the kept person's list are the person's own wishes now: listed (a kid's waits for a
+    // parent), not left among the suggestions for them to say yes to; the generic `wish.added_by` move follows
+    const at = now.toISOString();
+    tx.update(t.wish).set({ state: a.role === 'kid' ? 'awaiting_parent' : 'listed', decidedAt: at, decidedBy: k.id, updatedAt: at })
+      .where(and(eq(t.wish.personId, k.id), eq(t.wish.addedBy, a.id), eq(t.wish.state, 'suggested'))).run();
 
     for (const [key, how] of Object.entries(JOIN_RULES)) {
       if (how === 'own') continue;

@@ -495,6 +495,14 @@ kid may do to their own list, and that a kid can record a gift of their own with
   shares no circle with it, since they cannot answer otherwise (a narrow grant beside `sees`, like the co-celebrants').
   The account reads only `joining` on its own `Person`, and the birthday gate waits. The kept person's page lists the
   accounts waiting (`PersonPage.samePerson`) for whoever answers.
+- **While it waits, the account is the kept person for the surprise** (review of 4.5): an older relative who gets an
+  account later is exactly whom the question is for, so until the yes or the no the account reads no gifts on the kept
+  person's wishes and no ideas for them (`seesGifts` and `seesIdeas` go through `asThePerson`, people.ts), and is
+  refused a claim, a share, a group gift (`own_wish_give`) and an idea (`ideas_for_others`) there as the person would
+  be, decided from the wish and the caller alone; it makes no share link to their list, manages none and opens none as
+  a guest (`sharesFor`, `managesLink`, `mayOpenAsGuest`). The mark
+  only ever names someone still kept: a yes clears every mark naming the kept person (other accounts that matched meet
+  the birthday gate next), and so does the kept person enrolling with a sign-in link.
 - **Yes** (`POST /people/{id}/join { accountId }`): an admin, by hand too, with any account; one of the keepers only
   for the account asked about; nobody for their own account (409 `join_yourself`). `joinPeople` (household/kept.ts),
   one transaction: the kept row stays, with its birthday (the account's own goes, its wishes for it moving to the kept
@@ -506,7 +514,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   columns that name one by id without a key too (`audit`, `notice` and `pending_notice` subjects), and the JSON lists of
   ids in `JOIN_JSON`: a draw's veil (`draw_veil.people_json`), so the gifts its people made each other stay unnamed
   after the join, and whom a notice still to be made tells (`pending_notice.people`). What the account asked, thought or set a reminder about for the kept person would be
-  about themselves: it goes, and a share link of theirs to the kept person's list is stopped. Refused while the
+  about themselves: it goes, and a share link of theirs to the kept person's list is stopped; a suggestion of theirs
+  for the kept person's list is their own wish now, listed (a kid's waits for a parent). Refused while the
   account has a gift on the kept person's wishes (`join_own_gift`) or both are in one draw (`join_same_draw`): those
   would give to themselves or draw twice for one person, and either is undone by hand first. Audited
   (`people_joined`, subject the kept person). Not in the plan: these two refusals, and the account's name winning
@@ -526,7 +535,7 @@ kid may do to their own list, and that a kid can record a gift of their own with
   names their keepers (the admins while none is set), never the person.
 - **Tests**: `apps/server/test/kept.test.ts` (adding, keepers, no notices, enrolment, the ask in both modes, yes with
   an empty new row, with a wish already made and with two birthdays, one block left, no, who may answer, the two
-  refusals, HomersLab's rename and removal, every foreign key), the `kept_people` migration in
+  refusals, the account as the kept person while it waits, HomersLab's rename and removal, every foreign key), the `kept_people` migration in
   `migrations.contract.test.ts`, and `apps/web/test/kept-people.test.ts`.
 
 ## Consequences

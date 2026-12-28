@@ -2,8 +2,10 @@
 // each giver's share). The surprise holds here first:
 //
 // - Only a giver acts on gifts: someone who may see the wish, is not its person, and is not a kid (PR #8: kids see no
-//   claims or shares of anyone, so nothing spoils through a kid). That is checked before anything about the wish's
-//   gifts is read, so the person's (and a kid's) answer to every gift route is the same whatever the gifts are.
+//   claims or shares of anyone, so nothing spoils through a kid). An account still asked whether it is a kept person
+//   ("the same person?", slice 4.5) is that person here until the answer (`asThePerson`). That is checked before
+//   anything about the wish's gifts is read, so the person's (and a kid's) answer to every gift route is the same
+//   whatever the gifts are.
 // - Nothing here changes a wish's own row: the person's view of their wish cannot move because someone claimed it.
 // - When a given gift reaches its person is computed when read (`revealDay`): the day after the later of the occasion
 //   stored when it was given, the wish's current occasion and the day it was given. So it only ever moves later: a
@@ -22,7 +24,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { nextDay } from '../celebrations/dates';
-import { stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
+import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { seeWish, type Wish } from '../wishes/wishes';
 
 export type Claim = typeof t.claim.$inferSelect;
@@ -33,8 +35,12 @@ export type Share = typeof t.share.$inferSelect;
 export interface Gifts { claims: Claim[]; group: GroupGift | null; shares: Share[] }
 export const NO_GIFTS: Gifts = Object.freeze({ claims: [], group: null, shares: [] }) as Gifts;
 
-/** Who sees a wish's gifts: anyone but its person, and no kid. A kid's managers do (they coordinate). */
-export const seesGifts = (me: Pick<Person, 'id' | 'role'>, w: Pick<Wish, 'personId'>): boolean => me.id !== w.personId && me.role !== 'kid';
+/**
+ * Who sees a wish's gifts: anyone but its person, and no kid. A kid's managers do (they coordinate). An account still
+ * asked whether it is a kept person counts as that person (`asThePerson`, slice 4.5).
+ */
+export const seesGifts = (me: Pick<Person, 'id' | 'role'> & { joinCandidateOf?: string | null }, w: Pick<Wish, 'personId'>): boolean =>
+  !asThePerson(me, w.personId) && me.role !== 'kid';
 
 // --- When a gift reaches its person (decided 2026-11-25, PR #9 review) ----------------------------------------------
 
@@ -218,7 +224,8 @@ export function gaveBy(db: Db, giverId: string, today: string): Gave[] {
  */
 function giving(db: Db, me: Person, wishId: string, today?: string): Wish {
   const w = seeWish(db, me, wishId, today);
-  if (me.id === w.personId) throw new Refused(403, 'own_wish_give');
+  // an account still asked whether it is the wish's (kept) person is refused as the person is (slice 4.5)
+  if (asThePerson(me, w.personId)) throw new Refused(403, 'own_wish_give');
   if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
   return w;
 }

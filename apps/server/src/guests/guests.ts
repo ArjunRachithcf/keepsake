@@ -35,7 +35,7 @@ import { addDays, atHour, nextDay, today as todayIn } from '../celebrations/date
 import { asSeenBy } from '../celebrations/days';
 import { Refused } from '../errors';
 import { WORDS } from '../words';
-import { getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
+import { asThePerson, getPerson, household, managesKid, mustGetPerson, type Person } from '../household/people';
 import { seenBy } from '../household/circles';
 import { seesGifts } from '../gifts/gifts';
 import { dayOfInstant, drawnBy, guestPlace, hostRoleOf, managesDraw, occasionOf, openOwn, participantsOf, unrevealedDraws } from '../draws/draws';
@@ -100,10 +100,11 @@ function insertLink(db: Db, v: Pick<GuestLink, 'kind' | 'personId' | 'celebratio
 
 /**
  * Who may make a share link to `owner`'s wishes (the link shows what is taken): another grown-up of the household, for
- * a kid one of the kid's parents; never the person themselves, never a kid.
+ * a kid one of the kid's parents; never the person themselves (nor an account still asked whether it is them,
+ * `asThePerson`), never a kid.
  */
 export const sharesFor = (db: Db, me: Person, owner: Person) =>
-  me.role !== 'kid' && me.id !== owner.id && (owner.role !== 'kid' || managesKid(db, me, owner));
+  me.role !== 'kid' && !asThePerson(me, owner.id) && (owner.role !== 'kid' || managesKid(db, me, owner));
 
 /** How long a share link works and how often it opens, as its maker chooses; `celebration`: a week past the person's next one. */
 export const LASTS = ['24h', '7d', '30d', 'celebration', '1y'] as const;
@@ -248,7 +249,7 @@ export function linkWorks(db: Db, l: GuestLink, today: string, now = new Date())
 export function managesLink(db: Db, me: Person, l: GuestLink): boolean {
   if (me.role === 'kid') return false;
   if (l.kind === 'share') {
-    if (!l.personId || l.personId === me.id) return false;
+    if (!l.personId || asThePerson(me, l.personId)) return false;
     if (me.role === 'admin') return true;
     const owner = getPerson(db, l.personId);
     return owner?.role === 'kid' ? managesKid(db, me, owner) : l.createdBy === me.id;
@@ -361,7 +362,7 @@ const OPENED = () => new Refused(409, 'link_two_devices');
  * of a link they may not open): a share link, someone who sees gifts on its person's wishes; a draw link, a grown-up
  * who is not in that draw (its pairs and the gifts between its people stay secret from them).
  */
-export function mayOpenAsGuest(db: Db, p: Pick<Person, 'id' | 'role'>, l: GuestLink): boolean {
+export function mayOpenAsGuest(db: Db, p: Pick<Person, 'id' | 'role'> & { joinCandidateOf?: string | null }, l: GuestLink): boolean {
   if (p.role === 'kid') return false;
   if (l.kind === 'share') return Boolean(l.personId) && seesGifts(p, { personId: l.personId! });
   const place = guestPlace(db, l.id);

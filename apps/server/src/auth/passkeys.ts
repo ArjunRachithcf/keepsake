@@ -74,6 +74,8 @@ export function enrol(db: Db, cfg: Pick<Config, 'dataDir' | 'keysDir'>, o: { inv
       // someone kept who signs in with their link has an account now (slice 4.5): a grown-up keeps no keepers from then
       // on (nobody keeps a grown-up who has an account), so a later change to a kid finds no stale parents
       tx.update(t.person).set({ kept: 0 }).where(eq(t.person.id, personId)).run();
+      // and an account asked whether it was them is someone else: its question goes (a mark names only someone kept)
+      tx.update(t.person).set({ joinCandidateOf: null }).where(eq(t.person.joinCandidateOf, personId)).run();
       if (tx.select({ role: t.person.role }).from(t.person).where(eq(t.person.id, personId)).get()?.role !== 'kid') tx.delete(t.manager).where(eq(t.manager.kidId, personId)).run();
       if (recovery) {
         tx.delete(t.session).where(eq(t.session.personId, personId)).run();
