@@ -67,8 +67,9 @@ export function BirthdayBoxes({ value, onChange, hint }: { value: Boxes; onChang
 }
 
 /** Theirs to set, or for a kid their parents' too, signed in or not (`setsBirthday`: the server decides). `save` is the
- *  button's words, "Save" when not given. With a year written, whether the family reads the age (slice 4.3): saved
- *  before the birthday, so a year that is to stay hidden is never shown, not even for a moment. */
+ *  button's words, "Save" when not given. With a year written, whether the family reads the age (slice 4.3): hiding it is
+ *  saved before the birthday, so a year that is to stay hidden is never shown, not even for a moment; showing it after,
+ *  so a birthday that fails to save leaves the old year hidden still. */
 export function BirthdayForm({ person, onDone, save: saveWord }: { person: Person; onDone: () => void; save?: string }) {
   useLocale();
   const { me, reload } = useHousehold();
@@ -88,8 +89,10 @@ export function BirthdayForm({ person, onDone, save: saveWord }: { person: Perso
     if (!guard.start()) return;
     setError(null);
     try {
-      if (withYear && showAge !== shown) await api(self ? '/me/settings' : `/people/${person.id}/settings`, { method: 'PATCH', body: { showAge } });
-      await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') });
+      const age = withYear && showAge !== shown ? () => api(self ? '/me/settings' : `/people/${person.id}/settings`, { method: 'PATCH', body: { showAge } }) : null;
+      // hidden before the year is saved, shown only after: whichever call fails, the year is never shown unasked
+      if (age && !showAge) await age();
+      await api(`/people/${person.id}/birthday`, { method: 'PUT', body: { birthday } }); if (age && showAge) await age(); await reload(); onDone(); toast({ text: t('toast.birthdaySaved') });
     } catch (e) { setError(keepFailure(e)); } finally { guard.end(); }
   };
   const save = (e: React.FormEvent) => {

@@ -5,6 +5,7 @@
 // sets theirs (`keeps`: a kid's parents, and the admins only for a kid with no parent set, `managesKid`); nobody else
 // does, so admins get a 403 for grown-ups and for kids who have a parent.
 import { eq } from 'drizzle-orm';
+import { ulid } from 'ulid';
 import type { Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -55,6 +56,12 @@ export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
     nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices), showAge: bit(patch.showAge),
   };
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
-  if (Object.keys(given).length) db.update(t.person).set(given).where(eq(t.person.id, p.id)).run();
+  // A kid who changes whether others read their age (ADR 0018: "parents told") leaves an audit row now, so slice 4.6's
+  // `kid_did` notice has one to point at for every change made before it (review of 4.3). A keeper's change is not one.
+  const kidAge = me.role === 'kid' && me.id === p.id && set.showAge !== undefined && set.showAge !== p.showAge;
+  db.transaction((tx) => {
+    if (Object.keys(given).length) tx.update(t.person).set(given).where(eq(t.person.id, p.id)).run();
+    if (kidAge) tx.insert(t.audit).values({ id: ulid(), at: new Date().toISOString(), actorId: me.id, action: 'show_age_kid_changed', subjectId: p.id }).run();
+  });
   return p.id;
 }

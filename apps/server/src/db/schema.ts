@@ -413,6 +413,8 @@ export const AUDIT_ACTIONS = [
   'price_relabelled', 'odd_prices_checked',
   // A celebration's own zone changed while a time was chosen or asked about (slice 3.8): the moment it names moved.
   'celebration_zone_changed',
+  // A kid changed whether others read their age (slice 4.3, ADR 0018 "parents told"): 4.6's `kid_did` points at it.
+  'show_age_kid_changed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

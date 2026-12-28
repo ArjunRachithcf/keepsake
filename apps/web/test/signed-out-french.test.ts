@@ -204,7 +204,7 @@ describe('the pages before an account in French (slice 2.2)', () => {
     await choose('9', '5', '2016');
     expect(text()).toContain('Montrer mon âge');
     await act(async () => { document.querySelector<HTMLInputElement>('[role="switch"]')!.click(); });
-    expect(text()).toContain('Seuls tes parents et toi voyez l’année.');
+    expect(text()).toContain('L’année reste entre toi et les grands qui s’occupent de ta liste.');
     answer = () => ({ status: 400, body: { error: 'birthday: a day, YYYY-MM-DD, or MM-DD without the year', code: 'birthday_date' } });
     await choose('9', '5', '');
     expect(document.querySelector('.notice-error')?.textContent).toBe('Choisis le jour et le mois. L’année est facultative.');

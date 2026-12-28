@@ -567,8 +567,8 @@ const messages = {
   'birthdayForm.ageShownSelf': 'The family sees the age you turn.',
   'birthdayForm.ageShownOther': 'The family sees the age {name} turns.',
   'birthdayForm.ageHiddenSelf': 'The family sees the day only. Only you see the year.',
-  'birthdayForm.ageHiddenSelf@kid': 'The family sees the day only. Only you and your parents see the year.',
-  'birthdayForm.ageHiddenOther': 'The family sees the day only. Only {name} and their parents see the year.',
+  'birthdayForm.ageHiddenSelf@kid': 'The family sees the day only. Only you and the grown-ups who look after your list see the year.',
+  'birthdayForm.ageHiddenOther': 'The family sees the day only. Only {name} and the grown-ups who look after {name}’s list see the year.',
   // what is wrong with the boxes: {month} is the month's name ("February"), {year} the year as written ("1985"),
   // {days} how many days that month has (28 to 30; 29 for February without a year)
   'birthdayForm.dayMonth': 'Choose the day and the month.',

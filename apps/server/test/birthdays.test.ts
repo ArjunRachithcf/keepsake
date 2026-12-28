@@ -168,6 +168,39 @@ describe('whether others read the age (slice 4.3)', () => {
     for (const who of ['p_leo', 'p_alex']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '2019-07-01', turns: 8 });
     for (const who of ['p_sam', 'p_robin', 'p_mia']) expect(await as(who, 'p_leo'), who).toMatchObject({ birthday: '07-01', turns: null });
   });
+
+  // Review of 4.3: a birthday's first date is the birthdate when it is set within a year of it, and a celebration made by
+  // hand keeps the year typed; neither may reach anyone who does not read the year.
+  const dates = async (who: string, id: string) => {
+    const one = (await send(who, 'GET', `/celebrations/${id}`)).json().celebration as { date: string; nextDate: string };
+    const list = (await send(who, 'GET', '/celebrations')).json() as Record<'upcoming' | 'past', { id: string; date: string }[]>;
+    return { date: one.date, nextDate: one.nextDate, listed: [...list.upcoming, ...list.past].find((c) => c.id === id)?.date };
+  };
+  it('a baby\'s first date is the birthdate: hidden, the others read its next return instead', async () => {
+    const r = await send('p_sam', 'POST', '/children', { name: 'Nora', birthday: '2026-01-15', guardian: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const nora = r.json().id as string;
+    const id = rows(nora)[0]!.id;
+    expect(rows(nora)[0]!.date).toBe('2026-01-15');
+    expect(await dates('p_robin', id)).toEqual({ date: '2026-01-15', nextDate: '2027-01-15', listed: '2026-01-15' });
+    expect((await send('p_sam', 'PATCH', `/people/${nora}/settings`, { showAge: false })).statusCode).toBe(200);
+    for (const who of ['p_robin', 'p_alex']) expect(await dates(who, id), who).toEqual({ date: '2027-01-15', nextDate: '2027-01-15', listed: '2027-01-15' });
+    expect(await dates('p_sam', id)).toMatchObject({ date: '2026-01-15' });
+  });
+
+  it('one made by hand on the birthdate keeps its year from the others once hidden, in the list too', async () => {
+    const made = await send('p_robin', 'POST', '/celebrations', { name: 'My birthday', date: '1985-03-12', poster: 'pine', recurrence: 'yearly', people: ['p_robin'] });
+    const id = made.json().id as string;
+    await set('p_robin', 'p_robin', '1985-03-12');
+    expect(rows('p_robin')[0]!.id).toBe(id);
+    expect(rows('p_robin')[0]!.date).toBe('1985-03-12');
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: false });
+    for (const who of ['p_sam', 'p_alex', 'p_mia']) {
+      expect(await dates(who, id), who).toEqual({ date: '2027-03-12', nextDate: '2027-03-12', listed: '2027-03-12' });
+      expect((await send(who, 'GET', '/celebrations')).body, who).not.toContain('1985');
+    }
+    expect(await dates('p_robin', id)).toMatchObject({ date: '1985-03-12' });
+  });
 });
 
 describe('one made by hand before', () => {

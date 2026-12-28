@@ -257,6 +257,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const p = b.birthdayOf ? people().get(b.birthdayOf) : undefined;
     return p && readsAge(p) ? turns(b, on) : null;
   };
+  /**
+   * Whether a celebration's own date may carry a birth year the viewer does not read: a birthday's first date is often
+   * the birthdate itself (one set within a year of it, a baby's), or a year someone typed by hand before it became theirs
+   * (review of 4.3). Such a celebration is dated by its next return instead, which says nothing of anyone's year. Two
+   * birthdays made one share a date, so each of them counts, and one whose person the viewer does not see hides it too.
+   */
+  const hidesYear = (c: Celebration) => birthdaysIn(db, c).some((b) => {
+    const p = people().get(b.birthdayOf!);
+    return !p || !readsAge(p);
+  });
   const birthdayFor = (p: Person) => {
     const b = birthdaysSet().get(p.id);
     return !b ? null : readsAge(p) ? b : withoutYear(b);
@@ -300,7 +310,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     canInvite: handsLinks(p) && !hasPasskey(db, p.id),
     canRemove: viewer.role === 'admin' && viewer.id !== p.id && (cfg.mode === 'standalone' || keptHere(p)),
     // Their language, zone and currency (slice 0.2): to themselves, whoever keeps them and the admins; absent for anyone else.
-    // Whether others read their age (slice 4.3) goes with them, so whoever may change it (they, their keepers) reads it.
+    // Whether others read their age (slice 4.3) goes with them: whoever may change it (they, their keepers) reads it,
+    // and the admins, as they read the rest.
     ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency, showAge: p.showAge === 1 } : {}),
     // When they last opened Keepsake (slice 1.12), never the day: to the admins only, for Family settings; absent for
     // anyone else.
@@ -528,9 +539,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
-      id: c.id, ...namingOf(c), date: c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
+      id: c.id, ...namingOf(c), date: hidesYear(c) ? on : c.date, nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
       poster: c.poster, recurrence: c.recurrence,
-      // the age only to whoever reads that person's year (`readsAge`, slice 4.3)
+      // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
+      // (`readsAge`, slice 4.3)
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: ageOn(b, on) })),
       sameDay: sameDay(db, viewer, c).filter(seenTogether).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId),
       people: (celebrationPeople().get(c.id) ?? []).filter((id) => seesPerson(id) || co.has(id)),

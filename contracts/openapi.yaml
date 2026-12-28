@@ -3654,7 +3654,7 @@ components:
             Keepsake gives it its name (a birthday nobody renamed): `name` is written in the caller's language and follows
             names and languages. A change that sends that name back, in any language, keeps it so; any other name is kept
             as typed.
-        date: { $ref: '#/components/schemas/Day' }
+        date: { $ref: '#/components/schemas/Day', description: 'Its first date (a yearly one comes back on its day from then on). A birthday whose person the caller may not read the birth year of (they hide their age, slice 4.3) is dated by its next return instead, as its first date may be the birthdate' }
         nextDate: { $ref: '#/components/schemas/Day', description: 'The next time it comes from the caller''s own today (their time zone, else the household''s; ADR 0017): on their own birthday, it is today for them' }
         houseDate: { $ref: '#/components/schemas/Day', description: 'The day it is celebrated the next time from the household''s today (ADR 0017), which every rule counts from (the day first offered for giving a gift for it, a day plan): nextDate, unless the caller''s own today is not the household''s and the two next times differ' }
         ownDate: { $ref: '#/components/schemas/Day', description: 'Its own day the next time it comes: nextDate, unless it is celebrated on another day this once' }

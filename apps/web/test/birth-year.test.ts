@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Slice 4.3: the year of a birthday is optional, and with one a switch says whether the family reads the age (on by
-// default). Its form sends the switch first, so a year meant to stay hidden is never shown, and the birthday then;
-// without a year there is no switch and only the day and month are sent.
+// default). Its form hides the age before it saves the birthday and shows it only after, so a year meant to stay hidden
+// is never shown, not even when a save fails; without a year there is no switch and only the day and month are sent.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -92,14 +92,31 @@ describe('whether the family reads the age', () => {
     const mia = person({ id: 'p_mia', name: 'Mia', role: 'kid', birthday: '2016-05-09', showAge: false });
     await act(async () => { root.render(form(sam, mia)); });
     expect(text()).toContain('Show Mia’s age');
-    expect(text()).toContain('Only Mia and their parents see the year.');
+    // whoever keeps the kid, parents or (with none set) the admins: no wording that says parents (review of 4.3)
+    expect(text()).toContain('Only Mia and the grown-ups who look after Mia’s list see the year.');
     await act(async () => { toggle()!.click(); });
     expect(text()).toContain('The family sees the age Mia turns.');
     await submit();
+    // shown only once the birthday is saved (review of 4.3)
     expect(writes()).toEqual([
-      ['PATCH', '/api/people/p_mia/settings', { showAge: true }],
       ['PUT', '/api/people/p_mia/birthday', { birthday: '2016-05-09' }],
+      ['PATCH', '/api/people/p_mia/settings', { showAge: true }],
     ]);
+  });
+
+  it('turned on, a birthday that fails to save leaves the year hidden: the switch is not sent', async () => {
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      sent.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(init.body) });
+      return init.method === 'PUT'
+        ? { status: 409, ok: false, type: 'basic', json: async () => ({ error: 'changed', code: 'version_conflict' }) }
+        : { status: 200, ok: true, type: 'basic', json: async () => ({}) };
+    });
+    const ada = person({ birthday: '1985-05-09', showAge: false });
+    await act(async () => { root.render(form(ada, ada)); });
+    await act(async () => { toggle()!.click(); });
+    await submit();
+    expect(writes()).toEqual([['PUT', '/api/people/p_ada/birthday', { birthday: '1985-05-09' }]]);
+    expect(document.querySelector('.ks-birthday-form [role="alert"]')).not.toBeNull();
   });
 
   it('the year emptied: no switch, nothing sent for it, the year dropped', async () => {

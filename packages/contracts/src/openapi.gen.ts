@@ -2743,6 +2743,7 @@ export interface components {
             name: string;
             /** @description Keepsake gives it its name (a birthday nobody renamed): `name` is written in the caller's language and follows names and languages. A change that sends that name back, in any language, keeps it so; any other name is kept as typed. */
             autoName: boolean;
+            /** @description Its first date (a yearly one comes back on its day from then on). A birthday whose person the caller may not read the birth year of (they hide their age, slice 4.3) is dated by its next return instead, as its first date may be the birthdate */
             date: components["schemas"]["Day"];
             /** @description The next time it comes from the caller's own today (their time zone, else the household's; ADR 0017): on their own birthday, it is today for them */
             nextDate: components["schemas"]["Day"];

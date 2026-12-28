@@ -52,6 +52,21 @@ describe('your own settings', () => {
     expect((await send('p_mia', 'PATCH', '/me/settings', { showAge: false })).json()).toMatchObject({ showAge: false });
   });
 
+  it('a kid\'s own change to whether others read their age is audited, for 4.6 to tell the parents (review of 4.3)', async () => {
+    const kept = () => db.select().from(t.audit).where(eq(t.audit.action, 'show_age_kid_changed')).all().map((a) => [a.actorId, a.subjectId]);
+    await send('p_mia', 'PATCH', '/me/settings', { showAge: false });
+    await send('p_mia', 'PATCH', '/me/settings', { showAge: false }); // no change, no row
+    await send('p_mia', 'PATCH', '/me/settings', { language: 'fr' }); // another setting, no row
+    await send('p_leo', 'PATCH', '/people/p_leo/settings', { showAge: false });
+    expect(kept()).toEqual([['p_mia', 'p_mia'], ['p_leo', 'p_leo']]);
+    await send('p_mia', 'PATCH', '/me/settings', { showAge: true });
+    expect(kept()).toHaveLength(3);
+    // a keeper's change, or a grown-up's own, is not a kid acting alone
+    await send('p_sam', 'PATCH', '/people/p_mia/settings', { showAge: false });
+    await send('p_robin', 'PATCH', '/me/settings', { showAge: false });
+    expect(kept()).toHaveLength(3);
+  });
+
   it('the zone keeps its current IANA name, not the one Intl would rename it to', async () => {
     expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'Asia/Ho_Chi_Minh' })).json().timeZone).toBe('Asia/Ho_Chi_Minh');
     expect((await send('p_robin', 'PATCH', '/me/settings', { timeZone: 'asia/saigon' })).json().timeZone).toBe('Asia/Ho_Chi_Minh');

@@ -8,7 +8,9 @@ import * as t from '../src/db/schema';
 import { answers, seeded } from './answers';
 
 // In `seeded`, Sam's and Mia's birthdays are one celebration; Sam is Mia's parent; nobody is set for Leo, so the admins
-// (Alex) keep him. Each hidden person gets a year of their own, so a year found in an answer is theirs.
+// (Alex) keep him. Each hidden person gets a year of their own, so a year found in an answer is theirs. Their
+// birthday's first date is moved to that year too, as when a birthday is set within a year of the birth (a baby's) or
+// a celebration made by hand on the birthdate becomes theirs (review of 4.3): its `date` must not carry it.
 const HIDDEN: Record<string, { year: number; keepers: string[] }> = {
   p_sam: { year: 1971, keepers: ['p_sam'] },
   p_mia: { year: 2016, keepers: ['p_mia', 'p_sam'] },
@@ -20,7 +22,8 @@ describe('a hidden age leaves through no answer', () => {
     const db = seeded();
     for (const [id, h] of Object.entries(HIDDEN)) {
       db.update(t.person).set({ showAge: 0 }).where(eq(t.person.id, id)).run();
-      db.update(t.celebration).set({ birthYear: h.year }).where(eq(t.celebration.birthdayOf, id)).run();
+      const b = db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, id)).get()!;
+      db.update(t.celebration).set({ birthYear: h.year, date: `${h.year}-${b.date.slice(5)}` }).where(eq(t.celebration.id, b.id)).run();
     }
     const all = await answers(db);
     const whole = new Map<string, number>();

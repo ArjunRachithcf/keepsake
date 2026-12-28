@@ -415,7 +415,8 @@ Amends §2 "Adults ... see everyone else's".
   the two (the kept one's birthday, parents, wishes and circles stay), no leaves them apart.
 - A birth year is optional for everyone; ages show by default, and anyone may hide theirs (a kid too, parents told).
   Hidden, others (the admins too) read the day and month and no age; the person and whoever keeps them read the whole
-  date (slice 4.3: the switch sits beside the birthday until "About you", 4.8; telling parents comes with 4.6).
+  date, and a birthday's first date carries no year to the others (slice 4.3: the switch sits beside the birthday until
+  "About you", 4.8; a kid's own change is kept now, and telling parents comes with 4.6).
 - "Add a child" stays open to every grown-up under "Manage", with the guardian wording (the 2026-12-25 line after §10); the
   child joins the adder's home circle. Whether to narrow it is decided once circles are in use.
 - "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account.
