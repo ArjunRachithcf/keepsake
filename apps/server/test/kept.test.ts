@@ -138,6 +138,22 @@ describe('someone without an account', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
     expect(person(nora.id)!.kept).toBe(0);
   });
+
+  it('a kept kid who enrols is never asked about as a new account, though an older kept name is like theirs', async () => {
+    db.insert(t.person).values({ id: 'p_anne', name: 'Anne', role: 'adult', kept: 1, createdAt: BEFORE }).run();
+    const kid = (await send('p_robin', 'POST', '/children', { name: 'Anne Dupont', birthday: '2018-06-04', guardian: true })).json();
+    expect((await send('p_robin', 'POST', `/people/${kid.id}/invites`)).statusCode).toBe(201);
+    const row = db.select().from(t.invite).where(eq(t.invite.personId, kid.id)).get()!;
+    const dir = mkdtempSync(join(tmpdir(), 'keepsake-kept-'));
+    try {
+      expect(enrol(db, { dataDir: dir, keysDir: dir }, { inviteId: row.id }, { id: 'cred-anne', publicKey: new Uint8Array([1]), counter: 0, transports: [], backedUp: false }, 'Tablet')).toBe(kid.id);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const r = await send(kid.id, 'GET', '/household');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().me.joining).toBeUndefined();
+    expect(person(kid.id)!.joinCandidateOf).toBeNull();
+    expect(db.select().from(t.pendingNotice).where(eq(t.pendingNotice.kind, 'same_person')).all()).toEqual([]);
+  });
 });
 
 describe('"the same person?"', () => {
@@ -330,6 +346,38 @@ describe('"the same person?"', () => {
       expect(db.select().from(t.notice).where(eq(t.notice.id, 'n_1')).get()!.subjectId).toBe('p_ada');
       // no column of either kind is left naming the account
       expect(JSON.stringify([db.select().from(t.drawVeil).all(), db.select().from(t.pendingNotice).all(), db.select().from(t.notice).all()])).not.toContain(id);
+    });
+
+    it('an account that hid its age keeps it hidden after the join, though the keepers entered a birth year', async () => {
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      expect((await newcomer('PATCH', '/me/settings', { showAge: false })).statusCode).toBe(200);
+      expect((await alex('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      expect(person('p_ada')!.showAge).toBe(0);
+      expect((await sam('GET', '/people/p_ada')).json().person.birthday).toBe('05-03');
+      const c = (await sam('GET', '/celebrations/c_ada')).json().celebration;
+      expect(c.birthdays.find((b: { personId: string }) => b.personId === 'p_ada').turns).toBeNull();
+    });
+
+    it('a kept person whose age was hidden stays so when the account never hid its own', async () => {
+      db.update(t.person).set({ showAge: 0 }).where(eq(t.person.id, 'p_ada')).run();
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      expect(person(id)!.showAge).toBe(1);
+      expect((await alex('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      expect(person('p_ada')!.showAge).toBe(0);
+    });
+
+    it('the account\'s notices, and those about it, take the kept person\'s ids: the same news told again is not listed twice', async () => {
+      const id = (await newcomer('GET', '/household')).json().me.id as string;
+      expect(tell(db, [id], 'new_admin', 'p_robin', '2026-11-20')).toEqual([id]);
+      expect(tell(db, ['p_sam'], 'new_admin', id, '2026-11-20')).toEqual(['p_sam']);
+      // a reminder is kept on the day it was told, its id holding the day its celebration comes
+      expect(tell(db, [id], 'remind', 'c_sam', '2027-01-10', { aboutId: 'p_sam', toldOn: '2027-01-03' })).toEqual([id]);
+      expect((await alex('POST', '/people/p_ada/join', { accountId: id })).statusCode).toBe(204);
+      expect(tell(db, ['p_ada'], 'new_admin', 'p_robin', '2026-11-20')).toEqual([]);
+      expect(tell(db, ['p_sam'], 'new_admin', 'p_ada', '2026-11-20')).toEqual([]);
+      expect(tell(db, ['p_ada'], 'remind', 'c_sam', '2027-01-10', { aboutId: 'p_sam', toldOn: '2027-01-04' })).toEqual([]);
+      expect(db.select().from(t.notice).where(eq(t.notice.personId, 'p_ada')).all().map((n) => n.kind).sort()).toEqual(['new_admin', 'remind']);
+      expect(db.select().from(t.notice).where(eq(t.notice.personId, 'p_sam')).all().map((n) => n.subjectId)).toEqual(['p_ada']);
     });
 
     it('a circle both were in keeps the steward\'s tick of either', async () => {

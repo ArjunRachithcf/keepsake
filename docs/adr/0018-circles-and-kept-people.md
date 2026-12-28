@@ -502,14 +502,18 @@ kid may do to their own list, and that a kid can record a gift of their own with
   be, decided from the wish and the caller alone; it makes no share link to their list, manages none and opens none as
   a guest (`sharesFor`, `managesLink`, `mayOpenAsGuest`). The mark
   only ever names someone still kept: a yes clears every mark naming the kept person (other accounts that matched meet
-  the birthday gate next), and so does the kept person enrolling with a sign-in link.
+  the birthday gate next), and so does the kept person enrolling with a sign-in link. That enrolment counts as their
+  first visit (`last_seen_at` set), so they are never asked about themselves: they were never a new account.
 - **Yes** (`POST /people/{id}/join { accountId }`): an admin, by hand too, with any account; one of the keepers only
   for the account asked about; nobody for their own account (409 `join_yourself`). `joinPeople` (household/kept.ts),
   one transaction: the kept row stays, with its birthday (the account's own goes, its wishes for it moving to the kept
   one's), parents while a kid, wishes (the account's join after them), profile and circles (the account's join them, but
   a second home); it takes the account's name, role, edge id, passkeys and sessions (a standalone newcomer stays signed
-  in, as the kept person), and its language, zone, currency and display name where it chose one; a circle both were in
-  keeps a steward's tick when either had it. A rule for every column that names a person (`JOIN_RULES`;
+  in, as the kept person), and its language, zone, currency and display name where it chose one; the age stays hidden
+  when either side hid it (`show_age` the lower of the two, review of 4.5: the kept row's birth year never shows an age
+  the account chose to hide); a circle both were in keeps a steward's tick when either had it. The account's notices
+  move with fresh ids (`noticeId` of the kept person), so the same news told again later is not listed twice. A rule
+  for every column that names a person (`JOIN_RULES`;
   `test/kept.test.ts` reads every foreign key to `person` from the database and fails on one it lacks), the text
   columns that name one by id without a key too (`audit`, `notice` and `pending_notice` subjects), and the JSON lists of
   ids in `JOIN_JSON`: a draw's veil (`draw_veil.people_json`), so the gifts its people made each other stay unnamed

@@ -13,10 +13,12 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { birthdayOf, dropBirthday, renameBirthday, setBirthday } from '../celebrations/birthdays';
+import { addDays } from '../celebrations/dates';
 import type { Db } from '../db/open';
 import { asDb } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
+import { noticeId, type Notice } from '../notices/notices';
 import { nameSkeleton } from '../guests/guests';
 import { homeOf, inCircle, seenBy, stewards } from './circles';
 import { addPerson, getPerson, keepersOf, keepsFor, mustGetPerson, setManagers, settleKidWishes, type Person } from './people';
@@ -180,6 +182,7 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   'question.asker_id': 'own',
   'idea.person_id': 'move',
   'idea.author_id': 'own',
+  // a notice's id names its person and subject: renameNotices gives them the kept person's first
   'notice.person_id': 'move',
   'notice.about_id': 'move',
   'push_subscription.person_id': 'move',
@@ -216,6 +219,37 @@ function carryJson(db: Db, table: string, column: string, keptId: string, accoun
     if (!ids.includes(accountId)) continue;
     const next = [...new Set(ids.map((x) => (x === accountId ? keptId : x)))].sort();
     db.run(sql`UPDATE ${tbl} SET ${col} = ${JSON.stringify(next)} WHERE rowid = ${r.id}`);
+  }
+}
+
+/**
+ * The day a notice's id was made with (notices.ts `noticeId`): its own day, or for a reminder, which is kept on the day
+ * it was told, the day its celebration came (at most 60 days later, a year at the very most); null when none fits.
+ */
+function idDay(n: Pick<Notice, 'id' | 'personId' | 'kind' | 'subjectId' | 'day'>): string | null {
+  const reach = n.kind === 'remind' ? 366 : 0;
+  for (let i = 0; i <= reach; i++) {
+    const day = addDays(n.day, i);
+    if (noticeId(n.personId, n.kind, n.subjectId, day) === n.id) return day;
+  }
+  return null;
+}
+
+/**
+ * The notices of the account and about it (`subject_id`) take the ids they would have had as the kept person's, before
+ * JOIN_RULES moves them: the same news told again later is then made once (`tell` finds it), not listed twice. One the
+ * kept person already has is the same news: the account's copy goes. One whose day cannot be found keeps its id.
+ */
+function renameNotices(db: Db, keptId: string, accountId: string): void {
+  const rows = db.select().from(t.notice).where(or(eq(t.notice.personId, accountId), eq(t.notice.subjectId, accountId))).all();
+  const as = (id: string) => (id === accountId ? keptId : id);
+  for (const n of rows) {
+    const day = idDay(n);
+    if (day === null) continue;
+    const id = noticeId(as(n.personId), n.kind, as(n.subjectId), day);
+    if (id === n.id) continue;
+    if (db.select({ id: t.notice.id }).from(t.notice).where(eq(t.notice.id, id)).get()) db.delete(t.notice).where(eq(t.notice.id, n.id)).run();
+    else db.update(t.notice).set({ id }).where(eq(t.notice.id, n.id)).run();
   }
 }
 
@@ -263,6 +297,9 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
       language: own(a.language, k.language), timeZone: own(a.timeZone, k.timeZone), currency: own(a.currency, k.currency),
       timeZoneAuto: a.timeZone !== null ? a.timeZoneAuto : k.timeZoneAuto, displayName: own(a.displayName, k.displayName),
       nightPush: a.nightPush, kidNotices: a.kidNotices, kept: 0, joinCandidateOf: null,
+      // the age stays hidden when either side hid it: the account's choice (slice 4.3) holds over the kept row's
+      // birth year, and a keeper's choice for the kept person is not undone by an account that never set one
+      showAge: Math.min(a.showAge, k.showAge),
     }).where(eq(t.person.id, k.id)).run();
     if (a.name !== k.name) renameBirthday(tx, k.id, k.name);
 
@@ -311,6 +348,7 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
     tx.update(t.wish).set({ state: a.role === 'kid' ? 'awaiting_parent' : 'listed', decidedAt: at, decidedBy: k.id, updatedAt: at })
       .where(and(eq(t.wish.personId, k.id), eq(t.wish.addedBy, a.id), eq(t.wish.state, 'suggested'))).run();
 
+    renameNotices(tx, k.id, a.id);
     for (const [key, how] of Object.entries(JOIN_RULES)) {
       if (how === 'own') continue;
       const [table, column] = key.split('.') as [string, string];
