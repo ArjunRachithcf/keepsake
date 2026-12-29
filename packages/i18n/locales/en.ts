@@ -179,7 +179,7 @@ const messages = {
   'person.addBirthday': 'Add {name}’s birthday',
   // the line above the list: to a giver, to a kid (who claims nothing), and on one's own page
   'person.privacy': 'Only givers see who’s getting what. {name} never does, and a wish given once is gone from every list.',
-  'person.privacy@kid': 'This is what {name} would like. Grown-ups mark what they’re getting, so ask one before you buy or make something.',
+  'person.privacy@kid': 'This is what {name} would like. Making or buying something? Note it below, so the grown-ups who look after you know. {name} never sees it.',
   'person.privacySelf': 'You never see who’s getting what, so every gift stays a surprise.',
   // a kid's parents, read-only on the kid's page and block (slice 1.8); {kid} is the kid's name, {names} the parents'
   // ("You and Robin" on the page, "you and Robin" on the block); {who} is parent or parents, or, with none chosen,
@@ -345,6 +345,10 @@ const messages = {
   'refusal.join_not_asked': 'Nobody asked about them any more: read the page again.',
   'refusal.kept_not_admin': 'Someone without an account cannot be an admin.',
   'refusal.kept_by_grown_up': 'Only a grown-up adds someone without an account.',
+  'refusal.kid_gifts_kids': 'Grown-ups say “I’ll get it” on a wish instead.',
+  'refusal.kid_gifts_for_others': 'A note is for someone else.',
+  'refusal.kid_gifts_full': 'You have 50 notes already: remove one first.',
+  'refusal.no_such_kid_gift': 'That note is gone. Read the page again.',
   'refusal.keeper_kept': 'Someone without an account cannot keep anyone’s list.',
   'refusal.join_not_kept': 'They have an account already: only someone without one is joined with an account.',
   'refusal.join_account': 'Choose someone who has an account, and not the person themselves.',
@@ -1487,6 +1491,23 @@ const messages = {
   'idea.remove': 'Remove<sr> {idea}</sr>',
   'idea.label': 'An idea for {name}',
   'idea.keep': 'Keep it',
+  // a kid's "I'm making or buying something" (making.tsx, slice 4.6c): the kid's own notes, read by the kid and the
+  // grown-ups who look after them, never by the person a note is for; "Remove" says the note ({text}) to a screen reader only
+  'making.titleFor': 'Making or buying for {name}',
+  'making.footFor': 'Only you and the grown-ups who look after you see this. {name} never does.',
+  'making.label': 'I’m making or buying something for {name}',
+  // the box's hint: short, so a phone shows it whole (its label, for a screen reader, is the whole sentence above)
+  'making.placeholder': 'What is it?',
+  'making.keep': 'Note it',
+  'making.noted': 'Noted. {name} won’t see it.',
+  'making.on': 'Noted {when}',
+  'making.remove': 'Remove<sr> {text}</sr>',
+  'making.titleSelf': 'What you’re making or buying',
+  'making.footSelf': 'What you noted as a kid. Nobody else sees these now, and the person each one is for never did.',
+  'making.footSelf@kid': 'Only you and the grown-ups who look after you see these, never the person each one is for.',
+  'making.subFor': 'For {name}, noted {when}',
+  'making.titleKid': 'What {name} is making or buying',
+  'making.footKid': '{name}’s own notes of gifts for others. Only {name} and the grown-ups who look after {name} see them, never the person each one is for. Nobody else giving sees them, so someone may be getting the same.',
 
   // a wish's picture (picture.tsx), in its row and in its form; the three sentences are why a picture was not taken
   'picture.label': 'Picture',

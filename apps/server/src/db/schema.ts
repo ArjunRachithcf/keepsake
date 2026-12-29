@@ -781,6 +781,22 @@ export const idea = sqliteTable('idea', {
   createdAt: text('created_at').notNull(),
 }, (t) => [index('idea_person').on(t.personId)]);
 
+/**
+ * "I'm making or buying something for {name}" (slice 4.6c, ADR 0018): a kid's own note of a gift, free text. Read by
+ * the kid and the kid's parents (the admins when none is set), never by the person it is for, whoever else keeps them.
+ * Not a claim: it is in no claim, count or feed, and the wish list never knows of it (kids/kid-gifts.ts).
+ */
+export const kidGift = sqliteTable('kid_gift', {
+  id: text('id').primaryKey(),
+  kidId: text('kid_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  forId: text('for_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  index('kid_gift_kid').on(t.kidId),
+  check('kid_gift_not_self', sql`${t.kidId} <> ${t.forId}`),
+]);
+
 // --- M5: notices, Web Push, reminders, thank-yous (ADR 0010) -----------------------------------------------------
 
 /**

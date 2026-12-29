@@ -182,6 +182,9 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   'question.asker_id': 'own',
   'idea.person_id': 'move',
   'idea.author_id': 'own',
+  // a kid's note of a gift (slice 4.6c) between the account and the kept person would be for themselves: it goes (`own`)
+  'kid_gift.kid_id': 'own',
+  'kid_gift.for_id': 'move',
   // a notice's id names its person and subject: renameNotices gives them the kept person's first
   'notice.person_id': 'move',
   'notice.about_id': 'move',
@@ -332,11 +335,14 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
     // a share link of the kept person's by the account would be their own: stopped; any other moves
     tx.update(t.guestLink).set({ revokedAt: now.toISOString() }).where(and(eq(t.guestLink.createdBy, a.id), eq(t.guestLink.personId, k.id), isNull(t.guestLink.revokedAt))).run();
     tx.update(t.guestLink).set({ createdBy: k.id }).where(eq(t.guestLink.createdBy, a.id)).run();
-    // what the account asked, thought or set a reminder about for the kept person: about themselves now, so it goes
+    // what the account asked, thought, noted (a kid's "I'm making something") or set a reminder about for the kept
+    // person, or the kept person noted for the account: about themselves now, so it goes
     tx.delete(t.question).where(and(eq(t.question.askerId, a.id), eq(t.question.personId, k.id))).run();
     tx.update(t.question).set({ askerId: k.id }).where(eq(t.question.askerId, a.id)).run();
     tx.delete(t.idea).where(and(eq(t.idea.authorId, a.id), eq(t.idea.personId, k.id))).run();
     tx.update(t.idea).set({ authorId: k.id }).where(eq(t.idea.authorId, a.id)).run();
+    tx.delete(t.kidGift).where(or(and(eq(t.kidGift.kidId, a.id), eq(t.kidGift.forId, k.id)), and(eq(t.kidGift.kidId, k.id), eq(t.kidGift.forId, a.id)))).run();
+    tx.update(t.kidGift).set({ kidId: k.id }).where(eq(t.kidGift.kidId, a.id)).run();
     tx.delete(t.reminder).where(and(eq(t.reminder.personId, a.id), eq(t.reminder.aboutId, k.id))).run();
     carry(tx, 'reminder', 'person_id', 'merge', k.id, a.id);
     // the questions still open about the kept person (other accounts that matched) go with its being kept: a mark only

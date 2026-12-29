@@ -62,7 +62,7 @@ export const KAI_BIRTHDAY = 'c_bk';
  * `seeded` (circle A, with money, draws, links, questions, ideas, pictures) plus circle B with something in each place
  * a person shows: wishes in every live state (one for the lantern festival, one with a picture, one claimed by Uma, a
  * kid's waiting for Quinn, a suggestion), Uma's birthday, a one-off of theirs, a guest link and its guest, a question,
- * an idea, a "Remind me" and a calendar link; and what both circles are in: the lantern festival (Robin and Quinn),
+ * an idea, a "Remind me", a calendar link and a kid's notes for Quinn (Kai's, and one of Mia's from before the circles); and what both circles are in: the lantern festival (Robin and Quinn),
  * the book swap and its draw (Sam, Robin, Uma), Uma's share of Sam's pan (a group gift) and Kai's birthday, which is
  * B's though Robin is one of its people. Then the circles: the one the migration made is emptied.
  *
@@ -115,6 +115,12 @@ export function twoCircles(only?: 'A'): Db {
   db.insert(t.question).values({ id: 'q_uma', personId: 'p_quinn', askerId: 'p_uma', text: 'Which drum skin?', askedAt: PAST, deliverAt: PAST, state: 'open' }).run();
   db.insert(t.idea).values({ id: 'i_uma', personId: 'p_quinn', authorId: 'p_uma', text: 'Drum sticks', createdAt: NOW }).run();
   db.insert(t.reminder).values({ personId: 'p_uma', aboutId: 'p_quinn', days: 30 }).run();
+  // A kid's notes (slice 4.6c): Kai's for Quinn, and Mia's for Quinn from before the circles (written while Mia still
+  // saw him), which Mia's own page and her parent Sam must not name now.
+  db.insert(t.kidGift).values([
+    { id: 'kg_kai', kidId: 'p_kai', forId: 'p_quinn', text: 'A painted stone', createdAt: NOW },
+    { id: 'kg_mia_quinn', kidId: 'p_mia', forId: 'p_quinn', text: 'A friendship bracelet', createdAt: NOW },
+  ]).run();
   db.insert(t.calendarFeed).values({ personId: 'p_uma', tokenHash: hashToken(UMA_CALENDAR), celebrations: 1, birthdays: 1, giftDays: 1, createdAt: NOW }).run();
   swap('p_uma');
   db.insert(t.share).values({ id: 's_uma', wishId: 'w_sam_pan', giverId: 'p_uma', amountMinor: 1500, createdAt: NOW, updatedAt: NOW }).run();
@@ -128,9 +134,12 @@ export function twoCircles(only?: 'A'): Db {
 }
 
 /** What a found id or name is of. */
-export type Kind = 'person' | 'wish' | 'celebration' | 'link' | 'question' | 'idea' | 'circle' | 'parcel note';
+export type Kind = 'person' | 'wish' | 'celebration' | 'link' | 'question' | 'idea' | 'kid gift' | 'circle' | 'parcel note';
 
-/** What only one side has: its people, every wish, celebration, link, question and idea of theirs alone, its circle. */
+/**
+ * What only one side has: its people, every wish, celebration, link, question and idea of theirs alone, every kid's
+ * note for one of them (whoever wrote it), its circle.
+ */
 function sideOf(db: Db, people: string[], circle: string) {
   const mine = new Set(people);
   const ids = new Set<string>(people);
@@ -152,6 +161,7 @@ function sideOf(db: Db, people: string[], circle: string) {
   for (const l of db.select().from(t.guestLink).all()) if (l.personId && mine.has(l.personId)) add('link', l.id, l.label, l.guestName);
   for (const q of db.select().from(t.question).all()) if (mine.has(q.personId)) add('question', q.id, q.text);
   for (const i of db.select().from(t.idea).all()) if (mine.has(i.personId)) add('idea', i.id, i.text);
+  for (const g of db.select().from(t.kidGift).all()) if (mine.has(g.forId)) add('kid gift', g.id, g.text);
   const c = db.select().from(t.circle).where(eq(t.circle.id, circle)).get()!;
   add('circle', null, c.name, c.place);
   return { ids, of };

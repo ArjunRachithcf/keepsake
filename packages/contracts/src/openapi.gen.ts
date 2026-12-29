@@ -1246,6 +1246,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/{personId}/kid-gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A kid notes something they make or buy for the person: read by the kid and the kid's parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I'll get it"), and so is a note for oneself; 50 a kid */
+        post: operations["addKidGift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kid-gifts/{kidGiftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kidGiftId: components["parameters"]["kidGiftId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** The kid who wrote it removes it; to anyone else it is a 404 like none */
+        delete: operations["removeKidGift"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/calendar": {
         parameters: {
             query?: never;
@@ -2585,6 +2623,20 @@ export interface components {
             /** @description The day it was written (household time): never the moment */
             on: components["schemas"]["Day"];
         };
+        KidGiftInput: {
+            text: string;
+        };
+        /** @description "I'm making or buying something for {name}" (slice 4.6c): a kid's own note, never a claim */
+        KidGift: {
+            id: components["schemas"]["Id"];
+            text: string;
+            /** @description Whom it is for: always someone the caller sees, never the caller */
+            for: components["schemas"]["PersonRef"];
+            /** @description The caller wrote it, and may remove it */
+            mine: boolean;
+            /** @description The day it was written (household time): never the moment */
+            on: components["schemas"]["Day"];
+        };
         GuestLink: {
             /** @description The language its page opens in (slice 2.5, ADR 0015; its maker's own when made without one; its guest may change it); null: the device's. Its address carries it after the token (/guest#<token>.<lang>) */
             language: components["schemas"]["Language"] | null;
@@ -3160,6 +3212,8 @@ export interface components {
             samePerson?: components["schemas"]["PersonRef"][];
             /** @description What was said no to on this kid's list (suggestions, and the kid's own wishes), the 100 most recently declined first, kept 30 days, to bring back: only for whoever could have said yes or no to each (a kid's parents; never the suggester), and only when there is one; absent otherwise, and always on one's own page (home has it) */
             saidNo?: components["schemas"]["DeclinedWish"][];
+            /** @description A kid's "I'm making or buying something" notes (slice 4.6c), newest first, each naming someone the caller sees: to a kid on someone else's page, their own for that person; on one's own page, what one noted for others; to whoever keeps a kid, on the kid's page, the kid's notes but those for the caller. Never to the person a note is for. Only when there is one; absent otherwise */
+            making?: components["schemas"]["KidGift"][];
         };
         /** @description A suggestion or a kid's wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no */
         DeclinedWish: {
@@ -3341,6 +3395,7 @@ export interface components {
         planId: components["schemas"]["Id"];
         questionId: components["schemas"]["Id"];
         ideaId: components["schemas"]["Id"];
+        kidGiftId: components["schemas"]["Id"];
         linkId: components["schemas"]["Id"];
         passkeyId: string;
         /** @description A celebration's id (its wishes and the any-time ones: the list for it), or `any` (any-time wishes only); absent: all */
@@ -5637,6 +5692,60 @@ export interface operations {
             header?: never;
             path: {
                 ideaId: components["parameters"]["ideaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addKidGift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KidGiftInput"];
+            };
+        };
+        responses: {
+            /** @description The note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KidGift"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    removeKidGift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kidGiftId: components["parameters"]["kidGiftId"];
             };
             cookie?: never;
         };

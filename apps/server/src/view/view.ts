@@ -48,6 +48,7 @@ import { Refused } from '../errors';
 import * as t from '../db/schema';
 import { answersFor, getQuestion, givesTo, isAsker, isDelivered, questionsFor, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
+import { getKidGift, kidGiftsOn } from '../kids/kid-gifts';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, shareEnds, sharesFor, takenBy, type GuestLink } from '../guests/guests';
 import { guestPlace } from '../draws/draws';
 import type { Plan } from '../import/import';
@@ -601,6 +602,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     .sort((a, b) => b.on.localeCompare(a.on) || a.i.id.localeCompare(b.i.id))
     .map(({ i, on }) => ({ id: i.id, text: i.text, by: unnamed(personId, i.authorId, i.createdAt) ? null : ref(i.authorId), mine: i.authorId === viewer.id && !sealedFor(personId), on }));
   /**
+   * A kid's "I'm making or buying something" notes on `p`'s page (slice 4.6c, kids/kid-gifts.ts `kidGiftsOn`): the kid's
+   * own, and on the kid's page to their parents; only those naming someone the viewer sees and is not sealed from, so a
+   * note never names a person to someone outside their circles. Only the day, newest first, as an idea.
+   */
+  const kidGiftsOf = (p: Person): api.KidGift[] => kidGiftsOn(db, viewer, p)
+    .filter((g) => seesPerson(g.forId) && !sealedFor(g.forId))
+    .map((g) => ({ g, on: dayOfInstant(cfg.timezone, g.createdAt) }))
+    .sort((a, b) => b.on.localeCompare(a.on) || a.g.id.localeCompare(b.g.id))
+    .map(({ g, on }) => ({ id: g.id, text: g.text, for: ref(g.forId)!, on, mine: g.kidId === viewer.id }));
+  /**
    * Until when a link made or kept now for choosing a gift works: the caller may share this person's wishes. Only the
    * celebrations the caller sees are named or listed (ADR 0018): one they do not see, such as a birthday of someone in
    * another circle that has this person among its people, is left out. `day` is the link's real end, whichever celebration
@@ -1007,6 +1018,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // "The same person?" (slice 4.5): the accounts asked about for this kept person, to whoever answers it; each named
       // as they signed up, to answer it, though the viewer may share no circle with them (ADR 0018).
       const samePerson = askedAbout(db, viewer, p).map((a): api.PersonRef => ({ id: a.id, name: nameOf(a) }));
+      const making = kidGiftsOf(p);
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
@@ -1022,6 +1034,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         ...(removed.length ? { removed } : {}),
         ...(samePerson.length ? { samePerson } : {}),
         ...(saidNo.length ? { saidNo } : {}),
+        // A kid's "I'm making or buying something" (slice 4.6c): present only when there is one the viewer reads, so
+        // every other answer reads as before it existed.
+        ...(making.length ? { making } : {}),
       });
     },
     celebrations: (): Viewed<api.Celebrations> => {
@@ -1105,6 +1120,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const i = getIdea(db, id);
       if (!i || !seesPerson(i.personId) || !seesIdeas(viewer, i.personId)) throw new Refused(404, 'no_such_idea');
       return answer(ideasOf(i.personId).find((x) => x.id === id)!);
+    },
+    /** A note the viewer just wrote, as their page lists it; one they do not read is a 404 like none. */
+    kidGift: (id: string): Viewed<api.KidGift> => {
+      const g = getKidGift(db, id);
+      const p = g ? people().get(g.forId) : undefined;
+      const shown = g && p ? kidGiftsOf(p).find((x) => x.id === id) : undefined;
+      if (!shown) throw new Refused(404, 'no_such_kid_gift');
+      return answer(shown);
     },
     links: (): Viewed<api.GuestLinks> => {
       // Never a token, never a link for the viewer themselves; revoked ones stay listed (dated).

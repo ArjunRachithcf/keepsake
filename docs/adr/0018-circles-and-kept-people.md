@@ -657,6 +657,40 @@ kid may do to their own list, and that a kid can record a gift of their own with
   so that a kid fixing a typo three times tells a parent once; a first birthday tells nobody; the age switch is told
   neutrally (above).
 
+## As built in 4.6c
+
+- **"I'm making or buying something for {name}"**: migration 0027 `kid_gift` (`id`, `kid_id`, `for_id`, `text`,
+  `created_at`; both people `ON DELETE CASCADE`, CHECKed apart), `kids/kid-gifts.ts`. `POST /people/{id}/kid-gifts
+  { text }` (200 characters) for a kid, for someone else they see and are not sealed from (data.ts `about`, as for an
+  idea); a grown-up is refused (403 `kid_gifts_kids`: they say "I'll get it"), and so is a note for oneself (403
+  `kid_gifts_for_others`); 50 a kid on their own page (409 `kid_gifts_full`), and 200 kept in all, hidden ones too, so
+  adding in a loop leaves no more rows. `DELETE
+  /kid-gifts/{id}` for the kid who wrote it only; anyone else gets the 404 of a note that does not exist. The id is
+  random and only the day is sent, as an idea's.
+- **Who reads it** is `PersonPage.making`, present only when there is one, so every other answer reads as before
+  (`kidGiftsOn`): a kid, on someone else's page, their own notes for that person; anyone, on their own page, what they
+  noted for others (a kid who grew up still reads and removes theirs, and writes no more); on a kid's page, whoever
+  keeps the kid (`managesKid`: their parents, the admins when none is set), the kid's notes but those for the reader
+  (`asThePerson`, so an account still asked about a kept person counts as them). Each only while it names someone the
+  reader sees and is not sealed from, so a note never names a person outside the reader's circles: one for someone the
+  kid no longer sees, or is sealed from, is kept but not shown, and counts only toward the 200 (review of 4.6c, 2): they
+  could not remove it, so it does not fill the 50 they read. Nobody else reads any.
+- **Never the person it is for**: they read only the notes they wrote, so their every answer, and every answer of
+  anyone who does not keep the kid (guests too), is byte for byte that of a twin household with no notes, a parent the
+  note is for included (`test/kid-gifts.test.ts`). **Not a claim**: no claim, share, count, feed, notice or thank-you
+  reads `kid_gift`, so a kid still sees no claims and makes none, and a giver is not told someone else is giving.
+- **"The same person?"** moves a note for the account to the kept person and a note by the account to them as its
+  kid; one between the two would be for oneself, so it goes (`JOIN_RULES`).
+- **Web**: on someone else's page a kid reads "Making or buying for {name}" with their notes and a box, "I'm making or
+  buying something for {name}", whose foot says only they and the grown-ups who look after them see it; the line
+  above the list for a kid (slice 1.8) now points at it instead of "ask a grown-up first". On one's own page, "What
+  you're making or buying", each with whom it is for, to remove; on a kid's page, to whoever keeps them, "What {kid}
+  is making or buying", read-only (`making.tsx`). EN and FR.
+- Choices made here, not in the plan: **no notice** to the parents when a kid notes something (the plan's row c names
+  none: they read it on the kid's page); and the kid's own page lists their notes too, so a kid has one place to see
+  and remove them all. A note written while a draw is secret may say whom the kid drew: that is the kid's own words to
+  their parents, which the form tells them; nothing Keepsake adds says it.
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

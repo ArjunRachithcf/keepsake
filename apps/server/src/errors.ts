@@ -212,6 +212,11 @@ export const REFUSALS = {
   ideas_full: 'at most 50 ideas for one person',
   no_such_idea: 'no such idea',
   idea_remove_not_yours: 'only whoever wrote it removes an idea',
+  // "I'm making or buying something" (slice 4.6c): a kid's own note, never a claim
+  kid_gifts_kids: 'kids note what they make or buy; grown-ups say "I\'ll get it"',
+  kid_gifts_for_others: 'a note is for someone else',
+  kid_gifts_full: 'at most 50 notes of what you make or buy',
+  no_such_kid_gift: 'no such note',
   // guest links (M4, ADR 0009)
   share_kid_parent: 'a kid\'s parent shares their wishes',
   share_other_grown_up: 'another grown-up shares someone\'s wishes, never they themselves',

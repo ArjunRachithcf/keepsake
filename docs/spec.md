@@ -460,6 +460,10 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.
+- Then (4.6c, 2026-12-29): a kid writes it on the person's page ("Making or buying for {name}"), sees all of theirs
+  on their own page and removes them there; whoever keeps the kid (the admins when no parent is set) reads them on the
+  kid's page, but one meant for themselves; nobody is told, and nothing of it reaches a claim, a count or the person
+  it is for. The line above a list for a kid now points at it.
 
 ## 17. Festivals (decided 2026-12-25; ADR 0019)
 
