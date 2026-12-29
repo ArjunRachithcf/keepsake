@@ -131,7 +131,7 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     // Gifts that reached their person: the person (and a kid's parents, a kept person's keepers) can say thank you. One
     // notice a celebration; someone kept is told nothing (notices.ts `tell`).
     // A posted gift marked arrived after its day is news on the day it arrived (slice 5.3), told as that day's.
-    for (const o of revealed(db, day).over) {
+    for (const o of revealed(db, day, cfg.timezone).over) {
       const came = o.arrivedAt ? today(cfg.timezone, new Date(o.arrivedAt)) : null;
       const on = came && came > o.on ? came : o.on;
       if (on > day || on < since) continue;
@@ -150,7 +150,7 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     for (const c of open) {
       const giver = byId.get(c.giverId!);
       const w = giver ? db.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get() : undefined;
-      const a = w ? askOf(w, c, cal, day) : null;
+      const a = w ? askOf(w, c, cal, day, cfg.timezone) : null;
       if (!giver || !w || !a || !canSee(db, giver, w) || !seenOf(giver.id).has(w.personId) || sealedOf(giver.id)(w.personId)) continue;
       add(tell(db, [giver.id], 'give_check', c.id, a.came, { toldOn: day }));
     }

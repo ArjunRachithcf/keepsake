@@ -114,7 +114,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
    * changing request (gifts/gifts.ts `revealed`): a person's reading requests then do the same work whatever is
    * hidden from them.
    */
-  const changed = <T>(v: T): T => { refreshRevealed(db, day()); return v; };
+  const changed = <T>(v: T): T => { refreshRevealed(db, day(), cfg.timezone); return v; };
   /** After a change to a draw or a link: a guest's claims they can no longer manage go (review M1), then `changed`. */
   const settled = <T>(v: T): T => { settleGuestClaims(db, keyring(cfg), day(), cfg.timezone); return changed(v); };
   const fresh = (r: Req, minutes?: number) => {
@@ -205,7 +205,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (!c || !seesCelebration(db, p, c)) throw new Refused(404, 'no_such_celebration');
     return p;
   };
-  pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
+  pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on, cfg.timezone));
   // "The same person?" (slice 4.5): the kept person's keepers and the admins, while the account still waits.
   pusher.resolve('same_person', (id) => samePersonAsked(db, id));
   // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
@@ -259,7 +259,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
      * Before every request: what the day brings (gifts whose chosen day has passed) is settled by whoever comes first,
      * so nobody's answer, and no change, still finds yesterday. Done once a day, whatever is due.
      */
-    newDay: () => { revealed(db, day()); },
+    newDay: () => { revealed(db, day(), cfg.timezone); },
     /** The view layer for the request's person. One-off celebrations whose day has passed let go of their wishes first (ADR 0007). */
     view: (r: Req) => {
       const viewer = me(r);
@@ -780,7 +780,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       say: (r: Req, wishId: string, text: string) => {
         const by = me(r);
         atomically(() => {
-          const id = writeThanks(db, by, wishId, text, day());
+          const id = writeThanks(db, by, wishId, text, day(), cfg.timezone);
           tellLater('thanked', id);
           // A kid's own thank-you tells their parents (slice 4.6b), the same whoever gave.
           if (by.role === 'kid') kidDidLater(kidActed(db, by, 'kid_thanked', id));

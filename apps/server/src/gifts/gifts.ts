@@ -28,7 +28,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { addDays, nextDay } from '../celebrations/dates';
+import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { canSee, seeWish, type Wish } from '../wishes/wishes';
 
@@ -106,10 +106,18 @@ const shownOn = (w: WishFor, g: Given, cal: Calendar, today: string): string => 
 
 /** A posted gift its person does not have yet, not marked arrived: it keeps its wish on its givers' lists (slice 5.3). */
 export const awaitsArrival = (c: Pick<Claim, 'how' | 'arrivedAt' | 'revealedOn'>): boolean => c.how === 'post' && c.arrivedAt === null && c.revealedOn === null;
-/** Every unit given, and every posted one arrived (a giver's view: gone everywhere). */
-export function fullyGiven(w: Pick<Wish, 'quantity'>, g: Gifts): boolean {
+/**
+ * A parcel a keeper of its person may say arrived (`markArrived`, `Gift.canSayArrived`): posted, bought or given, not
+ * arrived. One only claimed is not on its way yet: whatever came, it was not that one.
+ */
+export const parcelWaits = (c: Pick<Claim, 'how' | 'arrivedAt' | 'revealedOn' | 'state'>): boolean => awaitsArrival(c) && c.state !== 'claimed';
+/**
+ * Every unit given, and every posted one arrived (a giver's view: gone everywhere). `waits`: the claims whose arrival
+ * counts (a guest's page: only the guest's own, so that it tells nothing of how anyone else's gift goes).
+ */
+export function fullyGiven(w: Pick<Wish, 'quantity'>, g: Gifts, waits: (c: Claim) => boolean = awaitsArrival): boolean {
   if (g.group) return g.group.state === 'given';
-  return g.claims.filter((c) => c.state === 'given').reduce((n, c) => n + c.quantity, 0) >= w.quantity && !g.claims.some(awaitsArrival);
+  return g.claims.filter((c) => c.state === 'given').reduce((n, c) => n + c.quantity, 0) >= w.quantity && !g.claims.some(waits);
 }
 
 // --- After the day: given by itself, or asked (slice 5.3, ADR 0019) --------------------------------------------------
@@ -129,11 +137,17 @@ export function dueDay(w: WishFor, from: string, cal: Calendar): string | null {
   if (c) return c.recurrence === 'none' ? c.date : nextDay(c, from);
   return occasionOf(w, from, cal).date;
 }
-/** The day a claim was made, as a day (never after today: a claim's instant may read tomorrow in UTC). */
-const claimedOn = (c: Pick<Claim, 'createdAt'>, today: string) => { const d = c.createdAt.slice(0, 10); return d < today ? d : today; };
+/**
+ * The household day (`zone`: KEEPSAKE_TZ) of an instant: a claim's `created_at` is UTC, and in a zone ahead of UTC a
+ * claim made in the early hours would read the day before (asked at once about a celebration that just passed), behind
+ * it the day after (yesterday evening's claim missing today's celebration).
+ */
+const dayOf = (iso: string, zone: string) => dayIn(zone, new Date(iso));
+/** The day a claim was made, in the household's zone (never after today). */
+const claimedOn = (c: Pick<Claim, 'createdAt'>, today: string, zone: string) => { const d = dayOf(c.createdAt, zone); return d < today ? d : today; };
 /** Bought by its day, and brought (I bring it, someone brings it), with no day of its giver's: given on its day. */
-const givesItself = (c: Claim, day: string) => c.state === 'bought' && c.giveOn === null && BROUGHT.includes(c.how)
-  && (c.boughtOn ?? c.updatedAt.slice(0, 10)) <= day;
+const givesItself = (c: Claim, day: string, zone: string) => c.state === 'bought' && c.giveOn === null && BROUGHT.includes(c.how)
+  && (c.boughtOn ?? dayOf(c.updatedAt, zone)) <= day;
 
 /**
  * What a claim's giver is asked, if anything (`Gift.mine.ask`, and `give_check` at the batch): `still_giving` after
@@ -143,13 +157,17 @@ const givesItself = (c: Claim, day: string) => c.state === 'bought' && c.giveOn 
  * given; `came`: the day the ask came (a notice's day: one notice each time).
  */
 export interface Ask { kind: 'still_giving' | 'arrived'; on: string; came: string }
-export function askOf(w: WishFor, c: Claim, cal: Calendar, today: string): Ask | null {
+export function askOf(w: WishFor, c: Claim, cal: Calendar, today: string, zone: string): Ask | null {
   if (c.state !== 'given') {
     if (c.giveOn !== null) return null;
-    const day = dueDay(w, claimedOn(c, today), cal);
-    return day !== null && day < today && !givesItself(c, day) ? { kind: 'still_giving', on: day, came: addDays(day, 1) } : null;
+    const day = dueDay(w, claimedOn(c, today, zone), cal);
+    return day !== null && day < today && !givesItself(c, day, zone) ? { kind: 'still_giving', on: day, came: addDays(day, 1) } : null;
   }
-  if (!awaitsArrival(c) || c.givenOn === null || c.asks >= ARRIVAL_ASKS) return null;
+  return arrivalAsk(w, c, cal, today);
+}
+/** "Did it arrive?" alone (`askOf` for a given claim): it needs no zone, only days. */
+export function arrivalAsk(w: WishFor, c: Claim, cal: Calendar, today: string): Ask | null {
+  if (c.state !== 'given' || !awaitsArrival(c) || c.givenOn === null || c.asks >= ARRIVAL_ASKS) return null;
   const shown = revealDay(w, { ...c, givenOn: c.givenOn }, cal);
   const came = c.askedOn !== null ? addDays(c.askedOn, ASK_AGAIN_DAYS) : addDays(shown, 1);
   return shown < today && came <= today ? { kind: 'arrived', on: c.givenOn, came } : null;
@@ -197,9 +215,9 @@ export interface Revealed { day: string; over: Over[]; received: Set<string> }
  * anything of the day is read or changed (`revealed`, which every request goes through first: app.ts), so whoever comes
  * first, the giver included, finds it given.
  */
-function settleDue(db: Db, today: string): void {
+function settleDue(db: Db, today: string, zone: string): void {
   const due = db.select().from(t.claim).where(and(isNotNull(t.claim.giveOn), lt(t.claim.giveOn, today), ne(t.claim.state, 'given'))).all();
-  settleBrought(db, today);
+  settleBrought(db, today, zone);
   if (!due.length) return;
   const cal = calendarOf(db);
   db.transaction((tx) => {
@@ -218,7 +236,7 @@ function settleDue(db: Db, today: string): void {
  * the day after, as with a day its giver chose. One bought after its day, or not said to be brought, is asked about
  * (`askOf`) and never given by itself.
  */
-function settleBrought(db: Db, today: string): void {
+function settleBrought(db: Db, today: string, zone: string): void {
   const bought = db.select().from(t.claim).where(and(eq(t.claim.state, 'bought'), isNull(t.claim.giveOn),
     or(eq(t.claim.how, 'bring'), eq(t.claim.how, 'someone')))).all();
   if (!bought.length) return;
@@ -226,15 +244,15 @@ function settleBrought(db: Db, today: string): void {
   db.transaction((tx) => {
     for (const c of bought) {
       const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
-      const day = dueDay(w, claimedOn(c, today), cal);
-      if (day === null || day >= today || !givesItself(c, day)) continue;
+      const day = dueDay(w, claimedOn(c, today, zone), cal);
+      if (day === null || day >= today || !givesItself(c, day, zone)) continue;
       tx.update(t.claim).set({ state: 'given', givenOn: day, occasionOn: occasionOf(w, day, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
   });
 }
 
-function computeRevealed(db: Db, today: string): Revealed {
-  settleDue(db, today);
+function computeRevealed(db: Db, today: string, zone: string): Revealed {
+  settleDue(db, today, zone);
   const ids = new Set([
     ...db.select({ id: t.claim.wishId }).from(t.claim).where(isNotNull(t.claim.givenOn)).all().map((r) => r.id),
     ...db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(isNotNull(t.groupGift.givenOn)).all().map((r) => r.id),
@@ -272,14 +290,14 @@ function computeRevealed(db: Db, today: string): Revealed {
 
 const REVEALED = new WeakMap<Db, Revealed>();
 /** After any change to gifts, wishes, celebrations or people: rebuilt by whoever made the change (data.ts). */
-export function refreshRevealed(db: Db, today: string): void {
-  REVEALED.set(db, computeRevealed(db, today));
+export function refreshRevealed(db: Db, today: string, zone: string): void {
+  REVEALED.set(db, computeRevealed(db, today, zone));
 }
 /** What the household has received by `today` (rebuilt once a day besides the changes). */
-export function revealed(db: Db, today: string): Revealed {
+export function revealed(db: Db, today: string, zone: string): Revealed {
   const r = REVEALED.get(db);
   if (r && r.day === today) return r;
-  refreshRevealed(db, today);
+  refreshRevealed(db, today, zone);
   return REVEALED.get(db)!;
 }
 
@@ -288,13 +306,13 @@ export interface Thanks { wishId: string; celebrationId: string | null; on: stri
  * The thank-yous: the viewer's received gifts (and, for a kid's parent, the kid's: they help write them), naming only
  * the givers who chose it. The others stay hidden for good. Never before the occasion is over.
  */
-export function thanksFor(db: Db, viewer: Person, today: string): Thanks[] {
+export function thanksFor(db: Db, viewer: Person, today: string, zone: string): Thanks[] {
   const mine = (personId: string) => {
     if (personId === viewer.id) return true;
     const owner = getPerson(db, personId);
     return Boolean(owner && keepsFor(db, viewer, owner));
   };
-  return revealed(db, today).over.filter((o) => mine(o.personId)).slice(0, 100).map((o) => ({
+  return revealed(db, today, zone).over.filter((o) => mine(o.personId)).slice(0, 100).map((o) => ({
     wishId: o.wishId, celebrationId: o.celebrationId, on: o.on,
     from: o.givers.filter((x) => x.named && x.giverId).map((x) => x.giverId!),
   }));
@@ -302,8 +320,8 @@ export function thanksFor(db: Db, viewer: Person, today: string): Thanks[] {
 
 export interface Gave { wishId: string; celebrationId: string | null; on: string; named: boolean }
 /** A giver's own gifts that their person has: where they choose to put their name on each. */
-export function gaveBy(db: Db, giverId: string, today: string): Gave[] {
-  return revealed(db, today).over.flatMap((o) => {
+export function gaveBy(db: Db, giverId: string, today: string, zone: string): Gave[] {
+  return revealed(db, today, zone).over.flatMap((o) => {
     const me = o.givers.find((x) => x.giverId === giverId);
     return me ? [{ wishId: o.wishId, celebrationId: o.celebrationId, on: o.on, named: me.named }] : [];
   }).slice(0, 100);
@@ -451,7 +469,7 @@ export function setArrivedFor(db: Db, w: Wish, who: Giver, yes: boolean, today: 
     arrive(db, w, c, today);
   } else if (c.arrivedAt !== null) {
     db.update(t.claim).set({ arrivedAt: null, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
-  } else if (askOf(w, c, calendarOf(db), today)?.kind === 'arrived') {
+  } else if (arrivalAsk(w, c, calendarOf(db), today)) {
     db.update(t.claim).set({ askedOn: today, asks: c.asks + 1 }).where(eq(t.claim.id, c.id)).run();
   }
   return w;
@@ -464,14 +482,14 @@ function arrive(db: Db, w: Wish, c: Claim, today: string): void {
 
 /**
  * A keeper of a wish's person (a kid's parent, a kept person's keeper; slice 5.3) says that what was posted to them
- * arrived: every posted claim on the wish not marked arrived. Refused as any giving is first (the person, a kid), then
- * to anyone else (409 when nothing posted waits).
+ * arrived: every posted claim on the wish bought or given and not marked arrived (`parcelWaits`; one only claimed is not
+ * sent yet). Refused as any giving is first (the person, a kid), then to anyone else (409 when nothing posted waits).
  */
 export function markArrived(db: Db, me: Person, wishId: string, today: string): Wish {
   const w = giving(db, me, wishId, today);
   const owner = getPerson(db, w.personId);
   if (!owner || !keepsFor(db, me, owner)) throw new Refused(403, 'arrived_keepers');
-  const posted = db.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all().filter(awaitsArrival);
+  const posted = db.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all().filter(parcelWaits);
   if (!posted.length) throw new Refused(409, 'nothing_posted');
   db.transaction((tx) => { for (const c of posted) arrive(asDb(tx), w, c, today); });
   return w;

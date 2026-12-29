@@ -101,6 +101,30 @@ describe('after the day', () => {
     expect(calls.at(-1)).toEqual({ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { arrived: true } });
   });
 
+  it('a refused "It arrived" or "Not yet" shows its error, and no toast', async () => {
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      if ((init.method ?? 'GET') !== 'GET') calls.push({ method: init.method!, url, body: init.body ? JSON.parse(init.body) : undefined });
+      return { status: 409, ok: false, json: async () => ({ error: 'given_and_over', message: 'given_and_over' }) };
+    });
+    await show(wish([claim('given', { how: 'post' })], { state: 'given', how: 'post', ask: { kind: 'arrived', on: '2026-12-20' } }));
+    for (const name of [/^It arrived/, /^Not yet/]) {
+      await click(button(name));
+      expect(calls.at(-1)?.method, String(name)).toBe('PATCH');
+      expect(currentToast(), String(name)).toBeFalsy();
+    }
+    expect(document.querySelector('.row-error[role="alert"]')).not.toBeNull();
+  });
+
+  it('a keeper who posted the gift themselves gets one "It arrived", not two', async () => {
+    const arrivedButtons = () => [...document.querySelectorAll('button')].filter((b) => /^It arrived/.test(b.textContent ?? ''));
+    await show(wish([claim('given', { how: 'post' })], { state: 'given', how: 'post' }, { canSayArrived: true }));
+    expect(arrivedButtons()).toHaveLength(1);
+    await show(wish([claim('given', { how: 'post' })], { state: 'given', how: 'post', ask: { kind: 'arrived', on: '2026-12-20' } }, { canSayArrived: true }));
+    expect(arrivedButtons()).toHaveLength(1);
+    await click(arrivedButtons()[0]);
+    expect(calls.at(-1)).toEqual({ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { arrived: true } });
+  });
+
   it('a kid\'s parent says a parcel arrived; a guest never is offered it', async () => {
     await show(wish([claim('given', { how: 'post', mine: false, name: 'Ada' })], null, { canSayArrived: true }));
     await click(button(/^It arrived/));

@@ -48,7 +48,7 @@ async function fresh() {
 }
 afterAll(() => built?.app.close());
 /** A change made straight in the database (a test's time travel): what is received is rebuilt as after any change. */
-const direct = (f: () => void) => { f(); refreshRevealed(db, TODAY()); };
+const direct = (f: () => void) => { f(); refreshRevealed(db, TODAY(), standalone().timezone); };
 
 const as = (who: Who) => ({
   get: (url: string) => built!.app.inject({ url, headers: { cookie: cookies[who]! } }),

@@ -239,8 +239,9 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   it. Givers read it (`Claim.how`, `Gift.mine.how`); its person and kids never get a gift at all, as before; a guest reads
   only their own claim's. The claim sheet asks it ("How will it get there?"), and with "I post it" shows the home's
   parcel note with Copy, from `Household.parcels`, which reaches only grown-ups who may read it (4.2).
-- **The day a claim is for** (`dueDay`): its celebration's next day on or after the day it was claimed (a one-off: its
-  day); for an any-time wish, the occasion `occasionOf` gives for that day (its person's next celebration, or the
+- **The day a claim is for** (`dueDay`): its celebration's next day on or after the day it was claimed, read in the
+  household's zone (KEEPSAKE_TZ; `created_at` is UTC, and its date alone would be a day off in the hours either side of
+  midnight) (a one-off: its day); for an any-time wish, the occasion `occasionOf` gives for that day (its person's next celebration, or the
   one-off it was for, a little late). A claim made after its day is late, and is asked about at once.
 - **Given by itself**: a claim bought by its day (`bought_on`), brought (`bring`, `someone`) and with no day of its
   giver's is given on that day once it has passed (`settleBrought`, beside `settleDue`, run by the first request of the
@@ -253,14 +254,19 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
 - **"Did it arrive?"**: a posted gift reaches its person only once it is marked arrived: `isOver` needs `arrived_at` for
   a posted claim (until it is latched), so it is in no answer of its person's (thanks, unwrap, `say_thanks`) or a kid's,
   and its giver cannot put their name on it yet. It stays on its givers' lists meanwhile (`fullyGiven` counts it as not
-  given; `Gift.given` false; home's "You're giving" keeps it), not claimable. Its giver says `arrived: true` (one not
+  given; `Gift.given` false; home's "You're giving" keeps it), not claimable. A guest's page waits only for the guest's
+  own: anyone else's posted gift, given, is gone from it as a brought one is, so a guest learns nothing of how another
+  giver's gift goes. Its giver says `arrived: true` (one not
   marked given yet is given today) or `false` ("Not yet": counted only while asked, asked again 7 days later, at most 3
   times, then it rests; an arrival marked by mistake is taken back the same way while its person does not have it). A
   keeper of its person (a kid's parent, a kept person's keeper) says so with `PUT /wishes/{id}/arrived`
-  (`Gift.canSayArrived`), for every posted claim on the wish; anyone else gets 403 `arrived_keepers`, after the person's
+  (`Gift.canSayArrived`), for every posted claim on the wish that is bought or given (`parcelWaits`: one only claimed is
+  not on its way, and stays as it is); with two such parcels on a wish for two, one "It arrived" marks both, the cost
+  of not asking a parent which giver's it was; anyone else gets 403 `arrived_keepers`, after the person's
   and a kid's own refusals. A co-giver (5.4) will say so as its giver does.
-- **A late arrival is still news**: `Over.arrivedAt` lets the batch tell `say_thanks` on the day after it arrived when that
-  is after the gift's day, as that day's notice, though the gift shows as received on its own day.
+- **A late arrival is still news**: `Over.arrivedAt` makes the arrival day (when it is after the gift's day) the day of
+  its `say_thanks` notice, told by the next morning batch (the day after it arrived, for an arrival after the batch's
+  hour), though the gift shows as received on its own day.
 - "Bought ✓" with Undo on the web; `give_check` is a new notice kind (the web from 0.8 shows nothing for a kind it does
   not know). Tests: `test/bring-post.test.ts`, and the bring-or-post states of `test/gifts.test.ts`'s matrix, whose
   person's and kids' answers are byte for byte a twin household's without the gifts until the gift reaches them.

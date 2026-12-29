@@ -883,7 +883,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A keeper of the wish's person (a kid's parent, a kept person's keeper) says that what was posted to them arrived: every posted claim on it not marked arrived (one not given yet is given today). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits */
+        /** A keeper of the wish's person (a kid's parent, a kept person's keeper) says that what was posted to them arrived: every posted claim on it bought or given and not marked arrived (one only claimed is not on its way and stays as it is; one bought is given today). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits */
         put: operations["markArrived"];
         post?: never;
         delete?: never;
@@ -2387,9 +2387,9 @@ export interface components {
             claimed: number;
             /** @description How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees) */
             left: number;
-            /** @description All given, and every posted one marked arrived (slice 5.3): gone from every list for givers */
+            /** @description All given, and every posted one marked arrived (slice 5.3): gone from every list for givers. To a guest, only their own posted gift waits to arrive: anyone else's, given, counts as given */
             given: boolean;
-            /** @description The caller keeps the wish's person (a kid's parent, a kept person's keeper) and something posted to them waits to arrive: "It arrived" (PUT /wishes/{id}/arrived). Always false to a guest */
+            /** @description The caller keeps the wish's person (a kid's parent, a kept person's keeper) and something posted to them, bought or given, waits to arrive: "It arrived" (PUT /wishes/{id}/arrived). Always false to a guest */
             canSayArrived: boolean;
             claims: components["schemas"]["Claim"][];
             group: components["schemas"]["GroupGift"] | null;

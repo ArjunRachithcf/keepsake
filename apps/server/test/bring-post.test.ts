@@ -234,8 +234,15 @@ describe('did it arrive?', () => {
 
   it('a keeper of a kid says what was posted to the kid arrived; nobody else may', async () => {
     db.update(t.celebration).set({ date: '2019-12-20' }).where(eq(t.celebration.id, 'c_mia')).run();
+    db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_mia_bike')).run();
     await claim('p_robin', 'w_mia_bike', { how: 'post' });
-    // Sam is Mia's parent: offered "It arrived" before anything is given, as a parcel may come first
+    // Only claimed, it is not on its way: nothing for Sam to say arrived (review of 5.3: one parcel marked every claim)
+    expect((await wishOf('p_sam', 'p_mia', 'w_mia_bike'))!.gift!.canSayArrived).toBe(false);
+    expect((await send('p_sam', 'PUT', '/wishes/w_mia_bike/arrived')).json()).toEqual(refusal('nothing_posted'));
+    // Bought: Sam is Mia's parent, offered "It arrived" before it is marked given, as a parcel may come first
+    await ok(send('p_robin', 'PATCH', '/wishes/w_mia_bike/claim', { state: 'bought' }));
+    // Alex posts the second one, only claimed so far
+    await claim('p_alex', 'w_mia_bike', { how: 'post' });
     expect((await wishOf('p_sam', 'p_mia', 'w_mia_bike'))!.gift!.canSayArrived).toBe(true);
     for (const who of ['p_robin', 'p_alex']) expect((await wishOf(who, 'p_mia', 'w_mia_bike'))!.gift!.canSayArrived, who).toBe(false);
     expect((await send('p_robin', 'PUT', '/wishes/w_mia_bike/arrived')).json()).toEqual(refusal('arrived_keepers'));
@@ -244,9 +251,11 @@ describe('did it arrive?', () => {
     expect((await send('p_leo', 'PUT', '/wishes/w_mia_bike/arrived')).json()).toEqual(refusal('claims_grown_up'));
     vi.setSystemTime(at('2026-12-22'));
     const r = await ok(send('p_sam', 'PUT', '/wishes/w_mia_bike/arrived'));
-    // given today, arrived: Mia has it from the day after
-    expect(row('w_mia_bike')).toMatchObject({ state: 'given', givenOn: '2026-12-22' });
-    expect(row('w_mia_bike').arrivedAt).not.toBeNull();
+    // Robin's, bought: given today, arrived, so Mia has it from the day after; Alex's, only claimed, untouched
+    const of = (giver: string) => db.select().from(t.claim).where(eq(t.claim.giverId, giver)).all().find((c) => c.wishId === 'w_mia_bike')!;
+    expect(of('p_robin')).toMatchObject({ state: 'given', givenOn: '2026-12-22' });
+    expect(of('p_robin').arrivedAt).not.toBeNull();
+    expect(of('p_alex')).toMatchObject({ state: 'claimed', givenOn: null, arrivedAt: null });
     expect(r.json().gift.canSayArrived).toBe(false);
     expect((await send('p_sam', 'PUT', '/wishes/w_mia_bike/arrived')).json()).toEqual(refusal('nothing_posted'));
     expect(await thanked('p_mia')).toEqual([]);
@@ -265,8 +274,6 @@ describe('a guest', () => {
     expect(r.json().gift.mine).toMatchObject({ how: 'post', arrivedAt: null, ask: null });
     expect(r.json().gift.claims).toEqual([expect.objectContaining({ how: 'post', arrived: false, mine: true })]);
     expect(r.json().gift.canSayArrived).toBe(false);
-    // Robin's claim on another wish of Sam's reads no "how" to the guest
-    await claim('p_robin', 'w_sam_pan', { how: 'bring' }).catch(() => undefined);
     vi.setSystemTime(at('2026-12-26'));
     const page = await g('GET', '');
     expect(page.statusCode, page.body).toBe(200);
@@ -275,5 +282,59 @@ describe('a guest', () => {
     expect(await thanked('p_sam')).toEqual([]);
     expect((await g('PATCH', '/wishes/w_sam_book/claim', { arrived: true })).statusCode).toBe(200);
     expect(await thanked('p_sam')).toEqual(['w_sam_book']);
+  });
+
+  it('reads nothing of how anyone else\'s gift goes: no "how", and a posted gift given is gone as a brought one is', async () => {
+    const guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, '2026-12-10').device}`, 'x-keepsake-link': 'l_sam', origin: ORIGIN };
+    const page = async () => {
+      const r = await built.app.inject({ method: 'GET', url: '/api/guest', headers: guest });
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json().wishes as W[];
+    };
+    const teapot = (await ok(send('p_sam', 'POST', '/wishes', { personId: 'p_sam', name: 'A teapot', celebrationId: 'c_xmas' }))).json().id as string;
+    await claim('p_robin', teapot, { how: 'post' });
+    const seen = (await page()).find((w) => w.id === teapot);
+    expect(seen!.gift).toMatchObject({ canSayArrived: false, given: false });
+    expect(seen!.gift!.claims).toEqual([expect.objectContaining({ how: null, arrived: false, mine: false })]);
+    // Robin posts it: the household's givers keep it listed until it arrives, the guest's page drops it at once
+    await ok(send('p_robin', 'PATCH', `/wishes/${teapot}/claim`, { state: 'given' }));
+    expect((await wishOf('p_alex', 'p_sam', teapot))!.gift!.given).toBe(false);
+    expect((await page()).map((w) => w.id)).not.toContain(teapot);
+    // the same as one brought
+    await ok(send('p_robin', 'PATCH', `/wishes/${teapot}/claim`, { how: 'bring' }));
+    expect((await page()).map((w) => w.id)).not.toContain(teapot);
+  });
+});
+
+describe('the household\'s day', () => {
+  /** The app again, for a household in `zone`, the clock at `iso`. */
+  const inZone = async (zone: string, iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    await built.app.close();
+    built = await buildApp(standalone({ KEEPSAKE_TZ: zone }), db);
+  };
+
+  it('ahead of UTC: a claim made in the early hours after its day is for next year, not asked about at once', async () => {
+    // 07:00 in Tokyo on 25 December is 22:00 UTC on the 24th
+    await inZone('Asia/Tokyo', '2026-12-24T22:00:00.000Z');
+    await claim('p_robin', 'w_sam_book', { how: 'bring' });
+    expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toBeNull();
+    // the morning batch (09:00 Tokyo) tells nobody
+    vi.setSystemTime(new Date('2026-12-25T01:00:00.000Z'));
+    built.morning(new Date());
+    expect(await checks('p_robin')).toEqual([]);
+    expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toBeNull();
+  });
+
+  it('behind UTC: a claim bought and brought on the evening of its day is given on that day', async () => {
+    // 20:00 in New York on 24 December is 01:00 UTC on the 25th
+    await inZone('America/New_York', '2026-12-25T01:00:00.000Z');
+    await claim('p_robin', 'w_sam_book', { how: 'bring', state: 'bought' });
+    expect(row('w_sam_book').boughtOn).toBe('2026-12-24');
+    // 10:00 in New York on the 25th: the first request settles it
+    vi.setSystemTime(new Date('2026-12-25T15:00:00.000Z'));
+    expect((await send('p_leo', 'GET', '/auth/session')).statusCode).toBe(200);
+    expect(row('w_sam_book')).toMatchObject({ state: 'given', givenOn: '2026-12-24' });
+    expect(await thanked('p_sam')).toContain('w_sam_book');
   });
 });
