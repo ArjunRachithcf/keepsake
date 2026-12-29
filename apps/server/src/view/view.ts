@@ -461,8 +461,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       createdAt: w.createdAt, updatedAt: w.updatedAt,
       canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
       // "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): its suggester's own, absent for everyone else (the
-      // list's person, their keepers, other givers), so their answers are the same whether or not it is held.
-      ...(w.holdFor !== null && w.holdFor === viewer.id && w.personId !== viewer.id ? { holdForMe: true } : {}),
+      // list's person, their keepers, other givers), so their answers are the same whether or not it is held. Only
+      // while it still waits for a yes, and never to a kid, who makes no claims: a hold left anywhere else is no promise.
+      ...(w.holdFor !== null && w.holdFor === viewer.id && w.personId !== viewer.id && viewer.role !== 'kid'
+        && (w.state === 'suggested' || w.state === 'awaiting_parent') ? { holdForMe: true } : {}),
     };
     // The same fields in the same order, emptied: a kid's answer has the shape anyone's has.
     return kidsSuggestion(w) ? { ...whole, link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null, updatedAt: w.createdAt } : whole;

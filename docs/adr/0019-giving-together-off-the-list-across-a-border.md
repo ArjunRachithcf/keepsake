@@ -210,13 +210,16 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   word. With other fields in one `PATCH`, all or nothing. After a kid's yes the suggestion waits for a parent and is no
   longer its suggester's to change, so the hold stays as it was.
 - **The claim.** The transaction that lists it claims it for the holder (`claimHolds`, gifts.ts) and clears the hold:
-  a grown-up's yes, a parent's yes to a kid's waiting wish, and a kid growing up with one waiting
-  (`settleKidWishes`). One claim of one, as "I'll get it" makes, and only when the holder may claim it then, as
+  a grown-up's yes, a parent's yes to a kid's waiting wish, a kid growing up with one waiting
+  (`settleKidWishes`), and one the kid removed while it waited, put back listed once they have grown up
+  (`restoreWish`). One claim of one, as "I'll get it" makes, and only when the holder may claim it then, as
   "I'll get this" checks (sees it as listed, is not its person, is not a kid); otherwise it is listed unclaimed and the
   hold goes. No check on a draw's sealed accounts (`sealedMate`): that guard refuses a sealed account's own writes so
   their answers tell nothing, and this claim is no write of theirs at that moment, nor a refusal anyone reads.
 - **Never shown to the list's person.** The hold is in one answer only: `Wish.holdForMe: true`, to its suggester
-  (absent, never false, for everyone else). Once listed it is a claim like any other: absent from the person's and a
+  (absent, never false, for everyone else), and only while the wish waits for a yes (suggested, or waiting for a
+  parent) and the suggester is not a kid now: a hold left anywhere else would claim nothing, so it is not read as a
+  promise. Once listed it is a claim like any other: absent from the person's and a
   kid's answers (`seesGifts`), seen by givers and a kid's parents as every claim is. `test/hold-for.test.ts` compares
   every reading answer of everyone but the suggester, guests included, with a twin household whose suggestion is not
   held, while it waits, and the person's after the yes and the batch. The suggester's `suggestion_approved` carries

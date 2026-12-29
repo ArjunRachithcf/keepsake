@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import * as t from '../src/db/schema';
 import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
 import { sessionCookie } from './helpers';
+import { joinPeople } from '../src/household/kept';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const BATCH = new Date('2026-12-02T08:00:00.000Z');
@@ -212,4 +213,68 @@ describe('a held wish never shows in the answers of its person, their keepers or
     expect(claimsOn(a, 'w_kite')).toEqual([{ giverId: 'p_robin', quantity: 1, state: 'claimed' }]);
     expect(claimsOn(b, 'w_kite')).toEqual([]);
   }, 60_000);
+});
+
+describe('every way onto the list claims it, and a hold left elsewhere is never read (review of 5.1c)', () => {
+  it('a held suggestion Mia removed while it waited, put back after she grew up: listed and claimed for Robin, no hold left', async () => {
+    const h = await home();
+    const w = await suggest(h, 'robin', 'p_mia', true);
+    await approve(h, 'mia', w.id);
+    await ok(as(h, 'mia').send('DELETE', `/api/wishes/${w.id}`));
+    await ok(as(h, 'alex').send('PATCH', '/api/people/p_mia', { role: 'adult' }));
+    expect(holdOf(h, w.id)).toBe('p_robin');
+    await restore(h, 'mia', w.id);
+    expect(h.db.select({ state: t.wish.state, holdFor: t.wish.holdFor }).from(t.wish).where(eq(t.wish.id, w.id)).get()).toEqual({ state: 'listed', holdFor: null });
+    expect(claimsOn(h, w.id)).toEqual([{ giverId: 'p_robin', quantity: 1, state: 'claimed' }]);
+    const kite = wishesIn((await ok(as(h, 'robin').get('/api/people/p_mia'))).json()).find((x) => x.id === w.id) as W;
+    expect(kite.gift?.mine?.state).toBe('claimed');
+    expect(kite).not.toHaveProperty('holdForMe');
+  });
+
+  it('a hold left on a listed wish is not read as one, even by its holder', async () => {
+    const h = await home();
+    h.db.update(t.wish).set({ holdFor: 'p_robin' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    const bike = wishesIn((await ok(as(h, 'robin').get('/api/people/p_mia'))).json()).find((x) => x.id === 'w_mia_bike');
+    expect(bike).toBeDefined();
+    expect(bike).not.toHaveProperty('holdForMe');
+  });
+
+  it('a grown-up who is a kid now does not read their hold, which no yes would claim for them', async () => {
+    const h = await home();
+    const w = await suggest(h, 'robin', 'p_alex', true);
+    h.db.update(t.person).set({ role: 'kid' }).where(eq(t.person.id, 'p_robin')).run();
+    const xs = wishesIn((await ok(as(h, 'robin').get('/api/home'))).json()).concat(wishesIn((await ok(as(h, 'robin').get('/api/people/p_alex'))).json())).filter((x) => x.id === w.id);
+    expect(xs.length).toBeGreaterThan(0);
+    for (const x of xs) expect(x).not.toHaveProperty('holdForMe');
+    await approve(h, 'alex', w.id);
+    expect(claimsOn(h, w.id)).toEqual([]);
+    expect(holdOf(h, w.id)).toBeNull();
+  });
+
+  it('"the same person?": the account\'s holds move to the kept person, except on the kept person\'s own list; others\' stay', async () => {
+    const h = await home();
+    const at = '2026-11-01T10:00:00.000Z';
+    h.db.insert(t.person).values([
+      { id: 'p_kept', name: 'Ada', role: 'adult', kept: 1, createdAt: at },
+      { id: 'p_acct', name: 'Ada', role: 'adult', joinCandidateOf: 'p_kept', createdAt: at },
+    ]).run();
+    const wish = (id: string, personId: string, addedBy: string, state: 'suggested' | 'declined', position: number) =>
+      ({ id, personId, addedBy, holdFor: addedBy, name: 'A kite', state, position, createdAt: at, updatedAt: at, ...(state === 'declined' ? { declinedFrom: 'suggested' as const, decidedAt: at, decidedBy: personId } : {}) });
+    h.db.insert(t.wish).values([
+      wish('w_own_waiting', 'p_kept', 'p_acct', 'suggested', 1),
+      wish('w_own_declined', 'p_kept', 'p_acct', 'declined', 2),
+      wish('w_for_alex', 'p_alex', 'p_acct', 'suggested', 100),
+      wish('w_by_robin', 'p_kept', 'p_robin', 'suggested', 3),
+    ]).run();
+    joinPeople(h.db, 'p_kept', 'p_acct');
+    const rows = h.db.select({ id: t.wish.id, state: t.wish.state, holdFor: t.wish.holdFor }).from(t.wish)
+      .where(eq(t.wish.name, 'A kite')).all().sort((x, y) => x.id.localeCompare(y.id));
+    expect(rows).toEqual([
+      { id: 'w_by_robin', state: 'suggested', holdFor: 'p_robin' },
+      { id: 'w_for_alex', state: 'suggested', holdFor: 'p_kept' },
+      { id: 'w_own_declined', state: 'declined', holdFor: null },
+      { id: 'w_own_waiting', state: 'listed', holdFor: null },
+    ]);
+    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_own_waiting')).all()).toEqual([]);
+  });
 });

@@ -520,6 +520,9 @@ export function restoreWish(db: Db, me: Person, id: string): Wish {
     tx.update(t.wish).set({
       state, removedAt: null, removedBy: null, removedFrom: null, position: nextPosition(asDb(tx), w.personId), celebrationId, updatedAt: now,
     }).where(eq(t.wish.id, id)).run();
+    // A held suggestion a kid removed while it waited for a parent, put back listed once they have grown up: listing it
+    // claims it for its suggester, as the yes would have (slice 5.1c).
+    if (state === 'listed') claimHolds(asDb(tx), [id]);
     tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_put_back', subjectId: id }).run();
   });
   return getWish(db, id)!;
