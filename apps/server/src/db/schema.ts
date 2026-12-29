@@ -379,6 +379,14 @@ export const wish = sqliteTable('wish', {
    * tell. Never sent.
    */
   wasSuggestion: integer('was_suggestion').notNull().default(0),
+  /**
+   * "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): the grown-up who suggested it and will get it, set by
+   * them while it is a suggestion. The yes that lists it claims it for them in the same transaction (gifts.ts
+   * `claimHolds`) and clears it; so does a listing that cannot claim it for them. Kept while it waits after its kid's
+   * yes and while it is declined, so "Bring back" brings the whole suggestion back. Sent to its suggester only
+   * (`Wish.holdForMe`), never to the list's person or anyone else.
+   */
+  holdFor: text('hold_for').references(() => person.id, { onDelete: 'set null' }),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),

@@ -89,6 +89,7 @@ export const REFUSALS = {
   price_not_in_currency: 'priceCurrency: that currency cannot write this price as it is (a fraction it does not use, or too big)',
   list_full: 'a list holds at most 300 wishes',
   suggestions_full: 'at most 30 suggestions wait for one person',
+  hold_for_suggestion: 'holdForMe: only on a suggestion of your own, while it waits for a yes',
   order_not_yours: 'only the person (or a kid\'s manager) orders their wishes',
   wish_ids_each_once: 'wishIds: each of the person\'s wishes once',
   for_celebration_or_any: 'for: a celebration\'s id, or any',
@@ -269,7 +270,7 @@ export type Code = keyof typeof REFUSALS;
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor', 'priceCurrency',
-  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
+  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'holdForMe', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
   'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

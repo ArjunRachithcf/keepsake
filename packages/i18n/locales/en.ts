@@ -1629,6 +1629,8 @@ const messages = {
   'notice.suggestionApproved': '{wish} is on {name}’s list now: will you get it?',
   'notice.suggestionApproved@kid': '{wish} is on {name}’s list now',
   'notice.suggestionApprovedAny': 'A wish you suggested is on {name}’s list now',
+  // slice 5.1c: the reader gives it already (they said they would get it themselves if it was a yes, and the yes claimed it)
+  'notice.suggestionApprovedYours': '{wish} is on {name}’s list now, and you’re getting it',
   // slice 5.1b: to a kid, a grown-up ({by}, unnamed when the server names nobody) said yes or no to a wish ({wish}) of
   // theirs that waited for one; {word}: what was said with the no
   'notice.wishApproved': '{wish} is on your list now',
@@ -1815,6 +1817,8 @@ const messages = {
   'wish.suggestedFor': '{by} suggested it for {name}',
   'wish.suggestedForYou': '{by} suggested it for you',
   'wish.youSuggested': 'You suggested it for {name}',
+  // slice 5.1c: under the reader's own suggestion, when they said they would get it themselves
+  'wish.holdForMe': 'You’ll get it if it’s a yes',
   // the wish's name opens it to change it; a screen reader hears what the button does
   'wish.nameChange': '{wish}<sr>, change it</sr>',
   'wish.openAt': '<sr>Open {wish} at </sr>{host}',
@@ -1864,6 +1868,10 @@ const messages = {
   'wishForm.fewer': 'Fewer',
   'wishForm.more': 'More',
   'wishForm.starHint': 'Shown with a star',
+  // slice 5.1c: on a suggestion, "I'll get it myself if it's a yes": the yes that lists it claims it for the suggester;
+  // {name}, whose list it is, never learns of it
+  'wishForm.holdForMe': 'I’ll get it myself if it’s a yes',
+  'wishForm.holdForMeHint': '{name} never sees this. Once it joins their list, it’s yours to give.',
   'wishForm.addNote': 'Add a note',
   'wishForm.note': 'Note',
   'wishForm.noteSub': 'Size, colour, anything that helps',

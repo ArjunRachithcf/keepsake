@@ -19,6 +19,8 @@
 //   for everyone, its suggester included; whoever could have said yes or no to it sees it under "Said no" for 30 days
 //   (`declinedFor`) and may bring it back (`restoreWish`), which is also the Undo of the toast. Whoever suggested it, or
 //   the kid whose own wish it was, is told (slice 5.1b, notices/outcomes.ts), and so are they of a yes that lists it.
+// - A grown-up suggesting a wish may say they will get it themselves if it's a yes (`hold_for`, slice 5.1c): the yes
+//   that lists it claims it for them in the same transaction (gifts.ts `claimHolds`). Only they ever read the hold.
 import { and, asc, count, eq, gt, inArray, max, notExists } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
@@ -29,6 +31,7 @@ import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
 import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
+import { claimHolds } from '../gifts/gifts';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -246,7 +249,12 @@ function checkRoom(db: Db, personId: string): void {
 export const nextPosition = (db: Db, personId: string) =>
   (db.select({ p: max(t.wish.position) }).from(t.wish).where(and(eq(t.wish.personId, personId), inArray(t.wish.state, t.WISH_LIVE))).get()?.p ?? -1) + 1;
 
-export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wish {
+/**
+ * Adds a wish. `holdForMe` (slice 5.1c, ADR 0019): "I'll get it myself if it's a yes", only on a suggestion and only
+ * from a grown-up (kids make no claims, 403 `claims_grown_up`); on anything else 400 `hold_for_suggestion`, never
+ * dropped without a word.
+ */
+export function addWish(db: Db, me: Person, personId: string, i: WishInput, holdForMe = false): Wish {
   const owner = mustGetPerson(db, personId);
   // Suggesting goes through `sees` (ADR 0018): someone the caller does not see is someone not in the household.
   if (!sees(db, me, owner)) throw new Refused(404, 'no_such_person');
@@ -254,6 +262,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   const price = priced(db, i.priceMinor, i.priceCurrency);
   const state: WishState = owner.id === me.id ? (me.role === 'kid' ? 'awaiting_parent' : 'listed')
     : keepsFor(db, me, owner) ? 'listed' : 'suggested';
+  if (holdForMe) checkHold(me, state);
   if (state === 'suggested') {
     const waiting = db.select({ n: count() }).from(t.wish)
       .where(and(eq(t.wish.personId, owner.id), eq(t.wish.addedBy, me.id), eq(t.wish.state, 'suggested'))).get()?.n ?? 0;
@@ -264,9 +273,27 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   db.insert(t.wish).values({
     id, personId: owner.id, celebrationId: i.celebrationId, name: i.name.trim(), link: i.link, ...price,
     quantity: i.quantity, note: i.note?.trim() || null, mostWanted: i.mostWanted ? 1 : 0, position: nextPosition(db, owner.id),
-    state, addedBy: me.id, createdAt: now, updatedAt: now, wasSuggestion: state === 'suggested' ? 1 : 0,
+    state, addedBy: me.id, createdAt: now, updatedAt: now, wasSuggestion: state === 'suggested' ? 1 : 0, holdFor: holdForMe ? me.id : null,
   }).run();
   return getWish(db, id)!;
+}
+
+/** "I'll get it myself" is a grown-up's (a claim, gifts.ts), on a suggestion waiting for a yes. */
+function checkHold(me: Person, state: WishState): void {
+  if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
+  if (state !== 'suggested') throw new Refused(400, 'hold_for_suggestion');
+}
+
+/**
+ * "I'll get it myself if it's a yes", said or taken back by whoever suggested it while it is still a suggestion
+ * (slice 5.1c, ADR 0019): `canEdit` (403 `wish_change_not_yours` otherwise), then as `addWish` checks it. Once a kid
+ * has said yes to it, it waits for a parent and is no longer theirs to change (`canEdit`), so the hold stays as it was.
+ */
+export function setHold(db: Db, me: Person, id: string, on: boolean): void {
+  const w = seeWish(db, me, id);
+  if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
+  checkHold(me, w.state);
+  db.update(t.wish).set({ holdFor: on ? me.id : null }).where(eq(t.wish.id, id)).run();
 }
 
 /** The fields of a wish its editor changes: what `before_json` keeps for "Undo" (slice 4.6b). */
@@ -493,6 +520,9 @@ export function restoreWish(db: Db, me: Person, id: string): Wish {
     tx.update(t.wish).set({
       state, removedAt: null, removedBy: null, removedFrom: null, position: nextPosition(asDb(tx), w.personId), celebrationId, updatedAt: now,
     }).where(eq(t.wish.id, id)).run();
+    // A held suggestion a kid removed while it waited for a parent, put back listed once they have grown up: listing it
+    // claims it for its suggester, as the yes would have (slice 5.1c).
+    if (state === 'listed') claimHolds(asDb(tx), [id]);
     tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_put_back', subjectId: id }).run();
   });
   return getWish(db, id)!;
@@ -524,7 +554,9 @@ export function purgeRemoved(db: Db, now: Date): number {
  * Yes to a suggestion or a kid's waiting wish. When it lists the wish, `told` gets, inside the change's transaction,
  * whom to tell (slice 5.1b, ADR 0019): its suggester (`suggestion_approved`, at the morning batch) the first time a
  * suggestion is listed (`suggesterToTell`; never whoever says the yes, outcomes.ts), and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
- * suggestion lists nothing (it waits for a parent) and tells nobody.
+ * suggestion lists nothing (it waits for a parent) and tells nobody. A suggestion its suggester said they would get
+ * themselves is claimed for them in the same transaction (slice 5.1c, gifts.ts `claimHolds`); its person's answers
+ * read the same either way.
  */
 export function approveWish(db: Db, me: Person, id: string, told: (kind: 'suggestion_approved' | 'wish_approved') => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
@@ -539,6 +571,8 @@ export function approveWish(db: Db, me: Person, id: string, told: (kind: 'sugges
   db.transaction((tx) => {
     tx.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
     if (state !== 'listed') return;
+    // "I'll get it myself if it's a yes" (slice 5.1c): claimed for its suggester in this same transaction.
+    claimHolds(asDb(tx), [id]);
     if (suggesterToTell(w) !== null) told('suggestion_approved');
     if (w.state === 'awaiting_parent') told('wish_approved');
   });

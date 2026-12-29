@@ -103,8 +103,8 @@ export const PEOPLE = ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone']
 export const SINCE_0017: Record<string, string[]> = {
   // kid_removal (0018); suggestions (0024): who said yes or no, when, the word and the state it was declined from;
   // kid_acts (0026): what it read before a kid's change; was_suggestion (0028): where it came from (its own test in
-  // migrations.contract.test.ts)
-  wish: ['removed_at', 'removed_by', 'removed_from', 'decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json', 'was_suggestion'],
+  // migrations.contract.test.ts); hold_for (0029): who gets a suggestion if it is a yes, empty on every row it finds
+  wish: ['removed_at', 'removed_by', 'removed_from', 'decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json', 'was_suggestion', 'hold_for'],
   // kid_acts (0026): what a profile read before a kid's change, empty on every row it finds
   profile: ['before_json'],
   // opened_week (0019); kept_people (0025): nobody kept (everyone has an edge id), nobody asked about
