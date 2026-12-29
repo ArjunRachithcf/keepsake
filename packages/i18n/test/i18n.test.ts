@@ -452,4 +452,34 @@ describe('Hindi and Malayalam (slice 2.6c)', () => {
     expect(text(ml.messages['coming.in']!, { what: 'turns', age: 7, when: 'നാളെ', name: 'Ada' }, ml.locale)).toBe('നാളെ 7 വയസ്സ് തികയും');
     expect(text(hi.messages['coming.in']!, { what: 'turns', age: 1, when: 'कल', name: 'Ada' }, hi.locale)).toBe('कल 1 साल पूरा');
   });
+
+  // A Hindi verb and its "का/के" agree with a count where English's words don't change: "1 साल पूरा हो रहा है", not
+  // "1 साल पूरे हो रहे हैं". A kid turning 1 is a real birthday
+  it('Hindi agrees with a count of one where English shows a bare number', () => {
+    const hi$ = (key: keyof typeof hi.messages, args: Record<string, string | number>) => text(hi.messages[key]!, args, hi.locale);
+    expect(Object.entries(hi.messages).filter(([, m]) => /\{age\}/.test(m ?? '')).map(([k]) => k)).toEqual([]);
+    expect(hi$('birthday.nameTurns', { name: 'Ada', age: 1 })).toBe('Ada का 1 साल पूरा हो रहा है');
+    expect(hi$('birthday.nameTurns', { name: 'Ada', age: 7 })).toBe('Ada के 7 साल पूरे हो रहे हैं');
+    expect(hi$('birthday.youTurn', { age: 1 })).toBe('आपका 1 साल पूरा हो रहा है');
+    expect(hi$('birthday.youTurn@kid', { age: 1 })).toBe('तुम्हारा 1 साल पूरा हो रहा है');
+    expect(hi$('birthday.turns', { age: 1 })).toBe('1 साल पूरा हो रहा है');
+    expect(hi$('birthday.todayTurns', { age: 1 })).toBe('आज आपका 1 साल पूरा हो रहा है');
+    expect(hi$('birthday.todayTurns@kid', { age: 40 })).toBe('आज तुम्हारे 40 साल पूरे हो रहे हैं');
+    expect(hi$('birthday.thenName', { name: 'Ada', age: 1 })).toBe('Ada का 1');
+    expect(hi$('birthday.thenYou', { age: 1 })).toBe('आपका 1');
+    expect(hi$('birthday.thenYou@kid', { age: 9 })).toBe('तुम्हारे 9');
+    expect(hi$('days.turns', { weekday: 'सोमवार', age: 1 })).toBe('सोमवार, 1 साल पूरा');
+    expect(hi$('wishes.wrapped', { n: 1 })).toBe('1 अभी बंद है');
+    expect(hi$('wishes.wrapped', { n: 2 })).toBe('2 अभी बंद हैं');
+    expect(hi$('import.bought', { n: 1 })).toBe('1 पहले से ख़रीदी गई');
+    expect(hi$('import.bought', { n: 4 })).toBe('4 पहले से ख़रीदी गईं');
+    expect(hi$('wish.groupGivers', { n: 1 })).toBe('साझा उपहार · 1 व्यक्ति का योगदान');
+    expect(hi$('wish.groupGivers', { n: 3 })).toBe('साझा उपहार · 3 लोगों का योगदान');
+  });
+
+  // "ആരോ" alone is "someone": the arrow keys are "അമ്പടയാള കീകൾ", so a screen reader doesn't say "someone, use the keys"
+  it('Malayalam names the arrow keys on a wish\'s handle', () => {
+    expect(text(ml.messages['wish.grip']!, { wish: 'A red kite' }, ml.locale)).toContain('അമ്പടയാള കീകൾ');
+    expect(ml.messages['wish.grip']).not.toContain('ആരോ');
+  });
 });
