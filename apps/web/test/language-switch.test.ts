@@ -140,6 +140,9 @@ describe('the guest page (slice 2.5)', () => {
     answer = (method, _url, body) => ({ status: 200, body: method === 'PATCH' ? page(body as Partial<GuestPage>) : page() });
     await start();
     await choose(languageBox(), 'de');
+    // German's chunk is a whole catalogue now (slice 2.6b), and a busy runner can take longer than `choose`'s pause to
+    // load it: wait for the last step of the choice, the address keeping the language
+    await act(() => vi.waitFor(() => expect(location.hash).toBe('#.de'), { timeout: 5000 }));
     expect(language()).toBe('de');
     expect(deviceLanguage()).toBe('de');
     expect(localStorage.getItem('keepsake-language-unsaved')).toBeNull();

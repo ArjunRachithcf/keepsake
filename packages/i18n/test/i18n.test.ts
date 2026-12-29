@@ -1,6 +1,7 @@
 // The catalogues' ICU subset, the lookup (kid variant, English for what a language lacks), the pseudo-locale, which
 // language a page uses (ADR 0015), and the French typography and register every catalogue keeps (the parity with
 // English is checks.test.ts).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '@keepsake/contracts';
 import { en, languageOfTag, MessageError, parse, placeholders, pseudo, READY, LANGUAGE_NAMES, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
@@ -253,5 +254,143 @@ describe('every catalogue: its language, French typography and register (docs/i1
     expect(lower).toEqual([]);
     // the copy button after the tap: a capital to see, and a screen reader still hears what was copied
     expect(visible(fr.messages['calendar.copied']!)).toBe('Copié');
+  });
+});
+
+// slice 2.6b: German says "du" to everyone, kids and adults alike, keeps a name plain ("die Liste von {name}"), and
+// has every key English has, so a German page shows no English while the language is still beta in the picker
+describe('German (slice 2.6b, docs/i18n.md)', () => {
+  const visible = (m: string) => m.replace(/<sr>[\s\S]*?<\/sr>/g, '').replace(/<\/?[a-zA-Z]+>/g, '').trim();
+  const de$ = (k: string, params = {}) => text((de.messages as Record<string, string>)[k]!, params, de.locale);
+
+  it('has every key English has, kid variants included, and stays beta and out of READY until a native reader checks it', () => {
+    const english = Object.keys(en.messages), german = new Set(Object.keys(de.messages));
+    expect(english.filter((k) => !german.has(k))).toEqual([]);
+    expect(de.beta).toBe(true);
+    expect(READY).not.toContain('de');
+  });
+
+  // a capital "Sie" or "Ihr" is the formal "you" mid-sentence, and reads as it at a sentence's start too ("Sie führen
+  // die Liste": they, or you?), so German writes neither, nor "Ihnen" or a capital "Euch"
+  it('says "du", never the formal or ambiguous "Sie", "Ihnen", "Ihr" or "Euch"', () => {
+    const formal = /(^|[^\p{L}])(Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres|Euch|Euer|Eure|Euren|Eurem|Eurer)([^\p{L}]|$)/u;
+    expect(Object.entries(de.messages).filter(([, m]) => formal.test(m ?? '')).map(([k]) => k)).toEqual([]);
+    expect(de$('shell.account', { name: 'Ada' })).toBe('Ada, dein Konto');
+  });
+
+  // a name placeholder is not inflected: a genitive "-s" glued to it would read "Maxs"; nor "er oder sie" for a person
+  it('keeps a name plain, writes no gender for a person, and uses German quotation marks', () => {
+    const glued = Object.entries(de.messages).filter(([, m]) => /\}(s|['’]s?)(?![\p{L}])/u.test(m ?? '')).map(([k]) => k);
+    expect(glued).toEqual([]);
+    const both = Object.entries(de.messages).filter(([, m]) => /\b(er oder sie|sie oder er|ihm oder ihr|ihr oder ihm|ihn oder sie)\b/iu.test(m ?? '')).map(([k]) => k);
+    expect(both).toEqual([]);
+    for (const [k, m] of Object.entries(de.messages)) {
+      expect(m, k).not.toMatch(/[”«»]/);
+      expect((m!.match(/„/g) ?? []).length, k).toBe((m!.match(/“/g) ?? []).length);
+    }
+    expect(de$('removed.backToast', { wish: 'Drachen', name: 'Ada' })).toBe('Drachen steht wieder auf der Liste von Ada.');
+    expect(de$('wish.removeTitle', { wish: 'Drachen' })).toBe('„Drachen“ entfernen?');
+  });
+
+  it('starts with a capital where English does, in what a sighted reader sees', () => {
+    // English heads its list with "You" ("You, Ada and Tom received"); German says "Für dich, Ada und Tom angekommen"
+    const inside = new Set(['received.you']);
+    const lower = Object.entries(de.messages).filter(([k, m]) => {
+      if (inside.has(k)) return false;
+      const source = visible((en.messages as Record<string, string>)[k] ?? (en.messages as Record<string, string>)[k.replace(/@kid$/, '')]!);
+      return /\p{Lu}/u.test(source.charAt(0)) && /\p{Ll}/u.test(visible(m!).charAt(0));
+    }).map(([k]) => k);
+    expect(lower).toEqual([]);
+  });
+
+  it('counts, orders and agrees as German does', () => {
+    expect([0, 1, 2].map((n) => de$('person.count', { n }))).toEqual(['Noch\u00a0keine\u00a0Wünsche', '1\u00a0Wunsch', '2\u00a0Wünsche']);
+    // the countdown reads "Weihnachten ist in" / "9 Tagen"
+    expect(`${de$('next.isIn', { name: 'Weihnachten' })} ${de$('countdown.days', { n: 9 })}`).toBe('Weihnachten ist in 9 Tagen');
+    // German ordinals are "25.": one category, no English "th"
+    expect(de$('clock.alreadyThere', { day: 25, place: 'Reykjavík' })).toBe('In Reykjavík ist schon der 25.');
+    expect(de$('days.the', { n: 16 })).toBe('16.');
+    // the verb agrees with the reader at the end of a list of names ("Anne und du könnt"), and with one or several
+    expect(de$('days.saysCan', { form: 'withMe', names: 'Anne und du' })).toBe('Anne und du könnt');
+    expect([1, 3].map((n) => de$('days.can', { n }))).toEqual(['1 kann', '3 können']);
+    // "this" agrees with the device's own gender, not a person's
+    expect(['mac', 'iPhone', 'windows'].map((device) => de$('passkey.nameThis', { device }))).toEqual(['Dieser Mac', 'Dieses iPhone', 'Dieser Windows-PC']);
+    expect(de$('passkey.nameOf', { name: 'Léo', device: 'androidPhone' })).toBe('Android-Handy von Léo');
+  });
+
+  // English's "it" for a wish has no gender; a German "er" after a person ("Léo sagt Ja, bevor er auf die Liste
+  // kommt") reads as that person, so where a person stands nearer than the wish, German names the wish
+  it('names the wish where an "er" would read as a person', () => {
+    const named = ['suggest.about', 'suggest.aboutKid', 'suggest.aboutKidAnyone', 'toast.suggestedKidAnyone', 'suggested.foot', 'suggested.foot@kid', 'waiting.foot', 'wishForm.holdForMeHint'];
+    for (const k of named) {
+      const m = (de.messages as Record<string, string>)[k]!;
+      expect(m, k).toContain('der Wunsch');
+      expect(m, k).not.toMatch(/(^|[^\p{L}])er([^\p{L}]|$)/u);
+    }
+    expect(de$('suggest.about', { name: 'Léo' })).toBe('Ein Vorschlag: Léo sagt Ja oder Nein, bevor der Wunsch auf die Liste kommt.');
+    // "his photo" after a kid's name reads as the kid's: the wish's photo comes along without a pronoun
+    for (const k of ['photos.onYou', 'photos.onOthers'] as const) expect(de.messages[k], k).not.toMatch(/(^|[^\p{L}])sein(e|em|en|er|es)?([^\p{L}]|$)/u);
+    expect(de$('photos.onYou', { kid: 'Léo' })).toBe('Du sagst weiterhin zu jedem Wunsch von Léo Ja, samt Foto.');
+  });
+
+  // "16." carries its own full stop: a sentence that ended on it would show "am 16.."
+  it('never ends a sentence on a day that already ends in a full stop', () => {
+    // every message days.tsx fills with `the(…)`, directly or through `next`, found in the source so a new one is checked too
+    const source = readFileSync(new URL('../../../apps/web/src/days.tsx', import.meta.url), 'utf8');
+    const keys = [...new Set([...source.matchAll(/t\('([\w.@]+)',\s*\{[^}]*\bday:\s*(?:the\(|next\b)/g)].map((m) => m[1]!))].sort();
+    expect(keys).toEqual(['days.follow', 'days.nextYear', 'days.stays', 'days.theySee', 'days.youSee']);
+    for (const cat of [en, fr, de, hi, ml] as Catalogue[]) {
+      const tr = translator(cat, en, { kid: false });
+      const day = tr.text('days.the', { n: 16 });
+      for (const k of keys) for (const n of [1, 2]) {
+        const s = tr.text(k, { day, n, names: n === 1 ? 'Anne' : 'Anne und Léo' });
+        expect(s, `${cat.code} ${k}`).not.toMatch(/\.\s*\./);
+      }
+    }
+    expect(de$('days.stays', { day: '16.' })).toBe('Der Geburtstag bleibt am 16.; wähl den Tag und die Uhrzeit, an dem ihr euch trefft, oder frag die Familie.');
+    expect(de$('days.follow', { day: '16.' })).toBe('Der 16. gilt jetzt auch für Geschenke und Erinnerungen.');
+    expect(de$('days.nextYear', { day: '16.' })).toBe('Nächstes Jahr ist wieder der 16. dran.');
+  });
+
+  // `{names}` from listOf() is one person or several, with no count beside it: the verb must not depend on it, and a
+  // subject with "du" in it agrees with "du"
+  it('agrees with a list of names whether it is one person or several', () => {
+    for (const names of ['Ada', 'Ada und Tom']) {
+      expect(de$('lists.what', { names })).toBe(`Die Wünsche von ${names}`);
+      expect(de$('lists.seeWhat', { names })).toBe(`Die Wünsche von ${names} ansehen`);
+      expect(de$('parents.footNoneKeeper', { others: 'some', names, kid: 'Léo' }))
+        .toBe(`Bis Eltern gewählt sind, führst du mit ${names} die Liste von Léo und sagst Ja zu den Wünschen, die andere vorschlagen.`);
+    }
+  });
+
+  // the privacy promise reads one way only: "die Person" is the one who never sees your name, not what the family never sees
+  it('says plainly that the person a gift is for never sees the giver\'s name', () => {
+    expect(de.messages['guest.nameAbout']).toMatch(/^Die Familie sieht ihn bei dem, was du besorgen willst; die Person, für die es ist, sieht ihn nie\. /);
+  });
+
+  it('says "am" before a date, and quotes the button it tells you to press', () => {
+    expect(de$('links.made', { day: '7. Jan.' })).toBe('erstellt am 7. Jan.');
+    const button = `„${de.messages['household.resetYes']}“`;
+    for (const k of ['household.resetApproved', 'household.resetAsked'] as const) expect(de.messages[k], k).toContain(`auf ${button}`);
+    // the page's title says what its heading says ("Für dich angekommen")
+    expect(de.messages['wishes.received']).toBe('Angekommen');
+  });
+});
+
+// WCAG 2.5.3 Label in Name: a button whose accessible name is longer than what it shows starts with the words shown,
+// so "click Change" reaches it by voice and a screen reader hears the shown word first
+describe('a button\'s longer name starts with the words it shows', () => {
+  const pairs = [
+    ['parents.change', 'parents.changeLabel'], ['parents.choose', 'parents.chooseLabel'],
+    ['person.circlesChange', 'person.circlesChangeLabel'],
+    ['notice.undoChange', 'notice.undoChangeLabel'], ['notice.undoChange', 'notice.undoProfileLabel'],
+    ['notice.fine', 'notice.fineChangeLabel'], ['notice.fine', 'notice.fineProfileLabel'],
+  ] as const;
+  it.each([en, fr, de])('in $code', (cat) => {
+    const tr = translator(cat, en, { kid: false });
+    for (const [shown, name] of pairs) {
+      const label = tr.text(name, { kid: 'Ada', name: 'Ada', wish: 'A red kite' }), words = tr.text(shown);
+      expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+    }
   });
 });

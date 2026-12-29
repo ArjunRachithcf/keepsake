@@ -14,6 +14,7 @@ import { ConfirmHost, Sheet } from '../src/ui';
 import { WishForm } from '../src/wish-form';
 import { en, translator } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
+import { de } from '@keepsake/i18n/locales/de';
 import { Person } from '../src/pages/Person';
 import { currentToast, dismissToast } from '../src/toast';
 
@@ -141,8 +142,8 @@ describe('"Removed by {kid}"', () => {
 });
 
 describe('"Put it back" is named with the words it shows (WCAG 2.5.3 Label in Name)', () => {
-  it('in English and French', () => {
-    for (const cat of [en, fr]) {
+  it('in English, French and German', () => {
+    for (const cat of [en, fr, de]) {
       const tr = translator(cat, en, { kid: false });
       for (const key of ['removed.putBackLabel', 'removed.putBackLabelSelf'] as const) {
         const label = tr.text(key, { wish: 'A red kite', name: 'Ada' }), words = tr.text('removed.putBack');
