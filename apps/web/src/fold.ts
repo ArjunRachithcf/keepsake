@@ -144,5 +144,5 @@ export function fold(path: string, update: () => void): boolean {
 /** What a page that has just unfolded shows once it has loaded comes up line by line. */
 export function rise(root: ParentNode | null | undefined): void {
   if (performance.now() - openedAt > 1500) return;
-  root?.querySelectorAll('.ks-quick, .ks-chips, .row').forEach((e, i) => { if (i < 12) play(e, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], 300, { delay: 60 + i * 45 }); });
+  root?.querySelectorAll('.ks-chips, .row').forEach((e, i) => { if (i < 12) play(e, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], 300, { delay: 60 + i * 45 }); });
 }

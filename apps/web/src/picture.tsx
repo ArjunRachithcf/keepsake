@@ -48,6 +48,13 @@ export function WishPicture({ wish, guest }: { wish: { id: string; name: string;
   return <span className={`ks-pic${image || waiting ? '' : ' is-blank'}`} aria-hidden="true" ref={box}>{image ? <img src={image} alt="" /> : waiting ? null : [...wish.name.trim()][0]?.toUpperCase()}</span>;
 }
 
+/** A wish's picture large, in its read-only detail (slice 4.9); nothing where it has none or it did not come. */
+export function WishPictureLarge({ wish }: { wish: { id: string; name: string; picture: string | null } }) {
+  const { box, image } = useWishPicture(wish.id, wish.picture);
+  if (!wish.picture || image === null) return null;
+  return <span className={`ks-pic-big${image ? '' : ' is-waiting'}`} aria-hidden="true" ref={box}>{image && <img src={image} alt="" />}</span>;
+}
+
 /** Draws a picture anew: at most SIDE a side, on white, as a JPEG small enough to keep. */
 async function drawn(src: string): Promise<string> {
   const img = new Image();

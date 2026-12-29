@@ -273,7 +273,8 @@ describe('on Family settings', () => {
 });
 
 describe('What {name} sees', () => {
-  const group = () => document.querySelector('.ks-sees')?.closest('.ks-section') ?? [...document.querySelectorAll('.ks-section')].find((s) => s.querySelector('h2')?.textContent?.startsWith('What '));
+  // under "Manage {name}" on the person's page (slice 4.9), its heading one level below the part's
+  const group = () => document.querySelector('.ks-sees')?.closest('.ks-section') ?? [...document.querySelectorAll('.ks-section')].find((s) => s.querySelector('h2, h3')?.textContent?.startsWith('What '));
   const rowsOf = () => [...group()?.querySelectorAll('.row') ?? []].map((r) => plain(r.textContent));
 
   it('whom someone sees: those they share a circle with and the kids they keep; an admin, everyone', () => {
@@ -289,7 +290,8 @@ describe('What {name} sees', () => {
   it('on someone\'s page for an admin: whom they see, where they live, and their language, time zone and currency', async () => {
     routes['/people/p_mia'] = { person: mia, shareUntil: null, reminder: null, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false };
     await show(household(anne), h(Person, { id: 'p_mia' }));
-    expect(group()!.querySelector('h2')!.textContent).toBe('What Mia sees');
+    expect(group()!.querySelector('h3')!.textContent).toBe('What Mia sees');
+    expect(group()!.closest('.ks-manage')!.querySelector('h2')!.textContent).toBe('Manage Mia');
     expect(rowsOf()).toEqual(['Sees2 people: Anne and Léo', 'LanguageFrançais', 'Time zoneTokyo', 'Prices inJPY']);
     // the language's own name is marked as that language, so a screen reader says it as written
     expect([...group()!.querySelectorAll('[lang]')].map((x) => [x.getAttribute('lang'), x.textContent])).toEqual([['fr', 'Français']]);
@@ -323,7 +325,7 @@ describe('What {name} sees', () => {
     await setLocale('fr');
     routes['/people/p_mia'] = { person: mia, shareUntil: null, reminder: null, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: false };
     await show(household(anne), h(Person, { id: 'p_mia' }));
-    expect(group()!.querySelector('h2')!.textContent).toBe('Ce que voit Mia');
+    expect(group()!.querySelector('h3')!.textContent).toBe('Ce que voit Mia');
     expect(rowsOf()).toEqual(['Voit2 personnes : Anne et Léo', 'LangueFrançais', 'Fuseau horaireTokyo', 'DeviseJPY']);
   });
 });

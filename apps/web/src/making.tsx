@@ -4,7 +4,7 @@
 // - on someone else's page, a kid reads their own notes for that person and writes a new one (`MakingFor`);
 // - on their own page, anyone reads what they noted for others and removes it (`MakingGroup`, `self`);
 // - on a kid's page, whoever keeps the kid reads the kid's notes, but those for themselves (`MakingGroup`).
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type KidGift } from './api';
 import { ago } from './format';
 import { rich, t } from './i18n';
@@ -13,10 +13,22 @@ import { Group, useBusy } from './ui';
 
 const sr = (c: React.ReactNode[]) => <span key="sr" className="sr-only">{c}</span>;
 
-/** A kid on someone else's page: their own notes for them, and the box to write one. */
-export function MakingFor({ personId, name, notes, onChanged }: { personId: string; name: string; notes: KidGift[]; onChanged: () => Promise<unknown> | void }) {
+/**
+ * A kid on someone else's page: their own notes for them, and the box to write one. `start`: words for the box, which
+ * takes the focus (a wish's name, from "I'm making or buying this" in its detail, slice 4.9), a new one for each press;
+ * they go in only while the box is empty, so what the kid had typed there stays (4.9 review, finding 3).
+ */
+export function MakingFor({ personId, name, notes, onChanged, start }: { personId: string; name: string; notes: KidGift[]; onChanged: () => Promise<unknown> | void; start?: { text: string } }) {
   const id = useId();
   const [text, setText] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!start) return;
+    setText((was) => (was.trim() ? was : start.text));
+    // in the middle of the screen, never under the tab bar, which stays over the page's foot on a phone
+    box.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView?.({ block: 'center' });
+  }, [start]);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const run = async (f: () => Promise<unknown>) => {
@@ -35,7 +47,7 @@ export function MakingFor({ personId, name, notes, onChanged }: { personId: stri
       <li className="row">
         <form className="row-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <label className="sr-only" htmlFor={`${id}-m`}>{t('making.label', { name })}</label>
-          <input className="input" id={`${id}-m`} maxLength={200} placeholder={t('making.placeholder')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+          <input ref={box} className="input" id={`${id}-m`} maxLength={200} placeholder={t('making.placeholder')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
           <button type="submit" className="btn btn-sm" disabled={busy || !text.trim()}>{t('making.keep')}</button>
         </form>
       </li>

@@ -27,11 +27,14 @@ export function usePageTitle(title: string, heading: RefObject<HTMLHeadingElemen
   }, [title, heading]);
 }
 
-/** The way back (a round button on a phone, beside its words on anything wider), and a page's own actions. */
-export function TopLine({ back, end }: { back?: { to: string; label: string }; end?: ReactNode }) {
+/**
+ * The way back (a round button on a phone, beside its words on anything wider), and a page's own actions. `labelled`:
+ * its words on a phone too, where the page's own header also leads back (a person's page: "Family", slice 4.9).
+ */
+export function TopLine({ back, end, labelled }: { back?: { to: string; label: string }; end?: ReactNode; labelled?: boolean }) {
   return (
     <div className="ks-top">
-      {back && <Link to={back.to} className="ks-back"><Icon name="chevronLeft" /><span>{back.label}</span></Link>}
+      {back && <Link to={back.to} className={`ks-back${labelled ? ' is-labelled' : ''}`}><Icon name="chevronLeft" /><span>{back.label}</span></Link>}
       {end && <div className="ks-top-end ks-narrow">{end}</div>}
     </div>
   );
@@ -76,15 +79,78 @@ export function PageHead({ title, sub, eyebrow, actions, ident, wideSub }: {
   );
 }
 
+/** The level of a group's heading: 2 on a page, 3 inside a `Part` ("More for givers", "Manage Léo"; slice 4.9). */
+const Depth = createContext<2 | 3>(2);
+
+/** The tag of a group's heading where it is drawn: h2 on a page, h3 inside a `Part`. For a group that draws its own head. */
+export const useGroupHeading = (): 'h2' | 'h3' => (useContext(Depth) === 3 ? 'h3' : 'h2');
+
 export function Group({ title, head, children, footer, label, lead }: {
   title?: string; head?: ReactNode; children: ReactNode; footer?: ReactNode; label?: string; lead?: 'sm' | 'md';
 }) {
   const id = useId();
+  const H = useGroupHeading();
   return (
     <section className="ks-section" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : label}>
-      {title && <div className="group-head"><h2 id={id}>{title}</h2>{head}</div>}
+      {title && <div className="group-head"><H id={id}>{title}</H>{head}</div>}
       <ul className={`group glass${lead ? ` lead-${lead}` : ''}`}>{children}</ul>
       {footer && <p className="group-foot">{footer}</p>}
+    </section>
+  );
+}
+
+const PHONE = '(max-width: 640px)';
+/** Whether the screen is a phone's (the 640 px of the page's own rules), following a turn or a resize. */
+export function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => typeof matchMedia === 'function' && matchMedia(PHONE).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(PHONE);
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
+
+/** A `Part` to open on the page a notice leads to, set as the notice is followed (`openOnArrival`). */
+let arriving: string | null = null;
+/** "More for givers" on someone's page: what an answer to the reader's question or a guest's ask for a link leads to. */
+export const morePart = (personId: string) => `more:${personId}`;
+/** The next page drawn opens this part (`useArrivedOpen`): a notice leading to what is in it (4.9 review, finding 2). */
+export const openOnArrival = (key: string) => { arriving = key; };
+/** Whether the page was reached to open this part; read once, as the page comes, and then forgotten. */
+export function useArrivedOpen(key: string): boolean {
+  const [yes] = useState(() => arriving === key);
+  useEffect(() => { if (arriving === key) arriving = null; }, [key]);
+  return yes;
+}
+
+/**
+ * Groups under a heading of their own, whose own headings are one level below it (slice 4.9: "More for givers",
+ * "Manage Léo" on a person's page). `fold`: on a phone the heading is a button that opens it, shut at first; wider, it
+ * is open and its heading is only a heading. Shut, what is in it stays drawn (hidden), so nothing in it loses what was
+ * typed or asks the server again on opening. `opens`: something in it waits for the reader (a notice led here, a guest
+ * asked for a new link), so it opens, then or once that is known; the reader may shut it again.
+ */
+export function Part({ title, fold, opens, children, className }: { title: string; fold?: boolean; opens?: boolean; children: ReactNode; className?: string }) {
+  const id = useId();
+  const phone = usePhone();
+  const [open, setOpen] = useState(Boolean(opens));
+  useEffect(() => { if (opens) setOpen(true); }, [opens]);
+  const folds = Boolean(fold && phone);
+  const shut = folds && !open;
+  return (
+    <section className={`ks-part${className ? ` ${className}` : ''}${shut ? ' is-shut' : ''}`} aria-labelledby={`${id}-h`}>
+      <h2 className="ks-part-head" id={`${id}-h`}>
+        {folds ? (
+          <button type="button" className="ks-part-fold" aria-expanded={!shut} aria-controls={`${id}-b`} onClick={() => setOpen(!open)}>
+            <span>{title}</span><Icon name="chevronDown" />
+          </button>
+        ) : title}
+      </h2>
+      <div className="ks-part-body" id={`${id}-b`} hidden={shut}><Depth.Provider value={3}>{children}</Depth.Provider></div>
     </section>
   );
 }
@@ -168,8 +234,10 @@ export function useSheetBack(back: (() => void) | null) {
   useLayoutEffect(() => { if (!ref) return; ref.current = back; return () => { ref.current = null; }; });
 }
 
-export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false, focusField = true, describedBy }: {
+export function Sheet({ title, sub, open, onClose, children, footer, icon, closable = true, wide, full = false, plain = false, focusField = true, describedBy, onGone }: {
   title: string; sub?: ReactNode; open: boolean; onClose: () => void; children?: ReactNode; footer?: ReactNode;
+  /** Told once it has gone and given the focus back: what moves the focus elsewhere next does it then (slice 4.9). */
+  onGone?: () => void;
   /**
    * The id of a sentence in the body that describes the sheet (in place of `sub`): read with its title as it opens,
    * which a live region already filled in when it appears often is not.
@@ -197,6 +265,8 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
   const k = kept.current;
   const close = useRef(onClose);
   close.current = onClose;
+  const gone = useRef(onGone);
+  gone.current = onGone;
   const back = useRef<(() => void) | null>(null);
 
   if (open && !mounted) setMounted(true);
@@ -221,6 +291,7 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
       const back = opener.current as HTMLElement | null;
       opener.current = null;
       if (back && back.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+      gone.current?.();
     };
     if (still()) { done(); return; }
     const t = setTimeout(done, LEAVE_MS);
@@ -273,7 +344,8 @@ export function Sheet({ title, sub, open, onClose, children, footer, icon, closa
           </div>
           {closable && !k.full && <button type="button" className="sheet-close" aria-label={t('sheet.close')} onClick={() => close.current()}><Icon name="x" /></button>}
         </div>
-        {body && <div className="sheet-body"><SheetBack.Provider value={back}>{k.children}</SheetBack.Provider></div>}
+        {/* a sheet opened from inside a part starts its own headings again */}
+        {body && <div className="sheet-body"><Depth.Provider value={2}><SheetBack.Provider value={back}>{k.children}</SheetBack.Provider></Depth.Provider></div>}
         {k.footer && <div className="sheet-foot">{k.footer}</div>}
       </section>
     </dialog>,

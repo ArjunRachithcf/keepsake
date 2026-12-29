@@ -370,7 +370,7 @@ export function PersonCircles({ person }: { person: Person }) {
 
 /**
  * Where parcels for someone go (slice 4.2, ADR 0018; Q10), on their page for a grown-up the server sends the note to:
- * the home's note, its place, and Copy. Until slice 4.9 gathers "More for givers", it sits with what else a giver does.
+ * the home's note, its place, and Copy; last under "More for givers" (slice 4.9).
  * No customs line.
  */
 export function ParcelGroup({ person }: { person: Pick<Person, 'id' | 'name'> }) {

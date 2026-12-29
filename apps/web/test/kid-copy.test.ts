@@ -249,7 +249,9 @@ describe('a question to a kid reaches the kid\'s parents', () => {
     const page = (kid: typeof ada) => ({ person: kid, profile: { sizes: [], likes: [], pleaseNo: [] }, celebrations: [], wishes: [], keeps: true, reminder: null, shareUntil: null, questions: [q({ state: 'open' })], ideas: [] });
     answers['/people/p_ada'] = page(ada);
     let text = await render(anne, h(Person, { id: 'p_ada' }));
-    expect(document.querySelector('.group-foot')?.textContent ?? text).toContain('Asked anonymously: nobody learns who asked, you included. You or Robin answer for Ada, and everyone giving to Ada sees the answers.');
+    // the questions' own foot, under "More for givers" (slice 4.9), not the first foot on the page
+    const foot = () => [...document.querySelectorAll('.ks-section')].find((g) => g.querySelector('h2, h3')?.textContent === 'Questions and answers')?.querySelector('.group-foot')?.textContent;
+    expect(foot() ?? text).toContain('Asked anonymously: nobody learns who asked, you included. You or Robin answer for Ada, and everyone giving to Ada sees the answers.');
     expect(text).not.toMatch(/Ada’s parents? answers?/);
     const solo = { ...ada, managers: ['p_anne'] };
     answers['/people/p_ada'] = page(solo);
