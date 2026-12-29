@@ -663,7 +663,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   `created_at`; both people `ON DELETE CASCADE`, CHECKed apart), `kids/kid-gifts.ts`. `POST /people/{id}/kid-gifts
   { text }` (200 characters) for a kid, for someone else they see and are not sealed from (data.ts `about`, as for an
   idea); a grown-up is refused (403 `kid_gifts_kids`: they say "I'll get it"), and so is a note for oneself (403
-  `kid_gifts_for_others`); 50 a kid (409 `kid_gifts_full`), so adding in a loop leaves no more rows. `DELETE
+  `kid_gifts_for_others`); 50 a kid on their own page (409 `kid_gifts_full`), and 200 kept in all, hidden ones too, so
+  adding in a loop leaves no more rows. `DELETE
   /kid-gifts/{id}` for the kid who wrote it only; anyone else gets the 404 of a note that does not exist. The id is
   random and only the day is sent, as an idea's.
 - **Who reads it** is `PersonPage.making`, present only when there is one, so every other answer reads as before
@@ -672,7 +673,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   keeps the kid (`managesKid`: their parents, the admins when none is set), the kid's notes but those for the reader
   (`asThePerson`, so an account still asked about a kept person counts as them). Each only while it names someone the
   reader sees and is not sealed from, so a note never names a person outside the reader's circles: one for someone the
-  kid no longer sees is kept but not shown, and still counts in the 50. Nobody else reads any.
+  kid no longer sees, or is sealed from, is kept but not shown, and counts only toward the 200 (review of 4.6c, 2): they
+  could not remove it, so it does not fill the 50 they read. Nobody else reads any.
 - **Never the person it is for**: they read only the notes they wrote, so their every answer, and every answer of
   anyone who does not keep the kid (guests too), is byte for byte that of a twin household with no notes, a parent the
   note is for included (`test/kid-gifts.test.ts`). **Not a claim**: no claim, share, count, feed, notice or thank-you

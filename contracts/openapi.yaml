@@ -1606,7 +1606,7 @@ paths:
     post:
       tags: [kid-gifts]
       operationId: addKidGift
-      summary: 'A kid notes something they make or buy for the person: read by the kid and the kid''s parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I''ll get this"), and so is a note for oneself; 50 a kid'
+      summary: 'A kid notes something they make or buy for the person: read by the kid and the kid''s parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I''ll get it"), and so is a note for oneself; 50 a kid'
       requestBody:
         required: true
         content:

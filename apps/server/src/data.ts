@@ -49,7 +49,7 @@ import {
   askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
   LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
-import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, unrevealedDraws } from './draws/draws';
+import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, sealedMates, unrevealedDraws } from './draws/draws';
 import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
@@ -611,7 +611,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** "I'm making or buying something for {name}" (slice 4.6c, kids/kid-gifts.ts): a kid's own note, never a claim. */
     kidGifts: {
-      add: (r: Req, personId: string, text: string) => addKidGift(db, about(r, personId), personId, text),
+      add: (r: Req, personId: string, text: string) => {
+        const p = about(r, personId);
+        // Only the notes on the kid's own page count toward the 50 (kids/kid-gifts.ts), as view.ts `kidGiftsOf` shows them.
+        const [seen, sealed] = [seenBy(db, p), sealedMates(db, p, day())];
+        return addKidGift(db, p, personId, text, (id) => seen.has(id) && !sealed(id));
+      },
       remove: (r: Req, id: string) => {
         const g = getKidGift(db, id);
         if (g && sealedMate(me(r), g.forId)) throw new Refused(404, 'no_such_kid_gift');

@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
 import { joinPeople } from '../src/household/kept';
-import { MAX_KID_GIFTS } from '../src/kids/kid-gifts';
+import { MAX_KID_GIFT_ROWS, MAX_KID_GIFTS } from '../src/kids/kid-gifts';
 import { GUESTS, as, makeHome, ok, pin, reads, type Guest, type Home, type Who } from './m4';
 
 beforeAll(() => pin(new Date('2026-12-01T10:00:00.000Z')));
@@ -87,7 +87,7 @@ describe('a kid\'s note reaches the kid and their parents only', () => {
 });
 
 describe('who may note and remove', () => {
-  it('only a kid notes, for someone else; grown-ups say "I\'ll get this"; 50 a kid; the text is checked', async () => {
+  it('only a kid notes, for someone else; grown-ups say "I\'ll get it"; 50 a kid; the text is checked', async () => {
     const h = await home();
     const code = async (v: Who, url: string, body: object) => { const r = await as(h, v).send('POST', url, body); return [r.statusCode, r.json().code]; };
     expect(await code('sam', '/api/people/p_robin/kid-gifts', { text: 'A scarf' })).toEqual([403, 'kid_gifts_kids']);
@@ -153,5 +153,70 @@ describe('who may note and remove', () => {
     joinPeople(h.db, 'p_kept', 'p_acct');
     expect(h.db.select({ id: t.kidGift.id, kid: t.kidGift.kidId, for: t.kidGift.forId }).from(t.kidGift).all().sort((x, y) => x.id.localeCompare(y.id)))
       .toEqual([{ id: 'kg_by_acct', kid: 'p_kept', for: 'p_robin' }, { id: 'kg_for_acct', kid: 'p_mia', for: 'p_kept' }]);
+  });
+});
+
+describe('what counts toward the 50 (review of 4.6c, 2)', () => {
+  it('a note hidden from the kid (someone they no longer see) neither fills the 50 they read nor stops them; 200 kept in all', async () => {
+    const h = await home();
+    // Robin in a circle of her own with Mia: Mia's note for her is hidden once Mia leaves it.
+    h.db.delete(t.circleMember).where(eq(t.circleMember.personId, 'p_robin')).run();
+    h.db.insert(t.circle).values({ id: 'ci_r', name: 'Cousins', kind: 'kin', autoJoin: 0, createdAt: '2026-11-01T10:00:00.000Z' }).run();
+    h.db.insert(t.circleMember).values([{ circleId: 'ci_r', personId: 'p_robin', steward: 0 }, { circleId: 'ci_r', personId: 'p_mia', steward: 0 }]).run();
+    await note(h, 'mia', 'p_robin', 'A shell');
+    h.db.delete(t.circleMember).where(and(eq(t.circleMember.circleId, 'ci_r'), eq(t.circleMember.personId, 'p_mia'))).run();
+    const at = new Date().toISOString();
+    for (let i = 0; i < MAX_KID_GIFTS - 1; i++) h.db.insert(t.kidGift).values({ id: `kg_${i}`, kidId: 'p_mia', forId: 'p_sam', text: 'x', createdAt: at }).run();
+    expect((await making(h, 'mia', 'p_mia'))?.length).toBe(MAX_KID_GIFTS - 1);
+    // 49 on her page and one she cannot see or remove: the 50th is hers to add, then the 51st is refused.
+    const last = await as(h, 'mia').send('POST', '/api/people/p_sam/kid-gifts', { text: 'The fiftieth' });
+    expect(last.statusCode).toBe(201);
+    expect((await making(h, 'mia', 'p_mia'))?.length).toBe(MAX_KID_GIFTS);
+    const full = await as(h, 'mia').send('POST', '/api/people/p_sam/kid-gifts', { text: 'One more' });
+    expect([full.statusCode, full.json().code]).toEqual([409, 'kid_gifts_full']);
+    // Removing one on her page makes room again.
+    expect((await as(h, 'mia').send('DELETE', '/api/kid-gifts/kg_0')).statusCode).toBe(204);
+    expect((await as(h, 'mia').send('POST', '/api/people/p_sam/kid-gifts', { text: 'Again' })).statusCode).toBe(201);
+    // Hidden ones still count toward the rows kept in all: 200 kept, 48 of them on her page, and nothing more fits.
+    const hidden = MAX_KID_GIFT_ROWS - h.db.select().from(t.kidGift).where(eq(t.kidGift.kidId, 'p_mia')).all().length + 2;
+    for (let i = 0; i < hidden; i++) h.db.insert(t.kidGift).values({ id: `kg_h${i}`, kidId: 'p_mia', forId: 'p_robin', text: 'x', createdAt: at }).run();
+    for (const id of ['kg_1', 'kg_2']) expect((await as(h, 'mia').send('DELETE', `/api/kid-gifts/${id}`)).statusCode).toBe(204);
+    expect((await making(h, 'mia', 'p_mia'))?.length).toBe(MAX_KID_GIFTS - 2);
+    expect(h.db.select().from(t.kidGift).where(eq(t.kidGift.kidId, 'p_mia')).all().length).toBe(MAX_KID_GIFT_ROWS);
+    const over = await as(h, 'mia').send('POST', '/api/people/p_sam/kid-gifts', { text: 'Over' });
+    expect([over.statusCode, over.json().code]).toEqual([409, 'kid_gifts_full']);
+  });
+});
+
+describe('a kid whose draw is sealed after a reset (Gate re-attack 2, Q2; review of 4.6c, 1)', () => {
+  it('notes, removes and reads nothing about a draw-mate until they confirm; the same 404 as no one; the rest as ever', async () => {
+    const h = await home();
+    const forRobin = await note(h, 'mia', 'p_robin', 'A drawing of the lake');
+    const forLeo = await note(h, 'mia', 'p_leo', 'A kite');
+    const at = new Date().toISOString();
+    // Christmas drawn with Mia, Robin and Sam (kids draw too), not revealed; then Mia's passkeys were reset.
+    h.db.insert(t.draw).values({ id: 'd_x', celebrationId: 'c_xmas', year: 2026, rulesVersion: 1, kidsDraw: 1, createdBy: 'p_alex', createdAt: at, updatedAt: at, drawnAt: at }).run();
+    for (const p of ['mia', 'robin', 'sam']) h.db.insert(t.drawParticipant).values({ id: `dp_x_${p}`, drawId: 'd_x', kind: 'person', personId: `p_${p}`, createdAt: at }).run();
+    h.db.update(t.person).set({ drawsSealedAt: at }).where(eq(t.person.id, 'p_mia')).run();
+    const rows = () => h.db.select().from(t.kidGift).all().map((g) => g.id).sort();
+    const before = rows();
+    const add = await as(h, 'mia').send('POST', '/api/people/p_robin/kid-gifts', { text: 'Another' });
+    const nobody = await as(h, 'mia').send('POST', '/api/people/p_nobody/kid-gifts', { text: 'Another' });
+    expect([add.statusCode, add.body]).toEqual([nobody.statusCode, nobody.body]);
+    expect(add.json().code).toBe('no_such_person');
+    const del = await as(h, 'mia').send('DELETE', `/api/kid-gifts/${forRobin.id}`);
+    const none = await as(h, 'mia').send('DELETE', '/api/kid-gifts/kg_none');
+    expect([del.statusCode, del.body]).toEqual([none.statusCode, none.body]);
+    expect(del.json().code).toBe('no_such_kid_gift');
+    expect(rows()).toEqual(before);
+    // Her page and Robin's name only Leo's note; Leo is in no draw of hers, so his is hers to add to and remove.
+    expect((await making(h, 'mia', 'p_mia'))?.map((n) => n.id)).toEqual([forLeo.id]);
+    expect(await making(h, 'mia', 'p_robin')).toBeUndefined();
+    expect((await as(h, 'mia').get('/api/people/p_mia')).body).not.toContain(forRobin.text);
+    expect((await as(h, 'mia').send('POST', '/api/people/p_leo/kid-gifts', { text: 'A paper boat' })).statusCode).toBe(201);
+    // "Yes, that was me": the note for Robin is back, to read and to remove.
+    expect((await as(h, 'mia').send('POST', '/api/me/reset/confirm')).statusCode).toBe(204);
+    expect((await making(h, 'mia', 'p_robin'))?.map((n) => n.id)).toEqual([forRobin.id]);
+    expect((await as(h, 'mia').send('DELETE', `/api/kid-gifts/${forRobin.id}`)).statusCode).toBe(204);
   });
 });

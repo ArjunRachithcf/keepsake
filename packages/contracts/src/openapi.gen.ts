@@ -1257,7 +1257,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A kid notes something they make or buy for the person: read by the kid and the kid's parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I'll get this"), and so is a note for oneself; 50 a kid */
+        /** A kid notes something they make or buy for the person: read by the kid and the kid's parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I'll get it"), and so is a note for oneself; 50 a kid */
         post: operations["addKidGift"];
         delete?: never;
         options?: never;

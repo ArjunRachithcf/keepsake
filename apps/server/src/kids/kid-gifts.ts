@@ -4,7 +4,7 @@
 // wish, count, feed or notice reads this table, so the person it is for and every giver read the same whatever kids
 // noted (test/kid-gifts.test.ts). Every refusal is decided from the caller and the person alone, before a note is read;
 // who the caller may name at all (they see them, they are not sealed from them) is data.ts `about`.
-import { and, count, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { randomId } from '../auth/tokens';
@@ -12,17 +12,24 @@ import { Refused } from '../errors';
 import { asThePerson, managesKid, mustGetPerson, type Person } from '../household/people';
 
 export type KidGift = typeof t.kidGift.$inferSelect;
-/** At most this many notes a kid keeps at once (the message says it): a kid adding in a loop leaves no more rows. */
+/**
+ * At most this many notes a kid reads on their own page at once (the message says it: "remove one first"). Only those
+ * count: a note for someone the kid no longer sees, or is sealed from, is kept but hidden, so they could not remove it.
+ */
 export const MAX_KID_GIFTS = 50;
+/** Every note of a kid's, hidden ones too: a kid adding in a loop, as people come and go, still leaves no more rows. */
+export const MAX_KID_GIFT_ROWS = 200;
 
-/** A kid notes a gift for someone else; a grown-up gives by claiming, so is refused. */
-export function addKidGift(db: Db, me: Person, forId: string, text: string): string {
+/**
+ * A kid notes a gift for someone else; a grown-up gives by claiming, so is refused. `shown`: whether a note for that
+ * person is on the kid's own page now (they see them and are not sealed from them, view.ts `kidGiftsOf`).
+ */
+export function addKidGift(db: Db, me: Person, forId: string, text: string, shown: (forId: string) => boolean): string {
   const p = mustGetPerson(db, forId);
   if (me.role !== 'kid') throw new Refused(403, 'kid_gifts_kids');
   if (asThePerson(me, p.id)) throw new Refused(403, 'kid_gifts_for_others');
-  if ((db.select({ n: count() }).from(t.kidGift).where(eq(t.kidGift.kidId, me.id)).get()?.n ?? 0) >= MAX_KID_GIFTS) {
-    throw new Refused(409, 'kid_gifts_full');
-  }
+  const mine = db.select({ forId: t.kidGift.forId }).from(t.kidGift).where(eq(t.kidGift.kidId, me.id)).all();
+  if (mine.length >= MAX_KID_GIFT_ROWS || mine.filter((g) => shown(g.forId)).length >= MAX_KID_GIFTS) throw new Refused(409, 'kid_gifts_full');
   // Random, not a ULID: an id carries no moment (as an idea's, review L4).
   const id = randomId();
   db.insert(t.kidGift).values({ id, kidId: me.id, forId: p.id, text: text.trim(), createdAt: new Date().toISOString() }).run();
