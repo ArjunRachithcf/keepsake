@@ -6,13 +6,17 @@
 // giver is asked "Still giving it?" (Yes, given · It's late: move the day · Not me after all), and of a posted gift "Did
 // it reach {name}?" (It arrived · Not yet); a kid's parent says a parcel for the kid arrived.
 //
+// Giving together (slice 5.4, ADR 0019): whoever claimed it adds up to three grown-ups ("Give together"); each acts on
+// it as its giver does and may step off; a claim reads "Anne and Léo are getting this". In a live draw adding someone
+// says first "This tells {partner} you are giving to {name}."
+//
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, message, type Gift, type GuestOccasion, type Wish } from './api';
 import { aboutMoney, listOf, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
-import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
+import { Check, Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { t } from './i18n';
 import { still } from './motion';
 import { toast } from './toast';
@@ -58,7 +62,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const ask = useConfirm();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'chip' | 'group' | null>(null);
+  const [sheet, setSheet] = useState<'chip' | 'group' | 'together' | null>(null);
   const [when, setWhen] = useState(false);
   /** A guest's day as chips: right after taking the gift (`taken`), or to say or change it later. */
   const [days, setDays] = useState<'taken' | 'later' | null>(null);
@@ -81,9 +85,12 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     ?? (c.guest ? (c.guest.label !== c.guest.name ? t('gift.guestLabel', { name: c.guest.name, label: c.guest.label }) : t('gift.guest', { name: c.guest.name }))
       : c.imported ? t('gift.imported') : t('person.someone'));
   const admin = ctx?.household.me.role === 'admin';
+  /** Everyone giving a claim: its giver, then whoever gives it with them (slice 5.4). */
+  const givers = (c: Gift['claims'][number]) => [who(c), ...(c.with ?? []).map((p) => p.name)];
   const lines: { text: string; mine: boolean }[] = [];
   const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
   const my = g.group ? null : g.mine;
+  const together = my?.with ?? [];
   /** Posted and given, not arrived yet: on its way (slice 5.3). */
   const onItsWay = (c: { state: string; how?: string | null; arrived?: boolean }) => c.state === 'given' && c.how === 'post' && !c.arrived;
   const check = my?.ask ?? null;
@@ -95,9 +102,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     lines.push({ text: giveOn ? t('gift.mineOn', { state: mine.state, date: longDay(giveOn) }) : t('gift.mine', { state: mine.state }), mine: true });
     if (my?.how && mine.state !== 'given') lines.push({ text: t('gift.how', { how: my.how }), mine: true });
   }
-  const getting = others.filter((c) => c.state === 'claimed').map(who);
-  const posted = others.filter(onItsWay).map(who);
-  const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).map(who);
+  if (mine && together.length) lines.push({ text: t('together.line', { names: listOf(together.map((p) => p.name)) }), mine: true });
+  const getting = others.filter((c) => c.state === 'claimed').flatMap(givers);
+  const posted = others.filter(onItsWay).flatMap(givers);
+  const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).flatMap(givers);
   if (getting.length) lines.push({ text: t('gift.getting', { names: listOf(getting), n: getting.length }), mine: false });
   if (bought.length) lines.push({ text: t('gift.boughtBy', { names: listOf(bought), n: bought.length }), mine: false });
   if (posted.length) lines.push({ text: t('gift.postedBy', { names: listOf(posted), n: posted.length }), mine: false });
@@ -144,6 +152,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const notYet = async () => {
     if (await call('/claim', 'PATCH', { arrived: false })) toast({ text: t('check.notYetToast') });
   };
+  /** A co-giver steps off: the claim stays its giver's. */
+  const stepOff = async () => {
+    if (await call('/claim', 'DELETE')) toast({ text: t('together.steppedOff', { name: together[0]?.name ?? t('person.someone') }) });
+  };
   const release = async () => {
     if (await ask({ title: t('gift.releaseTitle'), body: t('gift.releaseBody'), confirm: t('gift.releaseYes'), dismiss: t('gift.releaseNo') })) void call('/imported-claim', 'DELETE');
   };
@@ -184,7 +196,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {mine?.state === 'bought' && !check && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
         {mine && !check && onItsWay(mine) && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>}
         {mine?.state === 'given' && !check && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
-        {mine?.state === 'claimed' && !check && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {mine?.state === 'claimed' && !check && !my?.coGiver && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {/* Giving together (slice 5.4): its giver chooses who; a co-giver may step off until its person has it */}
+        {!guest && my && !my.coGiver && !my.over && (my.canAddWith || together.length > 0) && !check && <Act disabled={busy} label={wish.name} onClick={() => setSheet('together')}>{t('together.add')}</Act>}
+        {!guest && my?.coGiver && !my.over && !check && <Act plain disabled={busy} label={wish.name} onClick={() => void stepOff()}>{t('together.stepOff')}</Act>}
         {!guest && g.canSayArrived && !ownArrival && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/arrived', 'PUT')}>{t('check.arrivedYes')}</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
         {shareable && g.shareOffered && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
@@ -199,10 +214,55 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
       {guest && <GiveDaySheet open={days !== null} taken={days === 'taken'} wish={wish} to={to} chips={chips} onDone={(kept) => { if (kept) said(); else { setDays(null); onChanged(); } }}
         onClose={() => { const was = days; setDays(null); if (was === 'taken') said(); else onChanged(); }}
         onOther={() => { setHeld(days === 'taken'); setDays(null); setWhen(true); }} />}
-      <Sheet title={sheet === 'chip' ? t('chip.in') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet title={sheet === 'chip' ? t('chip.in') : sheet === 'together' ? t('together.title') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+        {sheet === 'together' && <TogetherForm wish={wish} to={to} onChanged={onChanged} />}
         {sheet === 'chip' && groupIn && <AmountForm currency={groupIn} wish={wish} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet === 'group' && groupIn && <GroupForm currency={groupIn} wish={wish} to={to} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>
+    </>
+  );
+}
+
+/**
+ * "Give together" (slice 5.4, ADR 0019): the grown-ups who could give it with you, ticked when they do, up to three.
+ * Kids, someone kept and its person are never offered; someone the server finds cannot (they do not see its person)
+ * is refused with its message. In a live draw, ticking someone asks first: "This tells {partner} you are giving to
+ * {name}." (`withTells`); nobody else learns of it.
+ */
+function TogetherForm({ wish, to, onChanged }: { wish: Wish; to: string; onChanged: () => void }) {
+  const ctx = useContext(HouseholdContext);
+  const ask = useConfirm();
+  const [busy, guard] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const my = wish.gift?.mine;
+  if (!ctx || !my) return null;
+  const on = new Set(my.with.map((p) => p.id));
+  const people = ctx.household.people.filter((p) => p.id !== ctx.household.me.id && p.id !== wish.personId && p.role !== 'kid' && !p.kept);
+  const set = async (p: { id: string; name: string }, yes: boolean) => {
+    if (yes && my.withTells && !(await ask({
+      title: t('together.tellsTitle', { partner: p.name }), body: t('together.tells', { partner: p.name, name: to }),
+      confirm: t('together.tellsYes', { partner: p.name }), dismiss: t('together.tellsNo'),
+    }))) return;
+    if (!guard.start()) return;
+    setError(null);
+    try {
+      await api(`/wishes/${wish.id}/claim/with${yes ? '' : `/${p.id}`}`, yes ? { method: 'POST', body: { personId: p.id } } : { method: 'DELETE' });
+      onChanged();
+      toast({ text: t(yes ? 'together.added' : 'together.removed', { partner: p.name }) });
+    } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <>
+      <Notice>{t('together.about', { name: to })}</Notice>
+      {people.length ? (
+        <fieldset className="ks-checks ks-together-pick">
+          <legend className="sr-only">{t('together.title')}</legend>
+          <span className="ks-checks-row">
+            {people.map((p) => <Check key={p.id} label={p.name} checked={on.has(p.id)} disabled={busy || (!on.has(p.id) && !my.canAddWith)} onChange={(yes) => void set(p, yes)} />)}
+          </span>
+        </fieldset>
+      ) : <p className="hint">{t('together.none')}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
     </>
   );
 }

@@ -45,6 +45,9 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     // A gift Sam posted to Leo (slice 5.3), for Alex, who keeps Leo, to say it arrived.
     db.insert(t.wish).values({ id: 'w_leo_parcel', personId: 'p_leo', name: 'A puzzle', state: 'listed', position: 5, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
     db.insert(t.claim).values({ id: 'cl_leo_parcel', wishId: 'w_leo_parcel', giverId: 'p_sam', quantity: 1, state: 'bought', how: 'post', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
+    // A wish of Robin's Alex claimed (slice 5.4), for Alex to give with Sam and then take Sam off.
+    db.insert(t.wish).values({ id: 'w_robin_together', personId: 'p_robin', name: 'A tent lamp', state: 'listed', position: 6, addedBy: 'p_robin', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
+    db.insert(t.claim).values({ id: 'cl_robin_together', wishId: 'w_robin_together', giverId: 'p_alex', quantity: 1, state: 'claimed', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
     // A note Mia keeps of what she makes for Alex (slice 4.6c), for her to remove: only a kid makes one.
     db.insert(t.kidGift).values({ id: 'kg_mia', kidId: 'p_mia', forId: 'p_alex', text: 'A clay bowl', createdAt: '2026-11-02T10:00:00.000Z' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');

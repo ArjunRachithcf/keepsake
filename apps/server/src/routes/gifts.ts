@@ -5,7 +5,7 @@ import { GROUP_STATES } from '@keepsake/contracts';
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { MONEY_MAX as MONEY, bool, claimPatch, int, object, oneOf } from '../validate';
+import { MONEY_MAX as MONEY, bool, claimPatch, id, int, object, oneOf } from '../validate';
 
 const required = <T>(v: T | undefined, field: Field): T => {
   if (v === undefined) throw Refused.field(field, 'required');
@@ -24,6 +24,14 @@ export function giftRoutes(api: Router, data: Data) {
   });
 
   api.delete('/wishes/:wishId/claim', (r) => data.gifts.unclaim(r, r.params.wishId));
+
+  // Giving together (slice 5.4): the claim's giver adds a grown-up; its giver takes one off, or a co-giver steps off.
+  api.post('/wishes/:wishId/claim/with', (r) => {
+    const personId = required(id(object(r.body, ['personId']), 'personId'), 'personId');
+    return data.view(r).wish(data.gifts.addWith(r, r.params.wishId, personId));
+  });
+
+  api.delete('/wishes/:wishId/claim/with/:personId', (r) => data.gifts.removeWith(r, r.params.wishId, r.params.personId));
 
   // What was posted to someone a grown-up keeps arrived (slice 5.3): their keeper says so.
   api.put('/wishes/:wishId/arrived', (r) => data.view(r).wish(data.gifts.arrived(r, r.params.wishId)));

@@ -129,7 +129,7 @@ describe('the sheet import', () => {
       ['A cookbook', 'p_robin', 0, 'bought'], ['A red bike', null, 1, 'claimed'], ['A wool scarf', null, 1, 'claimed'], ['Hiking socks, wool', 'p_sam', 0, 'claimed']]);
     // Givers see it as an imported reservation; an admin releases it (audited), nobody else, and never its person.
     const scarf = by('A wool scarf').id;
-    expect((await post('/api/people/p_robin', undefined, 'p_sam', 'GET')).json().wishes.find((w: { id: string }) => w.id === scarf).gift.claims).toEqual([{ giver: null, guest: null, imported: true, quantity: 1, state: 'claimed', mine: false, how: null, arrived: false }]);
+    expect((await post('/api/people/p_robin', undefined, 'p_sam', 'GET')).json().wishes.find((w: { id: string }) => w.id === scarf).gift.claims).toEqual([{ giver: null, guest: null, imported: true, quantity: 1, state: 'claimed', mine: false, with: [], how: null, arrived: false }]);
     expect((await post(`/api/wishes/${scarf}/imported-claim`, undefined, 'p_sam', 'DELETE')).statusCode).toBe(403);
     expect((await post(`/api/wishes/${scarf}/imported-claim`, undefined, 'p_robin', 'DELETE')).json().error).toBe('your own wishes are for others to give');
     expect((await post(`/api/wishes/${scarf}/imported-claim`, undefined, 'p_alex', 'DELETE')).statusCode).toBe(204);

@@ -11,7 +11,7 @@
 //   event's day, which every calendar understands. A rolling window, since calendars read again.
 // - Written in the language of the person whose link or file it is (ADR 0015): a birthday Keepsake names, "Gift day".
 //   A guest's file is in their link's language.
-import { and, eq, gte, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, or } from 'drizzle-orm';
 import { hashToken, looksLikeToken, newToken } from '../auth/tokens';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
@@ -91,7 +91,9 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string, vi
   const people = peopleByCelebration(db);
   const shown = allCelebrations(db).filter((c) => (c.birthdayOf ? f.birthdays : f.celebrations && (c.hostId === me.id || (people.get(c.id) ?? []).includes(me.id))) && view.sees(c));
   // By their day, never by their gift: two gifts on a day are one entry, and nothing in it leads back to a wish.
-  const days = f.giftDays ? db.select({ on: t.claim.giveOn }).from(t.claim).where(and(eq(t.claim.giverId, me.id), isNotNull(t.claim.giveOn), gte(t.claim.giveOn, today))).all().map((x) => x.on!) : [];
+  // a claim they give with its giver too (slice 5.4): its day is theirs as much
+  const together = db.select({ id: t.claimWith.claimId }).from(t.claimWith).where(eq(t.claimWith.personId, me.id));
+  const days = f.giftDays ? db.select({ on: t.claim.giveOn }).from(t.claim).where(and(or(eq(t.claim.giverId, me.id), inArray(t.claim.id, together)), isNotNull(t.claim.giveOn), gte(t.claim.giveOn, today))).all().map((x) => x.on!) : [];
   return [
     ...shown.flatMap((c) => timesOf(db, me, c, today, origin, view)),
     ...[...new Set(days)].map((day) => ({ uid: `gift-${day}`, name: WORDS[languageOf(me.language)].giftDay, day, time: null, timeZone: null, place: null, url: null })),

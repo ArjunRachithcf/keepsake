@@ -287,6 +287,55 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   not know). Tests: `test/bring-post.test.ts`, and the bring-or-post states of `test/gifts.test.ts`'s matrix, whose
   person's and kids' answers are byte for byte a twin household's without the gifts until the gift reaches them.
 
+## As built in 5.4
+
+- Migration `claim_with` (0032), its own table: `claim_with(id, claim_id, person_id, named, added_at)`, one row per
+  claim and person, gone with its claim or its person. Not in `claims_more` (0031), which the plan's ledger shared with
+  5.3: that shipped first, and a column comes with the slice that uses it.
+- **Adding** (`POST /wishes/{id}/claim/with { personId }`): only the claim's giver (403 `with_giver_adds` to a
+  co-giver), up to three (409 `with_three`), on a listed wish, until its person has it. Whoever may not give it with
+  them gets the 404 `no_such_person` of someone not in the household, whatever the reason: someone the giver does not
+  see, a kid, someone kept (no account to act with or be thanked), the wish's person or an account still asked whether
+  it is them, anyone who does not see its person (`sees`, ADR 0018) or may not see the wish (`canSee`). Adding oneself
+  is 409 `with_yourself`. Someone with a claim of their own on the wish may be added: a refusal would tell the giver
+  they have one (in a live draw, that they give to its person). They act on their own claim first.
+- **Acting**: a co-giver's `PATCH …/claim` (bought, given, the day, how, "It arrived") acts on the claim they give with
+  its giver (`claimOf`). Their "Not me after all" (`DELETE …/claim`) steps them off, as
+  `DELETE /wishes/{id}/claim/with/{own id}` does; the giver takes anyone off the same way. Not once its person has it
+  (409 `received_stays`): the thank-you's givers stay as they were. The giver letting go (`DELETE …/claim`, or removing
+  the wish, 5.1b's let-go) passes the claim to the first co-giver who has no claim of their own on it (`passOn`), who
+  keeps it as it was, with their own name on it as they had it; so does `removePerson` for a giver who leaves, whatever
+  the claim's state. With nobody to pass it to, it goes as before. A co-giver who leaves goes from it.
+- **Names**: each co-giver puts their own name on it (`PUT …/named` writes their row); any change of state takes every
+  name off, the co-givers' too, as it does the giver's.
+- **Feeds**: `Over.givers` lists the co-givers after the giver, so `thanksFor.from` (once each), `thankRecipients`,
+  `thankedBy` and `gaveBy` follow; `Gift.claims[].with`; home's `giving` (`givingWishes`) and `GiftCounts.mine` (from
+  `Gift.mine`); `givesOn`, so a co-giver keeps seeing a wish taken off its list (ADR 0018's "a promise never
+  vanishes") and is told `claim_lost`; the calendar link's gift days; the draw's "a gift was bought since the names were
+  drawn" (a co-giver among its people counts); a join is refused while the account gives with someone on one of the
+  kept person's wishes (`join_own_gift`, `JOIN_RULES` merges the column).
+- **`giving_with`**, a new notice kind (subject: the `claim_with` row): to whoever was added, at the next tick, naming
+  who added them, while they still give it with them and see the wish and its person. `give_check` stays its giver's:
+  a co-giver finds "Still giving it?" on the gift (`Gift.mine.ask`).
+- **Between a draw's people** (checked: the rule the plan cites in view.ts is now `hidesGiver`, draws.ts, read as
+  `unnamed` in view.ts; it depends on who is in which draw and when a gift was made, never on who drew whom). A
+  claim's givers read each other by name whatever a draw would hide (`hidesClaim`, `withShown`), and whatever their
+  circles: the giver showed them this one claim on purpose, after being told, when the claim is unnamed to everyone
+  else (`Gift.mine.withTells`), "This tells {partner} you are giving to {name}.". To anyone else the giver's name, how
+  it goes and whether it arrived follow the rule of 5.3 unchanged, and each co-giver's name the same rule from when
+  they joined (`added_at`), so a draw partner added to a claim is unnamed to the draw's others as their own claim would
+  be. A co-giver someone does not see is left out of `with` for them. Nothing in adding, refusing or showing reads an
+  assignment: `test/giving-together.test.ts` compares the answers under two different pairs.
+- **Never on a guest's claim** (the routes are the household's; a guest's page reads `with: []`) nor on a group gift
+  (it has no claim). Its person's, a kid's and the other wishes' persons' answers are byte for byte those of a twin
+  household without the co-givers (`test/giving-together.test.ts`).
+- The web: "Give together" on one's own claim opens a sheet of the grown-ups one sees (ticked when they give it with
+  you; kids, someone kept and its person are never offered; with three, the rest cannot be ticked); in a live draw a
+  tick asks first. A co-giver reads "Together with {names}" and "Step off"; everyone else "Anne and Léo are getting
+  this".
+- **Still open**: a co-giver taken off by the giver is not told; a co-giver is not told `give_check` at the batch; a
+  kept grown-up (no account) cannot be added, so a gift given with one is still the giver's alone.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

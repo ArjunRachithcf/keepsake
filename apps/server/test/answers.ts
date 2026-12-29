@@ -317,6 +317,22 @@ export function sinceSnapshot(snapshot: string): string {
     Object.values(o).forEach(howWent);
   };
   howWent(all);
+  // Slice 5.4: a claim says who gives it with its giver (after `mine`), and the caller's own claim whether they give it
+  // with its giver, with whom, whether they may add someone and whether that names them (last). Nobody in `seeded` gives
+  // a claim with another.
+  const together = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(together);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if ('imported' in o && 'quantity' in o && 'mine' in o && !('with' in o)) {
+      const entries = Object.entries(o);
+      for (const k of Object.keys(o)) delete o[k];
+      for (const [k, x] of entries) { o[k] = x; if (k === 'mine') o.with = []; }
+    }
+    if ('forDate' in o && 'giveOn' in o && !('coGiver' in o)) Object.assign(o, { coGiver: false, with: [], canAddWith: false, withTells: false });
+    Object.values(o).forEach(together);
+  };
+  together(all);
   forGivers(all);
   kidsCall(all);
   return JSON.stringify(all, null, 1);

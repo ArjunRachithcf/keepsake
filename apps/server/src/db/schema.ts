@@ -550,6 +550,25 @@ export const claim = sqliteTable('claim', {
   check('claim_given', sql`(${t.state} = 'given') = (${t.givenOn} IS NOT NULL)`),
 ]);
 
+/**
+ * Giving together (slice 5.4, ADR 0019): a grown-up a claim's giver gives it with, up to three a claim. Any of them
+ * marks it bought or given, says its day and how it goes; each may step off; all are thanked. Never on a guest's claim
+ * or a group gift (a group gift has shares). `named`: this co-giver puts their name on it, as `claim.named` for its
+ * giver. `added_at`: whether a draw keeps their name from its people is read from it, as from a claim's `created_at`.
+ * A co-giver who leaves the household goes from it; a giver who leaves passes it to the first co-giver (people.ts).
+ */
+export const claimWith = sqliteTable('claim_with', {
+  id: text('id').primaryKey(),
+  claimId: text('claim_id').notNull().references(() => claim.id, { onDelete: 'cascade' }),
+  personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  named: integer('named').notNull().default(0),
+  addedAt: text('added_at').notNull(),
+}, (t) => [
+  uniqueIndex('claim_with_claim_person').on(t.claimId, t.personId),
+  index('claim_with_person').on(t.personId),
+  check('claim_with_named', sql`${t.named} IN (0, 1)`),
+]);
+
 /** A wish several givers chip into: its organizer, a target, open → bought → given (`given_on`). */
 export const groupGift = sqliteTable('group_gift', {
   wishId: text('wish_id').primaryKey().references(() => wish.id, { onDelete: 'cascade' }),
@@ -870,9 +889,11 @@ export const nickname = sqliteTable('nickname', {
  * a removed wish), at the next tick; `claim_lost` (slice 4.6a): a wish the reader has a gift on left its kid's list, at
  * the morning batch (from 5.1b any listed wish its person or a keeper removed). Suggestion outcomes (slice 5.1b, ADR
  * 0019): `suggestion_declined` and `suggestion_approved` to whoever suggested it, at the morning batch; `wish_declined`
- * and `wish_approved` to a kid whose waiting wish a parent said no or yes to, at the next tick.
+ * and `wish_approved` to a kid whose waiting wish a parent said no or yes to, at the next tick. `give_check` (slice 5.3):
+ * "Still giving it?" or "Did it arrive?" to a claim's giver, at the morning batch. `giving_with` (slice 5.4): a claim's
+ * giver added the reader to give it with them (its subject is the `claim_with` row), at the next tick.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

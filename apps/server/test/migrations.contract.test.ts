@@ -600,6 +600,32 @@ describe('migrations', () => {
     }
   });
 
+  it('0032 (claim_with) adds an empty table of who gives a claim with its giver, changing no row', () => {
+    const { file, cleanup } = head(31);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0032 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now)).toEqual(before);
+      expect(now.prepare('select count(*) n from claim_with').get()).toEqual({ n: 0 });
+      // one row per claim and person; it goes with its claim
+      const at = '2026-12-01T10:00:00.000Z';
+      now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw1','cl1','p1',0,?)").run(at);
+      expect(() => now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw2','cl1','p1',0,?)").run(at)).toThrow(/UNIQUE/);
+      expect(() => now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw3','cl2','p1',2,?)").run(at)).toThrow(/claim_with_named/);
+      now.prepare("delete from claim where id = 'cl1'").run();
+      expect(now.prepare('select count(*) n from claim_with').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -882,6 +908,10 @@ function seedChildren(c: Database.Database) {
   // What someone calls a person (nickname, 0030), where the database has it: two links to person, kept by a rebuild.
   if ((c.prepare("select count(*) n from sqlite_master where name = 'nickname'").get() as { n: number }).n) {
     c.prepare("insert into nickname (viewer_id, person_id, name) values ('k1','p1','Papa')").run();
+  }
+  // Someone giving a claim with its giver (claim_with, 0032), where the database has it: links to claim and person.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'claim_with'").get() as { n: number }).n) {
+    c.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw1','cl1','p1',0,?)").run(at);
   }
 }
 

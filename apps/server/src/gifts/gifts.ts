@@ -22,6 +22,11 @@
 //   ("Still giving it?", `askOf`) and stays not given until its giver answers: nothing is marked given by guessing. A
 //   posted gift reaches its person only once someone marks it arrived (its giver, or a keeper of its person): until
 //   then it is in no answer of theirs (`isOver`), and stays on its givers' lists (`fullyGiven`), to say it arrived.
+// - Giving together (slice 5.4, ADR 0019): a claim's giver adds up to three grown-ups who see its person and the wish
+//   (`addWith`); each acts on the claim as its giver does (bought, given, the day, how, "It arrived"), may step off, and
+//   is among its givers once its person has it (`Over.givers`), so all are thanked. Shown to them on purpose, the claim
+//   names its givers to each other in a live draw too; to everyone else a draw's rule stays (`hidesClaim`). Nothing here
+//   reads who drew whom. Never on a guest's claim (a guest has no person to add) or a group gift (it has no claim).
 import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
@@ -30,6 +35,7 @@ import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
+import { sees } from '../household/circles';
 import { canSee, seeWish, type Wish } from '../wishes/wishes';
 import { hidesGiver } from '../draws/draws';
 
@@ -38,8 +44,36 @@ export type ClaimState = Claim['state'];
 export type GroupGift = typeof t.groupGift.$inferSelect;
 export type GroupState = GroupGift['state'];
 export type Share = typeof t.share.$inferSelect;
-export interface Gifts { claims: Claim[]; group: GroupGift | null; shares: Share[] }
-export const NO_GIFTS: Gifts = Object.freeze({ claims: [], group: null, shares: [] }) as Gifts;
+/** A co-giver on a claim (slice 5.4). */
+export type ClaimWith = typeof t.claimWith.$inferSelect;
+/** `with`: the co-givers on the wish's claims (slice 5.4), in the order they were added. */
+export interface Gifts { claims: Claim[]; group: GroupGift | null; shares: Share[]; with: ClaimWith[] }
+export const NO_GIFTS: Gifts = Object.freeze({ claims: [], group: null, shares: [], with: [] }) as Gifts;
+
+/** At most this many grown-ups give one claim with its giver (slice 5.4). */
+export const MAX_WITH = 3;
+/** The co-givers on one claim, in the order they were added (the first takes it over when its giver goes). */
+export const withOf = (g: Pick<Gifts, 'with'>, claimId: string): ClaimWith[] => g.with.filter((x) => x.claimId === claimId);
+/** Whether `personId` gives this claim: its giver, or one of its co-givers. */
+export const onClaim = (c: Pick<Claim, 'id' | 'giverId'>, withs: readonly Pick<ClaimWith, 'claimId' | 'personId'>[], personId: string | null): boolean =>
+  personId !== null && (c.giverId === personId || withs.some((x) => x.claimId === c.id && x.personId === personId));
+/**
+ * Whether a claim's giver is unnamed to the viewer, and with it how the claim goes (review H1, the rule of slice 5.3):
+ * its giver is (draws.ts `hidesGiver`: a draw's people, until its reveal) and the viewer gives it neither as its giver
+ * nor with them (slice 5.4: the giver showed their co-givers this one claim on purpose). A co-giver's own name follows
+ * the same rule from when they joined (`withShown`). `viewerId`: null for a viewer sealed from its person, who reads
+ * their own as anyone's.
+ */
+export function hidesClaim(hidden: (personId: string, key: string | null, at: string) => boolean, personId: string, c: Claim,
+  withs: readonly Pick<ClaimWith, 'claimId' | 'personId'>[], viewerId: string | null): boolean {
+  return !onClaim(c, withs, viewerId) && hidden(personId, giverKey(c), c.createdAt);
+}
+/** The co-givers of a claim whose names the viewer reads: all of them to its givers, else those no draw keeps unnamed. */
+export function withShown(hidden: (personId: string, key: string | null, at: string) => boolean, personId: string, c: Claim,
+  withs: readonly ClaimWith[], viewerId: string | null): ClaimWith[] {
+  const mine = onClaim(c, withs, viewerId);
+  return withs.filter((x) => x.claimId === c.id && (mine || !hidden(personId, x.personId, x.addedAt)));
+}
 
 /**
  * Who sees a wish's gifts: anyone but its person, and no kid. A kid's managers do (they coordinate). An account still
@@ -185,8 +219,10 @@ export function arrivalAsk(w: WishFor, c: Claim, cal: Calendar, today: string): 
 export function giftsOf(db: Db, wishIds: string[]): Map<string, Gifts> {
   const m = new Map<string, Gifts>();
   if (!wishIds.length) return m;
-  const at = (id: string) => { let g = m.get(id); if (!g) m.set(id, g = { claims: [], group: null, shares: [] }); return g; };
+  const at = (id: string) => { let g = m.get(id); if (!g) m.set(id, g = { claims: [], group: null, shares: [], with: [] }); return g; };
   for (const c of db.select().from(t.claim).where(inArray(t.claim.wishId, wishIds)).all()) at(c.wishId).claims.push(c);
+  for (const x of db.select({ x: t.claimWith, wishId: t.claim.wishId }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
+    .where(inArray(t.claim.wishId, wishIds)).orderBy(t.claimWith.addedAt, t.claimWith.id).all()) at(x.wishId).with.push(x.x);
   for (const g of db.select().from(t.groupGift).where(inArray(t.groupGift.wishId, wishIds)).all()) at(g.wishId).group = g;
   for (const s of db.select().from(t.share).where(inArray(t.share.wishId, wishIds)).all()) at(s.wishId).shares.push(s);
   return m;
@@ -194,13 +230,14 @@ export function giftsOf(db: Db, wishIds: string[]): Map<string, Gifts> {
 
 /**
  * The wishes a giver has a gift on not yet given (home's "You're giving", slice 5.2): their claim not given (or posted
- * and not arrived, slice 5.3), or their share in a group gift not given. Only for the view layer, which shows each only as far as `canSee` lets it and reads
+ * and not arrived, slice 5.3), one they give with its giver (slice 5.4), or their share in a group gift not given. Only for the view layer, which shows each only as far as `canSee` lets it and reads
  * its gifts again (view.ts `seen`); a group gift they started without a share of their own is not one.
  */
 export function givingWishes(db: Db, giverId: string): Wish[] {
+  const open = or(ne(t.claim.state, 'given'), and(eq(t.claim.how, 'post'), isNull(t.claim.arrivedAt), isNull(t.claim.revealedOn)));
+  const together = db.select({ id: t.claimWith.claimId }).from(t.claimWith).where(eq(t.claimWith.personId, giverId));
   const ids = new Set([
-    ...db.select({ id: t.claim.wishId }).from(t.claim).where(and(eq(t.claim.giverId, giverId), or(ne(t.claim.state, 'given'),
-      and(eq(t.claim.how, 'post'), isNull(t.claim.arrivedAt), isNull(t.claim.revealedOn))))).all().map((r) => r.id),
+    ...db.select({ id: t.claim.wishId }).from(t.claim).where(and(or(eq(t.claim.giverId, giverId), inArray(t.claim.id, together)), open)).all().map((r) => r.id),
     ...db.select({ id: t.share.wishId }).from(t.share).innerJoin(t.groupGift, eq(t.groupGift.wishId, t.share.wishId))
       .where(and(eq(t.share.giverId, giverId), ne(t.groupGift.state, 'given'))).all().map((r) => r.id),
   ]);
@@ -289,7 +326,9 @@ function computeRevealed(db: Db, today: string, zone: string): Revealed {
     const last = done.reduce((a, b) => (shownOn(w, b, cal, today) > shownOn(w, a, cal, today) ? b : a));
     over.push({
       wishId: w.id, personId: w.personId, celebrationId: occasionOf(w, countsFrom({ ...last, givenOn: last.givenOn! }), cal).celebrationId, on: shownOn(w, last, cal, today),
-      givers: (g.group ? g.shares : (done as Claim[])).map((x) => ({ giverId: x.giverId, named: x.named === 1 })),
+      // a claim's co-givers with its giver (slice 5.4): all are thanked, each named as they choose
+      givers: g.group ? g.shares.map((x) => ({ giverId: x.giverId, named: x.named === 1 }))
+        : (done as Claim[]).flatMap((c) => [{ giverId: c.giverId, named: c.named === 1 }, ...withOf(g, c.id).map((x) => ({ giverId: x.personId, named: x.named === 1 }))]),
       received: g.group ? true : (done as Claim[]).reduce((n, c) => n + c.quantity, 0) >= w.quantity,
       arrivedAt: g.group ? null : (done as Claim[]).map((c) => c.arrivedAt).filter((a): a is string => a !== null).sort().at(-1) ?? null,
     });
@@ -327,7 +366,8 @@ export function thanksFor(db: Db, viewer: Person, today: string, zone: string): 
   };
   return revealed(db, today, zone).over.filter((o) => mine(o.personId)).slice(0, 100).map((o) => ({
     wishId: o.wishId, celebrationId: o.celebrationId, on: o.on,
-    from: o.givers.filter((x) => x.named && x.giverId).map((x) => x.giverId!),
+    // once each: someone may give a wish both with a claim of their own and with another's (slice 5.4)
+    from: [...new Set(o.givers.filter((x) => x.named && x.giverId).map((x) => x.giverId!))],
   }));
 }
 
@@ -335,8 +375,8 @@ export interface Gave { wishId: string; celebrationId: string | null; on: string
 /** A giver's own gifts that their person has: where they choose to put their name on each. */
 export function gaveBy(db: Db, giverId: string, today: string, zone: string): Gave[] {
   return revealed(db, today, zone).over.flatMap((o) => {
-    const me = o.givers.find((x) => x.giverId === giverId);
-    return me ? [{ wishId: o.wishId, celebrationId: o.celebrationId, on: o.on, named: me.named }] : [];
+    const me = o.givers.filter((x) => x.giverId === giverId);
+    return me.length ? [{ wishId: o.wishId, celebrationId: o.celebrationId, on: o.on, named: me.some((x) => x.named) }] : [];
   }).slice(0, 100);
 }
 
@@ -385,12 +425,27 @@ const isGivers = (c: Pick<Claim, 'giverId' | 'guestId'>, who: Giver) => ('person
 /** One key per giver across people and guests (`g:<link id>` for a guest), as unrevealedDraws keeps them. */
 export const giverKey = (c: Pick<Claim, 'giverId' | 'guestId'>): string | null => c.giverId ?? (c.guestId ? `g:${c.guestId}` : null);
 
+/**
+ * The claim a giver acts on: their own, else (a person) the one they give with its giver (slice 5.4), which they mark
+ * bought or given, date, say how it goes and that it arrived as its giver does. One of their own comes first: someone
+ * may have both, since refusing to add a co-giver who has a claim of their own would tell its giver that they do.
+ */
 function claimOf(db: Db, who: Giver, wishId: string): Claim | undefined {
-  return db.select().from(t.claim).where(and(eq(t.claim.wishId, wishId), giverIs(who))).get();
+  const own = db.select().from(t.claim).where(and(eq(t.claim.wishId, wishId), giverIs(who))).get();
+  if (own || !('personId' in who)) return own;
+  return db.select({ c: t.claim }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
+    .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, who.personId))).get()?.c;
 }
 function myClaim(db: Db, me: Person, wishId: string): Claim | undefined {
   return claimOf(db, { personId: me.id }, wishId);
 }
+/** The co-giver row of `who` on this claim, when they give it with its giver rather than as its giver. */
+function withRow(db: Db, who: Giver, c: Claim): ClaimWith | undefined {
+  if (!('personId' in who) || c.giverId === who.personId) return undefined;
+  return db.select().from(t.claimWith).where(and(eq(t.claimWith.claimId, c.id), eq(t.claimWith.personId, who.personId))).get();
+}
+/** A claim's names go when it changes state, its co-givers' with its giver's: each puts theirs on again once it is over. */
+const unname = (db: Db, claimId: string) => db.update(t.claimWith).set({ named: 0 }).where(eq(t.claimWith.claimId, claimId)).run();
 function myShare(db: Db, me: Pick<Person, 'id'>, wishId: string): Share | undefined {
   return db.select().from(t.share).where(and(eq(t.share.wishId, wishId), eq(t.share.giverId, me.id))).get();
 }
@@ -463,7 +518,9 @@ export function setClaimStateFor(db: Db, w: Wish, who: Giver, state: ClaimState,
   // The day it was bought (slice 5.3): kept once given, gone when it is only claimed again. Asked afresh after a change.
   const boughtOn = state === 'bought' ? today : state === 'claimed' ? null : c.boughtOn;
   const dates = state === 'given' ? claimGivenFields(db, w, c, today, zone) : givenFields(db, w, false, today);
+  // both in the caller's transaction (data.ts `atomically`)
   db.update(t.claim).set({ state, ...dates, named: 0, boughtOn, askedOn: null, asks: 0, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+  unname(db, c.id);
   return w;
 }
 
@@ -512,6 +569,7 @@ export function setArrivedFor(db: Db, w: Wish, who: Giver, yes: boolean, today: 
 function arrive(db: Db, w: Wish, c: Claim, today: string, zone: string): void {
   const given = c.state === 'given' ? {} : { state: 'given' as const, ...claimGivenFields(db, w, c, today, zone), named: 0 };
   db.update(t.claim).set({ ...given, arrivedAt: ts(), updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+  if (c.state !== 'given') unname(db, c.id);
 }
 
 /**
@@ -526,7 +584,8 @@ export function markArrived(db: Db, me: Person, wishId: string, today: string, z
   const owner = getPerson(db, w.personId);
   if (!owner || !keepsFor(db, me, owner)) throw new Refused(403, 'arrived_keepers');
   const hidden = hidesGiver(db, me, today, zone);
-  const posted = db.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all().filter((c) => parcelWaits(c) && !hidden(w.personId, giverKey(c), c.createdAt));
+  const g = giftsOf(db, [w.id]).get(w.id) ?? NO_GIFTS;
+  const posted = g.claims.filter((c) => parcelWaits(c) && !hidesClaim(hidden, w.personId, c, g.with, me.id));
   if (!posted.length) throw new Refused(409, 'nothing_posted');
   db.transaction((tx) => { for (const c of posted) arrive(asDb(tx), w, c, today, zone); });
   return w;
@@ -549,14 +608,113 @@ export function setGiveOnFor(db: Db, w: Wish, who: Giver, giveOn: string | null,
   return w;
 }
 
-export function unclaimWish(db: Db, me: Person, wishId: string): void {
-  unclaimFor(db, giving(db, me, wishId), { personId: me.id });
+export function unclaimWish(db: Db, me: Person, wishId: string, today?: string): void {
+  unclaimFor(db, giving(db, me, wishId, today), { personId: me.id }, today);
 }
-export function unclaimFor(db: Db, w: Wish, who: Giver): void {
+/**
+ * "Not me after all". A co-giver steps off (slice 5.4), whatever the claim's state, until its person has it (then the
+ * thank-you's givers stay as they were). Its giver lets go of it: one only claimed or bought passes to its first
+ * co-giver (`passOn`), who keeps it; with none, it goes. A given one is marked not given first, as before.
+ */
+export function unclaimFor(db: Db, w: Wish, who: Giver, today?: string): void {
   const c = claimOf(db, who, w.id);
   if (!c) throw new Refused(404, 'not_claimed');
+  const mine = withRow(db, who, c);
+  if (mine) {
+    if (today !== undefined && overNow(db, w, c, today)) throw new Refused(409, RECEIVED);
+    db.delete(t.claimWith).where(eq(t.claimWith.id, mine.id)).run();
+    return;
+  }
   if (c.state === 'given') throw new Refused(409, c.giveOn && c.revealedOn ? RECEIVED : 'given_unmark_first');
-  db.delete(t.claim).where(eq(t.claim.id, c.id)).run();
+  db.transaction((tx) => { if (!passOn(asDb(tx), c)) tx.delete(t.claim).where(eq(t.claim.id, c.id)).run(); });
+}
+
+/**
+ * A claim whose giver lets go of it or leaves (slice 5.4: "Not me after all", a wish they remove, `removePerson`)
+ * passes to its first co-giver who has no claim of their own on the wish (one person, one claim a wish): they become
+ * its giver, with their own name on it as it was. Returns whether it passed.
+ */
+export function passOn(db: Db, c: Pick<Claim, 'id' | 'wishId'>): boolean {
+  const withs = db.select().from(t.claimWith).where(eq(t.claimWith.claimId, c.id)).orderBy(t.claimWith.addedAt, t.claimWith.id).all();
+  const next = withs.find((x) => !db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, c.wishId), eq(t.claim.giverId, x.personId))).get());
+  if (!next) return false;
+  db.delete(t.claimWith).where(eq(t.claimWith.id, next.id)).run();
+  db.update(t.claim).set({ giverId: next.personId, named: next.named, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+  return true;
+}
+
+/**
+ * Whoever takes a wish off a list lets go of their gifts on it (wishes.ts `removeWish`, slice 5.1b): from slice 5.4
+ * the claims they give with another step them off, and a claim of theirs others give with passes to the first of them
+ * (`passOn`), who keeps it and is told it left the list; one nobody gives with goes, as before.
+ */
+export function letGoOf(db: Db, wishId: string, personId: string): void {
+  db.delete(t.claimWith).where(and(eq(t.claimWith.personId, personId),
+    inArray(t.claimWith.claimId, db.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, wishId))))).run();
+  const own = db.select().from(t.claim).where(and(eq(t.claim.wishId, wishId), eq(t.claim.giverId, personId))).get();
+  if (own && !passOn(db, own)) db.delete(t.claim).where(eq(t.claim.id, own.id)).run();
+}
+
+/**
+ * Giving together (slice 5.4, ADR 0019): a claim's giver adds a grown-up who gives it with them, up to MAX_WITH. Only
+ * its giver adds (403 for a co-giver); not once its person has it, nor on a wish taken off its list. Whoever may not
+ * give it with them gets the 404 of someone who is not there, whatever the reason, so the refusal tells nothing: the
+ * giver themselves aside, that is anyone the giver does not see, a kid, someone kept (no account to act or be thanked
+ * with), the wish's person (or an account still asked whether it is them), and anyone who does not see its person
+ * (ADR 0018 `sees`) or may not see the wish. Someone with a claim of their own on it may be added (refusing would tell
+ * the giver they have one). Nothing here reads a draw: in a live draw the giver is told before that this names them to
+ * whom they add (`Gift.mine.withTells`). Returns the new row's id (null when they were on it already): its notice.
+ */
+export function addWith(db: Db, me: Person, wishId: string, personId: string, today: string): string | null {
+  const w = giving(db, me, wishId, today);
+  const c = myClaim(db, me, wishId);
+  if (!c) throw new Refused(404, 'not_claimed');
+  if (c.giverId !== me.id) throw new Refused(403, 'with_giver_adds');
+  if (personId === me.id) throw new Refused(409, 'with_yourself');
+  const p = getPerson(db, personId);
+  const owner = getPerson(db, w.personId);
+  if (!p || !owner || p.role === 'kid' || p.kept === 1 || asThePerson(p, w.personId) || !sees(db, me, p) || !sees(db, p, owner) || !canSee(db, p, w)) {
+    throw new Refused(404, 'no_such_person');
+  }
+  listed(w);
+  if (overNow(db, w, c, today)) throw new Refused(409, 'given_and_over');
+  return db.transaction((tx0) => {
+    const tx = asDb(tx0);
+    const withs = tx.select().from(t.claimWith).where(eq(t.claimWith.claimId, c.id)).all();
+    if (withs.some((x) => x.personId === p.id)) return null;
+    if (withs.length >= MAX_WITH) throw new Refused(409, 'with_three');
+    const id = ulid();
+    tx.insert(t.claimWith).values({ id, claimId: c.id, personId: p.id, named: 0, addedAt: ts() }).run();
+    return id;
+  });
+}
+
+/**
+ * A co-giver comes off a claim (slice 5.4): its giver takes anyone off, a co-giver only themselves ("Step off", as
+ * "Not me after all" does for them); not once its person has it, when the thank-you's givers stay as they were.
+ */
+export function removeWith(db: Db, me: Person, wishId: string, personId: string, today: string): void {
+  const w = giving(db, me, wishId, today);
+  const c = myClaim(db, me, wishId);
+  if (!c) throw new Refused(404, 'not_claimed');
+  if (c.giverId !== me.id && personId !== me.id) throw new Refused(403, 'with_giver_adds');
+  const row = db.select().from(t.claimWith).where(and(eq(t.claimWith.claimId, c.id), eq(t.claimWith.personId, personId))).get();
+  if (!row) throw new Refused(404, 'not_with');
+  if (overNow(db, w, c, today)) throw new Refused(409, RECEIVED);
+  db.delete(t.claimWith).where(eq(t.claimWith.id, row.id)).run();
+}
+
+/**
+ * Whom `giving_with` tells (slice 5.4): the co-giver on that row, while they still give it with its giver and see the
+ * wish and its person. Worked out at the tick, as every notice's people are.
+ */
+export function givingWithTold(db: Db, withId: string): string[] {
+  const x = db.select().from(t.claimWith).where(eq(t.claimWith.id, withId)).get();
+  const c = x && db.select().from(t.claim).where(eq(t.claim.id, x.claimId)).get();
+  const w = c && db.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get();
+  const p = x && getPerson(db, x.personId);
+  const owner = w && getPerson(db, w.personId);
+  return x && c && w && p && owner && c.giverId !== null && sees(db, p, owner) && canSee(db, p, w) ? [p.id] : [];
 }
 
 /**
@@ -584,7 +742,10 @@ export function setNamed(db: Db, me: Person, wishId: string, named: boolean, tod
   const given: Given | undefined = g ?? (mine as Claim | undefined);
   if (!mine || !given || !overNow(db, w, given, today)) throw new Refused(409, 'thanks_after');
   const set = { named: named ? 1 : 0, updatedAt: ts() };
+  // a co-giver's name is their own (slice 5.4): on their row, not the claim's giver's
+  const together = g ? undefined : withRow(db, { personId: me.id }, mine as Claim);
   if (g) db.update(t.share).set(set).where(eq(t.share.id, mine.id)).run();
+  else if (together) db.update(t.claimWith).set({ named: set.named }).where(eq(t.claimWith.id, together.id)).run();
   else db.update(t.claim).set(set).where(eq(t.claim.id, mine.id)).run();
   return w;
 }
