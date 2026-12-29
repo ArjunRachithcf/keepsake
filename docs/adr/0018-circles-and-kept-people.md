@@ -691,6 +691,47 @@ kid may do to their own list, and that a kid can record a gift of their own with
   and remove them all. A note written while a draw is secret may say whom the kid drew: that is the kid's own words to
   their parents, which the form tells them; nothing Keepsake adds says it.
 
+## As built in 4.6d
+
+- **What a kid sees of a suggestion** is cut in the view layer, where every wish is built (`view.ts` `wishOf`,
+  `kidsSuggestion`): a suggestion someone else made for the kid reading it keeps its id, name, picture, list, how many,
+  state, created date and Yes/No, and reads `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` as null,
+  `mostWanted` as false, with no `approx`, and `updatedAt` as `createdAt` (else a change the suggester makes to what the
+  kid does not read would still show as a new time). The same keys in the same order, emptied, so the kid's every
+  answer (home, Bring back, the picture, every page) is byte for byte the same whoever suggested it and whatever they
+  wrote or changed since (`test/kid-suggestion.test.ts`, twin households and a change a day later). The link goes too, because the shop's page shows the price; "most
+  wanted" because it was the suggester's word, not the kid's. The picture is the kid's to see.
+- Everyone else who sees it reads it whole: the kid's parents (the admins when none is set), who decide after the kid,
+  and the suggester. A kid's own suggestion for someone else reads whole to them, as does a grown-up's suggestion for
+  a grown-up. No route answers anything new; `Wish` says it in the contract.
+- **After the kid's yes** the wish waits for a parent as one of the kid's own (state `awaiting_parent`), which the kid
+  may change (`canEdit`) and whose form sends every field, so from the answer to the yes on it reads to them with its
+  link, price, note and star, as a wish a parent added does: hiding those there would let the kid's first save blank
+  them, or a price the kid typed vanish from their own wish. **Who suggested it stays hidden for good** (`suggestedToMe`):
+  the wish keeps where it came from (`wish.was_suggestion`, migration 0028, set by `addWish` for a suggestion and never
+  cleared), so it reads `addedBy` null to the kid, waiting, listed, or waiting again after a parent's no is brought
+  back, and still does once the suggester keeps the kid: made one of their parents, an admin who keeps them after
+  their last parent is taken away, or made an admin while the kid has no parent (`test/kid-suggestion.test.ts`). The
+  kid's parents still read who it was. Who keeps the kid today is not what decides it; it only adds to it: a wish
+  whose adder does not keep the kid now reads `addedBy` null too, which covers the suggestions said yes to before 0024
+  (below). `addedBy` is no form field, so this blanks nothing on a save, and the kid's yes and every answer after it
+  are the same whoever suggested it (twin households). A wish a parent added still names the parent while they keep
+  the kid. A kid cannot change a suggestion, so nothing of theirs sends the emptied fields back. The kid's no names
+  nobody either ("Said no", 5.1a).
+- **Migration 0028 fills `was_suggestion`** for the rows that tell: a wish someone else added for its person (not
+  empty, not the person) is marked if it is still a suggestion, waits for a parent (a keeper's is listed at once and a
+  kid's own names the kid), was declined or decided on (`decided_at` is set only by a yes or a no, from 0024), was
+  removed by its kid while waiting, or has a no or a Bring back in the audit trail. A suggestion said yes to before
+  0024 and never said no to since leaves no trace that tells it from a wish a keeper added, so it stays 0; for it the
+  rule above still hides the suggester from the kid unless the suggester comes to keep the kid.
+- **What the suggester wrote can still say who they are.** Keepsake hides who suggested a wish, not what they wrote:
+  the name (on the suggestion itself), and after the kid's yes the note too, are free text, and a suggester who writes
+  "from Grandpa" or signs the note is named by their own words. The suggestion form does not check for that.
+- A follow-up question, not open question 3 (settled: a suggestion shows a kid its name and picture only): whether the
+  price, link, note and star should stay hidden after the kid's yes too, when the wish is the kid's own and they may
+  change it. Showing them there is the reading built here, so that saving the form cannot blank them; hiding them
+  needs the form to leave those fields out for such a wish (and a field saying so).
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

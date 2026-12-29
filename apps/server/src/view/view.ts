@@ -31,7 +31,7 @@ import { addDays, daysBetween, nextDay, occurrence, today } from '../celebration
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { answersSame, askedAbout } from '../household/kept';
-import { currency, hasPasskey, household, isKeptOrKid, keeps, keepsFor, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
+import { currency, hasPasskey, household, isKeptOrKid, keepersOf, keeps, keepsFor, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
@@ -431,16 +431,41 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const onList = (xs: Seen[], f: ListFor) => xs.filter(({ w }) => w.state !== 'suggested'
     && (f === null || (f === 'any' ? w.celebrationId === null : w.celebrationId === null || w.celebrationId === f.celebration)));
 
-  const wishOf = (w: Wish): api.Wish => ({
-    id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
-    quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
-    addedBy: w.addedBy && w.addedBy !== w.personId ? ref(w.addedBy) : null,
-    createdAt: w.createdAt, updatedAt: w.updatedAt,
-    canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
-  });
+  /**
+   * A suggestion someone made for the kid reading it (slice 4.6d, ADR 0018): the kid decides on the thing, not on who
+   * suggested it or what it costs, so they read its name and picture (and its list and how many) only. Never who
+   * suggested it, its price (nor its link, whose page shows one, nor what it is about in their currency), its note, or
+   * "most wanted", the suggester's word; nor when it last changed (`updatedAt` reads as `createdAt`), which would tell
+   * them the suggester changed something they do not read. The kid cannot change a suggestion (`canEdit`), so no form
+   * of theirs sends the blanks back. Once the kid says yes it waits for a parent as a wish of theirs, which they may
+   * change, and reads whole but for who suggested it (`suggestedToMe`).
+   */
+  const kidsSuggestion = (w: Wish) => viewer.role === 'kid' && w.state === 'suggested' && w.personId === viewer.id && w.addedBy !== viewer.id;
+  /**
+   * Never who suggested it (slice 4.6d reviews), in any state, for good: a wish for the kid reading it that was added as
+   * a suggestion (`wasSuggestion`, stored by `addWish`) does not name its adder to the kid after their yes either,
+   * waiting or listed, even once the suggester keeps the kid (made their parent, or an admin who keeps a kid with no
+   * parent). Nor does one whose adder does not keep the kid today: a suggestion said yes to before `decided_at` existed
+   * reads as a keeper's in the database (migration 0028). A wish a parent added still names them; `addedBy` is no form
+   * field, so nothing the kid saves depends on it.
+   */
+  const myKeepers = lazy(() => new Set(viewer.role === 'kid' ? keepersOf(db, viewer) : []));
+  const suggestedToMe = (w: Wish) => viewer.role === 'kid' && w.personId === viewer.id && w.addedBy !== null && w.addedBy !== viewer.id
+    && (w.wasSuggestion === 1 || !myKeepers().has(w.addedBy));
+  const wishOf = (w: Wish): api.Wish => {
+    const whole: api.Wish = {
+      id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
+      quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
+      addedBy: w.addedBy && w.addedBy !== w.personId && !suggestedToMe(w) ? ref(w.addedBy) : null,
+      createdAt: w.createdAt, updatedAt: w.updatedAt,
+      canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
+    };
+    // The same fields in the same order, emptied: a kid's answer has the shape anyone's has.
+    return kidsSuggestion(w) ? { ...whole, link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null, updatedAt: w.createdAt } : whole;
+  };
   /** A wish with, after its gifts, about what its price is in the viewer's currency (slice 3.3a); absent, not null, without one. */
   const wish = ({ w, gift: g }: Seen): api.Wish => {
-    const a = approx(w);
+    const a = kidsSuggestion(w) ? null : approx(w);
     return { ...wishOf(w), ...(g ? { gift: g } : {}), ...(a ? { approx: a } : {}) };
   };
   const wishes = (rows: Wish[]) => seen(rows).sort(byPosition).map(wish);

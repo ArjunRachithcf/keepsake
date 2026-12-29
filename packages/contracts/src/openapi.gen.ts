@@ -2239,6 +2239,7 @@ export interface components {
          * @enum {unknown}
          */
         WishState: "listed" | "awaiting_parent" | "suggested";
+        /** @description A wish as its reader may see it. A suggestion for a kid, read by that kid (slice 4.6d, ADR 0018), is its name and picture (with its list and how many) only: `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` are null, `mostWanted` is false, `approx` is absent and `updatedAt` is `createdAt`, whatever the suggester wrote or changed. After the kid's yes, a wish for the kid that was added as a suggestion, or that someone who does not keep their list added, reads `addedBy` null to the kid in every state, also once the suggester keeps the kid */
         Wish: {
             id: components["schemas"]["Id"];
             personId: components["schemas"]["Id"];
