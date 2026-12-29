@@ -170,6 +170,21 @@ describe('a kid\'s change to a listed wish', () => {
     expect(h.db.select().from(t.pendingNotice).all()).toEqual([]);
   });
 
+  it('a parent\'s yes to a wish a new picture sent back ends the undo: the notice does not come back (4.6b final review)', async () => {
+    const h = await home();
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A blue bike' });
+    const [n] = await firstOf(h, 'sam');
+    // a kid's new picture sends a listed wish back to a parent (pictures.ts, ADR 0013); the notice goes while it waits
+    h.db.update(t.wish).set({ state: 'awaiting_parent' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    await edit(h, 'mia', 'w_mia_bike', { note: 'With a bell' });
+    await ok(send(h, 'sam', 'POST', '/api/wishes/w_mia_bike/approve'));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ state: 'listed', name: 'A blue bike', note: 'With a bell', beforeJson: null });
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    expect((await send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`)).statusCode).toBe(409);
+    expect(wish(h, 'w_mia_bike').name).toBe('A blue bike');
+  });
+
   it('Leo, who has no parent set, tells the admins, who may undo; nobody else may, and a parent with the switch off is not told', async () => {
     const h = await home();
     h.db.update(t.wish).set({ state: 'listed' }).where(eq(t.wish.id, 'w_leo_kite')).run();

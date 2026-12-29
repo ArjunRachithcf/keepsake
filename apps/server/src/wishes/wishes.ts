@@ -476,7 +476,9 @@ export function approveWish(db: Db, me: Person, id: string): Wish {
   // A kid saying yes to a suggestion still needs a manager's yes; a manager's yes lists it.
   const state: WishState = w.state === 'suggested' && owner.role === 'kid' && me.id === owner.id ? 'awaiting_parent' : 'listed';
   const now = new Date().toISOString();
-  db.update(t.wish).set({ state, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
+  // A yes is a decision on the wish as it reads now: a kid's earlier change it kept (a new picture sent the wish back,
+  // pictures.ts) has nothing left to undo, so its notice does not come back once listed (4.6b final review, ADR 0018).
+  db.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
   return getWish(db, id)!;
 }
 

@@ -616,8 +616,10 @@ kid may do to their own list, and that a kid can record a gift of their own with
   accepted; a run started that day then stays as a marker standing for nothing (`keptAfter`), so a kid changing a wish
   back and forth leaves one audit row a day and never more than one queued notice (bounded, as finding 4 asks); when
   the change stands again after its tick dropped the notice, the run is queued again (`toTell`). A save that changes
-  nothing, a keeper's too, leaves `before_json` as it is, and "was for" goes only when the wish is moved. The notice
-  gives the earlier name (`Notice.was`) when Undo would bring it back.
+  nothing, a keeper's too, leaves `before_json` as it is, and "was for" goes only when the wish is moved. A yes to a
+  wish clears it: a kid's change kept while a new picture sent the wish back to waiting was then decided on as it reads,
+  so its notice does not come back once the wish is listed again (4.6b final review). The notice gives the earlier name
+  (`Notice.was`) when Undo would bring it back.
 - **A change to the profile** (sizes, likes, "Please no") works the same way, with `profile.before_json`: at most one
   notice a day per kid, with Undo of every change not yet undone, each part with its date, cleared by a keeper's change.
   A part the kid changes back to what the parents accepted takes that date back too, so a change and its revert tell

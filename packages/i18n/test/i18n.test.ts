@@ -225,6 +225,17 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     expect(text(fr.messages['account.passkeyUsed']!, { date: '25 nov.' }, 'fr')).toBe('Utilisée le 25 nov.');
   });
 
+  // slice 4.6b final review: Keepsake stores no gender, so a sentence about a person is written around agreement
+  // (docs/i18n.md), never with an inclusive ending ("déconnecté·e", "ami(e)") or "lui ou elle"; the middle dot as a
+  // separator between spaces ("{name} · {amount}") stays
+  it('no catalogue agrees with a person\'s gender through an inclusive ending, and French never says "lui ou elle"', () => {
+    const inclusive = /\p{L}·\p{L}|\p{L}\((e|es|ne|le)\)|\b(il|elle|lui) ou (elle|il|lui)\b/iu;
+    const found = [fr, de, hi, ml].flatMap((c) => Object.entries(c.messages).filter(([, m]) => inclusive.test(m ?? '')).map(([k]) => `${c.code} ${k}`));
+    expect(found).toEqual([]);
+    expect(text(fr.messages['notice.kidSignedOut']!, { kid: 'Léo' }, 'fr')).toBe('Léo a fermé sa session Keepsake sur un appareil');
+    expect(fr.messages['signOut.kidBody']).toMatch(/On prévient tes parents de ta déconnexion\.$/);
+  });
+
   // slice 2.5 final review: "de" is French for before a first name; free text such as a link's label ("les voisins")
   // gives "de les voisins", so a label is quoted instead
   it('French puts "de" (the {…, de} filter) only before a first name', () => {
