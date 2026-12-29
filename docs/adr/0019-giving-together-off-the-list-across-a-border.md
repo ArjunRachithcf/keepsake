@@ -381,14 +381,23 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   every claim (`computeRevealed`, `thanksFor`, `gaveBy`). Nobody else claims it, starts a group gift on it or chips in
   (`listed`: 409 `listed_only`), and nobody gives it with its giver: `addWith` refuses it the same way and
   `Gift.mine.canAddWith` is false. Its giver letting go of the claim ("Not me after all") removes the wish with it
-  (`dropBareOffList`), and so does their leaving while it is only claimed (`removePerson`); one they bought or gave
-  stays without a giver, as any bought gift does. A join is refused while the account brings the kept person something
+  (`dropBareOffList`), and so does their leaving before they gave it, bought or only claimed (`removePerson` →
+  `dropOffListOf`): nobody else may change or remove it and its person never sees it before having it, so kept without
+  its adder it would read to the other grown-ups as something someone brings for as long as nobody gives it, and
+  nobody could take it away (review of 5.5, 2). One they gave stays without a giver, as any given gift does: its person
+  has it, or will on its day, and thanks for it. A join is refused while the account brings the kept person something
   (the claim is a gift on one of their wishes, `join_own_gift`).
 - **Only its adder edits it** (`canEdit`): its name, note, link, price, celebration and picture (the web offers its name
   and day), never its quantity (400
   `field_whole_number`), and removes it; never its person or their keepers (a kid's parent included), and nobody once
-  its person has it (409 `received_stays`, `offListOpen`: a claim on it is latched). These writes are refused while the
-  adder's draws are sealed and the wish is a draw partner's (`onOffList`, data.ts), as their gifts' writes are.
+  its person has it (409 `offlist_had`, `offListOpen`: a claim on it is latched; `PATCH` and `DELETE /wishes/{id}`
+  and its picture's `PUT` and `DELETE` declare the 409). These writes are refused while the
+  adder's draws are sealed and the wish is a draw partner's (`onOffList`, data.ts), as their gifts' writes are; to
+  them it then reads as anyone's (no `addedBy`, no `gift.mine`, its giver unnamed), and adding one for a draw
+  partner is the 404 of no one. The web offers "I'm bringing something else" to the readers of the person's gift
+  ideas (`ideas`, `seesIdeas`: a grown-up who is not the person nor an account asked whether it is them), never on
+  the answer of a sealed draw partner's page: a flag there would say on a read whom the account drew, which the
+  sealed 404s exist to hide (review of 5.5, 4).
 - **After the day.** Once its person has it (`received`), they and their keepers read it as the view layer reads a
   received gift (`mayRead` → `hadOffList`): on their thank-yous, its picture and their unwrap (`seeOne`), never on a
   list (`present` takes received wishes off). It names its givers only as they chose to be named (`Over.givers`); its

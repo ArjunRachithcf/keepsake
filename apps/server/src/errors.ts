@@ -144,6 +144,7 @@ export const REFUSALS = {
   listed_only: 'only a wish on the list can be given',
   // off-list gifts (slice 5.5)
   offlist_full: 'you are bringing 30 things off this list already',
+  offlist_had: 'they have it already: it stays as it is',
   not_group_gift: 'it is not a group gift',
   group_gift_chip_in: 'it is a group gift: chip in instead',
   given_already: 'you have given it already',

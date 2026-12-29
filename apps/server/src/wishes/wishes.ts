@@ -476,11 +476,11 @@ export function removeWish(db: Db, me: Person, id: string, told: (auditId: strin
 
 /**
  * An off-list gift its person has (a claim on it latched as theirs, gifts.ts `computeRevealed`, which every request runs
- * first) stays as it is: they read it among what they received, and its thank-you points at it (409 `received_stays`).
+ * first) stays as it is: they read it among what they received, and its thank-you points at it (409 `offlist_had`).
  */
 export function offListOpen(db: Db, w: Pick<Wish, 'id'>): void {
   const had = db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, w.id), isNotNull(t.claim.revealedOn))).get();
-  if (had) throw new Refused(409, 'received_stays');
+  if (had) throw new Refused(409, 'offlist_had');
 }
 
 /** The wishes among these that someone is getting: a claim (a guest's too) or a group gift on them. */

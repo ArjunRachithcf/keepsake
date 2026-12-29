@@ -363,6 +363,7 @@ const messages = {
   'refusal.price_not_in_currency': 'That currency can’t write this price as it is: it has a fraction that currency doesn’t use, or it is too big.',
   'refusal.listed_only': 'Only a wish on the list can be given.',
   'refusal.offlist_full': 'You are bringing 30 things off this list already.',
+  'refusal.offlist_had': 'They have it already: it stays as it is.',
   // and those a guest can meet (slice 2.1), so a refusal on the guest page is in the page's language; a field's problem
   // keeps the server's English for now (on the guest page only a pasted control character in a name or question meets one)
   'refusal.something_wrong': 'Something went wrong.',

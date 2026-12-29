@@ -15,6 +15,13 @@ import { WishRow } from './wish';
 
 /** An off-list gift: drawn in its own group on a person's page, never among the wishes of their list. */
 export const isOffList = (w: Pick<Wish, 'state'>): boolean => w.state === 'offlist';
+/**
+ * Whether a person's page offers "I'm bringing something else": to whom the server takes one from (review of 5.5, 4).
+ * A grown-up who is not the person, nor an account still asked whether it is them: the readers of the person's gift
+ * ideas, which the page carries for them alone (`ideas`, server ideas.ts `seesIdeas`).
+ */
+export const offersOffList = (me: { id: string; role: string }, page: { person: { id: string }; ideas?: unknown }): boolean =>
+  me.role !== 'kid' && page.person.id !== me.id && page.ideas !== undefined;
 
 /**
  * What the reader and the other grown-ups bring someone off their list, and "I'm bringing something else". `wishes`:

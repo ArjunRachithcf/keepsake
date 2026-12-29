@@ -31,7 +31,8 @@
 // - Off-list gifts (slice 5.5, ADR 0019): "I'm bringing something else" adds a wish in state 'offlist' and its adder's
 //   claim on it in one transaction (`bringOffList`). From then on it is a claim like any other (bought, given, the day,
 //   how, "It arrived", its thank-you), on a wish nobody else may claim, chip in to or give with (`listed`), and it goes
-//   when its adder lets go of it (`dropBareOffList`): an off-list gift is never without its giver's claim.
+//   when its adder lets go of it (`dropBareOffList`), or leaves before giving it (`dropOffListOf`): an off-list gift is
+//   never without its giver's claim, and only a given one outlives its giver.
 import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
@@ -657,13 +658,25 @@ export function unclaimFor(db: Db, w: Wish, who: Giver, today?: string): void {
 }
 
 /**
- * Off-list gifts with no claim left (slice 5.5): deleted, among `ids` or all. Its adder letting go ("Not me after all"),
- * or leaving with it only claimed (people.ts `removePerson`), leaves nothing to give: kept, it would read to the others
- * as something someone brings that nobody does. One bought or given whose giver left keeps its claim, as any gift does.
+ * Off-list gifts with no claim left (slice 5.5): deleted, among `ids`. Its adder letting go ("Not me after all")
+ * leaves nothing to give: kept, it would read to the others as something someone brings that nobody does. Their leaving
+ * takes the ones not given yet with them (`dropOffListOf`).
  */
-export function dropBareOffList(db: Db, ids?: string[]): void {
-  db.delete(t.wish).where(and(eq(t.wish.state, 'offlist'), ids ? inArray(t.wish.id, ids) : undefined,
+export function dropBareOffList(db: Db, ids: string[]): void {
+  db.delete(t.wish).where(and(eq(t.wish.state, 'offlist'), inArray(t.wish.id, ids),
     notExists(db.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, t.wish.id))))).run();
+}
+
+/**
+ * A leaver's off-list gifts not given yet (slice 5.5 review): deleted with their claims as they leave (people.ts
+ * `removePerson`). Only its adder may change or remove one (wishes.ts `canEdit`), and its person and their keepers never
+ * see it before they have it: kept without its adder, one bought for any time would read to the other grown-ups as
+ * something someone brings, and nobody could take it away. One given stays, without a giver, as any given gift does: its
+ * person has it, or will on its day, and thanks for it.
+ */
+export function dropOffListOf(db: Db, giverId: string): void {
+  db.delete(t.wish).where(and(eq(t.wish.state, 'offlist'), eq(t.wish.addedBy, giverId),
+    notExists(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, t.wish.id), eq(t.claim.state, 'given')))))).run();
 }
 
 /** "I'm bringing something else" (slice 5.5): what it is, the celebration it is for (null: any time) and the day, if said. */

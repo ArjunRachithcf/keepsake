@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Household, Wish } from '../src/api';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
-import { isOffList, OffListGroup } from '../src/off-list';
+import { isOffList, offersOffList, OffListGroup } from '../src/off-list';
 import { ConfirmHost } from '../src/ui';
 import { knownState, knownWishes } from '../src/wish';
 import { currentToast, dismissToast } from '../src/toast';
@@ -116,5 +116,16 @@ describe('never one of the person\'s wishes', () => {
     expect(isOffList(w)).toBe(true);
     expect(knownState('offlist')).toBe(false);
     expect(knownWishes([w])).toEqual([]);
+  });
+});
+
+describe('offered where the server takes one (review of 5.5, 4)', () => {
+  it('to a grown-up on someone else\'s page who reads their ideas; never on one\'s own, to a kid, or to an account still asked whether it is them', () => {
+    const page = (ideas: boolean) => ({ person: { id: 'p_leo' }, ...(ideas ? { ideas: [] } : {}) });
+    expect(offersOffList(anne, page(true))).toBe(true);
+    // an account asked whether it is Léo reads no ideas of his: the server would refuse it (own_wish_give)
+    expect(offersOffList(anne, page(false))).toBe(false);
+    expect(offersOffList({ id: 'p_leo', role: 'adult' }, page(false))).toBe(false);
+    expect(offersOffList({ id: 'p_mia', role: 'kid' }, page(false))).toBe(false);
   });
 });

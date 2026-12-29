@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
 import { GUESTS, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
-import { asImage, jpeg, sessionCookie } from './helpers';
+import { asImage, expectValid, jpeg, ops, sessionCookie, withDraws } from './helpers';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const AFTER = new Date('2026-12-26T10:00:00.000Z');
@@ -165,14 +165,27 @@ describe('it is its adder\'s', () => {
     expect((await pageOf(h, 'sam', 'p_alex')).filter((x) => x.state === 'offlist')).toEqual([]);
   });
 
-  it('Robin leaving takes one only claimed with her; one she bought stays, as any bought gift does', async () => {
+  it('Robin leaving takes with her what she has not given yet, bought or only claimed; one she gave stays, as any given gift does', async () => {
     const h = await home();
     const a = await bring(h, 'robin', 'p_alex');
+    // bought for any time, with a picture: nobody else may ever change or remove it, so it cannot outlive her (review of 5.5, 2)
     const b = await bring(h, 'robin', 'p_alex', { text: 'Flowers' });
+    await ok(as(h, 'robin').send('PUT', `/api/wishes/${b.id}/picture`, { image: asImage(jpeg()) }));
     await ok(as(h, 'robin').send('PATCH', `/api/wishes/${b.id}/claim`, { state: 'bought' }));
+    const c = await bring(h, 'robin', 'p_alex', { text: 'A scarf', celebrationId: 'c_xmas' });
+    await ok(as(h, 'robin').send('PATCH', `/api/wishes/${c.id}/claim`, { state: 'given' }));
     await ok(as(h, 'alex').send('DELETE', '/api/people/p_robin'));
-    expect(rowsOf(h, a.id)).toEqual({ wish: undefined, claims: [] });
-    expect(rowsOf(h, b.id)).toEqual({ wish: { state: 'offlist', name: 'Flowers', addedBy: null }, claims: [{ giverId: null, quantity: 1, state: 'bought' }] });
+    for (const id of [a.id, b.id]) expect(rowsOf(h, id)).toEqual({ wish: undefined, claims: [] });
+    expect(h.db.select().from(t.wishPicture).where(eq(t.wishPicture.wishId, b.id)).all()).toEqual([]);
+    expect(rowsOf(h, c.id)).toEqual({ wish: { state: 'offlist', name: 'A scarf', addedBy: null }, claims: [{ giverId: null, quantity: 1, state: 'given' }] });
+    // the other grown-ups read nothing someone brings that nobody can take away (the one given is off the list, as any)
+    for (const who of ['sam', 'quinn', 'uma'] as const) expect((await pageOf(h, who, 'p_alex')).filter((x) => x.state === 'offlist'), who).toEqual([]);
+    setNow(new Date('2027-09-01T10:00:00.000Z'));
+    for (const p of ['alex', 'sam', 'quinn', 'uma'] as const) h.cookies[p] = sessionCookie(h.db, `p_${p}`);
+    for (const who of ['sam', 'quinn', 'uma'] as const) expect((await pageOf(h, who, 'p_alex')).filter((x) => x.state === 'offlist'), who).toEqual([]);
+    // and Alex has the one given among what he received
+    const thanks = (await ok(as(h, 'alex').get('/api/home'))).json().thanks as { wish: W }[];
+    expect(thanks.map((x) => x.wish.id)).toContain(c.id);
   });
 });
 
@@ -206,10 +219,17 @@ describe('after the day, a gift like any other', () => {
     // Robin: on her "You gave", no longer hers to change or remove
     const gave = (await ok(as(h, 'robin').get('/api/home'))).json().gave as { wish: W }[];
     expect(gave.find((x) => x.wish.id === w.id)?.wish).toMatchObject({ state: 'offlist', canEdit: false });
-    for (const [method, url, body] of [['PATCH', `/api/wishes/${w.id}`, { name: 'Changed' }], ['DELETE', `/api/wishes/${w.id}`, undefined]] as const) {
-      const r = await as(h, 'robin').send(method, url, body);
-      expect([r.statusCode, r.json().code], `${method}`).toEqual([409, 'received_stays']);
+    // nor its picture; each refusal is one its route declares (review of 5.5, 1)
+    const tries = [
+      ['editWish', 'PATCH', '', { name: 'Changed' }], ['setPicture', 'PUT', '/picture', { image: asImage(jpeg()) }],
+      ['removePicture', 'DELETE', '/picture', undefined], ['removeWish', 'DELETE', '', undefined],
+    ] as const;
+    for (const [operationId, method, sub, body] of tries) {
+      const r = await as(h, 'robin').send(method, `/api/wishes/${w.id}${sub}`, body);
+      expect([r.statusCode, r.json().code], operationId).toEqual([409, 'offlist_had']);
+      expectValid(ops.find((o) => o.op.operationId === operationId)!, 409, r.json());
     }
+    expect(h.db.select().from(t.wishPicture).where(eq(t.wishPicture.wishId, w.id)).all()).toHaveLength(1);
     // a kid still never reads it
     for (const who of ['mia', 'leo'] as const) expect((await ok(as(h, who).get('/api/people/p_alex'))).body).not.toContain(w.id);
   });
@@ -223,6 +243,36 @@ describe('after the day, a gift like any other', () => {
       const thanks = (await ok(as(h, who).get('/api/home'))).json().thanks as { wish: W }[];
       expect(thanks.map((x) => x.wish.id), who).toContain(w.id);
     }
+  });
+});
+
+describe('while its adder\'s draws are sealed (reset, not confirmed yet)', () => {
+  it('to Robin it reads as anyone\'s and every write on it is the 404 of no wish; she brings nothing to a draw partner, and others as before (review of 5.5, 3)', async () => {
+    const h = await home();
+    withDraws(h.db);
+    const w = await bring(h, 'robin', 'p_alex', { celebrationId: 'c_xmas' });
+    h.db.update(t.draw).set({ drawnAt: T0.toISOString() }).where(eq(t.draw.id, 'd_xmas')).run();
+    h.db.update(t.person).set({ drawsSealedAt: T0.toISOString() }).where(eq(t.person.id, 'p_robin')).run();
+    const seen = (await pageOf(h, 'robin', 'p_alex')).find((x) => x.id === w.id);
+    expect(seen).toMatchObject({ state: 'offlist', addedBy: null, canEdit: false });
+    expect(seen?.gift?.mine).toBeNull();
+    expect(seen?.gift?.claims.map((c) => c.giver)).toEqual([null]);
+    const tries = [
+      ['PATCH', `/api/wishes/${w.id}`, { name: 'Changed' }], ['DELETE', `/api/wishes/${w.id}`, undefined],
+      ['PUT', `/api/wishes/${w.id}/picture`, { image: asImage(jpeg()) }], ['DELETE', `/api/wishes/${w.id}/picture`, undefined],
+      ['PATCH', `/api/wishes/${w.id}/claim`, { state: 'bought' }], ['DELETE', `/api/wishes/${w.id}/claim`, undefined],
+    ] as const;
+    for (const [method, url, body] of tries) {
+      const r = await as(h, 'robin').send(method, url, body);
+      expect([r.statusCode, r.json().code], `${method} ${url}`).toEqual([404, 'no_such_wish']);
+    }
+    const more = await as(h, 'robin').send('POST', '/api/people/p_alex/offlist', { text: 'More honey' });
+    expect([more.statusCode, more.json().code]).toEqual([404, 'no_such_person']);
+    // her home's "You're giving" leaves it out, and nothing changed
+    expect(JSON.stringify((await ok(as(h, 'robin').get('/api/home'))).json().giving ?? [])).not.toContain(w.id);
+    expect(rowsOf(h, w.id)).toEqual({ wish: { state: 'offlist', name: 'A jar of honey', addedBy: 'p_robin' }, claims: [{ giverId: 'p_robin', quantity: 1, state: 'claimed' }] });
+    // Quinn is in no draw of hers: she brings him something as before
+    await bring(h, 'robin', 'p_quinn');
   });
 });
 

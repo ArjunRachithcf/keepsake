@@ -737,7 +737,7 @@ export interface paths {
         post?: never;
         /**
          * Removes a wish (same people as changing it)
-         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch (`claim_lost`); its person and its keepers read the same either way.
+         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch (`claim_lost`); its person and its keepers read the same either way. An off-list gift (slice 5.5) is removed by its adder alone, with their claim, until its person has it (409 `offlist_had`).
          */
         delete: operations["removeWish"];
         options?: never;
@@ -757,10 +757,16 @@ export interface paths {
         };
         /** The picture of a wish the caller sees, as a data address */
         get: operations["getPicture"];
-        /** A small JPEG the caller's device drew: from the shop's picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid's waits for a parent again */
+        /**
+         * A small JPEG the caller's device drew: from the shop's picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid's waits for a parent again
+         * @description An off-list gift's picture (slice 5.5) stays as it is once its person has it (409 `offlist_had`).
+         */
         put: operations["setPicture"];
         post?: never;
-        /** Takes a wish's picture off */
+        /**
+         * Takes a wish's picture off
+         * @description Not an off-list gift's once its person has it (409 `offlist_had`, slice 5.5).
+         */
         delete: operations["removePicture"];
         options?: never;
         head?: never;
@@ -867,7 +873,7 @@ export interface paths {
         put?: never;
         /**
          * "I'm bringing something else" (slice 5.5, ADR 0019): something not on the person's list, added as a wish in state `offlist` with the caller's claim of one on it, in one write
-         * @description A giver only, as for "I'll get this": someone the caller does not see (ADR 0018), or whose draw is sealed to them, is a 404 like nobody; the person themselves (or an account still asked whether it is them) 403 `own_wish_give`; a kid 403 `claims_grown_up`. `celebrationId` is one of the person's celebrations (null: any time); `giveOn`, the day the caller gives it (as `PATCH /wishes/{wishId}/claim` takes it). Before the day it is seen by the grown-ups who may give to the person, never by the person, a kid or a guest, and nobody is told: the person's answers are the same as without it. Once the person has it, they read it among what they received and thank for it as for any gift. Its claim is the caller's like any other; nobody else claims it, chips in to it or gives it with them. Only its adder changes or removes it (`PATCH`, `DELETE /wishes/{wishId}`, its picture), until the person has it; letting go of the claim removes it. At most 30 not had yet per giver and person (409 `offlist_full`).
+         * @description A giver only, as for "I'll get this": someone the caller does not see (ADR 0018), or whose draw is sealed to them, is a 404 like nobody; the person themselves (or an account still asked whether it is them) 403 `own_wish_give`; a kid 403 `claims_grown_up`. `celebrationId` is one of the person's celebrations (null: any time); `giveOn`, the day the caller gives it (as `PATCH /wishes/{wishId}/claim` takes it). Before the day it is seen by the grown-ups who may give to the person, never by the person, a kid or a guest, and nobody is told: the person's answers are the same as without it. Once the person has it, they read it among what they received and thank for it as for any gift. Its claim is the caller's like any other; nobody else claims it, chips in to it or gives it with them. Only its adder changes or removes it (`PATCH`, `DELETE /wishes/{wishId}`, its picture), until the person has it (409 `offlist_had`); letting go of the claim removes it, and so does its adder leaving the household before giving it. At most 30 not had yet per giver and person (409 `offlist_full`).
          */
         post: operations["bringOffList"];
         delete?: never;
@@ -4952,6 +4958,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     editWish: {
@@ -5038,6 +5045,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     removePicture: {
@@ -5061,6 +5069,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     restoreWish: {

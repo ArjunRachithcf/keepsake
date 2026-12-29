@@ -11,7 +11,7 @@ import { Refused } from '../errors';
 import type { Identity, Role } from '../identity';
 import { isCurrency } from '../money/currencies';
 import { joinAutoCircles, noKidStewards } from './circles';
-import { claimHolds, dropBareOffList, passOn } from '../gifts/gifts';
+import { claimHolds, dropOffListOf, passOn } from '../gifts/gifts';
 
 export type Person = typeof t.person.$inferSelect;
 
@@ -186,9 +186,10 @@ export function removePerson(db: Db, id: string, by: string): void {
     // come back, or a thank-you go, because a giver left (ADR 0003). A claim of theirs others give with (slice 5.4)
     // passes first to the first of them, who keeps it whatever its state; their own rows as a co-giver go with them.
     for (const c of tx.select().from(t.claim).where(eq(t.claim.giverId, id)).all()) passOn(asDb(tx), c);
+    // an off-list gift of theirs not given yet goes with them (slice 5.5): nobody brings it any more, and nobody else
+    // may take it away
+    dropOffListOf(asDb(tx), id);
     tx.delete(t.claim).where(and(eq(t.claim.giverId, id), eq(t.claim.state, 'claimed'))).run();
-    // an off-list gift of theirs only claimed goes with that claim (slice 5.5): nobody brings it any more
-    dropBareOffList(asDb(tx));
     const notGiven = tx.select({ id: t.groupGift.wishId }).from(t.groupGift).where(ne(t.groupGift.state, 'given')).all().map((g) => g.id);
     if (notGiven.length) tx.delete(t.share).where(and(eq(t.share.giverId, id), inArray(t.share.wishId, notGiven))).run();
     tx.update(t.claim).set({ named: 0 }).where(eq(t.claim.giverId, id)).run();

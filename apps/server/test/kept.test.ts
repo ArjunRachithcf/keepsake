@@ -243,6 +243,8 @@ describe('"the same person?"', () => {
         expect([r.statusCode, r.json().code], url).toEqual([403, 'own_wish_give']);
       }
       expect((await newcomer('POST', '/people/p_ada/ideas', { text: 'A torch' })).json().code).toBe('ideas_for_others');
+      // nor bring her something off the list (slice 5.5): its page offers it to the readers of her ideas alone
+      expect((await newcomer('POST', '/people/p_ada/offlist', { text: 'A torch' })).json().code).toBe('own_wish_give');
       expect(db.select().from(t.claim).where(eq(t.claim.giverId, id)).all()).toEqual([]);
       // nor does it make, manage or open as a guest a share link of Ada's list (it shows what is taken)
       const share = { kind: 'share', personId: 'p_ada', createdBy: id } as GuestLink;

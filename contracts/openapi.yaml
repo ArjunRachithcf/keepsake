@@ -915,12 +915,14 @@ paths:
         before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's
         `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on
         (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch
-        (`claim_lost`); its person and its keepers read the same either way.
+        (`claim_lost`); its person and its keepers read the same either way. An off-list gift (slice 5.5) is removed by
+        its adder alone, with their claim, until its person has it (409 `offlist_had`).
       responses:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /wishes/{wishId}/picture:
     parameters:
@@ -940,6 +942,7 @@ paths:
       tags: [wishes]
       operationId: setPicture
       summary: 'A small JPEG the caller''s device drew: from the shop''s picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid''s waits for a parent again'
+      description: An off-list gift's picture (slice 5.5) stays as it is once its person has it (409 `offlist_had`).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PictureInput' } } }
@@ -951,15 +954,18 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [wishes]
       operationId: removePicture
       summary: Takes a wish's picture off
+      description: Not an off-list gift's once its person has it (409 `offlist_had`, slice 5.5).
       responses:
         '204': { description: Taken off }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /wishes/{wishId}/restore:
     parameters:
@@ -1100,7 +1106,8 @@ paths:
         person's answers are the same as without it. Once the person has it, they read it among what they received and
         thank for it as for any gift. Its claim is the caller's like any other; nobody else claims it, chips in to it or
         gives it with them. Only its adder changes or removes it (`PATCH`, `DELETE /wishes/{wishId}`, its picture), until
-        the person has it; letting go of the claim removes it. At most 30 not had yet per giver and person (409 `offlist_full`).
+        the person has it (409 `offlist_had`); letting go of the claim removes it, and so does its adder leaving the
+        household before giving it. At most 30 not had yet per giver and person (409 `offlist_full`).
       requestBody:
         required: true
         content:

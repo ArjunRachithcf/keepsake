@@ -258,6 +258,7 @@ export const de: Catalogue<Messages> = {
     'refusal.price_not_in_currency': 'Diese Währung kann den Preis so nicht schreiben: Er hat Nachkommastellen, die die Währung nicht kennt, oder ist zu groß.',
     'refusal.listed_only': 'Nur ein Wunsch auf der Liste kann verschenkt werden.',
     'refusal.offlist_full': 'Du bringst schon 30 Dinge mit, die nicht auf dieser Liste stehen.',
+    'refusal.offlist_had': 'Die Person hat es schon: Es bleibt, wie es ist.',
     'refusal.something_wrong': 'Etwas ist schiefgelaufen.',
     'refusal.link_gone': 'Dieser Link öffnet sich nicht mehr. Bitte die Person, die ihn geschickt hat, um einen neuen.',
     'refusal.too_many_tries': 'Zu viele Versuche; warte eine Minute.',

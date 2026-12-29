@@ -279,6 +279,7 @@ export const fr: Catalogue<Messages> = {
     'refusal.price_not_in_currency': 'Cette devise ne peut pas écrire ce prix tel quel\u00a0: il a des décimales qu’elle n’utilise pas, ou il est trop grand.',
     'refusal.listed_only': 'Seul un souhait de la liste peut être offert.',
     'refusal.offlist_full': 'Vous apportez déjà 30 cadeaux hors de cette liste.',
+    'refusal.offlist_had': 'La personne l’a déjà\u00a0: il reste tel quel.',
     'refusal.something_wrong': 'Quelque chose n’a pas marché.',
     'refusal.link_gone': 'Ce lien ne s’ouvre plus. Demandez-en un nouveau à la personne qui l’a envoyé.',
     'refusal.too_many_tries': 'Trop d’essais\u00a0; attendez une minute.',
