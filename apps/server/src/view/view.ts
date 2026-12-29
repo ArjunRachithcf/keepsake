@@ -466,6 +466,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       given: fullyGiven(w, g, waits),
       claims: byTime(g.claims).map((c) => ({
         giver: hidden(c) ? null : ref(c.giverId), guest: guestRef(w, c.guestId, c.createdAt), imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: onClaim(c, g.with, me),
+        // the one `mine` describes and the routes act on, so the page shows and acts on the same (review of 5.4 g48b, 1)
+        acting: !g.group && c === myClaim,
         with: withRefs(c),
         ...(hidden(c) ? { how: null, arrived: false } : { how: c.how, arrived: c.arrivedAt !== null }),
       })),
@@ -1568,7 +1570,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       claims: byTime(g.claims).map((c) => {
         const own = c.guestId === l.id;
         // nobody named, so nobody giving a claim with its giver either (slice 5.4)
-        return { giver: null, guest: null, imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: own, with: [], how: own ? c.how : null, arrived: own && c.arrivedAt !== null };
+        return { giver: null, guest: null, imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: own, acting: own, with: [], how: own ? c.how : null, arrived: own && c.arrivedAt !== null };
       }),
       group: g.group ? {
         organizer: null, targetMinor: g.group.targetMinor, currency: g.group.currency, state: g.group.state, enough: g.shares.reduce((n, x) => n + x.amountMinor, 0) >= g.group.targetMinor,

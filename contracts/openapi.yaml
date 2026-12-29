@@ -3175,7 +3175,7 @@ components:
     Claim:
       type: object
       additionalProperties: false
-      required: [giver, guest, imported, quantity, state, mine, with, how, arrived]
+      required: [giver, guest, imported, quantity, state, mine, acting, with, how, arrived]
       properties:
         with:
           description: 'Who gives it with its giver (slice 5.4, ADR 0019), in the order they were added: every one to its own givers; to anyone else those they see, leaving out one a draw keeps unnamed to them (a draw''s people, until the reveal), and none at all while its giver is. Always empty to a guest'
@@ -3190,6 +3190,7 @@ components:
         quantity: { type: integer, minimum: 1 }
         state: { $ref: '#/components/schemas/ClaimState' }
         mine: { type: boolean, description: 'The caller gives it: as its giver, or with them (slice 5.4)' }
+        acting: { type: boolean, description: 'The one claim `Gift.mine` describes and every `…/claim` route of the caller acts on (slice 5.4): their own when they have one, else the one they give with its giver that they were added to first. At most one claim; a claim can be `mine` and not this one (one of their own and another given with its giver, or given with two givers). Always false on a group gift' }
 
     CoGiverOption:
       type: object

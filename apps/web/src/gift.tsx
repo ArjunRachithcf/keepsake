@@ -78,10 +78,11 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     if (!guard.start()) return false; setError(null);
     try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); return true; } catch (e) { setError(message(e)); return false; } finally { guard.end(); }
   };
-  // The claim `g.mine` describes and every route acts on (view.ts `myClaim`): one's own, else the one given with its
-  // giver. Both read `mine` once someone with a claim of their own also gives another (review of 5.4, 4), in either order.
+  // The claim `g.mine` describes and every route acts on, as the server marks it (`acting`, view.ts `myClaim`): one's
+  // own, else the one given with its giver they were added to first. Several may read `mine` (one's own and another
+  // given with its giver, or two given with their givers), in any order (review of 5.4 g48b, 1).
   const me = ctx?.household.me.id;
-  const mine = g.claims.find((c) => c.mine && me !== undefined && c.giver?.id === me) ?? g.claims.find((c) => c.mine);
+  const mine = g.claims.find((c) => c.acting);
   const others = g.claims.filter((c) => !c.mine);
   // A guest is marked as one, with their link's label (review M2); an imported reservation is nobody's.
   const who = (c: Gift['claims'][number]) => c.giver?.name
@@ -194,7 +195,8 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
-        {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
+        {/* how many is the claim's giver's to say: a co-giver's would be a claim of their own (review of 5.4 g48b, 2) */}
+        {!grp && mine && !my?.coGiver && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
         {/* After its day (slice 5.3): the rest of "Still giving it?" or "Did it arrive?", in place of the usual actions */}
         {mine && check?.kind === 'still_giving' && <>
           <Act disabled={busy} label={wish.name} onClick={sayDay}>{t('check.late')}</Act>

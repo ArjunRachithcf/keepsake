@@ -43,8 +43,10 @@ const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefine
 type Ref = { id: string; name: string };
 type Together = { coGiver?: boolean; with?: Ref[]; canAddWith?: boolean; withTells?: boolean; withShows?: Ref[]; canAdd?: { id: string; tells: boolean }[]; alsoWith?: Ref | null };
 const ben = { id: 'p_ben', tells: false };
-const claim = (o: { giver?: Ref; mine?: boolean; with?: Ref[]; state?: string } = {}) =>
-  ({ giver: o.giver ?? { id: 'p_anne', name: 'Anne' }, guest: null, imported: false, quantity: 1, state: o.state ?? 'claimed', mine: o.mine ?? true, with: o.with ?? [], how: null, arrived: false });
+/** `acting`: the claim `gift.mine` describes and the routes act on (as many may be `mine`); by default any of one's own. */
+const claim = (o: { giver?: Ref; mine?: boolean; acting?: boolean; with?: Ref[]; state?: string; quantity?: number } = {}) =>
+  ({ giver: o.giver ?? { id: 'p_anne', name: 'Anne' }, guest: null, imported: false, quantity: o.quantity ?? 1, state: o.state ?? 'claimed', mine: o.mine ?? true,
+    acting: o.acting ?? o.mine ?? true, with: o.with ?? [], how: null, arrived: false });
 const wish = (claims: ReturnType<typeof claim>[], mine: Together | null) => ({
   id: 'w_kite', personId: 'p_leo', celebrationId: 'c_xmas', name: 'A kite', link: null, priceMinor: null, quantity: 1, note: null, mostWanted: false,
   picture: null, state: 'listed', addedBy: null, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', canEdit: false, canApprove: false,
@@ -116,7 +118,7 @@ describe('whoever claimed it chooses who gives it with them', () => {
   });
 
   it('with a claim of one\'s own, reads the one given with someone else and steps off it, keeping their own', async () => {
-    await show(wish([claim(), claim({ giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] })], { alsoWith: { id: 'p_ada', name: 'Ada' } }));
+    await show(wish([claim(), claim({ giver: { id: 'p_ada', name: 'Ada' }, acting: false, with: [{ id: 'p_anne', name: 'Anne' }] })], { alsoWith: { id: 'p_ada', name: 'Ada' } }));
     expect(document.body.textContent).toContain('You also give one with Ada');
     await click(button(/^Step off/));
     expect(calls).toEqual([{ method: 'DELETE', url: '/api/wishes/w_kite/claim/with/p_anne', body: undefined }]);
@@ -124,7 +126,7 @@ describe('whoever claimed it chooses who gives it with them', () => {
 
   it('reads and acts on their own claim when the one given with someone else comes first (review of 5.4 g48, 1)', async () => {
     // The server lists claims by time: Ada's, which Anne gives with her, before Anne's own, which she has bought.
-    await show(wish([claim({ giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] }), claim({ state: 'bought' })],
+    await show(wish([claim({ giver: { id: 'p_ada', name: 'Ada' }, acting: false, with: [{ id: 'p_anne', name: 'Anne' }] }), claim({ state: 'bought' })],
       { state: 'bought', alsoWith: { id: 'p_ada', name: 'Ada' } } as Together));
     const text = document.body.textContent ?? '';
     expect(text).toContain('You bought this');
@@ -145,6 +147,34 @@ describe('a co-giver', () => {
     expect(button(/^Not me after all/)).toBeUndefined();
     await click(button(/^Step off/));
     expect(calls).toEqual([{ method: 'DELETE', url: '/api/wishes/w_kite/claim', body: undefined }]);
+  });
+
+  it('added to two claims, reads and acts on the one the server acts on, not the first in the list (review of 5.4 g48b, 1)', async () => {
+    // The server's order (its test "3:"): Léo claimed first and bought his; Ada claimed second and added Anne first.
+    // Anne also gives Léo's with him, so both read `mine`; `gift.mine` and every route are Ada's.
+    const w = wish([claim({ giver: { id: 'p_leo', name: 'Léo' }, acting: false, state: 'bought', with: [{ id: 'p_anne', name: 'Anne' }] }),
+      claim({ giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] })],
+    { coGiver: true, with: [ada], canAddWith: false, alsoWith: { id: 'p_leo', name: 'Léo' } });
+    const text = await show(w);
+    expect(text).toContain('You’re getting this');
+    expect(text).toContain('Together with Ada');
+    expect(text).not.toContain('You bought this');
+    expect(button(/^Given/)).toBeUndefined();
+    await click(button(/^Mark bought/));
+    expect(calls).toEqual([{ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { state: 'bought' } }]);
+  });
+
+  it('is not offered "One more": how many is the giver\'s to say (review of 5.4 g48b, 2)', async () => {
+    const shared = (coGiver: boolean) => {
+      const w = wish([claim(coGiver ? { giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] } : {})],
+        coGiver ? { coGiver: true, with: [ada], canAddWith: false } : {});
+      return { ...w, quantity: 3, gift: { ...w.gift!, claimed: 1, left: 2 } } as Wish;
+    };
+    await show(shared(true));
+    expect(button(/^One more/)).toBeUndefined();
+    await show(shared(false));
+    await click(button(/^One more/));
+    expect(calls).toEqual([{ method: 'PUT', url: '/api/wishes/w_kite/claim', body: { quantity: 2 } }]);
   });
 });
 

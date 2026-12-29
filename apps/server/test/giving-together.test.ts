@@ -38,7 +38,7 @@ const get = async (who: string, url: string) => (await ok(send(who, 'GET', url))
 type Ref = { id: string; name: string };
 type Mine = { state: string; named: boolean; over: boolean; how: string | null; giveOn: string | null; coGiver: boolean; with: Ref[]; canAddWith: boolean; withTells: boolean;
   withShows: Ref[]; canAdd: { id: string; tells: boolean }[]; alsoWith: Ref | null };
-type C = { giver: Ref | null; mine: boolean; with: Ref[]; how: string | null; state: string };
+type C = { giver: Ref | null; mine: boolean; acting: boolean; with: Ref[]; how: string | null; state: string };
 type W = { id: string; gift?: { mine: Mine | null; claims: C[]; left: number } };
 const wishOf = async (who: string, person: string, wish: string): Promise<W | undefined> =>
   ((await get(who, `/people/${person}`)).wishes as W[]).find((w) => w.id === wish);
@@ -299,9 +299,15 @@ describe('in a live draw (Q5)', () => {
 
 describe('the surprise holds', () => {
   /** Every reading answer of its person and a kid, in a household with the claim and one with co-givers on it too. */
-  const reads = async (withCo: boolean) => {
+  const reads = async (withCo: boolean, drawn = false) => {
     await built.app.close();
-    await open(home());
+    const d = home();
+    if (drawn) {
+      // Christmas's draw is drawn (Alex, Sam, Robin and Mia are its people): the plan's "with a live draw"
+      withDraws(d);
+      d.update(t.draw).set({ drawnAt: NOW }).where(eq(t.draw.id, 'd_xmas')).run();
+    }
+    await open(d);
     await claim('p_robin');
     await claim('p_robin', 'w_alex_tent');
     if (withCo) { await ok(add('p_robin', 'p_anne')); await ok(add('p_robin', 'p_leon', 'w_alex_tent')); await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' })); }
@@ -321,6 +327,13 @@ describe('the surprise holds', () => {
   it('its person, a kid and the other wish\'s person read the same with or without co-givers', async () => {
     const plain = await reads(false);
     const together = await reads(true);
+    for (const k of Object.keys(plain)) expect(together[k], k).toBe(plain[k]);
+  });
+
+  it('the same in a live draw', async () => {
+    const plain = await reads(false, true);
+    const together = await reads(true, true);
+    expect(db.select().from(t.draw).where(eq(t.draw.id, 'd_xmas')).get()?.drawnAt).toBe(NOW);
     for (const k of Object.keys(plain)) expect(together[k], k).toBe(plain[k]);
   });
 
@@ -471,8 +484,8 @@ describe('review of 5.4 (g48)', () => {
     await claim('p_anne');
     await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' }));
     const g = (await gift('p_anne'))!;
-    // both are marked mine, the shared one first: the web takes the one whose giver is the viewer (gift.tsx `mine`)
-    expect(g.claims.map((c) => [c.giver?.id, c.mine, c.state])).toEqual([['p_ada', true, 'claimed'], ['p_anne', true, 'bought']]);
+    // both are marked mine, the shared one first: the one the routes act on is marked so (`acting`, review of 5.4 g48b, 1)
+    expect(g.claims.map((c) => [c.giver?.id, c.mine, c.acting, c.state])).toEqual([['p_ada', true, false, 'claimed'], ['p_anne', true, true, 'bought']]);
     expect(g.mine).toMatchObject({ state: 'bought', coGiver: false, alsoWith: ADA });
   });
 
@@ -486,6 +499,11 @@ describe('review of 5.4 (g48)', () => {
     later();
     await ok(add('p_leon', 'p_anne'));
     expect((await gift('p_anne'))!.mine).toMatchObject({ coGiver: true, with: [ROBIN], alsoWith: LEON });
+    // Léo's comes first in `claims`; the one she acts on is marked (review of 5.4 g48b, 1), for her alone
+    const acting = async (who: string) => (await gift(who))!.claims.map((c) => [c.giver?.id, c.mine, c.acting]);
+    expect(await acting('p_anne')).toEqual([['p_leon', true, false], ['p_robin', true, true]]);
+    expect(await acting('p_robin')).toEqual([['p_leon', false, false], ['p_robin', true, true]]);
+    expect(await acting('p_ada')).toEqual([['p_leon', false, false], ['p_robin', false, false]]);
     await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' }));
     const state = () => Object.fromEntries(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).all().map((c) => [c.giverId, c.state]));
     expect(state()).toEqual({ p_leon: 'claimed', p_robin: 'bought' });

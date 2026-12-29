@@ -306,13 +306,18 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   one they give with by `DELETE /wishes/{id}/claim/with/{own id}` (`Gift.mine.alsoWith` names its giver).
 - **Acting**: a co-giver's `PATCH …/claim` (bought, given, the day, how, "It arrived") acts on the claim they give with
   its giver (`claimOf`); added to more than one, the one they were added to first (`added_at`), which their page
-  reads and `DELETE …/claim/with/{own id}` steps off too. The web reads the claim it shows from `Gift.mine`: one's own
-  when there is one, whichever comes first in `claims`. Their "Not me after all" (`DELETE …/claim`) steps them off, as
+  reads and `DELETE …/claim/with/{own id}` steps off too. The server marks that claim in `Gift.claims[].acting` (one at
+  most; several may be `mine`), and the web shows and acts on that one, whatever the order of `claims`. How many a claim
+  is stays its giver's to say: a co-giver is not offered "One more", since `PUT …/claim` makes or changes a claim of the
+  caller's own. Their "Not me after all" (`DELETE …/claim`) steps them off, as
   `DELETE /wishes/{id}/claim/with/{own id}` does; the giver takes anyone off the same way. Not once its person has it
   (409 `received_stays`): the thank-you's givers stay as they were. The giver letting go (`DELETE …/claim`, or removing
   the wish, 5.1b's let-go) passes the claim to the first co-giver who has no claim of their own on it (`passOn`), who
   keeps it as it was, with their own name on it as they had it; so does `removePerson` for a giver who leaves, whatever
-  the claim's state. With nobody to pass it to, it goes as before. A co-giver who leaves goes from it.
+  the claim's state. With nobody to pass it to, it goes as before. A co-giver who leaves goes from it. The claim keeps
+  its date (`created_at`, which its occasion and given day read), so from then on whether a draw keeps its new giver
+  unnamed reads that date, as for any giver, not the day they were added: in an unrevealed draw whose occasion day fell
+  between the two, a giver named before may read unnamed to the draw's others after. Intended: one claim, one date.
 - **Names**: each co-giver puts their own name on it (`PUT …/named` writes their row); any change of state takes every
   name off, the co-givers' too, as it does the giver's.
 - **Feeds**: `Over.givers` lists the co-givers after the giver, so `thanksFor.from` (once each), `thankRecipients`,

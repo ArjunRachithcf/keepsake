@@ -139,7 +139,7 @@ describe('a guest\'s "I\'ll get it"', () => {
   });
 
   it('what went wrong in the chips is gone when they open again (review of 1.10, finding 3)', async () => {
-    const theirs = wish({ gift: { claimed: 1, left: 0, claims: [{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true }], mine: { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: xmas.date, giveOn: null } } });
+    const theirs = wish({ gift: { claimed: 1, left: 0, claims: [{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true, acting: true }], mine: { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: xmas.date, giveOn: null } } });
     line(theirs); await wait(10);
     answer = (method) => (method === 'PATCH' ? { status: 409, body: { error: 'that day is too far away' } } : { status: 200 });
     act(() => button(/^Say when you give it/).click()); await wait(30);
@@ -152,7 +152,7 @@ describe('a guest\'s "I\'ll get it"', () => {
   });
 
   it('"Say when you give it" on a gift already theirs: the chips, the day said marked, without taking it again', async () => {
-    line(wish({ gift: { claimed: 1, left: 0, claims: [{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true }], mine: { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: xmas.date, giveOn: bday.date } } }));
+    line(wish({ gift: { claimed: 1, left: 0, claims: [{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true, acting: true }], mine: { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: xmas.date, giveOn: bday.date } } }));
     await wait(10);
     act(() => button(/^Change the day/).click()); await wait(30);
     const dialog = document.querySelector('dialog')!;

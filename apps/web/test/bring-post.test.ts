@@ -42,7 +42,7 @@ const button = (name: RegExp) => [...document.querySelectorAll('button')].find((
 const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefined(); act(() => b!.click()); await wait(10); };
 type Mine = { state: string; how?: string | null; arrivedAt?: string | null; ask?: { kind: string; on: string } | null };
 const claim = (state: string, o: { how?: string | null; arrived?: boolean; mine?: boolean; name?: string } = {}) =>
-  ({ giver: { id: 'p_x', name: o.name ?? 'Anne' }, guest: null, imported: false, quantity: 1, state, mine: o.mine ?? true, how: o.how ?? null, arrived: o.arrived ?? false });
+  ({ giver: { id: 'p_x', name: o.name ?? 'Anne' }, guest: null, imported: false, quantity: 1, state, mine: o.mine ?? true, acting: o.mine ?? true, how: o.how ?? null, arrived: o.arrived ?? false });
 const wish = (claims: ReturnType<typeof claim>[], mine: Mine | null, over: Record<string, unknown> = {}) => ({
   id: 'w_kite', personId: 'p_leo', celebrationId: 'c_xmas', name: 'A kite', link: null, priceMinor: null, quantity: 1, note: null, mostWanted: false,
   picture: null, state: 'listed', addedBy: null, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', canEdit: false, canApprove: false,

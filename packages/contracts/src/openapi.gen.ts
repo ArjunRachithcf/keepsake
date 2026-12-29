@@ -2456,6 +2456,8 @@ export interface components {
             state: components["schemas"]["ClaimState"];
             /** @description The caller gives it: as its giver, or with them (slice 5.4) */
             mine: boolean;
+            /** @description The one claim `Gift.mine` describes and every `…/claim` route of the caller acts on (slice 5.4): their own when they have one, else the one they give with its giver that they were added to first. At most one claim; a claim can be `mine` and not this one (one of their own and another given with its giver, or given with two givers). Always false on a group gift */
+            acting: boolean;
         };
         CoGiverOption: {
             id: components["schemas"]["Id"];
