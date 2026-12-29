@@ -2239,6 +2239,7 @@ export interface components {
          * @enum {unknown}
          */
         WishState: "listed" | "awaiting_parent" | "suggested";
+        /** @description A wish as its reader may see it. A suggestion for a kid, read by that kid (slice 4.6d, ADR 0018), is its name and picture (with its list and how many) only: `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` are null, `mostWanted` is false and `approx` is absent, whatever the suggester wrote */
         Wish: {
             id: components["schemas"]["Id"];
             personId: components["schemas"]["Id"];

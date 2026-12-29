@@ -691,6 +691,24 @@ kid may do to their own list, and that a kid can record a gift of their own with
   and remove them all. A note written while a draw is secret may say whom the kid drew: that is the kid's own words to
   their parents, which the form tells them; nothing Keepsake adds says it.
 
+## As built in 4.6d
+
+- **What a kid sees of a suggestion** is cut in the view layer, where every wish is built (`view.ts` `wishOf`,
+  `kidsSuggestion`): a suggestion someone else made for the kid reading it keeps its id, name, picture, list, how many,
+  state, dates and Yes/No, and reads `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` as null, `mostWanted`
+  as false, with no `approx`. The same keys in the same order, emptied, so the kid's every answer (home, Bring back, the
+  picture, every page) is byte for byte the same whoever suggested it and whatever they wrote
+  (`test/kid-suggestion.test.ts`, twin households). The link goes too, because the shop's page shows the price; "most
+  wanted" because it was the suggester's word, not the kid's. The picture is the kid's to see.
+- Everyone else who sees it reads it whole: the kid's parents (the admins when none is set), who decide after the kid,
+  and the suggester. A kid's own suggestion for someone else reads whole to them, as does a grown-up's suggestion for
+  a grown-up. No route answers anything new; `Wish` says it in the contract.
+- **After the kid's yes** the wish waits for a parent as one of the kid's own (state `awaiting_parent`), which the kid
+  may change (`canEdit`) and whose form sends every field, so it reads whole to them from then on, who added it
+  included, as a wish a parent added does. Hiding the fields there would let the kid's first save blank them. A kid
+  cannot change a suggestion, so nothing of theirs sends the emptied fields back. The kid's no names nobody either
+  ("Said no", 5.1a).
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

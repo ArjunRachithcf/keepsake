@@ -283,5 +283,18 @@ export function sinceSnapshot(snapshot: string): string {
     Object.values(o).forEach((x) => offers(x, guest));
   };
   for (const [k, v] of Object.entries(all)) offers(v, k.startsWith('guest '));
+  // Slice 4.6d: a kid reads a suggestion someone made for them as its name and picture only (the same keys, emptied):
+  // no link, price, note or suggester, never "most wanted". In `seeded`, Robin's paint set for Mia.
+  const bare = (v: unknown, kid: string): void => {
+    if (Array.isArray(v)) return v.forEach((x) => bare(x, kid));
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if ('mostWanted' in o && 'canApprove' in o && o.state === 'suggested' && o.personId === kid && (o.addedBy as { id?: string } | null)?.id !== kid) {
+      Object.assign(o, { link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null });
+      delete o.approx;
+    }
+    Object.values(o).forEach((x) => bare(x, kid));
+  };
+  for (const kid of ['p_mia', 'p_leo']) for (const [k, v] of Object.entries(all)) if (k.startsWith(`${kid} `)) bare(v, kid);
   return JSON.stringify(all, null, 1);
 }
