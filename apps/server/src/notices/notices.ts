@@ -14,7 +14,9 @@
 // - `reveal`: a draw's reveal date has come, for its people and its host;
 // - `say_thanks`: gifts reached their person (after the celebration, as `GET /home` `thanks` shows them);
 // - `thanked`: someone thanked the caller for a gift the caller gave;
-// - `same_person`: a new account's name matched a kept person's (slice 4.5), to their keepers and the admins.
+// - `same_person`: a new account's name matched a kept person's (slice 4.5), to their keepers and the admins;
+// - `kid_did`: a kid of the caller's did something alone, first a wish removed (slice 4.6a, notices/kid-did.ts);
+// - `claim_lost`: a wish the caller has a gift on left its kid's list, at the morning batch (slice 4.6a).
 // Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
@@ -55,8 +57,13 @@ export function tell(db: Db, personIds: Iterable<string>, kind: NoticeKind, subj
   return told;
 }
 
-export function noticesOf(db: Db, personId: string): Notice[] {
-  return db.select().from(t.notice).where(eq(t.notice.personId, personId)).orderBy(desc(t.notice.day), t.notice.id).limit(MAX_LISTED).all();
+/**
+ * A person's notices, newest first: at most `limit` of them, or all that are kept (`null`, for `GET /notices`, which cuts
+ * at `MAX_LISTED` only after dropping those that point at nothing, so they never push the others out: 4.6a review).
+ */
+export function noticesOf(db: Db, personId: string, limit: number | null = MAX_LISTED): Notice[] {
+  const q = db.select().from(t.notice).where(eq(t.notice.personId, personId)).orderBy(desc(t.notice.day), t.notice.id);
+  return (limit === null ? q : q.limit(limit)).all();
 }
 
 /** The caller has seen their notices ("Mark seen"), or followed one of them (`id`: that one only; another's id changes nothing). */
