@@ -84,8 +84,51 @@ describe('a kid\'s change to a listed wish', () => {
     setNow(new Date(NEXT_DAY.getTime() + 86_400_000));
     await edit(h, 'mia', 'w_mia_bike', { name: 'A bike' });
     await edit(h, 'mia', 'w_mia_bike', { name: 'A red bike' });
-    expect(wish(h, 'w_mia_bike').beforeJson).toBeNull();
+    // the day's run stays as a marker that stands for nothing (`keptAfter`)
+    expect(JSON.parse(wish(h, 'w_mia_bike').beforeJson!)).toMatchObject({ was: { name: 'A red bike' }, now: { name: 'A red bike' } });
     expect(await kidDid(h, 'sam')).toEqual([]);
+  });
+
+  it('a kid changing a wish back and forth leaves one audit row and one notice a day, never one per round trip (4.6b review)', async () => {
+    const h = await home();
+    const rows = () => h.db.select().from(t.audit).where(eq(t.audit.action, 'wish_kid_edited')).all().length;
+    for (let i = 0; i < 20; i++) await edit(h, 'mia', 'w_mia_bike', { name: i % 2 === 0 ? 'A blue bike' : 'A red bike' });
+    expect(rows()).toBe(1);
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A blue bike' });
+    expect(rows()).toBe(1);
+    const [n, more] = await firstOf(h, 'sam');
+    expect([n.was, more]).toEqual(['A red bike', []]);
+    // the next day: one more row, however often
+    setNow(NEXT_DAY);
+    for (let i = 0; i < 20; i++) await edit(h, 'mia', 'w_mia_bike', { name: i % 2 === 0 ? 'A green bike' : 'A blue bike' });
+    expect(rows()).toBe(2);
+    const [m] = await firstOf(h, 'sam');
+    expect(h.db.select().from(t.pendingNotice).all()).toEqual([]);
+    await ok(send(h, 'sam', 'POST', `/api/notices/${m.id}/undo`));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', beforeJson: null });
+  });
+
+  it('a save that changes nothing keeps the kid\'s notice, a keeper\'s too; a wish whose day passed keeps "was for" (4.6b review)', async () => {
+    const h = await home();
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A blue bike' });
+    const [n] = await firstOf(h, 'sam');
+    // the form sends every field as it reads
+    const w = wish(h, 'w_mia_bike');
+    const form = { name: w.name, link: w.link, priceMinor: w.priceMinor, quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, celebrationId: w.celebrationId };
+    await edit(h, 'sam', 'w_mia_bike', form);
+    expect((await kidDid(h, 'sam')).map((x) => x.id)).toEqual([n.id]);
+    await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', beforeJson: null });
+    // its celebration passed (celebrations.ts settles it): the kid's save of the same tells nothing and keeps what it was for
+    h.db.update(t.wish).set({ wasFor: 'c_mia', celebrationId: null }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    setNow(NEXT_DAY);
+    await edit(h, 'mia', 'w_mia_bike', { ...form, name: 'A red bike', celebrationId: null });
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ wasFor: 'c_mia', celebrationId: null, beforeJson: null });
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    // moving it does clear it
+    await edit(h, 'sam', 'w_mia_bike', { celebrationId: 'c_mia' });
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ wasFor: null, celebrationId: 'c_mia' });
   });
 
   it('Undo leaves what someone else wrote since the kid\'s change, and a part they wrote is no longer the kid\'s (4.6b review, finding 2)', async () => {
@@ -321,6 +364,32 @@ describe('a kid\'s change to their profile, across days and around a keeper (4.6
     await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
     const after = profile(h, 'mia')!;
     expect([after.likesJson, after.sizesJson, after.beforeJson]).toEqual([before?.likesJson ?? '[]', before?.sizesJson ?? '[]', null]);
+  });
+});
+
+describe('a kid\'s change to their profile and back (4.6b review)', () => {
+  it('a change and its revert the same day tell nothing and leave the date as it was; toggling leaves one audit row a day', async () => {
+    const h = await home();
+    await ok(send(h, 'sam', 'PUT', '/api/people/p_mia/profile', { likes: ['Horses'] }));
+    const before = profile(h, 'mia')!;
+    setNow(new Date(T0.getTime() + 60_000));
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: ['Horses', 'Slime'] }));
+    setNow(new Date(T0.getTime() + 120_000));
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: ['Horses'] }));
+    expect(profile(h, 'mia')).toMatchObject({ likesJson: before.likesJson, likesUpdatedAt: before.likesUpdatedAt });
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    const rows = () => h.db.select().from(t.audit).where(eq(t.audit.action, 'profile_kid_changed')).all().length;
+    for (let i = 0; i < 20; i++) await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: i % 2 === 0 ? ['Kites'] : ['Horses'] }));
+    expect(rows()).toBe(1);
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    expect(h.db.select().from(t.pendingNotice).all()).toEqual([]);
+    // a change left standing is told once, and Undo brings the part back with its date
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: ['Kites'] }));
+    expect(rows()).toBe(1);
+    const [n] = await firstOf(h, 'sam');
+    expect(n.did).toBe('profile');
+    await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
+    expect(profile(h, 'mia')).toEqual({ ...before, beforeJson: null });
   });
 });
 

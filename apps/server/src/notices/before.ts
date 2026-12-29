@@ -10,7 +10,12 @@
 // `now` is what the kid left it reading. Anything else may write a wish meanwhile (an admin relabels a price, a
 // birthday moves its wishes to the new celebration): Undo puts back only the parts that still read as the kid left
 // them, and a part someone else wrote since becomes part of `was` at the kid's next change (4.6b review, finding 2).
-// A parent's undo, or a keeper's own edit, clears it. Never sent in an answer.
+// A parent's undo, or a keeper's own edit, clears it. A kid's change back to what the parents accepted leaves a run
+// started that day as a marker (`keptAfter`), standing for nothing. Never sent in an answer.
+
+import { and, eq } from 'drizzle-orm';
+import type { Db } from '../db/open';
+import * as t from '../db/schema';
 
 export interface Before<T> {
   /** The audit row of the run's first change: the `kid_did` notice that offers the undo points at it. */
@@ -60,3 +65,26 @@ export function undone<T>(b: Before<T>, cur: T, parts: Parts<T>): T {
 /** Whether any part of the kid's change still reads as they left it: else there is nothing to undo, or to tell. */
 export const stillChanged = <T>(b: Before<T>, cur: T, parts: Parts<T>): boolean =>
   parts.some((part) => same(cur, b.now, part) && !same(b.was, b.now, part));
+
+/**
+ * What `before_json` keeps after a kid's change (`left`: `stillChanged`; `newAudit`: the id offered for a new run). A
+ * run started today stays even with nothing of it left, as a marker with `was` equal to `now` (it stands for nothing):
+ * the kid's next change that day keeps its audit row, so changing something back and forth leaves one audit row a day,
+ * never one per round trip (4.6b review). A run that would start now with nothing left is never kept: it has no audit
+ * row to point at.
+ */
+export const keptAfter = <T>(b: Before<T>, left: boolean, newAudit: string): string | null =>
+  left || b.audit !== newAudit ? JSON.stringify(b) : null;
+
+/**
+ * The run whose `kid_did` a kid's change hands to the queue, if any: a new run's, with something left; or today's run
+ * again when its change stands once more after its tick dropped it, as standing for nothing then (neither waiting for a
+ * tick nor made into a notice), so the parents still hear of what the kid left. Never more than one row waits, and the
+ * audit row stays the one (4.6b review).
+ */
+export function toTell<T>(db: Db, b: Before<T>, left: boolean, newAudit: string): string | null {
+  if (!left || b.audit === newAudit) return left ? newAudit : null;
+  const of = (table: typeof t.pendingNotice | typeof t.notice) =>
+    db.select({ id: table.id }).from(table).where(and(eq(table.kind, 'kid_did'), eq(table.subjectId, b.audit))).limit(1).get();
+  return of(t.pendingNotice) || of(t.notice) ? null : b.audit;
+}

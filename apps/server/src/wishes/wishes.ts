@@ -25,7 +25,7 @@ import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
-import { afterKidChange, stillChanged, undone, type Before, type Parts } from '../notices/before';
+import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -266,8 +266,9 @@ export const WISH_PARTS: Parts<WishFields> = [['name'], ['link'], ['priceMinor',
  * `before_json`, notices/before.ts): the first change of a household day (`today`) starts a run with an audit row
  * (`wish_kid_edited`), handed to `told` inside the change's transaction for the `kid_did` notice; the kid's further
  * changes that day keep it, so the parents are told once a day per wish. What it read before goes back to before the
- * kid's first change not yet undone, across days. A kid's change back to that clears it, and so does a keeper's own
- * change: an undo would overwrite it.
+ * kid's first change not yet undone, across days. A kid's change back to that leaves nothing to undo or tell (a run
+ * started that day stays as a marker, `keptAfter`, so changing it back and forth leaves one audit row a day); a
+ * keeper's own change clears it: an undo would overwrite it. A save that changes nothing leaves it.
  */
 export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>, today = '', told: (auditId: string) => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
@@ -287,24 +288,27 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
     quantity: patch.quantity ?? w.quantity,
     note: patch.note === undefined ? w.note : patch.note?.trim() || null,
     mostWanted: patch.mostWanted === undefined ? w.mostWanted : patch.mostWanted ? 1 : 0,
-    celebrationId, wasFor: patch.celebrationId === undefined ? w.wasFor : null,
+    // "was for" goes only when the wish is moved: the form sends the celebration it has with every save (4.6b review)
+    celebrationId, wasFor: celebrationId === w.celebrationId ? w.wasFor : null,
   };
   const now = new Date().toISOString();
   // What the kid's parents may undo (slice 4.6b): only a listed wish of the kid's own, changed by the kid; a waiting
   // one is seen by a parent before anyone else anyway. The kid's change to a waiting wish leaves it as it is.
-  const kidAlone = me.role === 'kid' && me.id === w.personId;
-  let beforeJson = kidAlone ? w.beforeJson : null, run: string | null = null;
-  if (kidAlone && w.state === 'listed' && !sameFields(w, next)) {
+  // A save that changes nothing leaves it, whoever saves (the form sends every field).
+  const kidAlone = me.role === 'kid' && me.id === w.personId, changed = !sameFields(w, next);
+  let beforeJson = kidAlone || !changed ? w.beforeJson : null, run: string | null = null, newRun = false;
+  if (kidAlone && w.state === 'listed' && changed) {
     const fresh = ulid();
     const b: Before<WishFields> = afterKidChange(w.beforeJson, fieldsOf(w), next, WISH_PARTS, today, fresh);
     const left = stillChanged(b, next, WISH_PARTS);
-    beforeJson = left ? JSON.stringify(b) : null;
-    run = left && b.audit === fresh ? fresh : null;
+    beforeJson = keptAfter(b, left, fresh);
+    run = toTell(db, b, left, fresh);
+    newRun = run === fresh;
   }
   db.transaction((tx) => {
     tx.update(t.wish).set({ ...next, state: w.state, beforeJson, updatedAt: now }).where(eq(t.wish.id, id)).run();
     if (run) {
-      tx.insert(t.audit).values({ id: run, at: now, actorId: me.id, action: 'wish_kid_edited', subjectId: id }).run();
+      if (newRun) tx.insert(t.audit).values({ id: run, at: now, actorId: me.id, action: 'wish_kid_edited', subjectId: id }).run();
       told(run);
     }
   });

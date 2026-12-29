@@ -5,7 +5,7 @@ import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { afterKidChange, stillChanged, undone, type Before, type Parts } from '../notices/before';
+import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
 import { keeps, mustGetPerson, type Person } from './people';
 
 export type ProfileRow = typeof t.profile.$inferSelect;
@@ -32,7 +32,9 @@ const PROFILE_PARTS: Parts<ProfileParts> = [['sizesJson', 'sizesUpdatedAt'], ['l
  * before, for their parents' Undo (`before_json`, notices/before.ts): the first change of a household day (`today`)
  * starts a run with an audit row (`profile_kid_changed`), handed to `told` inside the change's transaction for the
  * `kid_did` notice, so a parent is told at most once a day per kid; the kid's further changes that day keep it. What it
- * read before goes back to before the kid's first change not yet undone, across days. A keeper's change clears it.
+ * read before goes back to before the kid's first change not yet undone, across days. A part changed back to that takes
+ * its date back too, and a change back to it all leaves nothing to undo or tell (a run started that day stays as a
+ * marker, `keptAfter`, as for a wish). A keeper's change clears it.
  */
 export function setProfile(db: Db, me: Person, personId: string, i: ProfileInput, today = '', told: (auditId: string) => void = () => undefined): ProfileRow {
   const p = mustGetPerson(db, personId);
@@ -49,20 +51,25 @@ export function setProfile(db: Db, me: Person, personId: string, i: ProfileInput
   const [pleaseNoJson, pleaseNoUpdatedAt] = part(i.pleaseNo, cur.pleaseNoJson, cur.pleaseNoUpdatedAt);
   const changed = sizesJson !== cur.sizesJson || likesJson !== cur.likesJson || pleaseNoJson !== cur.pleaseNoJson;
   const kidAlone = me.role === 'kid' && me.id === p.id;
-  const parts = { sizesJson, sizesUpdatedAt, likesJson, likesUpdatedAt, pleaseNoJson, pleaseNoUpdatedAt };
-  let beforeJson = kidAlone || !changed ? cur.beforeJson : null, run: string | null = null;
+  const parts: ProfileParts = { sizesJson, sizesUpdatedAt, likesJson, likesUpdatedAt, pleaseNoJson, pleaseNoUpdatedAt };
+  let beforeJson = kidAlone || !changed ? cur.beforeJson : null, run: string | null = null, newRun = false;
   if (kidAlone && changed) {
     const fresh = ulid();
     const b: Before<ProfileParts> = afterKidChange(cur.beforeJson, partsOf(cur), parts, PROFILE_PARTS, today, fresh);
+    // A part the kid changes back to what the parents accepted reads with its date then too: else only a date would be
+    // left of the change, still told and offered for Undo (4.6b review).
+    for (const k of ['sizes', 'likes', 'pleaseNo'] as const) if (parts[`${k}Json`] === b.was[`${k}Json`]) parts[`${k}UpdatedAt`] = b.was[`${k}UpdatedAt`];
+    b.now = { ...parts };
     const left = stillChanged(b, parts, PROFILE_PARTS);
-    beforeJson = left ? JSON.stringify(b) : null;
-    run = left && b.audit === fresh ? fresh : null;
+    beforeJson = keptAfter(b, left, fresh);
+    run = toTell(db, b, left, fresh);
+    newRun = run === fresh;
   }
   const row = { personId, ...parts, beforeJson };
   db.transaction((tx) => {
     tx.insert(t.profile).values(row).onConflictDoUpdate({ target: t.profile.personId, set: row }).run();
     if (run) {
-      tx.insert(t.audit).values({ id: run, at: now, actorId: me.id, action: 'profile_kid_changed', subjectId: personId }).run();
+      if (newRun) tx.insert(t.audit).values({ id: run, at: now, actorId: me.id, action: 'profile_kid_changed', subjectId: personId }).run();
       told(run);
     }
   });

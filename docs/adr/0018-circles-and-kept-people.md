@@ -613,9 +613,15 @@ kid may do to their own list, and that a kid can record a gift of their own with
   (4.6b review, finding 2). A notice stands only while some part of the kid's change is left. A keeper's own edit
   clears it, so an undo never overwrites anyone else's change. A kid's change to a waiting wish tells nobody (a parent
   sees it before anyone else anyway), and neither does one that changes nothing or changes it back to what the parents
-  accepted. The notice gives the earlier name (`Notice.was`) when Undo would bring it back.
+  accepted; a run started that day then stays as a marker standing for nothing (`keptAfter`), so a kid changing a wish
+  back and forth leaves one audit row a day and never more than one queued notice (bounded, as finding 4 asks); when
+  the change stands again after its tick dropped the notice, the run is queued again (`toTell`). A save that changes
+  nothing, a keeper's too, leaves `before_json` as it is, and "was for" goes only when the wish is moved. The notice
+  gives the earlier name (`Notice.was`) when Undo would bring it back.
 - **A change to the profile** (sizes, likes, "Please no") works the same way, with `profile.before_json`: at most one
-  notice a day per kid, with Undo of every change not yet undone, each part with its date, cleared by a keeper's change. A kid's parents could already edit a signed-in kid's
+  notice a day per kid, with Undo of every change not yet undone, each part with its date, cleared by a keeper's change.
+  A part the kid changes back to what the parents accepted takes that date back too, so a change and its revert tell
+  nobody. A kid's parents could already edit a signed-in kid's
   profile (`keeps`); that is unchanged and now said in `setProfile`.
 - **Undo** is `POST /notices/{id}/undo`, keyed by the notice (so a page left open never undoes a newer change than the
   one it shows): the caller's own `kid_did` notice only (else 404), while the change stands and the caller still keeps
