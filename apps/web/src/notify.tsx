@@ -150,6 +150,11 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
         to: toPerson(n.person),
       };
     }
+    // slice 5.4: its giver added the reader to give it with them; its person's page, where the gift is
+    case 'giving_with': {
+      const names = { name: someone(n.person), by: n.by?.name ?? t('person.someone') };
+      return { text: n.wish ? t('notice.givingWith', { ...names, wish: n.wish.name }) : t('notice.givingWithAny', names), to: toPerson(n.person) };
+    }
     default: return unknownKind(n.kind);
   }
 }

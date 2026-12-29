@@ -187,6 +187,8 @@ export function claimLostTold(db: Db, auditId: string): string[] {
   if (!a || !w || w.removedFrom === 'awaiting_parent') return [];
   const givers = new Set([
     ...db.select({ id: t.claim.giverId }).from(t.claim).where(eq(t.claim.wishId, w.id)).all().map((r) => r.id),
+    // whoever gives a claim on it with its giver (slice 5.4)
+    ...db.select({ id: t.claimWith.personId }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId)).where(eq(t.claim.wishId, w.id)).all().map((r) => r.id),
     ...db.select({ id: t.share.giverId }).from(t.share).where(eq(t.share.wishId, w.id)).all().map((r) => r.id),
     ...db.select({ id: t.groupGift.organizerId }).from(t.groupGift).where(eq(t.groupGift.wishId, w.id)).all().map((r) => r.id),
   ].filter((id): id is string => id !== null));

@@ -31,7 +31,7 @@ import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
 import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
-import { claimHolds } from '../gifts/gifts';
+import { claimHolds, letGoOf } from '../gifts/gifts';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -125,9 +125,14 @@ function giverSees(db: Db, me: Person, w: Wish): boolean {
   return w.state === 'removed' && w.removedFrom !== 'awaiting_parent' && givesOn(db, me.id, w.id);
 }
 
-/** Whether this person has a gift on the wish: their claim, their share, or the group gift they started. */
+/**
+ * Whether this person has a gift on the wish: their claim, one they give with its giver (slice 5.4), their share, or the
+ * group gift they started.
+ */
 export function givesOn(db: Db, personId: string, wishId: string): boolean {
   return Boolean(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, wishId), eq(t.claim.giverId, personId))).get()
+    ?? db.select({ id: t.claimWith.id }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
+      .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, personId))).get()
     ?? db.select({ id: t.share.id }).from(t.share).where(and(eq(t.share.wishId, wishId), eq(t.share.giverId, personId))).get()
     ?? db.select({ id: t.groupGift.wishId }).from(t.groupGift).where(and(eq(t.groupGift.wishId, wishId), eq(t.groupGift.organizerId, personId))).get());
 }
@@ -419,8 +424,9 @@ export function removeWish(db: Db, me: Person, id: string, told: (auditId: strin
       // Whoever takes it off lets go of their own gift on it, as every such removal did before 5.1b: their claim, their
       // share, and a group gift they started that nobody else has chipped in to. It holds nothing for them, so they do not
       // go on reading it as listed, unable to remove it again (5.1b review). A group gift of theirs that others chipped in
-      // to stays, with those shares, and they keep reading the wish as its organizer, to finish or end it.
-      tx.delete(t.claim).where(and(eq(t.claim.wishId, id), eq(t.claim.giverId, me.id))).run();
+      // to stays, with those shares, and they keep reading the wish as its organizer, to finish or end it. A claim they
+      // give with another they step off; one of theirs others give with passes to the first of them (slice 5.4).
+      letGoOf(tx, id, me.id);
       tx.delete(t.share).where(and(eq(t.share.wishId, id), eq(t.share.giverId, me.id))).run();
       tx.delete(t.groupGift).where(and(eq(t.groupGift.wishId, id), eq(t.groupGift.organizerId, me.id),
         notExists(tx.select({ id: t.share.id }).from(t.share).where(eq(t.share.wishId, id))))).run();

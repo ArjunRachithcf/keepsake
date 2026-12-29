@@ -59,8 +59,8 @@ const other = { giver: null, guest: null, imported: false, quantity: 1, mine: fa
 
 const wishes = [
   wish({ id: 'w_libre', name: 'Un cerf-volant', priceMinor: 2990, quantity: 2, link: 'https://www.boutique.example/cerf', note: 'Le rouge', mostWanted: true }),
-  wish({ id: 'w_mien', name: 'Un livre de contes', gift: { claimed: 1, left: 0, claims: [{ ...other, mine: true, state: 'claimed' }], mine: { giveOn: noel.date, over: false } } }),
-  wish({ id: 'w_achete', name: 'Des feutres', gift: { claimed: 1, left: 0, claims: [{ ...other, mine: true, state: 'bought' }], mine: { giveOn: null, over: false } } }),
+  wish({ id: 'w_mien', name: 'Un livre de contes', gift: { claimed: 1, left: 0, claims: [{ ...other, mine: true, acting: true, state: 'claimed' }], mine: { giveOn: noel.date, over: false } } }),
+  wish({ id: 'w_achete', name: 'Des feutres', gift: { claimed: 1, left: 0, claims: [{ ...other, mine: true, acting: true, state: 'bought' }], mine: { giveOn: null, over: false } } }),
   wish({ id: 'w_pris', name: 'Une luge', gift: { claimed: 1, left: 0, claims: [{ ...other, state: 'bought' }] } }),
   wish({ id: 'w_deux', name: 'Des chaussettes', quantity: 3, gift: { claimed: 1, left: 2, claims: [{ ...other, state: 'claimed' }] } }),
 ];

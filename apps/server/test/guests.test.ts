@@ -418,7 +418,7 @@ describe('share links', () => {
     const page = (await as(h, 'gR').get('/api/guest')).json();
     // The scarf was given last Christmas: gone for givers. Quinn's claim on the kite names nobody.
     expect(page.wishes.map((w: { id: string }) => w.id).sort()).toEqual([lantern, kite].sort());
-    expect(page.wishes.find((w: { id: string }) => w.id === kite).gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: false, how: null, arrived: false }]);
+    expect(page.wishes.find((w: { id: string }) => w.id === kite).gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: false, acting: false, with: [], how: null, arrived: false }]);
     // The one name on it, on purpose: the first name of whoever shared it (2026-12-25).
     expect(page.sharedBy).toBe('Alex');
     const body = JSON.stringify({ ...page, sharedBy: null });
@@ -429,8 +429,8 @@ describe('share links', () => {
     expect((await as(h, 'gR').send('PUT', `/api/guest/wishes/${lantern}/claim`, { quantity: 1 })).json().error).toBe('tell us your name first');
     expect((await ok(as(h, 'gR').send('PUT', '/api/guest/name', { name: 'Ada' }))).json().name).toBe('Ada');
     const c = await ok(as(h, 'gR').send('PUT', `/api/guest/wishes/${lantern}/claim`, { quantity: 1 }));
-    expect(c.json().gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true, how: null, arrived: false }]);
-    expect((await as(h, 'gR2').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === lantern).gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: false, how: null, arrived: false }]);
+    expect(c.json().gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: true, acting: true, with: [], how: null, arrived: false }]);
+    expect((await as(h, 'gR2').get('/api/guest')).json().wishes.find((w: { id: string }) => w.id === lantern).gift.claims).toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'claimed', mine: false, acting: false, with: [], how: null, arrived: false }]);
     // The household's givers see the guest's name; Robin and the kids nothing.
     expect((await as(h, 'alex').get('/api/people/p_robin')).json().wishes.find((w: { id: string }) => w.id === lantern).gift.claims[0]).toMatchObject({ giver: null, guest: { name: 'Ada', label: 'Guest gR' } });
     await ok(as(h, 'gR').send('PATCH', `/api/guest/wishes/${lantern}/claim`, { state: 'bought' }));
@@ -812,7 +812,7 @@ describe('a guest\'s claims once they cannot manage them (review M1)', () => {
     await ok(as(a, 'sam').send('PUT', `/api/wishes/${id('A lantern')}/claim`, { quantity: 1 }));
     await ok(as(none, 'sam').send('PUT', `/api/wishes/${id('A lantern')}/claim`, { quantity: 1 }));
     expect((await as(a, 'alex').get('/api/people/p_robin')).json().wishes.find((w: { id: string }) => w.id === id('A kite')).gift.claims)
-      .toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'bought', mine: false, how: null, arrived: false }]);
+      .toEqual([{ giver: null, guest: null, imported: false, quantity: 1, state: 'bought', mine: false, acting: false, with: [], how: null, arrived: false }]);
     for (const v of ['robin', 'mia', 'leo'] as const) {
       const [x, y] = [await reads(a, v), await reads(none, v)];
       for (const k of Object.keys(x)) expect(x[k], `${v} ${k}`).toBe(y[k]);

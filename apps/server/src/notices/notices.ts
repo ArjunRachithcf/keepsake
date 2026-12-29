@@ -23,6 +23,7 @@
 // - `wish_declined`, `wish_approved`: a parent's no or yes to the caller's wish that waited for one (slice 5.1b).
 // - `give_check`: the caller's claim, after its day: "Still giving it?", or for a posted gift "Did it arrive?" (slice 5.3),
 //   at the morning batch, once each time it is asked.
+// - `giving_with`: a claim's giver added the caller to give it with them (slice 5.4), at the next tick, while they do.
 // Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';

@@ -318,7 +318,9 @@ function giftBought(db: Db, c: Celebration, d: Draw, caller: string): boolean {
     or(eq(t.wish.celebrationId, c.id), isNull(t.wish.celebrationId)))).all().map((w) => w.id);
   if (!wishes.length) return false;
   const since = d.drawnAt!;
-  const byGiver = guests.length ? or(inArray(t.claim.giverId, persons), inArray(t.claim.guestId, guests)) : inArray(t.claim.giverId, persons);
+  // a participant giving a claim with its giver counts too (slice 5.4)
+  const together = inArray(t.claim.id, db.select({ id: t.claimWith.claimId }).from(t.claimWith).where(inArray(t.claimWith.personId, persons)));
+  const byGiver = guests.length ? or(inArray(t.claim.giverId, persons), together, inArray(t.claim.guestId, guests)) : or(inArray(t.claim.giverId, persons), together);
   const claim = db.select({ id: t.claim.id }).from(t.claim).where(and(inArray(t.claim.wishId, wishes), byGiver,
     inArray(t.claim.state, ['bought', 'given']), gte(t.claim.updatedAt, since))).get();
   if (claim) return true;

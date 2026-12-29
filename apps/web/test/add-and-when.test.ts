@@ -220,7 +220,7 @@ describe('When will you give it?', () => {
   });
   it('changes or clears the day of a gift that is mine, without taking it again', async () => {
     answer = async () => ({ status: 200 });
-    open(wish({ claims: [{ mine: true, state: 'claimed' }], mine: { giveOn: addDays(houseToday(), 5) } })); await wait(20);
+    open(wish({ claims: [{ mine: true, acting: true, state: 'claimed' }], mine: { giveOn: addDays(houseToday(), 5) } })); await wait(20);
     act(() => button(/know the day yet/).click()); await wait(10);
     expect(calls[0]).toEqual({ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { giveOn: null } });
   });

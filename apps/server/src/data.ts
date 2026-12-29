@@ -29,7 +29,7 @@ import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, 
 import { seesCelebration } from './celebrations/seen';
 import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
-import { chipIn, claimWish, editGroup, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
+import { addWith, chipIn, claimWish, editGroup, givingWithTold, removeWith, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import { setSettings, type SettingsPatch } from './household/settings';
 import { callNamesOf, setNickname } from './household/nicknames';
@@ -211,6 +211,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
   pusher.resolve('kid_did', (id, d) => kidDidTold(db, id, d));
   pusher.resolve('claim_lost', (id) => claimLostTold(db, id));
+  // Giving together (slice 5.4): whoever a claim's giver added, at the next tick, while they still give it with them.
+  pusher.resolve('giving_with', (id) => givingWithTold(db, id));
   // Suggestion outcomes (slice 5.1b, ADR 0019): the suggester at the morning batch, a kid at the next tick.
   pusher.resolve('suggestion_declined', (id) => suggestionDeclinedTold(db, id));
   pusher.resolve('suggestion_approved', (id) => suggestionApprovedTold(db, id));
@@ -607,7 +609,15 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       })),
       /** A keeper of the wish's person says what was posted to them arrived (slice 5.3). */
       arrived: (r: Req, wishId: string) => changed(markArrived(db, onWish(r, wishId), wishId, day(), cfg.timezone).id),
-      unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
+      unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId, day())),
+      /** Giving together (slice 5.4): its giver adds a grown-up, who is told (`giving_with`); the row and its notice together. */
+      addWith: (r: Req, wishId: string, personId: string) => changed(atomically(() => {
+        const id = addWith(db, onWish(r, wishId), wishId, personId, day());
+        if (id) tellLater('giving_with', id);
+        return wishId;
+      })),
+      /** Its giver takes a co-giver off, or a co-giver steps off. */
+      removeWith: (r: Req, wishId: string, personId: string) => changed(removeWith(db, onWish(r, wishId), wishId, personId, day())),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
       startGroup: (r: Req, wishId: string, targetMinor: number, myShareMinor?: number) => changed(startGroup(db, onWish(r, wishId), wishId, targetMinor, myShareMinor, day()).id),

@@ -600,6 +600,37 @@ describe('migrations', () => {
     }
   });
 
+  it('0032 (claim_with) adds an empty table of who gives a claim with its giver, changing no row', () => {
+    const { file, cleanup } = head(31);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0032 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now)).toEqual(before);
+      expect(now.prepare('select count(*) n from claim_with').get()).toEqual({ n: 0 });
+      // one row per claim and person; it goes with its claim
+      const at = '2026-12-01T10:00:00.000Z';
+      now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw1','cl1','p1',0,?)").run(at);
+      expect(() => now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw2','cl1','p1',0,?)").run(at)).toThrow(/UNIQUE/);
+      expect(() => now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw3','cl2','p1',2,?)").run(at)).toThrow(/claim_with_named/);
+      now.prepare("delete from claim where id = 'cl1'").run();
+      expect(now.prepare('select count(*) n from claim_with').get()).toEqual({ n: 0 });
+      // who added them stays a link to person, emptied when they go
+      now.prepare("insert into person (id, name, role, created_at) values ('p9','D','adult',?)").run(at);
+      now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at, added_by) values ('cw4','cl2','p1',0,?,'p9')").run(at);
+      now.prepare("delete from person where id = 'p9'").run();
+      expect(now.prepare("select added_by from claim_with where id = 'cw4'").get()).toEqual({ added_by: null });
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -883,6 +914,11 @@ function seedChildren(c: Database.Database) {
   if ((c.prepare("select count(*) n from sqlite_master where name = 'nickname'").get() as { n: number }).n) {
     c.prepare("insert into nickname (viewer_id, person_id, name) values ('k1','p1','Papa')").run();
   }
+  // Someone giving a claim with its giver (claim_with, 0032), where the database has it: links to claim and person, and
+  // who added them.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'claim_with'").get() as { n: number }).n) {
+    c.prepare("insert into claim_with (id, claim_id, person_id, named, added_at, added_by) values ('cw1','cl1','p1',0,?,'p2')").run(at);
+  }
 }
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
@@ -920,6 +956,8 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0028_was_suggestion': { sha256: 'e7bfda92afed03792b9dd3c94897feef8633f12c4ec748948eb727a6c1c84f48', when: 1798515674908 },
   '0029_hold_for': { sha256: '69a782ae714493d61cd43baab662c734261718d2084dbde94492d77fda0a6a04', when: 1798522525117 },
   '0030_nickname': { sha256: 'fc75e6820a35d08638a1d0d2f25bbed89869f172ab1806e80ba875061c521bf2', when: 1798547285035 },
+  '0031_claims_more': { sha256: '48b9cc6bbf73ee86845cbaafc907b72d43f355586f21b51e67f92a881610cd23', when: 1798559824020 },
+  '0032_claim_with': { sha256: '89c00fa63fe292d510b3e0ad344b7dcf00d2c3e083c2e2c1f64f73f407447f31', when: 1798568850621 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

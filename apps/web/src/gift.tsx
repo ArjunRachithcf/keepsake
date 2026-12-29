@@ -6,13 +6,17 @@
 // giver is asked "Still giving it?" (Yes, given · It's late: move the day · Not me after all), and of a posted gift "Did
 // it reach {name}?" (It arrived · Not yet); a kid's parent says a parcel for the kid arrived.
 //
+// Giving together (slice 5.4, ADR 0019): whoever claimed it adds up to three grown-ups ("Give together"); each acts on
+// it as its giver does and may step off; a claim reads "Anne and Léo are getting this". In a live draw adding someone
+// says first whom it names to whom ("This tells {partner} you are giving to {name}.").
+//
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, message, type Gift, type GuestOccasion, type Wish } from './api';
 import { aboutMoney, listOf, longDay, namesOther, parseMoney, shortMoney, toMoneyText } from './format';
 import { HouseholdContext } from './household';
-import { Field, Notice, Sheet, useConfirm, useBusy } from './ui';
+import { Check, Field, Notice, Sheet, useConfirm, useBusy } from './ui';
 import { t } from './i18n';
 import { still } from './motion';
 import { toast } from './toast';
@@ -58,7 +62,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const ask = useConfirm();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'chip' | 'group' | null>(null);
+  const [sheet, setSheet] = useState<'chip' | 'group' | 'together' | null>(null);
   const [when, setWhen] = useState(false);
   /** A guest's day as chips: right after taking the gift (`taken`), or to say or change it later. */
   const [days, setDays] = useState<'taken' | 'later' | null>(null);
@@ -74,16 +78,28 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     if (!guard.start()) return false; setError(null);
     try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); return true; } catch (e) { setError(message(e)); return false; } finally { guard.end(); }
   };
-  const mine = g.claims.find((c) => c.mine);
+  // The claim `g.mine` describes and every route acts on, as the server marks it (`acting`, view.ts `myClaim`): one's
+  // own, else the one given with its giver they were added to first. Several may read `mine` (one's own and another
+  // given with its giver, or two given with their givers), in any order (review of 5.4 g48b, 1).
+  const me = ctx?.household.me.id;
+  const mine = g.claims.find((c) => c.acting);
   const others = g.claims.filter((c) => !c.mine);
   // A guest is marked as one, with their link's label (review M2); an imported reservation is nobody's.
   const who = (c: Gift['claims'][number]) => c.giver?.name
     ?? (c.guest ? (c.guest.label !== c.guest.name ? t('gift.guestLabel', { name: c.guest.name, label: c.guest.label }) : t('gift.guest', { name: c.guest.name }))
       : c.imported ? t('gift.imported') : t('person.someone'));
   const admin = ctx?.household.me.role === 'admin';
+  /** Everyone giving a claim: its giver, then whoever gives it with them (slice 5.4). */
+  const givers = (c: Gift['claims'][number]) => [{ id: c.giver?.id ?? null, name: who(c) }, ...(c.with ?? []).map((p) => ({ id: p.id as string | null, name: p.name }))];
+  /** The givers of these claims, each person once: one may give a claim of their own and another with its giver. */
+  const giversOf = (cs: Gift['claims']) => {
+    const seen = new Set<string>();
+    return cs.flatMap(givers).filter((x) => x.id === null || (!seen.has(x.id) && Boolean(seen.add(x.id)))).map((x) => x.name);
+  };
   const lines: { text: string; mine: boolean }[] = [];
   const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
   const my = g.group ? null : g.mine;
+  const together = my?.with ?? [];
   /** Posted and given, not arrived yet: on its way (slice 5.3). */
   const onItsWay = (c: { state: string; how?: string | null; arrived?: boolean }) => c.state === 'given' && c.how === 'post' && !c.arrived;
   const check = my?.ask ?? null;
@@ -95,9 +111,12 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     lines.push({ text: giveOn ? t('gift.mineOn', { state: mine.state, date: longDay(giveOn) }) : t('gift.mine', { state: mine.state }), mine: true });
     if (my?.how && mine.state !== 'given') lines.push({ text: t('gift.how', { how: my.how }), mine: true });
   }
-  const getting = others.filter((c) => c.state === 'claimed').map(who);
-  const posted = others.filter(onItsWay).map(who);
-  const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).map(who);
+  if (mine && together.length) lines.push({ text: t('together.line', { names: listOf(together.map((p) => p.name)) }), mine: true });
+  // one's own claim, and another one given with its giver (review of 5.4, 4)
+  if (my?.alsoWith) lines.push({ text: t('together.also', { name: my.alsoWith.name }), mine: true });
+  const getting = giversOf(others.filter((c) => c.state === 'claimed'));
+  const posted = giversOf(others.filter(onItsWay));
+  const bought = giversOf(others.filter((c) => c.state !== 'claimed' && !onItsWay(c)));
   if (getting.length) lines.push({ text: t('gift.getting', { names: listOf(getting), n: getting.length }), mine: false });
   if (bought.length) lines.push({ text: t('gift.boughtBy', { names: listOf(bought), n: bought.length }), mine: false });
   if (posted.length) lines.push({ text: t('gift.postedBy', { names: listOf(posted), n: posted.length }), mine: false });
@@ -144,6 +163,14 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const notYet = async () => {
     if (await call('/claim', 'PATCH', { arrived: false })) toast({ text: t('check.notYetToast') });
   };
+  /** A co-giver steps off: the claim stays its giver's. */
+  const stepOff = async () => {
+    if (await call('/claim', 'DELETE')) toast({ text: t('together.steppedOff', { name: together[0]?.name ?? t('person.someone') }) });
+  };
+  /** With a claim of one's own, stepping off the other one given with its giver. */
+  const stepOffAlso = async () => {
+    if (me && my?.alsoWith && await call(`/claim/with/${me}`, 'DELETE')) toast({ text: t('together.steppedOff', { name: my.alsoWith.name }) });
+  };
   const release = async () => {
     if (await ask({ title: t('gift.releaseTitle'), body: t('gift.releaseBody'), confirm: t('gift.releaseYes'), dismiss: t('gift.releaseNo') })) void call('/imported-claim', 'DELETE');
   };
@@ -168,7 +195,8 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
-        {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
+        {/* how many is the claim's giver's to say: a co-giver's would be a claim of their own (review of 5.4 g48b, 2) */}
+        {!grp && mine && !my?.coGiver && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
         {/* After its day (slice 5.3): the rest of "Still giving it?" or "Did it arrive?", in place of the usual actions */}
         {mine && check?.kind === 'still_giving' && <>
           <Act disabled={busy} label={wish.name} onClick={sayDay}>{t('check.late')}</Act>
@@ -184,7 +212,11 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {mine?.state === 'bought' && !check && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
         {mine && !check && onItsWay(mine) && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>}
         {mine?.state === 'given' && !check && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
-        {mine?.state === 'claimed' && !check && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {mine?.state === 'claimed' && !check && !my?.coGiver && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {/* Giving together (slice 5.4): its giver chooses who; a co-giver may step off until its person has it */}
+        {!guest && my && !my.coGiver && !my.over && (my.canAddWith || together.length > 0) && !check && <Act disabled={busy} label={wish.name} onClick={() => setSheet('together')}>{t('together.add')}</Act>}
+        {!guest && my?.coGiver && !my.over && !check && <Act plain disabled={busy} label={wish.name} onClick={() => void stepOff()}>{t('together.stepOff')}</Act>}
+        {!guest && my?.alsoWith && !my.coGiver && !my.over && !check && <Act plain disabled={busy} label={wish.name} onClick={() => void stepOffAlso()}>{t('together.stepOff')}</Act>}
         {!guest && g.canSayArrived && !ownArrival && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/arrived', 'PUT')}>{t('check.arrivedYes')}</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
         {shareable && g.shareOffered && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
@@ -199,10 +231,63 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
       {guest && <GiveDaySheet open={days !== null} taken={days === 'taken'} wish={wish} to={to} chips={chips} onDone={(kept) => { if (kept) said(); else { setDays(null); onChanged(); } }}
         onClose={() => { const was = days; setDays(null); if (was === 'taken') said(); else onChanged(); }}
         onOther={() => { setHeld(days === 'taken'); setDays(null); setWhen(true); }} />}
-      <Sheet title={sheet === 'chip' ? t('chip.in') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet title={sheet === 'chip' ? t('chip.in') : sheet === 'together' ? t('together.title') : t('group.title')} sub={wish.name} open={sheet !== null} onClose={() => setSheet(null)}>
+        {sheet === 'together' && <TogetherForm wish={wish} to={to} onChanged={onChanged} />}
         {sheet === 'chip' && groupIn && <AmountForm currency={groupIn} wish={wish} onDone={() => { setSheet(null); onChanged(); }} />}
         {sheet === 'group' && groupIn && <GroupForm currency={groupIn} wish={wish} to={to} onDone={() => { setSheet(null); onChanged(); }} />}
       </Sheet>
+    </>
+  );
+}
+
+/**
+ * "Give together" (slice 5.4, ADR 0019): who gives it with you, ticked, and whom the server says you may add
+ * (`canAdd`), up to three. In a live draw, ticking someone says first whom it names to whom: you to them
+ * (`withTells`: "This tells {partner} you are giving to {name}."), the co-givers a draw keeps unnamed to them
+ * (`withShows`), and them, a draw's person, to the co-givers already on it (`canAdd[].tells`).
+ */
+function TogetherForm({ wish, to, onChanged }: { wish: Wish; to: string; onChanged: () => void }) {
+  const ctx = useContext(HouseholdContext);
+  const ask = useConfirm();
+  const [busy, guard] = useBusy();
+  const [error, setError] = useState<string | null>(null);
+  const my = wish.gift?.mine;
+  if (!my) return null;
+  const on = new Set(my.with.map((p) => p.id));
+  const named = new Map((ctx?.household.people ?? []).map((p) => [p.id, p.name]));
+  const people = [...my.with.map((p) => ({ ...p, tells: false })),
+    ...my.canAdd.flatMap((p) => { const name = named.get(p.id); return name ? [{ id: p.id, name, tells: p.tells }] : []; })];
+  const set = async (p: { id: string; name: string; tells: boolean }, yes: boolean) => {
+    const names = (xs: { name: string }[]) => ({ names: listOf(xs.map((x) => x.name)), n: xs.length });
+    const tells = !yes ? [] : [
+      ...(my.withTells ? [t('together.tells', { partner: p.name, name: to })] : []),
+      ...(my.withShows.length ? [t('together.tellsWith', { partner: p.name, name: to, ...names(my.withShows) })] : []),
+      ...(p.tells && my.with.length ? [t('together.tellsThem', { partner: p.name, name: to, ...names(my.with) })] : []),
+    ];
+    if (tells.length && !(await ask({
+      title: t('together.tellsTitle', { partner: p.name }), body: tells.join(' '),
+      confirm: t('together.tellsYes', { partner: p.name }), dismiss: t('together.tellsNo'),
+    }))) return;
+    if (!guard.start()) return;
+    setError(null);
+    try {
+      await api(`/wishes/${wish.id}/claim/with${yes ? '' : `/${p.id}`}`, yes ? { method: 'POST', body: { personId: p.id } } : { method: 'DELETE' });
+      onChanged();
+      toast({ text: t(yes ? 'together.added' : 'together.removed', { partner: p.name }) });
+    } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  return (
+    <>
+      <Notice>{t('together.about', { name: to })}</Notice>
+      {people.length ? (
+        <fieldset className="ks-checks ks-together-pick">
+          <legend className="sr-only">{t('together.title')}</legend>
+          <span className="ks-checks-row">
+            {people.map((p) => <Check key={p.id} label={p.name} checked={on.has(p.id)} disabled={busy || (!on.has(p.id) && !my.canAddWith)} onChange={(yes) => void set(p, yes)} />)}
+          </span>
+        </fieldset>
+      ) : <p className="hint">{t('together.none')}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
     </>
   );
 }

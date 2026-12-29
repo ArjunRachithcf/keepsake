@@ -161,6 +161,11 @@ export const REFUSALS = {
   arrived_posted_only: 'only a gift you post is marked arrived',
   arrived_keepers: 'whoever gives it, or keeps them, says it arrived',
   nothing_posted: 'nothing posted to them waits to arrive',
+  // giving together (slice 5.4)
+  with_giver_adds: 'whoever claimed it chooses who gives it with them',
+  with_yourself: 'you give it already',
+  with_three: 'three people give it with you already',
+  not_with: 'they do not give it with you',
   group_gift_starter: 'whoever started the group gift changes it',
   bought_target_stays: 'it is bought: the target stays',
   shares_back_first: 'others have chipped in: they take their share back first',

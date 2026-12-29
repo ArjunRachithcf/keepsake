@@ -171,6 +171,9 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   'wish.hold_for': 'move',
   'profile.person_id': 'keptFirst',
   'claim.giver_id': 'move',
+  // giving a claim with its giver (slice 5.4): someone kept is never added, so the account's rows move
+  'claim_with.person_id': 'merge',
+  'claim_with.added_by': 'move',
   'group_gift.organizer_id': 'move',
   'share.giver_id': 'move',
   'share_change.giver_id': 'move',
@@ -290,6 +293,8 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
     if (a.kept === 1 || a.id === k.id) throw new Refused(409, 'join_account');
     const theirs = tx.select({ id: t.wish.id }).from(t.wish).where(eq(t.wish.personId, k.id));
     const gives = tx.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.giverId, a.id), inArray(t.claim.wishId, theirs))).get()
+      ?? tx.select({ id: t.claimWith.id }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
+        .where(and(eq(t.claimWith.personId, a.id), inArray(t.claim.wishId, theirs))).get()
       ?? tx.select({ id: t.share.id }).from(t.share).where(and(eq(t.share.giverId, a.id), inArray(t.share.wishId, theirs))).get()
       ?? tx.select({ id: t.groupGift.wishId }).from(t.groupGift).where(and(eq(t.groupGift.organizerId, a.id), inArray(t.groupGift.wishId, theirs))).get();
     if (gives) throw new Refused(409, 'join_own_gift');
