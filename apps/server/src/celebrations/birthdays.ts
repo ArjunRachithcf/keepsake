@@ -9,7 +9,7 @@ import { LANGUAGES, type Language } from '@keepsake/contracts';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { household, isKeptOrKid, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
+import { goesBy, household, isKeptOrKid, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
 import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 import { birthdayName } from '../words';
@@ -160,10 +160,15 @@ export function autoNamed(db: Db, c: Celebration): string[] | null {
 export function shownName(db: Db, c: Celebration, lang: Language): string {
   return naming(db, c, lang).name;
 }
+/**
+ * Whose birthday it is, by the names they go by (slice 4.7): a display name where one was chosen. The stored name keeps
+ * their own names (`autoNamed` compares with it), so choosing or dropping a display name renames nothing in the database.
+ */
+const goByIn = (db: Db, c: Celebration): string[] => birthdaysIn(db, c).map((b) => goesBy(mustGetPerson(db, b.birthdayOf!)));
 /** shownName, and whether Keepsake names it, from one look at the birthdays. */
 export function naming(db: Db, c: Celebration, lang: Language): { name: string; autoName: boolean } {
   const names = autoNamed(db, c);
-  return names ? { name: birthdayName(lang, names), autoName: true } : { name: c.name, autoName: false };
+  return names ? { name: birthdayName(lang, goByIn(db, c)), autoName: true } : { name: c.name, autoName: false };
 }
 /**
  * Whether a name sent for a birthday is the one Keepsake gives it, in any of the languages: a form that sends back the
@@ -171,13 +176,19 @@ export function naming(db: Db, c: Celebration, lang: Language): { name: string; 
  * `seen`: the people the sender sees (ADR 0018). Two birthdays made one before circles parted them are shown to each
  * with only the people of it they see (view.ts `namingOf`), and that name sent back is the one Keepsake gives it too.
  */
-export function isGivenName(db: Db, id: string, name: string, seen?: ReadonlySet<string>): boolean {
+export function isGivenName(db: Db, id: string, name: string, seen?: ReadonlySet<string>, called?: ReadonlyMap<string, string>): boolean {
   const c = getCelebration(db, id);
-  const names = c && autoNamed(db, c);
-  if (!c || !names) return false;
+  const own = c && autoNamed(db, c);
+  if (!c || !own) return false;
   const whose = birthdaysIn(db, c).map((b) => b.birthdayOf!);
-  const shown = seen ? names.filter((_, i) => seen.has(whose[i]!)) : names;
-  const given = shown.length && shown.length < names.length ? [names, shown] : [names];
+  // Their own names, the names they go by (slice 4.7), and what the sender calls them (`called`, their nicknames): any
+  // of these is how a form may have shown it.
+  const goBy = goByIn(db, c);
+  const calledBy = whose.map((p, i) => called?.get(p) ?? goBy[i]!);
+  const given = [own, goBy, calledBy].flatMap((names) => {
+    const shown = seen ? names.filter((_, i) => seen.has(whose[i]!)) : names;
+    return shown.length && shown.length < names.length ? [names, shown] : [names];
+  });
   return LANGUAGES.some((l) => given.some((ns) => birthdayName(l, ns) === name.trim()));
 }
 /** Runs `f`, and lets the name follow what changed unless it was given one of its own. */

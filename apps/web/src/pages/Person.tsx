@@ -4,8 +4,10 @@
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
 // admin removes someone here, on their own page, reads and changes their circles (slice 4.2) and a kid's parents, and
 // reads "What {name} sees" (slice 4.4); a grown-up the server sends it to reads where parcels for them go. A kid notes
-// what they make or buy for someone, read by their parents and never by that person (slice 4.6c, making.tsx). On a
-// desktop: the list on the left, the rest beside it.
+// what they make or buy for someone, read by their parents and never by that person (slice 4.6c, making.tsx). Names
+// (slice 4.7, names.tsx): the name someone goes by, and what the reader (or a kid they decide for) calls them; running
+// copy says the reader's word for them or their first name, the header their whole name. On a desktop: the list on the
+// left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
@@ -35,9 +37,10 @@ import { ParcelGroup, PersonCircles, WhatTheySee } from '../circles';
 import { ParentsSheet } from '../parents';
 import { KeepersGroup, SamePerson } from '../kept';
 import { MakingFor, MakingGroup } from '../making';
+import { NamesGroup } from '../names';
 
 export function Person({ id }: { id: string }) {
-  const { me, reload, household, person, who } = useHousehold();
+  const { me, reload, household, person, who, called } = useHousehold();
   const ask = useConfirm();
   const go = useGo();
   const [chip, setChip] = useState('all');
@@ -71,7 +74,7 @@ export function Person({ id }: { id: string }) {
   // and the add row then agree on the list a new wish goes on
   useEffect(() => { if (page && chosenChip(page, chip) !== chip) setChip('all'); }, [page, chip]);
   const plusFor = () => { const c = page ? chosenChip(page, chip) : 'all'; setSheet({ for: c === 'all' || c === 'any' ? null : c }); };
-  usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: page.person.name }) : null, plusFor,
+  usePlus(page && id !== me.id ? t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: called(page.person) }) : null, plusFor,
     page?.keeps ? t('plus.wish') : t('plus.suggest'));
 
   const back = { to: '/family', label: t('tab.family') };
@@ -88,6 +91,9 @@ export function Person({ id }: { id: string }) {
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
   const self = p.id === me.id;
+  // the word for them in a sentence (slice 4.7): what the reader calls them, else their first name; the header keeps
+  // their whole name
+  const name = called(p);
   // The chips filter here, from the whole list (slice 1.8): a celebration's chip only where a wish is for it, "Any time"
   // only where one is for any time, and the row only once it chooses between two or more of them.
   // what waits for the reader's yes is first on the page, on its own (slice 5.2): not also on the list below
@@ -114,16 +120,16 @@ export function Person({ id }: { id: string }) {
   // a keeper cannot ask, so an empty Questions group would offer them nothing (slice 1.8): it shows once there is one
   const showQuestions = page.questions && (canAsk || knownQuestions(page.questions).length > 0);
   const suggest = () => setSheet({ for: current?.id ?? null });
-  const addLabel = listed.length === 0 ? t(page.keeps ? 'person.addOne' : 'person.suggestOne', { name: p.name }) : t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name: p.name });
+  const addLabel = listed.length === 0 ? t(page.keeps ? 'person.addOne' : 'person.suggestOne', { name }) : t(page.keeps ? 'plus.wishFor' : 'plus.suggestFor', { name });
   const canRemove = p.canRemove;
   const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
-    if (!(await ask({ title: t('person.signOutTitle', { name: p.name }), body: t('person.signOutBody'), confirm: t('person.signOutYes'), dismiss: t('person.signOutNo') }))) return;
+    if (!(await ask({ title: t('person.signOutTitle', { name }), body: t('person.signOutBody'), confirm: t('person.signOutYes'), dismiss: t('person.signOutNo') }))) return;
     api(`/people/${p.id}/sessions/end`, { method: 'POST' }).catch((e) => setError(message(e)));
   };
   const remove = async () => {
-    if (!(await ask({ title: t('person.removeTitle', { name: p.name }), body: t('person.removeBody', { name: p.name }), confirm: t('person.removeYes', { name: p.name }), dismiss: t('person.removeNo'), destructive: true }))) return;
+    if (!(await ask({ title: t('person.removeTitle', { name }), body: t('person.removeBody', { name }), confirm: t('person.removeYes', { name }), dismiss: t('person.removeNo'), destructive: true }))) return;
     try { await api(`/people/${p.id}`, { method: 'DELETE' }); await reload(); go('/family'); } catch (e) { setError(message(e)); }
   };
 
@@ -148,7 +154,7 @@ export function Person({ id }: { id: string }) {
       {/* Asking is in the Questions group and sizes and likes have their own, so the one button left here is the birthday's (slice 1.8). */}
       {p.setsBirthday && (
         <div className="ks-quick">
-          <button type="button" className="btn" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : self ? 'person.addYourBirthday' : 'person.addBirthday', { name: p.name })}</button>
+          <button type="button" className="btn" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : self ? 'person.addYourBirthday' : 'person.addBirthday', { name })}</button>
         </div>
       )}
       {/* "the same person?" (slice 4.5): for a kept person's keepers and the admins, above everything else on the page */}
@@ -156,29 +162,29 @@ export function Person({ id }: { id: string }) {
       {/* their wishes and suggestions waiting for the reader's yes, first and whatever the chip (slice 5.2): "3 waiting"
           on their Family block leads to the three, each with Approve and Decline */}
       {asked.length > 0 && (
-        <Group title={t('wishes.toApprove')} footer={t('person.toApproveFoot', { name: p.name })}>
+        <Group title={t('wishes.toApprove')} footer={t('person.toApproveFoot', { name })}>
           {asked.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} />)}
         </Group>
       )}
       <div className="ks-two">
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
-          <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name: p.name })}</p>
-          {chips.length > 2 && <Chips label={self ? t('person.chipsLabelSelf') : t('person.chipsLabel', { name: p.name })} value={chosen} options={chips} onChange={setChip} />}
+          <p className="ks-privacy"><Icon name="shield" />{self ? t('person.privacySelf') : t('person.privacy', { name })}</p>
+          {chips.length > 2 && <Chips label={self ? t('person.chipsLabelSelf') : t('person.chipsLabel', { name })} value={chosen} options={chips} onChange={setChip} />}
           <Group label={self ? (yours ? t('person.listForYours') : current ? t('person.listForSelf', { list: current.name }) : chosen === 'any' ? t('person.listAnyTimeSelf') : t('person.listSelf'))
-            : current ? t('person.listFor', { name: p.name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name: p.name }) : t('person.list', { name: p.name })}>
+            : current ? t('person.listFor', { name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name }) : t('person.list', { name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
             {/* on one's own page the row opens the new wish's form here, on the chosen chip's list, as the giver's row does */}
             {self ? <AddRow label={t('person.addOwn')} onClick={() => add(current?.id ?? null)} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
           {/* a kid's "I'm making or buying something" (slice 4.6c): their own for this person, and the box to write one */}
-          {me.role === 'kid' && !self && <MakingFor personId={p.id} name={p.name} notes={page.making ?? []} onChanged={load} />}
-          {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
+          {me.role === 'kid' && !self && <MakingFor personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
+          {page.removed && page.removed.length > 0 && <RemovedGroup kid={name} self={self} removed={page.removed} onChanged={load} />}
           {page.saidNo && page.saidNo.length > 0 && <SaidNoGroup wishes={page.saidNo} onChanged={load} />}
           {/* what one noted for others, on one's own page; a kid's, on the kid's page, for whoever keeps them */}
-          {(self || me.role !== 'kid') && page.making && page.making.length > 0 && <MakingGroup kid={p.name} self={self} notes={page.making} onChanged={load} />}
-          {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
+          {(self || me.role !== 'kid') && page.making && page.making.length > 0 && <MakingGroup kid={name} self={self} notes={page.making} onChanged={load} />}
+          {showQuestions && page.questions && <QuestionsGroup name={name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
           {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} onChanged={load} />}
@@ -195,26 +201,28 @@ export function Person({ id }: { id: string }) {
           ) : page.keeps && (
             <Group title={t('profile.title')}><AddRow label={t('person.profileAdd')} onClick={() => setSheet('profile')} /></Group>
           )}
-          {page.ideas && <IdeasGroup personId={p.id} name={p.name} ideas={page.ideas} onChanged={load} />}
-          {!self && <RemindMe personId={p.id} name={p.name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />}
+          {/* the name they go by, what the reader calls them, and what a kid the reader decides for calls them (slice 4.7) */}
+          <NamesGroup page={page} onChanged={load} />
+          {page.ideas && <IdeasGroup personId={p.id} name={name} ideas={page.ideas} onChanged={load} />}
+          {!self && <RemindMe personId={p.id} name={name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />}
           {!self && <ParcelGroup person={p} />}
           {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
-          {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={p.name} usual={page.shareUntil} /> : null}
+          {!self && me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={name} usual={page.shareUntil} /> : null}
           {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}
           {page.keeps && !self && p.role === 'kid' && <KidLanguage kid={p} onChanged={load} />}
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
-              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name: p.name })}</button>}
-              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name: p.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
+              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name })}</button>}
+              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
             </div>
           )}
         </div>
       </div>
 
       </div>
-      {canAsk && <AskSheet name={p.name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? t('birthday.yours') : t('person.birthdayOf', { name: p.name })) : sheet === 'profile' ? t('profile.title') : sheet && typeof sheet === 'object' && sheet.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name: p.name }) : t('plus.suggestFor', { name: p.name })} open={sheet !== null} onClose={() => setSheet(null)}>
+      {canAsk && <AskSheet name={name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
+      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? (self ? t('birthday.yours') : t('person.birthdayOf', { name })) : sheet === 'profile' ? t('profile.title') : sheet && typeof sheet === 'object' && sheet.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name }) : t('plus.suggestFor', { name })} open={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
         {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}

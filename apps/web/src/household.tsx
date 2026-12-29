@@ -10,14 +10,15 @@ export const HouseholdContext = createContext<HouseholdCtx | null>(null);
 /** Someone as the reader reads them: whether it is the reader, and their name ("Someone", in the reader's language, for a person nobody named or nobody here knows). */
 export interface Who { me: boolean; name: string }
 
-export function useHousehold(): HouseholdCtx & { me: Person; who: (id: string) => Who; person: (id: string) => Person | undefined } {
+export function useHousehold(): HouseholdCtx & { me: Person; who: (id: string) => Who; person: (id: string) => Person | undefined; called: (r: { id: string; name: string; callName?: string }, o?: { ownName?: boolean }) => string } {
   const ctx = useContext(HouseholdContext);
   if (!ctx) throw new Error('no household');
   const person = (id: string) => ctx.household.people.find((p) => p.id === id);
   const who = (id: string) => whoIn(ctx.household, id);
+  const called = (r: { id: string; name: string; callName?: string }, o?: { ownName?: boolean }) => calledIn(ctx.household, r, o) || t('person.someone');
   // a page names people with `who(id)` and decides by `who(id).me`, never by comparing a word: since the sweep's last
   // part (slice 2.4) no sentence takes an English "You" or "Someone" put in from outside
-  return { ...ctx, me: ctx.household.me, person, who };
+  return { ...ctx, me: ctx.household.me, person, who, called };
 }
 
 /**
@@ -39,8 +40,35 @@ export function useMyDay(): { zone: string; newest: () => () => boolean } {
   return { zone: ctx.household.me.timeZone ?? ctx.household.timeZone, newest };
 }
 
-/** `who(id)` for a household: whether it is the reader, and their name ("Someone" in the page's language). */
-export const whoIn = (h: Pick<Household, 'me' | 'people'>, id: string): Who => ({ me: id === h.me.id, name: h.people.find((p) => p.id === id)?.name || t('person.someone') });
+/**
+ * `who(id)` for a household: whether it is the reader, and the word for them in a sentence (`calledIn`, slice 4.7:
+ * what the reader calls them, else their first name), "Someone" in the page's language for nobody named or known.
+ */
+export const whoIn = (h: Pick<Household, 'me' | 'people'>, id: string): Who => {
+  const p = h.people.find((x) => x.id === id);
+  return { me: id === h.me.id, name: (p && calledIn(h, p)) || t('person.someone') };
+};
+
+/** The first word of a name ("Anne" of "Anne Rao"); a name of one word, whole. */
+export const firstWord = (name: string): string => name.trim().split(/\s+/u)[0] ?? '';
+
+/**
+ * The word for someone in running copy (slice 4.7: "Papa hosts", "Anne says yes or no"): what the reader calls them
+ * (`callName`, theirs alone), else their first name; their whole name where someone else in the reader's family has
+ * the same first name, so two Annes stay apart. Headers and their own page's title keep the whole name. `r`: a person
+ * of an answer (a PersonRef or a Person); one the household does not list (a co-celebrant) is read as it comes.
+ */
+export function calledIn(h: Pick<Household, 'people'>, r: { id: string; name: string; callName?: string }, o: { ownName?: boolean } = {}): string {
+  const p = h.people.find((x) => x.id === r.id);
+  // `ownName`: their name, never the reader's word for them (the row that says what the reader calls them)
+  const call = o.ownName ? undefined : r.callName ?? p?.callName;
+  if (call) return call;
+  const name = p?.name || r.name;
+  const first = firstWord(name);
+  if (!first) return name;
+  const same = (x: { id: string; name: string }) => x.id !== r.id && firstWord(x.name).toLocaleLowerCase() === first.toLocaleLowerCase();
+  return h.people.some(same) ? name : first;
+}
 
 export const roleLabel = (p: Pick<Person, 'role'>) => t(`role.${p.role}`);
 

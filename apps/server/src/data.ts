@@ -32,6 +32,7 @@ import type { ClaimPatch } from './validate';
 import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import { setSettings, type SettingsPatch } from './household/settings';
+import { callNamesOf, setNickname } from './household/nicknames';
 import {
   auditMoves, beforePersonRemoved, veilCelebration, checkCelebrationMove, checkCelebrationRemoval, checkPeopleChange, createDraw, dropLeavers, editDraw, openDraw,
   drawsMoved, removeDraw, runDraw, type DrawInput,
@@ -527,6 +528,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           settled(0);
         });
       },
+      /** What the request's person calls someone, or (`kidId`) what a kid they decide for calls them (slice 4.7); null forgets it. */
+      setNickname: (r: Req, personId: string, name: string | null, kidId: string | null) => { setNickname(db, me(r), personId, name, kidId); },
       setCurrency: (r: Req, code: string | null) => { admin(r); setCurrency(db, code); },
       setPlaceName: (r: Req, name: string | null) => { admin(r); setPlaceName(db, name); },
       hasPasskey: (id: string) => hasPasskey(db, mustGetPerson(db, id).id),
@@ -866,7 +869,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         checkBirthdayStays(db, id, patch);
         // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
         // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
-        if (patch.name !== undefined && isGivenName(db, id, patch.name, seenBy(db, by))) patch = { ...patch, name: undefined };
+        if (patch.name !== undefined && isGivenName(db, id, patch.name, seenBy(db, by), callNamesOf(db, by.id))) patch = { ...patch, name: undefined };
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {

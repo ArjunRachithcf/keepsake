@@ -258,6 +258,10 @@ export function sinceSnapshot(snapshot: string): string {
     // zone and currency to whoever reads those (after `currency`): on, everyone's in `seeded`, so every age still shows.
     if ('timeZoneAuto' in o && 'kidNotices' in o && !('showAge' in o)) o.showAge = true;
     if ('setsBirthday' in o && 'timeZone' in o && 'currency' in o && !('showAge' in o)) after(o, 'currency', 'showAge', true);
+    // Slice 4.7: the name someone chose to go by is one of their settings (last), and goes with their age switch to
+    // whoever reads it (after `showAge`): nobody chose one in `seeded`.
+    if ('timeZoneAuto' in o && 'kidNotices' in o && 'showAge' in o && !('displayName' in o)) o.displayName = null;
+    if ('setsBirthday' in o && 'showAge' in o && !('displayName' in o)) after(o, 'showAge', 'displayName', null);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;
@@ -298,7 +302,26 @@ export function sinceSnapshot(snapshot: string): string {
   };
   for (const kid of ['p_mia', 'p_leo']) for (const [k, v] of Object.entries(all)) if (k.startsWith(`${kid} `)) bare(v, kid);
   forGivers(all);
+  kidsCall(all);
   return JSON.stringify(all, null, 1);
+}
+
+/**
+ * Slice 4.7: a person's page lists, for whoever decides for a kid who sees that person, what each such kid calls them
+ * (`kidsCall`, before `toApprove`, only when there is one): nothing, as nobody named anyone in `seeded`. Alex, its
+ * admin, decides for Leo (who has no parent), Sam for Mia; everyone is in the one circle, so each kid sees every page's
+ * person; a kid's own page lists nobody.
+ */
+function kidsCall(all: Record<string, unknown>): void {
+  for (const [parent, kid] of [['p_alex', 'p_leo'], ['p_sam', 'p_mia']] as const) {
+    for (const id of PEOPLE) {
+      const r = all[`${parent} /api/people/${id}`] as { status: number; body: Record<string, unknown> } | undefined;
+      if (!r || r.status !== 200 || id === kid || 'kidsCall' in r.body) continue;
+      const rest = 'toApprove' in r.body ? { toApprove: r.body.toApprove } : {};
+      delete r.body.toApprove;
+      Object.assign(r.body, { kidsCall: [{ kidId: kid, name: null }] }, rest);
+    }
+  }
 }
 
 type SnapWish = { id: string; name: string; personId: string; state: string; gift?: { left: number; mine: { state: string; forDate: string | null; giveOn: string | null } | null } };

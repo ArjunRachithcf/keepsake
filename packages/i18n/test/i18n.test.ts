@@ -200,7 +200,9 @@ describe('every catalogue: its language, French typography and register (docs/i1
     // 4.2: circles on screen and where parcels go
     'circles.', 'parcels.',
     // 4.6c: a kid's "I'm making or buying something"
-    'making.'];
+    'making.',
+    // 4.7: names on a person's page
+    'names.'];
   it('French puts a no-break space, never a plain one, before ? ! ; : and inside « » in the keys that follow the rule', () => {
     const checked = Object.entries(fr.messages).filter(([k]) => NO_BREAK_FROM.some((p) => k.startsWith(p)));
     expect(checked.length).toBeGreaterThan(0);

@@ -318,8 +318,8 @@ export function nullableZone(b: Body, key: Field): string | null | undefined {
 }
 
 /** A person's settings to change (SettingsPatch, slice 0.2): only the fields given. */
-export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean; showAge?: boolean } {
-  const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices', 'showAge']);
+export function settingsPatch(body: unknown): { language?: Language | null; timeZone?: string | null; timeZoneAuto?: boolean; currency?: string | null; nightPush?: boolean; kidNotices?: boolean; showAge?: boolean; displayName?: string | null } {
+  const b = object(body, ['language', 'timeZone', 'timeZoneAuto', 'currency', 'nightPush', 'kidNotices', 'showAge', 'displayName']);
   const out: ReturnType<typeof settingsPatch> = {};
   if (b.language !== undefined) out.language = b.language === null ? null : LANGUAGES.includes(b.language as Language) ? b.language as Language : bad('language', 'one_of_or_null', LANGUAGES);
   if (b.timeZone !== undefined) out.timeZone = nullableZone(b, 'timeZone');
@@ -328,7 +328,22 @@ export function settingsPatch(body: unknown): { language?: Language | null; time
     const v = bool(b, k);
     if (v !== undefined) out[k] = v;
   }
+  // The name they go by (slice 4.7): shown to others, so plain text; blank or null goes back to their account's.
+  const name = nullablePlainText(b, 'displayName', NAME_MAX);
+  if (name !== undefined) out.displayName = name === null ? null : name.trim();
   return out;
+}
+
+/** The longest name a person goes by in Keepsake, or that someone calls them (slice 4.7). */
+export const NAME_MAX = 60;
+
+/** What someone calls a person (slice 4.7, `PUT /people/{id}/nickname`): plain text, or null (blank too) to forget it; and for whom, when a parent sets it for their kid. */
+export function nicknameInput(body: unknown): { name: string | null; kidId: string | null } {
+  const b = object(body, ['name', 'kidId']);
+  if (b.name === undefined) return bad('name', 'required');
+  const name = nullablePlainText(b, 'name', NAME_MAX);
+  const kidId = b.kidId === undefined || b.kidId === null ? null : isId(b.kidId) ? b.kidId : bad('kidId', 'id_or_null');
+  return { name: name ? name.trim() : null, kidId };
 }
 
 /** Who is in a circle (slice 4.1c): up to `max` of `{ personId, steward }`, each an id and true or false. */

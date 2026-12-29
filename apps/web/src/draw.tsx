@@ -68,7 +68,7 @@ type DrawState = ReturnType<typeof useDraw>;
 
 /** The person's own card: sealed, ready ("Open your draw"), or their person, with a short reveal. */
 export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, url }: DrawState & { celebration: Celebration; onChanged: () => void }) {
-  const { household } = useHousehold();
+  const { household, called } = useHousehold();
   const [shown, setShown] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [ask, setAsk] = useState(false);
@@ -98,7 +98,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
     <DrawStage open={isOpen} sealed={!isOpen && d.drawn && (mine.opened ? Boolean(receiver) : mine.canOpen)} revealing={revealing}>
       <div className="ks-inner">
         {d.redrawnAt && !mine.opened && <p className="ks-draw-sub">{rich('draw.redrawn', {}, { b: (c) => <b key="b">{c}</b> })}</p>}
-        {!d.drawn && say(t('draw.notYet'), celebration.host ? t('draw.hostDraws', { name: celebration.host.name }) : t('draw.drawnSoon'))}
+        {!d.drawn && say(t('draw.notYet'), celebration.host ? t('draw.hostDraws', { name: called(celebration.host) }) : t('draw.drawnSoon'))}
         {d.drawn && !mine.opened && !mine.canOpen && say(t('draw.together'), d.drawTogetherAt ? t('draw.togetherAt', { when: dateTime(d.drawTogetherAt) }) : mine.sealed ? t('draw.sealed') : t('draw.soon'))}
         {d.drawn && !mine.opened && mine.canOpen && say(t('draw.whoTitle'), about(t('draw.onlyYouKnow')), <HoldToOpen disabled={busy} onOpen={() => void open()}>{t('draw.tapToSee')}</HoldToOpen>)}
         {mine.opened && receiver && !shown && say(t('draw.hiddenTitle'), t('draw.hiddenSub'), <HoldToOpen onOpen={show}>{t('draw.tapToSee')}</HoldToOpen>)}
@@ -114,7 +114,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
             </div>
           </div>
         </>}
-        {mine.opened && !receiver && mine.unreadable && say(t('draw.unreadable'), celebration.host ? t('draw.unreadableSub', { name: celebration.host.name }) : t('draw.unreadableSubNoHost'))}
+        {mine.opened && !receiver && mine.unreadable && say(t('draw.unreadable'), celebration.host ? t('draw.unreadableSub', { name: called(celebration.host) }) : t('draw.unreadableSubNoHost'))}
         {mine.opened && !receiver && !mine.unreadable && say(t('draw.left'), t('draw.leftSub'))}
       </div>
       {receiver && !mine.receiverGuest && <AskSheet name={receiver.name} kid={kidAnswers} url={`/people/${receiver.id}/questions`} open={ask} onClose={() => setAsk(false)} onSent={() => undefined} />}
@@ -124,7 +124,7 @@ export function DrawCard({ draw: d, setDraw, setError, celebration, onChanged, u
 
 /** Everyone's state, the host's part ("You draw the names"), who drew whom after the reveal, and the guests. */
 export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebration, onChanged }: DrawState & { celebration: Celebration; onChanged: () => void }) {
-  const { household } = useHousehold();
+  const { household, called } = useHousehold();
   const manages = useManagesDraw(celebration);
   const ask = useConfirm();
   const [sheet, setSheet] = useState(false);
@@ -204,7 +204,7 @@ export function DrawRest({ draw: d, setDraw, error, setError, load, url, celebra
             </span>
           </li>
         ) : (
-          <li className="row"><span className="row-main"><span className="row-title">{host ? t(d.drawn ? 'draw.hostDrew' : 'draw.hostDrawsRow', { name: host.name }) : t(d.drawn ? 'draw.theHostDrew' : 'draw.theHostDraws')}</span></span></li>
+          <li className="row"><span className="row-main"><span className="row-title">{host ? t(d.drawn ? 'draw.hostDrew' : 'draw.hostDrawsRow', { name: called(host) }) : t(d.drawn ? 'draw.theHostDrew' : 'draw.theHostDraws')}</span></span></li>
         )}
         {manages && d.exclusions && d.exclusions.length > 0 && (
           <li className="row"><span className="row-main"><span className="row-title">{t('draw.exclusions')}</span>

@@ -187,6 +187,10 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   // a kid's note of a gift (slice 4.6c) between the account and the kept person would be for themselves: it goes (`own`)
   'kid_gift.kid_id': 'own',
   'kid_gift.for_id': 'move',
+  // what someone calls them, and what they call others (slice 4.7): the kept row's first; one either had for the
+  // other would name themselves, which the CHECK leaves behind (`merge` ignores it) and the join then drops
+  'nickname.viewer_id': 'merge',
+  'nickname.person_id': 'merge',
   // a notice's id names its person and subject: renameNotices gives them the kept person's first
   'notice.person_id': 'move',
   'notice.about_id': 'move',

@@ -65,6 +65,10 @@ export const REFUSALS = {
   profile_not_yours: 'only the person (or a kid\'s manager) keeps their profile',
   settings_change_not_yours: 'only the person (or whoever keeps them) changes their settings',
   settings_read_not_yours: 'only the person (or whoever keeps them) sees their settings',
+  // names (slice 4.7)
+  display_name_kid: 'a kid\'s parents choose the name the kid goes by',
+  nickname_self: 'what you call yourself is your own name: change it on your own page',
+  nickname_not_yours: 'you say what you call someone, and a kid\'s parent what the kid calls them',
   // circles (ADR 0018, slice 4.1a: the module's; the routes that send them, /api/circles, since 4.1c)
   no_such_circle: 'no such circle',
   circle_admins_stewards: 'an admin or one of the circle\'s stewards only',
@@ -280,6 +284,7 @@ export const FIELDS = [
   'kind', 'autoJoin', 'parcelNote', 'members',
   'word',
   'keeperIds', 'circleIds', 'accountId',
+  'displayName', 'kidId',
 ] as const;
 export type Field = (typeof FIELDS)[number];
 

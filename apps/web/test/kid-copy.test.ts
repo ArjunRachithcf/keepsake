@@ -437,7 +437,7 @@ describe('a kid nobody can be named for: no admin, or only kids chosen as parent
     expect(fr[1]).toBe('Personne ne saura que c’était vous, pas même un adulte qui s’occupe de la liste d’Ada.');
     expect(fr[3]).toBe('Arrive chez un adulte qui s’occupe de la liste d’Ada tomorrow, avec les autres questions du matin');
     expect(fr[6]).toBe('«\u00a0Wool?\u00a0» n’arrivera jamais à un adulte qui s’occupe de la liste d’Ada.');
-    expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et le foyer n’a pas encore d’admin\u00a0: personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
+    expect(t('parents.footNone', { kid: 'Ada', who: 'anyone' })).toBe('Aucun parent n’est choisi et la famille n’a pas encore d’admin\u00a0: personne ne s’occupe de la liste d’Ada ni ne dit oui aux souhaits que d’autres suggèrent.');
     expect(t('parents.footNoneOwn', { who: 'anyone' })).toContain('personne ne s’occupe de ta liste');
   });
 });

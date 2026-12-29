@@ -211,6 +211,13 @@
       "when": 1798522525117,
       "tag": "0029_hold_for",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798547285035,
+      "tag": "0030_nickname",
+      "breakpoints": true
     }
   ]
 }

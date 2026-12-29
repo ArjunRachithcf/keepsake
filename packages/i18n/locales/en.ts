@@ -193,10 +193,10 @@ const messages = {
   'parents.you': 'you',
   'parents.none': 'No parents chosen yet',
   'parents.foot': '{who, select, parent {This parent keeps {kid}’s list and says yes to the wishes others suggest.} other {They keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents.',
-  'parents.footNone': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps {kid}’s list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
+  'parents.footNone': '{who, select, anyone {No parents are chosen and the family has no admin yet, so nobody keeps {kid}’s list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps {kid}’s list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep {kid}’s list and say yes to the wishes others suggest.}}',
   // the same, said to the kid on their own page; {names} is "Anne and Robin"
   'parents.footOwn': '{who, select, parent {{names} keeps your list and says yes to the wishes others suggest.} other {{names} keep your list and say yes to the wishes others suggest.}}',
-  'parents.footNoneOwn': '{who, select, anyone {No parents are chosen and the household has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
+  'parents.footNoneOwn': '{who, select, anyone {No parents are chosen and the family has no admin yet, so nobody keeps your list or says yes to the wishes others suggest.} admin {Until parents are chosen, the admin keeps your list and says yes to the wishes others suggest.} other {Until parents are chosen, the admins keep your list and say yes to the wishes others suggest.}}',
   // the same, said to a reader who keeps the list themselves (a parent, or with none chosen an admin); {others} is none
   // or some, {names} the other keepers ("Robin", "Robin and Léo")
   'parents.footKeeper': '{others, select, none {You keep {kid}’s list and say yes to the wishes others suggest.} other {You and {names} keep {kid}’s list and say yes to the wishes others suggest.}} Admins choose parents.',
@@ -532,7 +532,7 @@ const messages = {
   // the two rows under the button, named as a group for a screen reader; {command} is "keepsake recover", in <code>
   'signIn.noPasskeyHere': 'No passkey here?',
   'signIn.newTitle': 'New here?',
-  'signIn.newText': 'An admin of the household makes you a sign-in link.',
+  'signIn.newText': 'An admin of the family makes you a sign-in link.',
   'signIn.lostTitle': 'Lost every device?',
   'signIn.lostText': 'An admin can reset your passkeys; you are told first and can call it off. An admin who lost every passkey asks whoever runs Keepsake for a recovery link (<code>{command}</code>).',
   // why signing in did not work: no passkey here matched anyone, or the browser used none (it cannot tell whether there
@@ -548,7 +548,7 @@ const messages = {
   'enrol.welcome': 'Welcome, {name}',
   'enrol.makeTitle': 'Make your passkey',
   'enrol.display': '{title}. <soft>No password, ever.</soft>',
-  'enrol.setupLede': 'You become the household’s admin. A passkey on this device signs you in; there is no password.',
+  'enrol.setupLede': 'You become the family’s admin. A passkey on this device signs you in; there is no password.',
   'enrol.lede': 'A passkey on this device signs you in; there is no password.',
   'enrol.setupFoot': 'The link works once and only on this machine’s address. Nobody becomes admin by arriving first.',
   'enrol.foot': 'The link works once. Whoever made it can make you another.',
@@ -860,7 +860,7 @@ const messages = {
   'draw.unreadableSub': 'Its key is not on the server any more. {name} can draw the names again.',
   'draw.unreadableSubNoHost': 'Its key is not on the server any more. The host can draw the names again.',
   'draw.left': 'They have left',
-  'draw.leftSub': 'The person you drew is no longer in the household.',
+  'draw.leftSub': 'The person you drew is no longer in the family.',
   // everyone's state and the host's part (DrawRest); {celebration} its name, {day} the day it was drawn ("26 Nov"; French
   // writes it "28 déc.", so a sentence after it starts with a colon there, never a second full stop)
   'draw.title': 'The draw',
@@ -1138,7 +1138,7 @@ const messages = {
   'links.keepLongerFor': 'Keep longer<sr> for {label}</sr>',
   'links.newAddressFor': 'New address<sr> for {label}</sr>',
   'links.stopFor': 'Stop<sr> the link for {label}</sr>',
-  'links.off': 'Links for guests work once {edge} lets guests in. Until then nobody outside the household can open one.',
+  'links.off': 'Links for guests work once {edge} lets guests in. Until then nobody outside the family can open one.',
   'links.makeRow': 'Make a link',
   'links.shared': 'Shared by link',
   'links.sharedFoot': 'People outside the family see {name}’s wishes by your link and can say they’ll get one, so nobody buys a thing twice. {name} never sees the link or who.',
@@ -1335,7 +1335,7 @@ const messages = {
   'guest.endedKept': 'What you said you’d get is kept.',
   'guest.offTitle': 'Guests can’t come in yet',
   'guest.offNotice': 'Nothing is wrong with your link',
-  'guest.offBody': 'This household hasn’t opened its door to guests yet. Keep the link and try it again later, or tell whoever sent it.',
+  'guest.offBody': 'This family hasn’t opened its door to guests yet. Keep the link and try it again later, or tell whoever sent it.',
   'guest.elsewhereTitle': 'Opened on two devices already',
   'guest.elsewhereNotice': 'A link opens on two devices',
   'guest.elsewhereBody': 'It was opened on two others before. If that wasn’t you, tell whoever sent it: they can give the same link a new address, and you keep everything you did with it.',
@@ -1716,7 +1716,7 @@ const messages = {
   'calendar.showCelebrations': 'Celebrations',
   'calendar.showCelebrationsHint': 'Any you’re part of or host',
   'calendar.showBirthdays': 'Birthdays',
-  'calendar.showBirthdaysHint': 'Everyone in the household',
+  'calendar.showBirthdaysHint': 'Everyone in the family',
   'calendar.showGiftDays': 'Days you give a gift',
   'calendar.showGiftDaysHint': 'The day only, never what or for whom',
   'calendar.giftDaysWarn': 'It says “Gift day”. If someone you give to can see your calendar, they may still guess.',
@@ -1986,9 +1986,9 @@ const messages = {
   'person.signOutBody': 'Their passkeys stay: they sign in again with one.',
   'person.signOutYes': 'Sign out',
   'person.signOutNo': 'Not now',
-  'person.remove': 'Remove {name}<sr> from the household</sr>',
+  'person.remove': 'Remove {name}<sr> from the family</sr>',
   'person.removeTitle': 'Remove {name}?',
-  'person.removeBody': '{name} and all their wishes leave the household, and their devices are signed out. This cannot be undone.',
+  'person.removeBody': '{name} and all their wishes leave the family, and their devices are signed out. This cannot be undone.',
   'person.removeYes': 'Remove {name}',
   'person.removeNo': 'Keep them',
   // sizes and likes, and the sheets the page opens
@@ -2183,6 +2183,36 @@ const messages = {
   'sees.foot': 'A summary in words, not {name}’s screen. Around a celebration they share with people outside their circles, they also read those people’s wishes for it.',
   'parcels.title': 'Where parcels go',
   'parcels.foot': 'For posting a gift to {name}. Only grown-ups who share a circle with someone of {name}’s home read this, never kids or guests.',
+  // names on a person's page (names.tsx, slice 4.7): the name someone goes by in Keepsake, what the reader calls them
+  // ("Papa"), and what a kid the reader decides for calls them; {name} is the word for the page's person in a sentence
+  // (what the reader calls them, or their first name), {kid} a kid's, {what} a row's label
+  'names.title': 'Names',
+  'names.goesBy': 'Name in Keepsake',
+  'names.goesBySelf': 'Your name in Keepsake',
+  'names.youCall': 'What you call {name}',
+  'names.kidCalls': 'What {kid} calls {name}',
+  'names.kidCallsYou': 'What {kid} calls you',
+  'names.notSet': 'Not set',
+  'names.add': 'Add',
+  'names.change': 'Change',
+  'names.changeLabel': 'Change: {what}',
+  'names.foot': 'What you call {name} is yours alone: {name} never sees it, nor does anyone else.',
+  'names.footKids': 'What you call {name} is yours alone, and what a kid calls {name} is the kid’s and their parents’: {name} never sees it, nor does anyone else.',
+  'names.goesByTitleSelf': 'The name you go by',
+  'names.goesByTitle': 'The name {name} goes by',
+  'names.goesByField': 'Name',
+  'names.goesByHintSelf': 'Everyone in the family reads it in place of the name from your account, and so do guests with a link. Leave it empty to go back to that one.',
+  'names.goesByHint': 'Everyone in the family reads it in place of {name}’s own name, and so do guests with a link. Leave it empty to go back to that one.',
+  'names.callField': 'Name',
+  'names.callHint': 'Papa, Mamie, Granny Ada…: you read it in place of {name}’s name, and nobody else does.',
+  'names.callHintKid': 'Papa, Mamie, Granny Ada…: {kid} reads it in place of {name}’s name, and so do you, here.',
+  'names.callHintKidYou': 'Papa, Maman, Dad…: {kid} reads it in place of your name, and so do you, here.',
+  'names.save': 'Save',
+  'names.useOwnSelf': 'Use the name from your account',
+  'names.useOwn': 'Use {name}’s own name',
+  'names.forget': 'Remove it',
+  'toast.nameSaved': 'Name saved.',
+  'toast.callSaved': 'Saved. Only whoever it is for reads it.',
 } as const;
 
 /** Every key of the catalogues: English's. */

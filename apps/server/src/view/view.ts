@@ -36,6 +36,7 @@ import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsF
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
+import { callNameOf, callNamesOf, goesBy, kidsWhoCall } from '../household/nicknames';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
@@ -237,7 +238,17 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   };
   /** The viewer's language (ADR 0015): the names Keepsake gives (a birthday's, "Someone") are written in it. */
   const lang = languageOf(viewer.language);
-  const nameOf = (p: Pick<Person, 'name'>) => personName(lang, p.name);
+  /** A person's name as everyone reads it: the one they go by in Keepsake, else their own (slice 4.7), or "Someone". */
+  const nameOf = (p: Pick<Person, 'name' | 'displayName'>) => personName(lang, goesBy(p));
+  /**
+   * What the viewer calls the people they named (slice 4.7): theirs alone, beside the name (`callName`) and in the
+   * birthdays Keepsake names; never in anyone else's answer.
+   */
+  const callNames = lazy(() => callNamesOf(db, viewer.id));
+  const called = (id: string): { callName?: string } => {
+    const n = callNames().get(id);
+    return n ? { callName: n } : {};
+  };
   /**
    * The exchange rates kept (none with rates off), and what an amount is about in the viewer's currency: a wish's price
    * (slice 3.3a), a draw's budget (slice 3.3b).
@@ -248,7 +259,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const approx = (w: Wish) => about(w.priceMinor, w.priceCurrency);
   const ref = (id: string | null): api.PersonRef | null => {
     const p = id ? people().get(id) : undefined;
-    return p ? { id: p.id, name: nameOf(p) } : null;
+    return p ? { id: p.id, name: nameOf(p), ...called(p.id) } : null;
   };
 
   const birthdaysSet = lazy(() => birthdays(db));
@@ -308,7 +319,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     canChange: viewer.role === 'admin', canSetMembers: viewer.role === 'admin' || stewards(db, viewer, c.id),
   });
   const person = (p: Person): api.Person => ({
-    id: p.id, name: nameOf(p), role: p.role,
+    id: p.id, name: nameOf(p), ...called(p.id), role: p.role,
     // Someone without an account (slice 4.5): their keepers are `managers`.
     kept: p.kept === 1,
     // Their circles the viewer may read, and where they live, from their home's place (slice 4.1c).
@@ -326,7 +337,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     // Their language, zone and currency (slice 0.2): to themselves, whoever keeps them and the admins; absent for anyone else.
     // Whether others read their age (slice 4.3) goes with them: whoever may change it (they, their keepers) reads it,
     // and the admins, as they read the rest.
-    ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency, showAge: p.showAge === 1 } : {}),
+    // So is the name they chose to go by (slice 4.7), null for none: whoever may change it reads whether there is one.
+    ...(keeps(db, viewer, p) || viewer.role === 'admin' ? { language: settingsOf(p).language, timeZone: p.timeZone, currency: p.currency, showAge: p.showAge === 1, displayName: p.displayName } : {}),
     // When they last opened Keepsake (slice 1.12), never the day: to the admins only, for Family settings; absent for
     // anyone else.
     ...(viewer.role === 'admin' ? { opened: openedOf(p, instant) } : {}),
@@ -566,8 +578,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     if (!n.autoName) return n;
     const ids = birthdaysIn(db, c).map((b) => b.birthdayOf!);
     const shown = ids.filter(seesPerson);
-    // Never a name the viewer does not see: a birthday they see has someone of it they see (`seesCelebration`).
-    return shown.length === ids.length ? n : { name: birthdayName(lang, shown.map((id) => people().get(id)!.name)), autoName: true };
+    // Never a name the viewer does not see: a birthday they see has someone of it they see (`seesCelebration`). Each
+    // by what the viewer calls them, when they named them (slice 4.7: "Papa's birthday", to them alone).
+    if (shown.length === ids.length && !shown.some((id) => callNames().has(id))) return n;
+    return { name: birthdayName(lang, shown.map((id) => callNames().get(id) ?? goesBy(people().get(id)!))), autoName: true };
   };
   /**
    * A celebration as the viewer sees it: its people, plans, birthdays and draw counted after leaving out whom they do
@@ -883,7 +897,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       case 'same_person': {
         const a = getPerson(db, n.subjectId);
         const kept = a?.joinCandidateOf ? people().get(a.joinCandidateOf) : undefined;
-        return a && kept && answersSame(db, viewer, kept) && a.id !== viewer.id ? [{ ...base, person: ref(kept.id), by: { id: a.id, name: nameOf(a) } }] : [];
+        return a && kept && answersSame(db, viewer, kept) && a.id !== viewer.id ? [{ ...base, person: ref(kept.id), by: { id: a.id, name: personName(lang, a.name) } }] : [];
       }
       // A kid did something alone (slices 4.6a and 4.6b, ADR 0018), told to their parents: what, by its audit row, while
       // it still stands (`stands`) and the viewer may still act on it. A wish they removed, while the viewer lists it
@@ -1063,6 +1077,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       if (!keeps(db, viewer, p)) throw new Refused(403, 'settings_read_not_yours');
       return answer(settingsOf(p));
     },
+    /**
+     * What the viewer calls someone, or (`kidId`) what a kid they decide for calls them, as just set (slice 4.7): to the
+     * one who set it only.
+     */
+    nickname: (personId: string, kidId: string | null): Viewed<api.Nickname> => {
+      const p = mustSee(personId);
+      return answer({ personId: p.id, kidId, name: callNameOf(db, kidId ?? viewer.id, p.id) });
+    },
     profile: (personId: string): Viewed<api.Profile> => answer(profile(getProfile(db, mustSee(personId).id))),
     /** The viewer's own passkeys: nobody lists someone else's. */
     passkeys: (): Viewed<api.Passkeys> => answer({ passkeys: passkeysOf(db, viewer.id).map((k) => ({ ...k })) }),
@@ -1166,8 +1188,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const saidNo = p.id === viewer.id ? [] : saidNoOf(declinedFor(db, viewer, [p.id]));
       // "The same person?" (slice 4.5): the accounts asked about for this kept person, to whoever answers it; each named
       // as they signed up, to answer it, though the viewer may share no circle with them (ADR 0018).
-      const samePerson = askedAbout(db, viewer, p).map((a): api.PersonRef => ({ id: a.id, name: nameOf(a) }));
+      const samePerson = askedAbout(db, viewer, p).map((a): api.PersonRef => ({ id: a.id, name: personName(lang, a.name) }));
       const making = kidGiftsOf(p);
+      // What each kid the viewer decides for calls them (slice 4.7), for the viewer to say: the kids who see them.
+      const kidsCall = kidsWhoCall(db, viewer, p.id).map((k): api.KidCalls => ({ kidId: k.id, name: callNameOf(db, k.id, p.id) }));
       const approvals = waiting();
       const toApprove = p.id === viewer.id ? [] : approvals.filter(({ w }) => w.personId === p.id).sort(byPosition).map(wish);
       return answer({
@@ -1188,6 +1212,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         // A kid's "I'm making or buying something" (slice 4.6c): present only when there is one the viewer reads, so
         // every other answer reads as before it existed.
         ...(making.length ? { making } : {}),
+        // Present only for a viewer who decides for a kid who sees them, so every other answer reads as before 4.7.
+        ...(kidsCall.length ? { kidsCall } : {}),
         // What waits for the viewer's yes (slice 5.2): first on the page, whatever `for` says, so "3 waiting" on the
         // Family block leads to the three; on one's own page never (home has them).
         ...(toApprove.length ? { toApprove } : {}),
@@ -1494,7 +1520,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       if (c.birthdayOf ? !birthday : !used.has(c.id)) return [];
       const date = nextDay(c, houseDay);
       if (date < houseDay || date > last) return [];
-      return [{ id: c.id, name: birthday ? birthdayName(lang, [who.name]) : shownName(db, c, lang), date, birthday }];
+      return [{ id: c.id, name: birthday ? birthdayName(lang, [goesBy(who)]) : shownName(db, c, lang), date, birthday }];
     }).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   };
 
@@ -1509,7 +1535,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       const rows = listed(reach);
       return answer({
         link: l.id, kind: l.kind, name: l.guestName, currency: currency(db), timeZone: cfg.timezone, placeName: placeName(db),
-        person: person ? { id: person.id, name: personName(lang, person.name) } : null,
+        person: person ? { id: person.id, name: personName(lang, goesBy(person)) } : null,
         // A godmother buying clothes needs the sizes: the reached person's only (a draw guest's once opened).
         profile: person ? profile(getProfile(db, person.id)) : null,
         celebration: place ? { id: place.c.id, name: shownName(db, place.c, lang), date: drawDay(place.c, place.d), place: place.c.place, poster: place.c.poster } : null,
@@ -1526,7 +1552,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         lastDay: lastDayOf(db, l),
         endsAt: l.endsAt, opensLeft: l.maxOpens === null ? null : Math.max(0, l.maxOpens - l.opensUsed),
         // Only the name they are called by, of whoever made it: their guest knows them.
-        sharedBy: l.kind === 'share' ? (() => { const by = l.createdBy ? getPerson(db, l.createdBy) : undefined; return by ? personName(lang, by.name.split(' ')[0]!) : null; })() : null,
+        sharedBy: l.kind === 'share' ? (() => { const by = l.createdBy ? getPerson(db, l.createdBy) : undefined; return by ? personName(lang, goesBy(by).split(' ')[0]!) : null; })() : null,
         // Open on a second device: the guest is told since when, so someone else opening it shows (ADR 0009).
         secondDeviceOn: l.secondAt ? dayOfInstant(cfg.timezone, l.secondAt) : null,
         // A link given a new address says so, and when the earlier address was last used (review R-1): a peek by

@@ -90,7 +90,7 @@ export const isPublic = (o: { op: Op }) => security(o).length === 0;
 const PARAMS: Record<string, Record<string, string>> = {
   getPerson: { personId: 'p_sam' }, editPerson: { personId: 'p_robin' }, removePerson: { personId: 'p_gone' },
   setManagers: { personId: 'p_mia' }, setBirthday: { personId: 'p_alex' }, invitePerson: { personId: 'p_robin' }, cancelInvite: { personId: 'p_robin' }, setProfile: { personId: 'p_alex' }, editPersonSettings: { personId: 'p_leo' },
-  setWishOrder: { personId: 'p_alex' },
+  setWishOrder: { personId: 'p_alex' }, setNickname: { personId: 'p_sam' },
   getPicture: { wishId: 'w_alex_tent' }, setPicture: { wishId: 'w_alex_tent' }, removePicture: { wishId: 'w_alex_tent' }, guestPicture: { wishId: 'w_sam_book' }, letOwnPhotos: { personId: 'p_leo' },
   editWish: { wishId: 'w_alex_tent' }, removeWish: { wishId: 'w_alex_old' },
   approveWish: { wishId: 'w_leo_kite' }, declineWish: { wishId: 'w_sug_for_alex' }, restoreWish: { wishId: 'w_leo_removed' },

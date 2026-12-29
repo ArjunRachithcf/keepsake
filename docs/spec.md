@@ -437,6 +437,13 @@ Amends §2 "Adults ... see everyone else's".
   admin reads "What {name} sees" on someone's page: whom they see, where they live, and their language, time zone and
   currency, in words, not as their screen.
 
+- Built (slice 4.7): names. Someone may choose the name they go by in Keepsake (on their own page; a kid's parents and
+  a kept person's keepers choose theirs); everyone reads it, guests too, and the edge never changes it. Anyone may say
+  what they call someone they see ("Papa", "Mamie"), and a parent what their kid calls someone: only whoever it is for
+  reads it, beside the name and in the sentences and birthday names Keepsake writes for them, and the kid's parents on
+  that person's page. Sentences say the reader's word or a first name (the whole name when two share it); headers the
+  whole name. Outside Family settings Keepsake says "family", not "household".
+
 ## 16. Kids and parent notices (decided 2026-12-25; ADR 0018)
 
 Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.

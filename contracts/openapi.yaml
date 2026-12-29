@@ -555,6 +555,31 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /people/{personId}/nickname:
+    parameters:
+      - { $ref: '#/components/parameters/personId' }
+    put:
+      tags: [household]
+      operationId: setNickname
+      summary: 'What you call someone in the family ("Papa", "Mamie"), or, with kidId, what a kid you decide for (their parent; the admins while the kid has none) calls them (slice 4.7)'
+      description: >-
+        Read back by whoever it is for alone, as Person.callName and PersonRef.callName in their own answers (and in the
+        birthdays Keepsake names for them), and by the kid's parents on the person's page (PersonPage.kidsCall); never by
+        the person it names, anyone else or a guest. Both the caller and the kid must see the person (ADR 0018): anyone
+        else answers as someone who does not exist. Nobody names themselves (409). null, or a blank name, forgets it.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NicknameInput' } } }
+      responses:
+        '200':
+          description: What they are called now
+          content: { application/json: { schema: { $ref: '#/components/schemas/Nickname' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /people/{personId}/own-photos:
     parameters:
       - { $ref: '#/components/parameters/personId' }
@@ -2500,7 +2525,48 @@ components:
       required: [id, name]
       properties:
         id: { $ref: '#/components/schemas/Id' }
-        name: { type: string }
+        name: { type: string, description: 'The name they go by in Keepsake (their display name, slice 4.7), else their own' }
+        callName: { $ref: '#/components/schemas/CallName' }
+
+    CallName:
+      description: 'What the caller calls them (slice 4.7: "Papa"), set by the caller or, for a kid, by their parents: only in the caller''s own answers, and only when there is one; absent otherwise'
+      type: string
+      minLength: 1
+      maxLength: 60
+
+    NicknameInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: [string, 'null'], maxLength: 60, description: 'Plain text (no control or invisible characters); null or blank forgets it' }
+        kidId:
+          description: 'A kid the caller decides for, to say what the kid calls them; absent or null: what the caller calls them'
+          anyOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+
+    Nickname:
+      type: object
+      additionalProperties: false
+      required: [personId, kidId, name]
+      properties:
+        personId: { $ref: '#/components/schemas/Id' }
+        kidId:
+          description: The kid it is for, as sent; null for the caller's own
+          anyOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+        name: { type: [string, 'null'], description: 'What they are called now; null: nothing' }
+
+    KidCalls:
+      description: 'What a kid the caller decides for calls the person of the page (slice 4.7), for the caller to say'
+      type: object
+      additionalProperties: false
+      required: [kidId, name]
+      properties:
+        kidId: { $ref: '#/components/schemas/Id' }
+        name: { type: [string, 'null'], description: 'null: nothing yet' }
 
     Person:
       type: object
@@ -2508,7 +2574,8 @@ components:
       required: [id, name, role, kept, circles, livesIn, managers, signsIn, invite, birthday, setsBirthday, ownPhotos, letsPhotos, canInvite, canRemove]
       properties:
         id: { $ref: '#/components/schemas/Id' }
-        name: { type: string }
+        name: { type: string, description: 'The name they go by in Keepsake (displayName, slice 4.7), else their own; "Someone" in the caller''s language when nobody named them' }
+        callName: { $ref: '#/components/schemas/CallName' }
         role: { $ref: '#/components/schemas/Role' }
         circles:
           description: 'Their circles the caller reads (ADR 0018, slice 4.1c): the ids of Household.circles they are in. Empty for a co-celebrant on a celebration''s page'
@@ -2565,6 +2632,9 @@ components:
         showAge:
           description: 'Whether others read the year of their birthday, and so the age they turn (slice 4.3). Only for themselves, their keepers and admins; absent for anyone else'
           type: boolean
+        displayName:
+          description: 'The name they chose to go by in Keepsake (slice 4.7), which `name` then is; null: none, `name` is their own. Only for themselves, their keepers and admins; absent for anyone else'
+          type: [string, 'null']
         opened:
           description: 'When they last opened Keepsake (under HomersLab, when the edge last brought them; standalone, a request of their session), judged as of the start of this week (Monday, UTC) on the visits before it, so a visit changes it only from the next Monday, when every answer turns at once; never the day or the hour, which would say who opened it before an anonymous question came: never (or not since Keepsake kept it; a child added without an account never opens it), recently (in the 4 whole weeks before this one) or longAgo. Only for admins; absent for anyone else'
           enum: [never, recently, longAgo]
@@ -2833,7 +2903,7 @@ components:
       description: 'A person''s own settings (slice 0.2). Each is used from the slice that needs it; until then it is kept and read back only'
       type: object
       additionalProperties: false
-      required: [language, timeZone, timeZoneAuto, currency, nightPush, kidNotices, showAge]
+      required: [language, timeZone, timeZoneAuto, currency, nightPush, kidNotices, showAge, displayName]
       properties:
         language:
           description: 'The language they read (ADR 0015); null: not chosen yet (the device''s choice, then the browser''s)'
@@ -2851,6 +2921,9 @@ components:
         nightPush: { type: boolean, description: 'Whether immediate pushes reach them from 21:00 to 08:00 their time (off by default; ADR 0017)' }
         kidNotices: { type: boolean, description: 'A parent''s: whether they are told what their kids do (on by default; ADR 0018)' }
         showAge: { type: boolean, description: 'Whether others read the year of their birthday, and so the age they turn (on by default; slice 4.3, ADR 0018). The person and whoever keeps them read it either way' }
+        displayName:
+          description: 'The name they go by in Keepsake (slice 4.7), read by everyone who reads their name, guests too, and never changed by the edge; null: the name their account (or whoever added them) gave'
+          type: [string, 'null']
 
     SettingsPatch:
       type: object
@@ -2872,6 +2945,10 @@ components:
         nightPush: { type: boolean }
         kidNotices: { type: boolean }
         showAge: { type: boolean }
+        displayName:
+          description: 'Plain text (no control or invisible characters), trimmed; null or blank goes back to their own name. The person, or whoever keeps them; a kid''s is their parents'' to set (403 for the kid)'
+          type: [string, 'null']
+          maxLength: 60
 
     PersonInput:
       type: object
@@ -4263,6 +4340,10 @@ components:
           description: 'A kid''s "I''m making or buying something" notes (slice 4.6c), newest first, each naming someone the caller sees: to a kid on someone else''s page, their own for that person; on one''s own page, what one noted for others; to whoever keeps a kid, on the kid''s page, the kid''s notes but those for the caller. Never to the person a note is for. Only when there is one; absent otherwise'
           type: array
           items: { $ref: '#/components/schemas/KidGift' }
+        kidsCall:
+          description: 'What each kid the caller decides for (their parent; the admins while a kid has none) calls this person, for the caller to say (slice 4.7): the kids who see them, but the person themselves. Only when there is one; absent otherwise'
+          type: array
+          items: { $ref: '#/components/schemas/KidCalls' }
 
     DeclinedWish:
       description: 'A suggestion or a kid''s wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no but to whoever said it'
