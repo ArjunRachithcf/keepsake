@@ -165,6 +165,16 @@ export function canApprove(db: Db, me: Person, w: Wish): boolean {
  */
 export const suggestedBy = (w: Wish): string | null => (w.wasSuggestion === 1 && w.addedBy !== w.personId ? w.addedBy : null);
 
+/**
+ * Whom a yes or no to this wish concerns as its suggester: `suggestedBy`, unless the wish was listed already and a kid's
+ * new picture sent it back to wait for a parent (pictures.ts keeps its decision: `decidedAt` set, by someone other than
+ * the kid). A parent's yes or no to that picture is about the kid's edit, which its suggester is not told of (5.1b final
+ * review). A suggestion still on its way onto the list is undecided (new, or brought back after a no, which clears
+ * the decision) or waits after its kid's own yes.
+ */
+const suggesterToTell = (w: Wish): string | null =>
+  w.state === 'awaiting_parent' && w.decidedAt !== null && w.decidedBy !== w.personId ? null : suggestedBy(w);
+
 export function getWish(db: Db, id: string): Wish | undefined {
   return db.select().from(t.wish).where(eq(t.wish.id, id)).get();
 }
@@ -512,8 +522,8 @@ export function purgeRemoved(db: Db, now: Date): number {
 
 /**
  * Yes to a suggestion or a kid's waiting wish. When it lists the wish, `told` gets, inside the change's transaction,
- * whom to tell (slice 5.1b, ADR 0019): its suggester (`suggestion_approved`, at the morning batch) for a wish someone
- * suggested (`suggestedBy`; never whoever says the yes, outcomes.ts), and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
+ * whom to tell (slice 5.1b, ADR 0019): its suggester (`suggestion_approved`, at the morning batch) the first time a
+ * suggestion is listed (`suggesterToTell`; never whoever says the yes, outcomes.ts), and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
  * suggestion lists nothing (it waits for a parent) and tells nobody.
  */
 export function approveWish(db: Db, me: Person, id: string, told: (kind: 'suggestion_approved' | 'wish_approved') => void = () => undefined): Wish {
@@ -529,7 +539,7 @@ export function approveWish(db: Db, me: Person, id: string, told: (kind: 'sugges
   db.transaction((tx) => {
     tx.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
     if (state !== 'listed') return;
-    if (suggestedBy(w) !== null) told('suggestion_approved');
+    if (suggesterToTell(w) !== null) told('suggestion_approved');
     if (w.state === 'awaiting_parent') told('wish_approved');
   });
   return getWish(db, id)!;
@@ -568,9 +578,9 @@ export function declineWish(db: Db, me: Person, id: string, word: string | null 
     keepDeclinedWithin(tx, w.personId);
     // A kid's no to a suggestion for them, alone: their parents are told and may bring it back (slice 4.6b).
     if (me.role === 'kid' && me.id === w.personId) told(auditId, 'parents');
-    // Whoever suggested it (a kid's waiting wish may be a suggestion the kid said yes to), and the kid whose waiting
-    // wish it was (slice 5.1b).
-    if (suggestedBy(w) !== null) told(auditId, 'suggester');
+    // Whoever suggested it (a kid's waiting wish may be a suggestion the kid said yes to, never one a new picture sent
+    // back), and the kid whose waiting wish it was (slice 5.1b).
+    if (suggesterToTell(w) !== null) told(auditId, 'suggester');
     if (declinedFrom === 'awaiting_parent') told(auditId, 'kid');
   });
 }

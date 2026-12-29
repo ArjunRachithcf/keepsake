@@ -162,7 +162,10 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   the kid's parent (with "Bring back") and one as the suggester (with the word). A parent's no to a suggestion the kid
   never said yes to tells the kid nothing, as 5.1a decided. A kid's waiting wish that was a suggestion the kid said yes
   to tells both the kid and the suggester. A kid's own yes to a suggestion lists nothing (it waits for a parent) and
-  tells nobody.
+  tells nobody. The suggester hears only of the suggestion's own way onto the list (a wish still suggested, brought
+  back after a no, or waiting after its kid's yes to it): a listed suggestion a kid's new picture sends back keeps its
+  parent's decision (`decided_at`, `decided_by`), and a parent's yes or no to that picture tells the kid only, not the
+  suggester a second time (5.1b final review).
 - **The word follows the no.** The no is still sent at once with nothing asked first (5.1a). Whoever said no may add
   the word, or change it, from their row under "Said no" ("Add a word", "Change the word"), as
   `POST /wishes/{id}/decline { word }` on the wish already declined (anyone else, as before, gets the 404 of a missing

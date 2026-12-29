@@ -5,7 +5,7 @@
 // `wish_declined`) at the next tick. The word may follow the no, from the one who said it. A listed wish its person or a
 // keeper removes is kept for whoever has a gift on it, who hears of it at the batch (`claim_lost`); its person and
 // keepers read the same whether or not anyone gave it. Fictional names only.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
 import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
@@ -291,6 +291,45 @@ describe('only whoever suggested a wish hears of its yes or no, and never of the
     await morning(h, BATCH);
     expect(await notices(h, 'mia')).toEqual([expect.objectContaining({ kind: 'wish_declined', by: SAM, word: 'We have paints at home' })]);
     expect(await notices(h, 'robin')).toEqual([expect.objectContaining({ kind: 'suggestion_declined', person: MIA, by: null, word: null })]);
+  });
+});
+
+describe('a listed suggestion a kid\'s new picture sent back tells its suggester nothing more (5.1b final review)', () => {
+  it('Robin\'s paint set, listed and claimed: a parent\'s yes or no to Mia\'s new picture the next day is Mia\'s alone', async () => {
+    for (const say of ['yes', 'no'] as const) {
+      const h = await home();
+      at(h, T0);
+      await approve(h, 'mia', 'w_sug_for_mia');
+      await approve(h, 'sam', 'w_sug_for_mia');
+      await morning(h, BATCH);
+      expect(await kinds(h, 'robin'), say).toEqual(['suggestion_approved']);
+      await claim(h, 'robin', 'w_sug_for_mia');
+      at(h, new Date(BATCH.getTime() + 3600_000));
+      await ok(as(h, 'sam').send('PUT', '/api/people/p_mia/own-photos', { allowed: true }));
+      await ok(as(h, 'mia').send('PUT', '/api/wishes/w_sug_for_mia/picture', { image: asImage(jpeg()) }));
+      expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_sug_for_mia')).get()?.state, say).toBe('awaiting_parent');
+      if (say === 'yes') await approve(h, 'sam', 'w_sug_for_mia'); else await decline(h, 'sam', 'w_sug_for_mia', 'Keep the old one');
+      await morning(h, NEXT_BATCH);
+      // nothing new was queued or made for Robin (the batch pushes every device anyway): the first yes's notice stays
+      // the only one, read again once the wish is listed
+      expect(h.db.select().from(t.pendingNotice).where(inArray(t.pendingNotice.kind, ['suggestion_approved', 'suggestion_declined'])).all(), say).toEqual([]);
+      expect(h.db.select().from(t.notice).where(eq(t.notice.personId, 'p_robin')).all().map((n) => n.kind), say).toEqual(['suggestion_approved']);
+      expect(await kinds(h, 'robin'), say).toEqual(say === 'yes' ? ['suggestion_approved'] : []);
+      expect(await notices(h, 'mia'), say).toEqual(say === 'yes'
+        ? [expect.objectContaining({ kind: 'wish_approved' }), expect.objectContaining({ kind: 'wish_approved' })]
+        : [expect.objectContaining({ kind: 'wish_declined', by: SAM, word: 'Keep the old one' })]);
+    }
+  });
+
+  it('a suggestion Mia said yes to, that Sam said no to and brought back, is listed by his yes for the first time: Robin is told', async () => {
+    const h = await home();
+    await approve(h, 'mia', 'w_sug_for_mia');
+    await decline(h, 'sam', 'w_sug_for_mia');
+    await restore(h, 'sam', 'w_sug_for_mia');
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_sug_for_mia')).get()?.state).toBe('awaiting_parent');
+    await approve(h, 'sam', 'w_sug_for_mia');
+    await morning(h, BATCH);
+    expect(await kinds(h, 'robin')).toEqual(['suggestion_approved']);
   });
 });
 
