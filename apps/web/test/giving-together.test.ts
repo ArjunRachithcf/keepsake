@@ -153,6 +153,13 @@ describe('others read everyone giving a claim', () => {
     const text = await show(wish([claim({ giver: { id: 'p_ada', name: 'Ada' }, mine: false, with: [{ id: 'p_x', name: 'Ben' }] })], null));
     expect(text).toContain('Ada and Ben are getting this');
   });
+
+  it('names each person once: one with a claim of their own who also gives another with its giver', async () => {
+    const ben2 = { id: 'p_ben', name: 'Ben' };
+    const text = await show(wish([claim({ giver: { id: 'p_ada', name: 'Ada' }, mine: false, with: [ben2] }), claim({ giver: ben2, mine: false })], null));
+    expect(text).toContain('Ada and Ben are getting this');
+    expect(text).not.toContain('Ben and Ben');
+  });
 });
 
 describe('the notice', () => {

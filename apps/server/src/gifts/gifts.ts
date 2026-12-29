@@ -777,19 +777,34 @@ export function releaseImported(db: Db, me: Person, wishId: string): Wish {
   return w;
 }
 
-/** Once its person has it, a giver puts their name on what they gave (or takes it off), so they can thank them. */
+/**
+ * Once its person has it, a giver puts their name on what they gave (or takes it off), so they can thank them. On a
+ * claimed wish: on every claim of it they give that is over, their own and those they give with its giver (slice 5.4),
+ * as `gaveBy` lists the wish for any of them; a co-giver's name on their own row, not the claim's giver's. Refused only
+ * when none is over (review of 5.4 g48: a claim of their own still to give, or a first shared one, no longer hides one
+ * that is over).
+ */
 export function setNamed(db: Db, me: Person, wishId: string, named: boolean, today: string): Wish {
   const w = giving(db, me, wishId, today);
   const g = groupOf(db, w.id);
-  const mine = g ? myShare(db, me, w.id) : myClaim(db, me, w.id);
-  const given: Given | undefined = g ?? (mine as Claim | undefined);
-  if (!mine || !given || !overNow(db, w, given, today)) throw new Refused(409, 'thanks_after');
   const set = { named: named ? 1 : 0, updatedAt: ts() };
-  // a co-giver's name is their own (slice 5.4): on their row, not the claim's giver's
-  const together = g ? undefined : withRow(db, { personId: me.id }, mine as Claim);
-  if (g) db.update(t.share).set(set).where(eq(t.share.id, mine.id)).run();
-  else if (together) db.update(t.claimWith).set({ named: set.named }).where(eq(t.claimWith.id, together.id)).run();
-  else db.update(t.claim).set(set).where(eq(t.claim.id, mine.id)).run();
+  if (g) {
+    const mine = myShare(db, me, w.id);
+    if (!mine || !overNow(db, w, g, today)) throw new Refused(409, 'thanks_after');
+    db.update(t.share).set(set).where(eq(t.share.id, mine.id)).run();
+    return w;
+  }
+  const own = db.select().from(t.claim).where(and(eq(t.claim.wishId, w.id), eq(t.claim.giverId, me.id))).all();
+  const shared = db.select({ c: t.claim, x: t.claimWith }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
+    .where(and(eq(t.claim.wishId, w.id), eq(t.claimWith.personId, me.id))).all().filter((r) => r.c.giverId !== me.id);
+  const ownOver = own.filter((c) => overNow(db, w, c, today));
+  const sharedOver = shared.filter((r) => overNow(db, w, r.c, today));
+  if (!ownOver.length && !sharedOver.length) throw new Refused(409, 'thanks_after');
+  db.transaction((tx0) => {
+    const tx = asDb(tx0);
+    if (ownOver.length) tx.update(t.claim).set(set).where(inArray(t.claim.id, ownOver.map((c) => c.id))).run();
+    if (sharedOver.length) tx.update(t.claimWith).set({ named: set.named }).where(inArray(t.claimWith.id, sharedOver.map((r) => r.x.id))).run();
+  });
   return w;
 }
 

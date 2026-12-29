@@ -1154,6 +1154,7 @@ paths:
       tags: [gifts]
       operationId: nameOnGift
       summary: After the celebration, puts your name on a gift you gave (or takes it off) so its person can thank you; off by default
+      description: 'On a claimed wish, on every claim of it you give that its person has: your own and each you give with its giver (slice 5.4). 409 thanks_after when none of them is over yet'
       requestBody:
         required: true
         content:
@@ -3260,7 +3261,7 @@ components:
           description: 'Who you may add to give it with you while `canAddWith` (nobody POST /wishes/{wishId}/claim/with would refuse), by id: each is among the people of GET /household. `tells`: they are a draw''s person whom adding names to the co-givers already on it. Empty otherwise'
           type: array
           items: { $ref: '#/components/schemas/CoGiverOption' }
-        alsoWith: { description: 'With a claim of your own on it, the giver of another claim on it you give with (slice 5.4): DELETE /wishes/{wishId}/claim/with/{yourId} steps off that one. Null otherwise', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        alsoWith: { description: 'The giver of another claim on it that you give with them (slice 5.4), besides the one this describes: with a claim of your own, the first shared claim you were added to; without one, the next after it. Null when there is none. DELETE /wishes/{wishId}/claim/with/{yourId} steps off the shared claim you were added to first, which is this one only when you have a claim of your own', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         state: { enum: [claimed, bought, given, open] }
         how: { description: 'How you said it reaches its person (null: not said, or a group gift). Yours and the other givers'' to read, never its person''s', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
         arrivedAt: { description: 'When your posted gift was marked arrived (by you, or a keeper of its person); null otherwise. A posted gift reaches its person only once it has arrived', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }

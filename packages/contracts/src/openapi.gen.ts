@@ -941,7 +941,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** After the celebration, puts your name on a gift you gave (or takes it off) so its person can thank you; off by default */
+        /**
+         * After the celebration, puts your name on a gift you gave (or takes it off) so its person can thank you; off by default
+         * @description On a claimed wish, on every claim of it you give that its person has: your own and each you give with its giver (slice 5.4). 409 thanks_after when none of them is over yet
+         */
         put: operations["nameOnGift"];
         post?: never;
         delete?: never;
@@ -2499,7 +2502,7 @@ export interface components {
             withShows: components["schemas"]["PersonRef"][];
             /** @description Who you may add to give it with you while `canAddWith` (nobody POST /wishes/{wishId}/claim/with would refuse), by id: each is among the people of GET /household. `tells`: they are a draw's person whom adding names to the co-givers already on it. Empty otherwise */
             canAdd: components["schemas"]["CoGiverOption"][];
-            /** @description With a claim of your own on it, the giver of another claim on it you give with (slice 5.4): DELETE /wishes/{wishId}/claim/with/{yourId} steps off that one. Null otherwise */
+            /** @description The giver of another claim on it that you give with them (slice 5.4), besides the one this describes: with a claim of your own, the first shared claim you were added to; without one, the next after it. Null when there is none. DELETE /wishes/{wishId}/claim/with/{yourId} steps off the shared claim you were added to first, which is this one only when you have a claim of your own */
             alsoWith: components["schemas"]["PersonRef"] | null;
             /** @enum {unknown} */
             state: "claimed" | "bought" | "given" | "open";

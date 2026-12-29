@@ -89,7 +89,12 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
       : c.imported ? t('gift.imported') : t('person.someone'));
   const admin = ctx?.household.me.role === 'admin';
   /** Everyone giving a claim: its giver, then whoever gives it with them (slice 5.4). */
-  const givers = (c: Gift['claims'][number]) => [who(c), ...(c.with ?? []).map((p) => p.name)];
+  const givers = (c: Gift['claims'][number]) => [{ id: c.giver?.id ?? null, name: who(c) }, ...(c.with ?? []).map((p) => ({ id: p.id as string | null, name: p.name }))];
+  /** The givers of these claims, each person once: one may give a claim of their own and another with its giver. */
+  const giversOf = (cs: Gift['claims']) => {
+    const seen = new Set<string>();
+    return cs.flatMap(givers).filter((x) => x.id === null || (!seen.has(x.id) && Boolean(seen.add(x.id)))).map((x) => x.name);
+  };
   const lines: { text: string; mine: boolean }[] = [];
   const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
   const my = g.group ? null : g.mine;
@@ -108,9 +113,9 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   if (mine && together.length) lines.push({ text: t('together.line', { names: listOf(together.map((p) => p.name)) }), mine: true });
   // one's own claim, and another one given with its giver (review of 5.4, 4)
   if (my?.alsoWith) lines.push({ text: t('together.also', { name: my.alsoWith.name }), mine: true });
-  const getting = others.filter((c) => c.state === 'claimed').flatMap(givers);
-  const posted = others.filter(onItsWay).flatMap(givers);
-  const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).flatMap(givers);
+  const getting = giversOf(others.filter((c) => c.state === 'claimed'));
+  const posted = giversOf(others.filter(onItsWay));
+  const bought = giversOf(others.filter((c) => c.state !== 'claimed' && !onItsWay(c)));
   if (getting.length) lines.push({ text: t('gift.getting', { names: listOf(getting), n: getting.length }), mine: false });
   if (bought.length) lines.push({ text: t('gift.boughtBy', { names: listOf(bought), n: bought.length }), mine: false });
   if (posted.length) lines.push({ text: t('gift.postedBy', { names: listOf(posted), n: posted.length }), mine: false });

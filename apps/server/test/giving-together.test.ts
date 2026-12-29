@@ -497,6 +497,62 @@ describe('review of 5.4 (g48)', () => {
     expect((await gift('p_anne'))!.mine).toMatchObject({ coGiver: true, state: 'claimed', with: [LEON], alsoWith: null });
   });
 
+  /** Whether `who` finds the wish among what they gave, and named. */
+  const gaveNamed = async (who: string) => ((await get(who, '/home')).gave as { wish: { id: string }; named: boolean }[]).find((g) => g.wish.id === 'w_sam_book')?.named;
+  const thankedFrom = async () => ((await get('p_sam', '/home')).thanks as { wish: { id: string }; from: Ref[] }[]).find((x) => x.wish.id === 'w_sam_book')?.from.map((r) => r.id).sort();
+  const namedOn = (giverId: string) => {
+    const c = db.select().from(t.claim).where(and(eq(t.claim.wishId, 'w_sam_book'), eq(t.claim.giverId, giverId))).get()!;
+    return db.select().from(t.claimWith).where(and(eq(t.claimWith.claimId, c.id), eq(t.claimWith.personId, 'p_anne'))).get()?.named ?? c.named;
+  };
+
+  it('4: a co-giver puts their name on a shared claim that is over while their own is still to give', async () => {
+    db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_robin');
+    await ok(add('p_robin', 'p_anne'));
+    later();
+    await claim('p_anne');
+    await ok(send('p_robin', 'PATCH', '/wishes/w_sam_book/claim', { state: 'given' }));
+    vi.setSystemTime(at('2026-12-26'));
+    expect(await gaveNamed('p_anne')).toBe(false);
+    await ok(send('p_anne', 'PUT', '/wishes/w_sam_book/named', { named: true }));
+    expect(await gaveNamed('p_anne')).toBe(true);
+    expect(await thankedFrom()).toEqual(['p_anne']);
+    // her own claim, not given, keeps no name; the shared one carries hers, not Robin's
+    expect(db.select().from(t.claim).where(eq(t.claim.giverId, 'p_anne')).get()!.named).toBe(0);
+    expect(claimRow()!.named).toBe(0);
+    await ok(send('p_anne', 'PUT', '/wishes/w_sam_book/named', { named: false }));
+    expect(await gaveNamed('p_anne')).toBe(false);
+    expect(await thankedFrom()).toEqual([]);
+  });
+
+  it('4: added to two claims, a co-giver puts their name on the one that is over, though the first they were added to is not', async () => {
+    db.update(t.wish).set({ quantity: 3 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_leon');
+    later();
+    await claim('p_robin');
+    later();
+    await ok(add('p_robin', 'p_anne'));
+    later();
+    await ok(add('p_leon', 'p_anne'));
+    await ok(send('p_leon', 'PATCH', '/wishes/w_sam_book/claim', { state: 'given' }));
+    vi.setSystemTime(at('2026-12-26'));
+    expect(await gaveNamed('p_anne')).toBe(false);
+    await ok(send('p_anne', 'PUT', '/wishes/w_sam_book/named', { named: true }));
+    expect([namedOn('p_leon'), namedOn('p_robin')]).toEqual([1, 0]);
+    expect(await gaveNamed('p_anne')).toBe(true);
+    expect(await thankedFrom()).toEqual(['p_anne']);
+  });
+
+  it('4: nothing of theirs over is still refused', async () => {
+    db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_robin');
+    await ok(add('p_robin', 'p_anne'));
+    later();
+    await claim('p_anne');
+    vi.setSystemTime(at('2026-12-26'));
+    expect((await send('p_anne', 'PUT', '/wishes/w_sam_book/named', { named: true })).json()).toEqual(refusal('thanks_after'));
+  });
+
   /** Each event of a calendar file as "name start". */
   const events = (ics: string) => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').slice(1).map((e) => `${/SUMMARY:(.*)\r/.exec(e)![1]} ${/DTSTART[^:]*:(.*)\r/.exec(e)![1]}`);
   const feed = async (who: string) => {
