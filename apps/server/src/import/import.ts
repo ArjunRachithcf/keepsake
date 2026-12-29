@@ -109,8 +109,11 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
 
   const people = household(db);
   const byName = new Map<string, Person[]>();
-  // A person nobody named (the edge gave no name) matches no cell, not even an empty one.
-  for (const p of people) if (p.name) byName.set(key(p.name), [...(byName.get(key(p.name)) ?? []), p]);
+  // A person nobody named (the edge gave no name) matches no cell, not even an empty one. The name someone goes by in
+  // Keepsake (slice 4.7) matches as their own does.
+  for (const p of people) {
+    for (const k of new Set([p.name, p.displayName ?? ''].filter(Boolean).map(key))) byName.set(k, [...(byName.get(k) ?? []), p]);
+  }
   const ids = new Map(people.map((p) => [p.id, p]));
   const mapped = new Map(Object.entries(i.people).map(([k, v]) => [key(k), v]));
   const resolve = (name: string): { personId: string | null; status: Plan['people'][number]['status'] } => {

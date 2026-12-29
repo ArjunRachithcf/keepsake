@@ -92,7 +92,8 @@ export function Person({ id }: { id: string }) {
   const p = page.person;
   const self = p.id === me.id;
   // the word for them in a sentence (slice 4.7): what the reader calls them, else their first name; the header keeps
-  // their whole name
+  // their whole name, and so do Remove and Sign out (review of 4.7, 4): a reader may call two people "Granny", and a
+  // nickname may be someone else's first name, so what cannot be undone names them whole
   const name = called(p);
   // The chips filter here, from the whole list (slice 1.8): a celebration's chip only where a wish is for it, "Any time"
   // only where one is for any time, and the row only once it chooses between two or more of them.
@@ -125,11 +126,11 @@ export function Person({ id }: { id: string }) {
   const youAnswer = deciders && page.keeps ? deciders.ids.filter((x) => x !== me.id).map((x) => who(x).name) : undefined;
 
   const signOutKid = async () => {
-    if (!(await ask({ title: t('person.signOutTitle', { name }), body: t('person.signOutBody'), confirm: t('person.signOutYes'), dismiss: t('person.signOutNo') }))) return;
+    if (!(await ask({ title: t('person.signOutTitle', { name: p.name }), body: t('person.signOutBody'), confirm: t('person.signOutYes'), dismiss: t('person.signOutNo') }))) return;
     api(`/people/${p.id}/sessions/end`, { method: 'POST' }).catch((e) => setError(message(e)));
   };
   const remove = async () => {
-    if (!(await ask({ title: t('person.removeTitle', { name }), body: t('person.removeBody', { name }), confirm: t('person.removeYes', { name }), dismiss: t('person.removeNo'), destructive: true }))) return;
+    if (!(await ask({ title: t('person.removeTitle', { name: p.name }), body: t('person.removeBody', { name: p.name }), confirm: t('person.removeYes', { name: p.name }), dismiss: t('person.removeNo'), destructive: true }))) return;
     try { await api(`/people/${p.id}`, { method: 'DELETE' }); await reload(); go('/family'); } catch (e) { setError(message(e)); }
   };
 
@@ -213,8 +214,8 @@ export function Person({ id }: { id: string }) {
           {page.keeps && !self && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
           {((page.keeps && !self && p.role === 'kid' && p.signsIn) || canRemove) && (
             <div className="ks-buttons">
-              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name })}</button>}
-              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
+              {page.keeps && !self && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name: p.name })}</button>}
+              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name: p.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
             </div>
           )}
         </div>

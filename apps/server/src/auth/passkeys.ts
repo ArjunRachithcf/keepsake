@@ -103,9 +103,10 @@ export function invitePersonOf(db: Db, invite: Invite): Person | undefined {
 /** A person's passkeys, with who invited each (shown in "Your passkeys"). */
 export function passkeysOf(db: Db, personId: string) {
   const by = alias(t.person, 'by');
-  return db.select({ k: t.passkey, by: by.name }).from(t.passkey).leftJoin(by, eq(by.id, t.passkey.invitedBy))
+  // the inviter by the name they go by (slice 4.7), as everywhere else
+  return db.select({ k: t.passkey, by: by.name, byGoesBy: by.displayName }).from(t.passkey).leftJoin(by, eq(by.id, t.passkey.invitedBy))
     .where(eq(t.passkey.personId, personId)).all()
-    .map(({ k, by }) => ({ id: k.id, label: k.label, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt, backedUp: k.backedUp === 1, invitedBy: by ?? null }));
+    .map(({ k, by, byGoesBy }) => ({ id: k.id, label: k.label, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt, backedUp: k.backedUp === 1, invitedBy: byGoesBy || (by ?? null) }));
 }
 
 /** Removes one of your passkeys (the sessions it signed in end with it); your last one stays. */

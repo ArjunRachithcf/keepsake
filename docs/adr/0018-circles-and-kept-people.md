@@ -746,13 +746,19 @@ kid may do to their own list, and that a kid can record a gift of their own with
   `display_name_kid`): the name is the whole family's to read, and a kid's own change would need the `kid_did` notice
   that tells their parents, a new `did` this slice does not add (an open follow-up). "The same person?" already
   carries the account's display name where it chose one (4.5). Who joins as a new account is named to the keepers as
-  they signed up (`samePerson`, `same_person`), not by a display name.
+  they signed up (`samePerson`, `same_person`), not by a display name. **A new one never passes for someone else**
+  (review of 4.7): one like the name or display name of another person the setter sees, or like a guest's on a link
+  they manage, is a 409 `display_name_like`, with no confirming (guests.ts `checkDisplayName`; their own name is always
+  theirs), and the household's other look-alike checks (`member_name_like`, `guest_name_household`) compare display
+  names as well as names.
 - **A nickname** (table `nickname(viewer_id, person_id, name)`, migration 0030, the plan's `nickname`): what one
   viewer calls one person, "Papa" or "Granny Ada". `PUT /people/{id}/nickname { name, kidId? }`: the caller's own, for
   anyone they see; with `kidId`, a kid's parents (the admins when none is set, `managesKid`) say the kid's, for someone
-  both see (the plan's "a parent sets it for a kept kid": a kept kid never signs in, so the reading built is a kid the
-  parent decides for). A kid says their own: no one else reads it, so nothing needs telling. Nobody names themselves
-  (409 `nickname_self`, and a CHECK); someone either does not see is the 404 of no one.
+  both see (the plan's "a parent sets it for a kept kid": any kid the parent decides for, kept or signing in; a kept
+  kid's stay when the kid is joined with an account). A kid says their own, which their parents read as they read what
+  they set (`kidsCall`), so nothing needs telling. Nobody names themselves (409 `nickname_self`, and a CHECK); someone
+  either does not see, and a `kidId` the caller does not see, is the 404 of no one (never the 403 that would tell the
+  kid exists).
 - **Who reads it**: the viewer, as `callName` beside `name` on `Person` and `PersonRef` (absent when there is none)
   and in the birthdays Keepsake names in their answers and their own calendar feed ("Papa's birthday"); the kid's
   parents, on the person's page (`PersonPage.kidsCall`, the kids they decide for who see the person, absent when none),

@@ -47,7 +47,7 @@ import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQues
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
 import { addKidGift, getKidGift, removeKidGift } from './kids/kid-gifts';
 import {
-  askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
+  askForLink, checkDisplayName, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
   LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, sealedMates, unrevealedDraws } from './draws/draws';
@@ -385,7 +385,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** A person's own settings (household/settings.ts): their own, or a person they keep. Returns the person's id. */
     settings: {
       // A kid's own change to whether others read their age tells their parents (slice 4.6b).
-      set: (r: Req, personId: string, patch: SettingsPatch) => setSettings(db, me(r), personId, patch, kidDidLater),
+      // A new name to go by is refused when it reads like another member's or a guest's (review of 4.7, 1).
+      set: (r: Req, personId: string, patch: SettingsPatch) => {
+        const by = me(r);
+        return setSettings(db, by, personId, patch, kidDidLater, (name, id) => checkDisplayName(db, by, id, name));
+      },
     },
     people: {
       /** A name like a guest's the admin sees is refused until confirmed (review L-b). */

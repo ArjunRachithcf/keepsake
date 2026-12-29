@@ -5,9 +5,9 @@
 import { useId, useState } from 'react';
 import { api, message, type PersonPage } from './api';
 import { useHousehold } from './household';
-import { t } from './i18n';
+import { rich, t } from './i18n';
 import { toast } from './toast';
-import { Field, Group, Notice, Sheet, useBusy } from './ui';
+import { Field, Group, Notice, SR, Sheet, useBusy } from './ui';
 
 type Editing = { kind: 'goesBy' } | { kind: 'call'; kidId: string | null };
 
@@ -26,7 +26,8 @@ export function NamesGroup({ page, onChanged }: { page: PersonPage; onChanged: (
     <li className="row" key={key}>
       <span className="row-main"><span className="row-label">{label}</span><span className={value ? 'row-sub wrap' : 'row-sub'}>{value ?? t('names.notSet')}</span></span>
       <span className="row-trail">
-        <button type="button" className="btn btn-sm" aria-label={t('names.changeLabel', { what: label })} onClick={() => setEditing(open)}>{value ? t('names.change') : t('names.add')}</button>
+        {/* the visible word starts what a screen reader hears ("Add: What you call Anne"), so a voice naming it reaches it */}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing(open)}>{rich(value ? 'names.changeFor' : 'names.addFor', { what: label }, SR)}</button>
       </span>
     </li>
   );

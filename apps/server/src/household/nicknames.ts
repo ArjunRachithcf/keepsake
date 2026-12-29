@@ -43,9 +43,12 @@ export function kidsWhoCall(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
  * it. A person neither of them sees answers as one that does not exist (404), as everywhere (ADR 0018).
  */
 export function setNickname(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, name: string | null, kidId: string | null): void {
+  const seen = seenBy(db, me);
+  // a kid the caller does not see is the 404 of no one too, before the 403 that would tell they exist (review of 4.7, 2)
+  if (kidId !== null && !seen.has(kidId)) throw new Refused(404, 'no_such_person');
   const viewer = kidId === null ? me : mustGetPerson(db, kidId);
   if (kidId !== null && (viewer.id === me.id || !managesKid(db, me, viewer))) throw new Refused(403, 'nickname_not_yours');
-  if (!seenBy(db, me).has(personId) || !seenBy(db, viewer).has(personId)) throw new Refused(404, 'no_such_person');
+  if (!seen.has(personId) || !seenBy(db, viewer).has(personId)) throw new Refused(404, 'no_such_person');
   if (viewer.id === personId) throw new Refused(409, 'nickname_self');
   if (name === null) {
     db.delete(t.nickname).where(and(eq(t.nickname.viewerId, viewer.id), eq(t.nickname.personId, personId))).run();

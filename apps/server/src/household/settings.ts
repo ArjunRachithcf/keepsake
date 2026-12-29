@@ -12,6 +12,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { ianaZone } from '../celebrations/dates';
 import { mayLog } from '../notices/kid-did';
+import { sameName } from '../guests/guests';
 import { keeps, mustGetPerson, type Person } from './people';
 
 export interface Settings {
@@ -48,12 +49,16 @@ export function settingsOf(p: Person): Settings {
 export const dayZoneOf = (p: Pick<Person, 'timeZone'>, household: string): string => (p.timeZone ? ianaZone(p.timeZone) : null) ?? household;
 
 /** Changes someone's settings, as `me`: their own, or a person they keep. Returns the person's id. */
-export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch, told: (auditId: string) => void = () => undefined): string {
+export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch, told: (auditId: string) => void = () => undefined,
+  nameOk: (name: string, personId: string) => void = () => undefined): string {
   const p = mustGetPerson(db, personId);
   if (!keeps(db, me, p)) throw new Refused(403, 'settings_change_not_yours');
   // A kid's name is the whole family's to read, so their parents choose it, as they chose it when adding them: a kid's
   // own change would need the notice that tells their parents (ADR 0018), which slice 4.7 does not add.
   if (patch.displayName !== undefined && me.role === 'kid') throw new Refused(403, 'display_name_kid');
+  // A new name to go by is checked against the others (`nameOk`: guests.ts `checkDisplayName`, review of 4.7, 1); their
+  // own name, or the one they go by already, is not a new one.
+  if (patch.displayName && !sameName(patch.displayName, p.name) && !(p.displayName && sameName(patch.displayName, p.displayName))) nameOk(patch.displayName, p.id);
   const bit = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0);
   // A zone chosen by hand ends automatic mode (ADR 0017) and clearing it (null) starts it again, unless the same change
   // says otherwise (the device sending its own zone with timeZoneAuto: true), so a device that follows the rule does not

@@ -9,6 +9,7 @@ import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { startGuestSession } from '../src/guests/guests';
 import { joinPeople } from '../src/household/kept';
+import { passkeysOf } from '../src/auth/passkeys';
 import { today } from '../src/celebrations/dates';
 import { seeded } from './answers';
 import { CALENDAR_TOKEN, GUEST_TOKEN, hl, homerslab, household, isPublic, ops, ORIGIN, sessionCookie, standalone, withM4 } from './helpers';
@@ -19,7 +20,7 @@ import { CALENDAR_TOKEN, GUEST_TOKEN, hl, homerslab, household, isPublic, ops, O
 let built: BuiltApp;
 let db: Db;
 afterEach(() => built.app.close());
-const send = (who: string, method: 'GET' | 'PUT' | 'PATCH', url: string, payload?: object) =>
+const send = (who: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object) =>
   built.app.inject({ method, url: `/api${url}`, payload, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
 const get = async (who: string, url: string) => (await send(who, 'GET', url)).json();
 const personIn = (h: { people: { id: string }[] }, id: string) => h.people.find((p) => p.id === id) as Record<string, unknown> | undefined;
@@ -90,6 +91,50 @@ describe('the name someone goes by', () => {
       expect(r.statusCode, String(displayName)).toBe(400);
     }
     expect(row('p_robin').displayName).toBeNull();
+  });
+});
+
+describe('the name someone goes by never passes for someone else (review of 4.7, 1)', () => {
+  beforeEach(async () => { db = named(); built = await buildApp(standalone(), db); });
+  const refused = async (who: string, url: string, displayName: string) => {
+    const r = await send(who, 'PATCH', url, { displayName });
+    return [r.statusCode, r.json().code];
+  };
+
+  it('is refused when it reads like the name or display name of someone the setter sees, or a guest\'s on a link they manage', async () => {
+    // case, accents and look-alike letters aside (a Cyrillic S)
+    for (const name of ['Sam', ' sám ', '\u0405am']) expect(await refused('p_robin', '/me/settings', name), name).toEqual([409, 'display_name_like']);
+    expect((await send('p_sam', 'PATCH', '/me/settings', { displayName: 'Samira Okafor' })).statusCode).toBe(200);
+    expect(await refused('p_robin', '/me/settings', 'samira okafor')).toEqual([409, 'display_name_like']);
+    // a parent choosing their kid's, too
+    expect(await refused('p_sam', '/people/p_mia/settings', 'Robin')).toEqual([409, 'display_name_like']);
+    // Ada is the guest on Alex's link to Sam's wishes
+    expect(await refused('p_alex', '/me/settings', 'Ada')).toEqual([409, 'display_name_like']);
+    expect(row('p_robin').displayName).toBeNull();
+    expect(row('p_alex').displayName).toBeNull();
+    // their own name, one that tells them apart, and the one they go by already stay theirs
+    for (const name of ['robin', 'Sam R.', 'Sam R.']) expect((await send('p_robin', 'PATCH', '/me/settings', { displayName: name })).statusCode, name).toBe(200);
+    expect(row('p_robin').displayName).toBe('Sam R.');
+  });
+
+  it('is checked only against people the setter sees, so a refusal never tells of someone in another circle', async () => {
+    db.delete(t.circleMember).where(eq(t.circleMember.personId, 'p_robin')).run();
+    expect((await send('p_robin', 'PATCH', '/me/settings', { displayName: 'Sam' })).statusCode).toBe(200);
+  });
+
+  it('and a member or a guest named like someone\'s display name is refused as one named like their name', async () => {
+    expect((await send('p_robin', 'PATCH', '/me/settings', { displayName: 'Robin Rae' })).statusCode).toBe(200);
+    const add = await send('p_alex', 'POST', '/people', { name: 'Robin Rae', role: 'adult' });
+    expect([add.statusCode, add.json().code]).toEqual([409, 'member_name_like']);
+    const rename = await send('p_alex', 'PATCH', '/people/p_gone', { name: 'robin rae' });
+    expect([rename.statusCode, rename.json().code]).toEqual([409, 'member_name_like']);
+    // a guest naming themselves: their claims would read as Robin's
+    const device = startGuestSession(db, GUEST_TOKEN, today('UTC')).device;
+    const guest = (name: string) => built.app.inject({ method: 'PUT', url: '/api/guest/name', payload: { name },
+      headers: { origin: ORIGIN, cookie: `__Host-keepsake_guest=${device}`, 'x-keepsake-link': 'l_sam' } });
+    const like = await guest('Robin Rae');
+    expect([like.statusCode, like.json().code]).toEqual([409, 'guest_name_household']);
+    expect((await guest('Robin Rae from next door')).statusCode).toBe(200);
   });
 });
 
@@ -170,6 +215,10 @@ describe('what someone calls a person', () => {
     const nobody = await send('p_robin', 'PUT', '/people/p_nobody/nickname', { name: 'X' });
     const sam = await send('p_robin', 'PUT', '/people/p_sam/nickname', { name: 'X' });
     expect([sam.statusCode, sam.body]).toEqual([nobody.statusCode, nobody.body]);
+    // a kid she does not see is the 404 of no one too, never the 403 that would tell the kid exists (review of 4.7, 2)
+    const hidden = await send('p_robin', 'PUT', '/people/p_robin/nickname', { name: 'X', kidId: 'p_mia' });
+    const none = await send('p_robin', 'PUT', '/people/p_robin/nickname', { name: 'X', kidId: 'p_nobody' });
+    expect([hidden.statusCode, hidden.body]).toEqual([404, none.body]);
     // nor may a parent name for their kid someone the kid does not see
     expect((await send('p_sam', 'PUT', '/people/p_robin/nickname', { name: 'X', kidId: 'p_mia' })).statusCode).toBe(404);
     expect(db.select().from(t.nickname).all()).toEqual([]);
@@ -183,6 +232,22 @@ describe('what someone calls a person', () => {
     expect(db.select().from(t.nickname).all()).toHaveLength(2);
     expect((await send('p_alex', 'DELETE' as 'GET', '/people/p_gone')).statusCode).toBe(204);
     expect(db.select().from(t.nickname).all().map((n) => n.name)).toEqual(['Sammy']);
+  });
+});
+
+describe('other places that name someone (review of 4.7)', () => {
+  beforeEach(async () => { db = household(); built = await buildApp(standalone(), db); });
+
+  it('"Your passkeys" names the inviter by the name they go by, and the sheet import matches that name too', async () => {
+    db.update(t.person).set({ displayName: 'Lex Moreau' }).where(eq(t.person.id, 'p_alex')).run();
+    db.insert(t.passkey).values({ id: 'pk-robin', personId: 'p_robin', publicKey: Buffer.from([1]), label: 'x', createdAt: new Date().toISOString(), invitedBy: 'p_alex' }).run();
+    expect(passkeysOf(db, 'p_robin').map((k) => k.invitedBy)).toEqual(['Lex Moreau']);
+    const r = await send('p_alex', 'POST', '/import/dry-run', { csv: 'Person,Item\nLex Moreau,A kite\nAlex,A book\n' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().people).toEqual([
+      { name: 'Alex', personId: 'p_alex', status: 'matched', rows: 1 },
+      { name: 'Lex Moreau', personId: 'p_alex', status: 'matched', rows: 1 },
+    ]);
   });
 });
 

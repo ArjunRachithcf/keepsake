@@ -67,6 +67,7 @@ export const REFUSALS = {
   settings_read_not_yours: 'only the person (or whoever keeps them) sees their settings',
   // names (slice 4.7)
   display_name_kid: 'a kid\'s parents choose the name the kid goes by',
+  display_name_like: 'someone in the family, or a guest by link, has a name like that: add something to tell them apart',
   nickname_self: 'what you call yourself is your own name: change it on your own page',
   nickname_not_yours: 'you say what you call someone, and a kid\'s parent what the kid calls them',
   // circles (ADR 0018, slice 4.1a: the module's; the routes that send them, /api/circles, since 4.1c)

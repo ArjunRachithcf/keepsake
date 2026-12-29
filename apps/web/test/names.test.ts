@@ -12,6 +12,7 @@ import { setLocale, t } from '../src/i18n';
 import { inWords, noticeText } from '../src/notify';
 import { moreLine } from '../src/pages/Celebrations';
 import { Person } from '../src/pages/Person';
+import { ConfirmHost } from '../src/ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const wait = (ms = 30) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -146,6 +147,36 @@ describe('names on a person\'s page', () => {
     expect(document.querySelector<HTMLInputElement>('dialog input')!.value).toBe('Ada R.');
     await press('Use Ada’s own name');
     expect(writes()).toEqual([{ url: '/api/people/p_ada/settings', method: 'PATCH', body: { displayName: null } }]);
+  });
+
+  it('a row\'s button is named by the word it shows, Add or Change, then what it is for (review of 4.7, 3)', async () => {
+    pages = { '/people/p_anne': page(anne, true, { kidsCall: [{ kidId: 'p_ada', name: null }] }) };
+    await show(anne, 'p_anne');
+    const buttons = [...names()!.querySelectorAll('li.row button')];
+    // the visible word starts the name a screen reader or a voice reads (WCAG 2.5.3): no aria-label replaces it
+    expect(buttons.map((b) => [b.getAttribute('aria-label'), b.textContent, b.querySelector('.sr-only')?.textContent])).toEqual([
+      [null, 'Change: Your name in Keepsake', ': Your name in Keepsake'],
+      [null, 'Add: What Ada calls you', ': What Ada calls you'],
+    ]);
+  });
+
+  it('Remove and Sign out name the person whole, never the reader\'s word for them (review of 4.7, 4)', async () => {
+    pages = { '/people/p_leo': page({ ...leo, canRemove: true }, false), '/people/p_ada': page({ ...ada, callName: 'Pumpkin' }, true) };
+    const at = async (id: string) => {
+      act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(anne), reload: async () => { reloads++; } } },
+        h(ConfirmHost, null, h(AddingProvider, null, h(Person, { id }))))));
+      await wait();
+    };
+    await at('p_leo');
+    const remove = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Remove '))!;
+    expect(remove.textContent).toBe('Remove Léo Martin from the family');
+    await act(async () => { remove.click(); });
+    await wait();
+    const asked = document.querySelector('dialog[open]')!.textContent!;
+    expect(asked).toContain('Remove Léo Martin?');
+    expect(asked).not.toContain('Tonton');
+    await at('p_ada');
+    expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toContain('Sign Ada Rao out on every device');
   });
 
   it('a kid on their own page sets no name of their own; on someone else\'s they say what they call them', async () => {
