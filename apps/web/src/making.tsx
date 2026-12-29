@@ -14,14 +14,21 @@ import { Group, useBusy } from './ui';
 const sr = (c: React.ReactNode[]) => <span key="sr" className="sr-only">{c}</span>;
 
 /**
- * A kid on someone else's page: their own notes for them, and the box to write one. `start`: words the box begins with,
- * focused (a wish's name, from "I'm making or buying this" in its detail, slice 4.9); the page draws it anew for each.
+ * A kid on someone else's page: their own notes for them, and the box to write one. `start`: words for the box, which
+ * takes the focus (a wish's name, from "I'm making or buying this" in its detail, slice 4.9), a new one for each press;
+ * they go in only while the box is empty, so what the kid had typed there stays (4.9 review, finding 3).
  */
-export function MakingFor({ personId, name, notes, onChanged, start }: { personId: string; name: string; notes: KidGift[]; onChanged: () => Promise<unknown> | void; start?: string }) {
+export function MakingFor({ personId, name, notes, onChanged, start }: { personId: string; name: string; notes: KidGift[]; onChanged: () => Promise<unknown> | void; start?: { text: string } }) {
   const id = useId();
-  const [text, setText] = useState(start ?? '');
+  const [text, setText] = useState('');
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (start) box.current?.focus(); }, [start]);
+  useEffect(() => {
+    if (!start) return;
+    setText((was) => (was.trim() ? was : start.text));
+    // in the middle of the screen, never under the tab bar, which stays over the page's foot on a phone
+    box.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView?.({ block: 'center' });
+  }, [start]);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const run = async (f: () => Promise<unknown>) => {

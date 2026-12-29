@@ -1545,7 +1545,7 @@ export const hi: Catalogue<Messages> = {
     'wish.holdForMe': 'हाँ हुई तो यह आपकी ओर से',
     'wish.nameChange': '{wish}<sr>, इसे बदलें</sr>',
     'wish.nameOpen': '{wish}<sr>, इसे खोलें</sr>',
-    'wish.making': 'यह मुझे बनाना या ख़रीदना है',
+    'wish.making': 'यह मेरी तरफ़ से: बनाकर या ख़रीदकर',
     'wish.detailKid': 'बड़े लिखते हैं कि वे क्या दे रहे हैं। यह बनाना या ख़रीदना है? {name} की सूची के नीचे लिख दो, ताकि तुम्हें सँभालने वाले बड़ों को पता रहे। {name} को यह कभी नहीं दिखता।',
     'wish.openAt': '<sr>{wish} को यहाँ खोलें: </sr>{host}',
     'wish.approve': 'मंज़ूर करें<sr>: {wish}</sr>',

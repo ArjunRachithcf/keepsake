@@ -25,7 +25,7 @@ import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
 import { rise } from '../fold';
 import { useGo } from '../router';
-import { AddRow, Chips, Group, Notice, PageHead, Part, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
+import { AddRow, Chips, Group, morePart, Notice, PageHead, Part, Sheet, Switch, TopLine, useArrivedOpen, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { knownWishes, WishDetail, WishRow } from '../wish';
 import { SaidNoGroup } from '../said-no';
@@ -62,8 +62,12 @@ function Someone({ id }: { id: string }) {
   const [all, setAll] = useState<Celebration[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | { detail: Wish } | 'profile' | 'birthday' | null>(null);
-  // a kid's note begun from a wish's detail (slice 4.9): its words, and a count that draws the box anew for each
+  // a kid's note begun from a wish's detail (slice 4.9): its words, and a count that tells each press from the last
   const [making, setMaking] = useState<{ text: string; n: number } | null>(null);
+  // "More for givers" opens on a phone when something in it waits for the reader (4.9 review, finding 2): a notice of an
+  // answer to their question, or of a guest asking for a new link, led here; or one of their links was asked for again
+  const arrived = useArrivedOpen(morePart(id));
+  const [linkAsked, setLinkAsked] = useState(false);
   // what runs once the sheet has gone: the note's box takes the focus only then, as the sheet gives it back first
   const afterSheet = useRef<(() => void) | null>(null);
   const [asking, setAsking] = useState(false);
@@ -233,7 +237,7 @@ function Someone({ id }: { id: string }) {
             <AddRow label={addLabel} onClick={suggest} />
           </Group>
           {/* a kid's "I'm making or buying something" (slice 4.6c): their own for this person, and the box to write one */}
-          {me.role === 'kid' && <MakingFor key={making?.n ?? 0} start={making?.text} personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
+          {me.role === 'kid' && <MakingFor start={making ?? undefined} personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={name} self={false} removed={page.removed} onChanged={load} />}
           {page.saidNo && page.saidNo.length > 0 && <SaidNoGroup wishes={page.saidNo} onChanged={load} />}
           {/* a kid's notes for others, on the kid's page, for whoever keeps them (one's own are on "About you") */}
@@ -245,12 +249,12 @@ function Someone({ id }: { id: string }) {
           <NamesGroup page={page} onChanged={load} />
           {!manages && parents}
           {!manages && keepers}
-          <Part title={t('person.more')} fold className="ks-more">
+          <Part title={t('person.more')} fold opens={arrived || linkAsked} className="ks-more">
             {showQuestions && page.questions && <QuestionsGroup name={name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
             {page.ideas && <IdeasGroup personId={p.id} name={name} ideas={page.ideas} onChanged={load} />}
             <RemindMe personId={p.id} name={name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />
             {/* another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person */}
-            {share && <ShareLinks personId={p.id} name={name} usual={page.shareUntil} />}
+            {share && <ShareLinks personId={p.id} name={name} usual={page.shareUntil} onAsked={setLinkAsked} />}
             <ParcelGroup person={p} />
           </Part>
           {manage.length > 0 && <Part title={t('person.manage', { name })} className="ks-manage">{manage}</Part>}

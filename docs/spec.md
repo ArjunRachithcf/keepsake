@@ -66,7 +66,9 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   next day (pressing it goes back to Family, and so does the back button, which says "Family" on a phone too); what
   waits for your yes first (Approve, Decline); who sees what is getting given; celebration chips and their list (claim /
   chip in / mark bought); their sizes and likes; "More for givers" (their answers and "Ask", ideas for them, "Remind
-  me", links that share the list, where parcels go; shut on a phone until opened); and, for whoever keeps them and the
+  me", links that share the list, where parcels go; shut on a phone until opened, or open already when a notice of an
+  answer or of a guest asking for a new link leads there, or a guest asked about one of your links); and, for whoever
+  keeps them and the
   admins, "Manage {name}" (parents, birthday, photos, language, sign-in, circles, "What {name} sees", and "Remove from
   the family" last under its own heading). A group that would be empty and offers nothing to do is left out. A kid
   opens a wish to read it (its picture, list, price, note and link) and can start a note "I'm making or buying this".

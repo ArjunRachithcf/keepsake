@@ -82,11 +82,14 @@ export function PageHead({ title, sub, eyebrow, actions, ident, wideSub }: {
 /** The level of a group's heading: 2 on a page, 3 inside a `Part` ("More for givers", "Manage Léo"; slice 4.9). */
 const Depth = createContext<2 | 3>(2);
 
+/** The tag of a group's heading where it is drawn: h2 on a page, h3 inside a `Part`. For a group that draws its own head. */
+export const useGroupHeading = (): 'h2' | 'h3' => (useContext(Depth) === 3 ? 'h3' : 'h2');
+
 export function Group({ title, head, children, footer, label, lead }: {
   title?: string; head?: ReactNode; children: ReactNode; footer?: ReactNode; label?: string; lead?: 'sm' | 'md';
 }) {
   const id = useId();
-  const H = useContext(Depth) === 3 ? 'h3' : 'h2';
+  const H = useGroupHeading();
   return (
     <section className="ks-section" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : label}>
       {title && <div className="group-head"><H id={id}>{title}</H>{head}</div>}
@@ -111,16 +114,31 @@ export function usePhone(): boolean {
   return phone;
 }
 
+/** A `Part` to open on the page a notice leads to, set as the notice is followed (`openOnArrival`). */
+let arriving: string | null = null;
+/** "More for givers" on someone's page: what an answer to the reader's question or a guest's ask for a link leads to. */
+export const morePart = (personId: string) => `more:${personId}`;
+/** The next page drawn opens this part (`useArrivedOpen`): a notice leading to what is in it (4.9 review, finding 2). */
+export const openOnArrival = (key: string) => { arriving = key; };
+/** Whether the page was reached to open this part; read once, as the page comes, and then forgotten. */
+export function useArrivedOpen(key: string): boolean {
+  const [yes] = useState(() => arriving === key);
+  useEffect(() => { if (arriving === key) arriving = null; }, [key]);
+  return yes;
+}
+
 /**
  * Groups under a heading of their own, whose own headings are one level below it (slice 4.9: "More for givers",
  * "Manage Léo" on a person's page). `fold`: on a phone the heading is a button that opens it, shut at first; wider, it
  * is open and its heading is only a heading. Shut, what is in it stays drawn (hidden), so nothing in it loses what was
- * typed or asks the server again on opening.
+ * typed or asks the server again on opening. `opens`: something in it waits for the reader (a notice led here, a guest
+ * asked for a new link), so it opens, then or once that is known; the reader may shut it again.
  */
-export function Part({ title, fold, children, className }: { title: string; fold?: boolean; children: ReactNode; className?: string }) {
+export function Part({ title, fold, opens, children, className }: { title: string; fold?: boolean; opens?: boolean; children: ReactNode; className?: string }) {
   const id = useId();
   const phone = usePhone();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(opens));
+  useEffect(() => { if (opens) setOpen(true); }, [opens]);
   const folds = Boolean(fold && phone);
   const shut = folds && !open;
   return (

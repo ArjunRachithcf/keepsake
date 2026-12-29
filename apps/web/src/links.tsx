@@ -194,8 +194,10 @@ function stands(l: GuestLink, me?: string): string {
 }
 
 /** The open links the caller manages, filtered (one person's, one celebration's, or all). */
-export function LinksList({ title, filter, make, footer, plain, share }: {
+export function LinksList({ title, filter, make, footer, plain, share, onAsked }: {
   title: string; filter?: (l: GuestLink) => boolean; footer?: string;
+  /** Told, each time the list is read, whether a guest asked for a new address to a link still standing (slice 4.9). */
+  onAsked?: (asked: boolean) => void;
   /** In a section that names it already: the list without its own heading. */
   plain?: boolean;
   /** Making a draw link: its field's label and where it goes. */
@@ -225,6 +227,7 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
     } catch (e) { setError(message(e)); }
   }, [filter]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (links) onAsked?.(links.some((l) => !l.revokedAt && Boolean(l.askedOn))); }, [links, onAsked]);
   const run = async (f: () => Promise<unknown>) => { setError(null); try { await f(); await load(); } catch (e) { setError(message(e)); } };
   const me = household?.me.id;
   /** Whose wishes (or draw) it shares, where the list does not say it already, and who made it. */
@@ -331,10 +334,10 @@ export function LinksList({ title, filter, make, footer, plain, share }: {
 }
 
 /** Share links to someone else's wishes, on their page (another grown-up; for a kid, a parent): the ones you made. */
-export function ShareLinks({ personId, name, usual }: { personId: string; name: string; usual: ShareUntil | null }) {
+export function ShareLinks({ personId, name, usual, onAsked }: { personId: string; name: string; usual: ShareUntil | null; onAsked?: (asked: boolean) => void }) {
   const filter = useCallback((l: GuestLink) => l.kind === 'share' && l.person?.id === personId, [personId]);
   return (
-    <LinksList title={t('links.shared')} filter={filter}
+    <LinksList title={t('links.shared')} filter={filter} onAsked={onAsked}
       footer={t('links.sharedFoot', { name })}
       share={{ personId, name, usual: usual ?? { day: '', celebration: null, soon: [] } }} />
   );

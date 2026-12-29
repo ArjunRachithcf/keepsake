@@ -7,7 +7,7 @@ import { useFreshSignIn } from './fresh';
 import { weekdayDate } from './format';
 import { useHousehold } from './household';
 import { t } from './i18n';
-import { Check, Level, MadeLink, Notice, Sheet, Switch, useBusy, useConfirm } from './ui';
+import { Check, Level, MadeLink, Notice, Sheet, Switch, useBusy, useConfirm, useGroupHeading } from './ui';
 
 export function AddChild({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (id: string) => void }) {
   return <Sheet full title={t('child.title')} open={open} onClose={onClose}>{open && <ChildForm onAdded={onAdded} />}</Sheet>;
@@ -109,6 +109,8 @@ function LinkFor({ name, link }: { name: string; link: OneTimeLink }) {
 
 /** On a kid's page, for their parent: a first sign-in of their own, while they have none. */
 export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => void }) {
+  const id = useId();
+  const H = useGroupHeading();
   const ask = useConfirm();
   const freshly = useFreshSignIn();
   const [link, setLink] = useState<OneTimeLink | null>(null);
@@ -126,8 +128,9 @@ export function KidSignIn({ kid, onChanged }: { kid: Person; onChanged: () => vo
     try { await api(`/people/${kid.id}/invites`, { method: 'DELETE' }); setLink(null); onChanged(); } catch (e) { setError(message(e)); }
   };
   return (
-    <section className="ks-section" aria-label={t('child.signIn', { name: kid.name })}>
-      <div className="group-head"><h2>{t('child.signIn', { name: kid.name })}</h2></div>
+    <section className="ks-section" aria-labelledby={`${id}-h`}>
+      {/* h3 under "Manage {name}", like the groups beside it (4.9 review, finding 1) */}
+      <div className="group-head"><H id={`${id}-h`}>{t('child.signIn', { name: kid.name })}</H></div>
       {error && <Notice kind="error">{error}</Notice>}
       {link ? <ul className="ks-child-link"><LinkFor name={kid.name} link={link} /></ul>
         : <p className="ks-step-hint">{kid.invite ? t('child.waits', { name: kid.name, date: weekdayDate(kid.invite.expiresAt) }) : t('child.noSignIn', { name: kid.name })}</p>}

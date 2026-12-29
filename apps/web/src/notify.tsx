@@ -9,7 +9,7 @@ import { toast } from './toast';
 import { useAccount } from './account';
 import { b64uToBytes, browserOwner, freshSubscription, syncSubscription, type PushServer } from './push';
 import { useHousehold } from './household';
-import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
+import { Avatar, Group, Link, morePart, Notice, openOnArrival, Switch, useBusy } from './ui';
 import { Icon } from './icons';
 import { play } from './motion';
 import { rich, setPushReader, t, useLocale } from './i18n';
@@ -294,10 +294,13 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
           );
         }
         const chev = <Icon name="chevronRight" className="icon row-chev" />;
+        // an answer to the reader's question and a guest's ask for a new link are under "More for givers" on the
+        // person's page, shut on a phone: it opens for them (4.9 review, finding 2)
+        const opens = (n.kind === 'answered' || n.kind === 'link_asked') && n.person ? morePart(n.person.id) : null;
         return (
           <li key={n.id} data-row={n.id}>
             {said.to === ACCOUNT ? <button type="button" className="row row-link" onClick={() => { follow(); openAccount(); }}>{lead}{text}{chev}</button>
-              : <Link to={said.to} className="row row-link" onFollow={follow}>{lead}{text}{chev}</Link>}
+              : <Link to={said.to} className="row row-link" onFollow={() => { if (opens) openOnArrival(opens); follow(); }}>{lead}{text}{chev}</Link>}
           </li>
         );
       })}

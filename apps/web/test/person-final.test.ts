@@ -8,10 +8,11 @@
 import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AskedQuestion, Celebration, Household, Wish } from '../src/api';
+import type { AskedQuestion, Celebration, GuestLink, Household, Notice, Wish } from '../src/api';
 import { AddingProvider } from '../src/adding';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
+import { NoticesGroup } from '../src/notify';
 import { Person } from '../src/pages/Person';
 import { ConfirmHost } from '../src/ui';
 import { all } from './css-rules';
@@ -113,6 +114,16 @@ describe('the order of the page', () => {
     expect(headsIn(part('ks-manage'))).toEqual(['Parents', 'Photos', 'Language']);
     expect(part('ks-manage')!.textContent).toContain('Sign Tom out on every device');
   });
+
+  it('a kid’s own sign-in, while they have none, is one more h3 under "Manage Ada" (4.9 review, finding 1)', async () => {
+    routes['/people/p_ada'] = page({ ...ada, canInvite: true }, { keeps: true });
+    await show(robin, 'p_ada');
+    const manage = part('ks-manage')!;
+    expect(headsIn(manage)).toEqual(['Parents', 'Language', 'Ada’s sign-in']);
+    expect([...manage.querySelectorAll('h2')].map((x) => x.textContent)).toEqual(['Manage Ada']);
+    const head = [...manage.querySelectorAll('h3')].find((x) => x.textContent === 'Ada’s sign-in')!;
+    expect(head.closest('section')!.getAttribute('aria-labelledby')).toBe(head.id);
+  });
 });
 
 describe('what is not drawn', () => {
@@ -179,6 +190,60 @@ describe('"More for givers" on a phone', () => {
     expect(part('ks-manage')!.querySelector('.ks-part-body')!.hasAttribute('hidden')).toBe(false);
   });
 
+  const asked = (over: Partial<GuestLink> = {}) => ({
+    id: 'l_1', kind: 'share', label: 'Relatives abroad', guestName: null, person: { id: 'p_robin', name: 'Robin' }, celebration: null, lastDay: null,
+    createdAt: '2026-12-01T00:00:00Z', openedAt: '2026-12-02T00:00:00Z', secondOpenedAt: null, revokedAt: null, reissuedAt: null, reissueCount: 0,
+    endsAt: '2026-12-20T00:00:00Z', maxOpens: 20, opensUsed: 3, ended: 'time', askedOn: '2026-12-21', until: null, holds: 0,
+    madeBy: { id: 'p_leo', name: 'Léo' }, revokedBy: null, language: null, currency: null, ...over,
+  }) as unknown as GuestLink;
+
+  it('opens by itself when a guest asked for a new link to one of the reader’s links, and shuts again (4.9 review, finding 2)', async () => {
+    phone = true;
+    routes['/links'] = { links: [asked()] };
+    routes['/people/p_robin'] = page(robin);
+    await show(leo, 'p_robin');
+    const button = part('ks-more')!.querySelector('button.ks-part-fold')!;
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(part('ks-more')!.textContent).toContain('Asked for a new link on 21 Dec');
+    await press(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    // a link nobody asked about, or one stopped, opens nothing
+    for (const links of [[asked({ askedOn: null })], [asked({ revokedAt: '2026-12-22T00:00:00Z' })]]) {
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      routes['/links'] = { links };
+      await show(leo, 'p_robin');
+      expect(part('ks-more')!.querySelector('button.ks-part-fold')!.getAttribute('aria-expanded')).toBe('false');
+    }
+  });
+
+  it('opens when the notice of an answer, or of a guest asking for a link, leads to the page; once, and not for others', async () => {
+    phone = true;
+    const notice = (id: string, kind: Notice['kind']) => ({ id, kind, on: '2026-12-21', read: false, celebration: null, person: { id: 'p_robin', name: 'Robin' }, question: null,
+      by: null, guest: 'Relatives abroad', opensAt: null, wish: null, did: null, was: null, word: null }) as unknown as Notice;
+    routes['/people/p_robin'] = page(robin, { questions: [{ ...question, mine: true, state: 'answered', answer: 'M' }] });
+    const more = () => part('ks-more')!.querySelector('button.ks-part-fold')!.getAttribute('aria-expanded');
+    const follow = async (kind: Notice['kind']) => {
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      routes['/notices'] = { notices: [notice(`n_${kind}`, kind)], unread: 1 };
+      act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(leo), reload: async () => undefined } }, h('ul', null, h(NoticesGroup, { refresh: 0 })))));
+      await wait(10);
+      await press(document.querySelector('a[href="/family/p_robin"]')!);
+      act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+      return show(leo, 'p_robin');
+    };
+    await follow('answered');
+    expect(more()).toBe('true');
+    // the next visit is an ordinary one
+    act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
+    await show(leo, 'p_robin');
+    expect(more()).toBe('false');
+    await follow('link_asked');
+    expect(more()).toBe('true');
+    // a notice about something else on their page leaves it shut
+    await follow('target_raised');
+    expect(more()).toBe('false');
+  });
+
   it('reads in French', async () => {
     await setLocale('fr');
     routes['/people/p_ada'] = page({ ...ada, canRemove: true });
@@ -221,6 +286,25 @@ describe('a kid reading a wish', () => {
     const box = [...document.querySelectorAll<HTMLInputElement>('.ks-body input')].find((i) => i.maxLength === 200)!;
     expect(box.value).toBe('A kite');
     expect(document.activeElement).toBe(box);
+  });
+
+  it('keeps what the kid had typed in the box: the wish’s name goes in only while it is empty (4.9 review, finding 3)', async () => {
+    routes['/people/p_robin'] = page(robin, { wishes: [kite], making: [] });
+    await show(tom, 'p_robin');
+    const box = () => [...document.querySelectorAll<HTMLInputElement>('.ks-body input')].find((i) => i.maxLength === 200)!;
+    const typed = box();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'A drawing');
+      typed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box().value).toBe('A drawing');
+    await press(document.querySelector('.ks-wish button.ks-wish-name')!);
+    const sheet = [...document.querySelectorAll('dialog')].find((d) => d.querySelector('.ks-wish-detail'))!;
+    await press([...sheet.querySelectorAll('button')].find((b) => b.textContent === 'I’m making or buying this')!);
+    await wait(500);
+    expect(box()).toBe(typed);
+    expect(box().value).toBe('A drawing');
+    expect(document.activeElement).toBe(typed);
   });
 
   it('a grown-up’s row does not open to be read: they claim from the row, or change a wish they keep', async () => {
