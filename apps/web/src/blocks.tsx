@@ -62,9 +62,9 @@ export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'>
   };
 }
 /** "Turns 42 in 9 days"; celebrated on another day, "Celebrating in 13 days": they turn 42 on their own day. */
-export function comingLine(c: Celebration, personId: string, self = false): string {
+export function comingLine(c: Celebration, personId: string): string {
   const age = turning(c, personId);
-  const what = c.nextDate !== c.ownDate ? 'celebrating' : age ? (self ? 'turning' : 'turns') : 'named';
+  const what = c.nextDate !== c.ownDate ? 'celebrating' : age ? 'turns' : 'named';
   const params = { what, age: age ?? 0, name: c.name };
   return c.daysUntil <= 31 ? t('coming.in', { ...params, when: inDays(c.daysUntil) }) : t('coming.on', { ...params, date: longDay(c.nextDate) });
 }

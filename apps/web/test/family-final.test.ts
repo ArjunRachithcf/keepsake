@@ -71,8 +71,9 @@ describe('how large each block is (answer 1)', () => {
   it('whoever is next is the largest; two on the same date are the same size; no day coming is never the largest', () => {
     const up = [birthday(['p_robin'], 3, '2027-01-04'), birthday(['p_leo'], 3, '2027-01-04'), birthday(['p_ida'], 20, '2027-01-21')];
     expect(sizesOf([robin, leo, ida, ada], up)).toEqual([0, 0, 1, 2]);
-    // nobody has a day coming: nobody is next, all the same size
-    expect(sizesOf([robin, leo], [])).toEqual([1, 1]);
+    // nobody has a day coming (no birthdays yet): the poster look stays, the first block largest, the rest one smaller
+    expect(sizesOf([robin, leo, ida], [])).toEqual([0, 1, 1]);
+    expect(sizesOf([], [])).toEqual([]);
     // past the fourth size, the smallest
     const many = ['a', 'b', 'c', 'd', 'e'].map((x) => person(`p_${x}`, x, 'adult'));
     expect(sizesOf(many, many.map((p, i) => birthday([p.id], i, `2027-01-0${i + 1}`)))).toEqual([0, 1, 2, 3, 3]);
@@ -86,6 +87,16 @@ describe('how large each block is (answer 1)', () => {
     expect(b.map((x) => [x.name, x.size, x.orbs])).toEqual([['Robin', 'is-size-0', true], ['Léo', 'is-size-0', true], ['Ida', 'is-size-1', false], ['Ada', 'is-size-2', false]]);
     expect(b[0]!.pills).toEqual(['Together with Léo']);
     expect(b[1]!.pills).toEqual(['Together with Robin']);
+  });
+
+  it('a family with no birthdays yet keeps one large first block with the orbs', async () => {
+    routes['/celebrations'] = { upcoming: [], past: [] };
+    routes['/family'] = { people: [] };
+    await show(anne);
+    const b = blocks();
+    expect(b[0]).toMatchObject({ size: 'is-size-0', orbs: true });
+    expect(b.slice(1).every((x) => x.size === 'is-size-1' && !x.orbs)).toBe(true);
+    expect(b.length).toBeGreaterThan(1);
   });
 });
 
@@ -160,6 +171,9 @@ describe('"About you" at /you (answer 2)', () => {
     routes['/people/p_robin'] = page({ ...robin, birthday: '1986-03-12' }, { wishes: [{ id: 'w1', personId: 'p_robin', celebrationId: null, name: 'A kite', state: 'listed' }], profile: profile({ likes: ['tea'] }) });
     const text = await show(robin, h(You));
     expect(document.querySelector('h1')!.textContent).toBe('About you');
+    // says what the page holds, not that givers read it all: names and (for a kid) making notes are not theirs to read
+    expect(text).toContain('Your birthday, your sizes and likes, and your names.');
+    expect(text).not.toMatch(/givers read/i);
     expect(document.querySelector('.ks-back')!.getAttribute('href')).toBe('/family');
     const titles = [...document.querySelectorAll('.ks-you h2')].map((x) => x.textContent);
     expect(titles).toEqual(['Your birthday', 'Sizes and likes', 'Names', 'Your wishes']);
@@ -191,6 +205,7 @@ describe('"About you" at /you (answer 2)', () => {
     expect(document.querySelector('h1')!.textContent).toBe('À propos de toi');
     expect(text).toContain('Tes souhaits');
     expect(text).toContain('Ta liste est dans Souhaits');
+    expect(text).toContain('Ton anniversaire, tes tailles et tes goûts, et tes noms.');
     expect([...document.querySelectorAll('.ks-you h2')].map((x) => x.textContent)).toContain('Parents');
     expect(text).not.toMatch(/(^|[^\p{L}])(vous|votre|vos)([^\p{L}]|$)/iu);
   });

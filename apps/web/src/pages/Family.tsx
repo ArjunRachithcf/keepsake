@@ -45,12 +45,14 @@ export function inOrder(people: Person[], upcoming: Celebration[]): Person[] {
  * How large each block in `order` is, 0 the largest to 3 (slice 4.8, Family answer 1): whoever's own day comes next is
  * the largest, the next smaller, and so on; ties are compared by date, so two whose own day is the same (a birthday
  * celebrated together, two born on one day) are the same size. Those with no own day coming are all the size after
- * the last day, never the largest: nobody is next when no day is coming.
+ * the last day, never the largest while someone's day is coming. Where no one's is (no birthdays entered yet, or still
+ * loading), the first block keeps the poster look: the largest, with the orbs, the others one size smaller.
  */
 export function sizesOf(order: Person[], upcoming: Celebration[]): number[] {
   const on = order.map((p) => { const c = nextOf(p.id, upcoming); return c && isOwnDayOf(c, p.id) ? c.nextDate : null; });
   const days = [...new Set(on.filter((d): d is string => d !== null))];
-  return on.map((d) => Math.min(d === null ? Math.max(days.length, 1) : days.indexOf(d), SIZES.length - 1));
+  if (!days.length) return on.map((_, i) => (i ? 1 : 0));
+  return on.map((d) => Math.min(d === null ? days.length : days.indexOf(d), SIZES.length - 1));
 }
 /** The colour of someone's block, and so of their page: soft for yourself. */
 export function toneOf(id: string, me: string, people: Person[], upcoming: Celebration[]): Tone {

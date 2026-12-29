@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { toast } from './toast';
 import { AddRow, Field, Group, Notice, useBusy } from './ui';
 
-export const hasProfile = (pr: Profile) => pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
+const hasProfile = (pr: Profile) => pr.sizes.length + pr.likes.length + pr.pleaseNo.length > 0;
 
 /**
  * "About you"'s status on the Family tab (slice 4.8, Family tab row 4): "Shoes EU 38 · 3 likes", or, with nothing written

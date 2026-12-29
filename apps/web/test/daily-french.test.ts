@@ -213,7 +213,7 @@ describe('daily use in French (slice 2.3)', () => {
     expect(andMore(['Un cerf-volant', 'Un puzzle'])).toBe('Un cerf-volant et Un puzzle');
     expect(comingLine(adas, 'p_ada')).toBe('Fête ses 8 ans dans 16 jours');
     expect(comingLine({ ...adas, birthdays: [{ personId: 'p_ada', turns: 1 }] }, 'p_ada')).toBe('Fête son premier anniversaire dans 16 jours');
-    expect(comingLine({ ...adas, daysUntil: 40, nextDate: '2027-01-05', ownDate: '2027-01-05' }, 'p_ada', true)).toBe('Vous fêtez vos 8 ans le 5 janvier');
+    expect(comingLine({ ...adas, daysUntil: 40, nextDate: '2027-01-05', ownDate: '2027-01-05' }, 'p_ada')).toBe('Fête ses 8 ans le 5 janvier');
     expect(comingLine({ ...adas, nextDate: '2026-12-13' }, 'p_ada')).toBe('Fête dans 16 jours');
     expect(comingLine(noel, 'p_ada')).toBe('Noël dans 28 jours');
     const name = (id: string) => ({ [ids.a]: 'Anne', [ids.r]: 'Robin' })[id] ?? 'Quelqu’un';

@@ -244,20 +244,25 @@ day, the teals are shared celebrations and any time.
 first."); with nobody else in the household it says so, and tells an admin people are added in Family settings (under
 HomersLab with no invitation address, where grown-ups come from the edge, that grown-ups appear once they sign in with it
 and children are added in Family settings). The people's blocks take violet, teal and deep teal in turn; the soft teal is only ever the reader's own. After the people,
-under headings of their own, come "You" (one's own page) and, for grown-ups, "Manage": "Add a child" for every
+under headings of their own, come "You" ("About you" since slice 4.8) and, for grown-ups, "Manage": "Add a child" for every
 grown-up (2026-12-25) and, for admins, Family settings (`/household`). Someone who is not an admin and opens
 `/household` lands on Family, at `/family`, which says only admins change family settings and names whom to ask.
 
 2026-12-29 (slice 4.8, the Family tab's final structure): header, blocks, "You", "Manage"; kids see all of it but
 "Manage". The poster blocks and "next is biggest" stay; two whose own day is the same date (a birthday celebrated
-together, two born on one day) are the same size, and those with no own day coming are never the largest. What waits
+together, two born on one day) are the same size, and those with no own day coming are never the largest while
+someone's day is coming; where no one's is (no birthdays entered yet), the first block stays the large one with the
+orbs. What waits
 for the reader is a pill under a block's line, not running text ("2 waiting for your yes", "Asks to celebrate
 together"); a birthday celebrated together stays two blocks, each marked "Together with …". A pending ask to celebrate
 together is also first on the asker's page, with its Yes. "You" is one row, "About you: sizes, likes and birthday", with
 how much givers know ("Shoes EU 38 · 3 likes", or "Nothing yet, so givers are guessing"), opening a profile page at
-`/you`: one's birthday and whether the family reads the age, sizes and likes, the name one goes by (and what a kid one
-decides for calls one), a kid's parents, and a link to one's list, which lives on Wishes only. `/family/<own id>` is
-`/you`; the account sheet's "About you" opens it too.
+`/you`: one's birthday and whether the age shows to the others, sizes and likes, the name one goes by (and what a kid one
+decides for calls one), a kid's parents, and a link to one's list, which lives on Wishes only; also what was on the
+old own page and is about oneself: a kid's "What you're making or buying", a grown-up's own removed wishes, and an
+admin's own circles. These are the only home of one's birthday and age switch: Family settings no longer has a
+birthday button on one's own row, which opens `/you`. `/family/<own id>` is `/you`; the account sheet's "About you"
+opens it too.
 
 2026-12-27 (slice 1.12): the admin page is called Family settings (the path stays `/household`). Each person's row opens
 their page (removing someone is there) and sums them up in one

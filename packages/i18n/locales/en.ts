@@ -416,7 +416,7 @@ const messages = {
   'account.aboutYou': 'About you',
   'account.aboutYouSub': 'Sizes, likes and birthday',
   // ---- pages/You.tsx: "About you" (/you, slice 4.8), the one home of what is about oneself and not a wish
-  'you.sub': 'What givers read about you before they choose something.',
+  'you.sub': 'Your birthday, your sizes and likes, and your names.',
   // its status on the Family tab's "You" row, joined with " · ": one size as written ("Shoes EU 38"), or how many
   'you.oneSize': '{label} {value}',
   'you.sizes': '{n, plural, one {# size} other {# sizes}}',
@@ -1963,8 +1963,8 @@ const messages = {
   // a list's title on My wishes: the celebration's name and its next day ("Christmas, 24 December")
   'lists.titled': '{name}, {date}',
   // what comes next for someone, on their Family block and their page: {when} is "in 9 days", "tomorrow"; {date} a day written out. what: celebrating (on another day than their birthday), turning (the reader's own), turns, or named (a celebration by its name)
-  'coming.in': '{what, select, celebrating {Celebrating {when}} turning {Turning {age} {when}} turns {Turns {age} {when}} other {{name} {when}}}',
-  'coming.on': '{what, select, celebrating {Celebrating on {date}} turning {Turning {age} on {date}} turns {Turns {age} on {date}} other {{name} on {date}}}',
+  'coming.in': '{what, select, celebrating {Celebrating {when}} turns {Turns {age} {when}} other {{name} {when}}}',
+  'coming.on': '{what, select, celebrating {Celebrating on {date}} turns {Turns {age} on {date}} other {{name} on {date}}}',
   // ---- pages/Family.tsx
   // on a person's Family block: their kid's wishes and suggestions waiting for the reader's yes
   'family.waiting': '{n} waiting for your yes',

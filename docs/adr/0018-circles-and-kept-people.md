@@ -153,7 +153,7 @@ kid may do to their own list, and that a kid can record a gift of their own with
   with a gift on it stays while the gift does, and goes at the first batch after the last giver releases it (once those
   30 days are over).
 - **A kid who becomes a grown-up** keeps their own removed wishes: nobody else keeps them now, so they see them under
-  "Removed by you" on their own page and may put one back (listed: a grown-up's wish needs no yes); its givers still see
+  "Removed by you" on their own page ("About you", `/you`, since slice 4.8) and may put one back (listed: a grown-up's wish needs no yes); its givers still see
   it meanwhile. Nothing of a gift shows in a `RemovedWish`, but after 30 days only one with a gift on it is left, so
   they see and put back only those removed in the last 30 days (an older one is a 404, as for a missing wish); one kept
   for its gift stays for its givers. The 100-most-recent cut keeps and lists in one order, but past the 100 only one
@@ -684,7 +684,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   kid; one between the two would be for oneself, so it goes (`JOIN_RULES`).
 - **Web**: on someone else's page a kid reads "Making or buying for {name}" with their notes and a box, "I'm making or
   buying something for {name}", whose foot says only they and the grown-ups who look after them see it; the line
-  above the list for a kid (slice 1.8) now points at it instead of "ask a grown-up first". On one's own page, "What
+  above the list for a kid (slice 1.8) now points at it instead of "ask a grown-up first". On one's own page ("About
+  you", `/you`, since slice 4.8), "What
   you're making or buying", each with whom it is for, to remove; on a kid's page, to whoever keeps them, "What {kid}
   is making or buying", read-only (`making.tsx`). EN and FR.
 - Choices made here, not in the plan: **no notice** to the parents when a kid notes something (the plan's row c names
