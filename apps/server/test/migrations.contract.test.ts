@@ -956,6 +956,8 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0028_was_suggestion': { sha256: 'e7bfda92afed03792b9dd3c94897feef8633f12c4ec748948eb727a6c1c84f48', when: 1798515674908 },
   '0029_hold_for': { sha256: '69a782ae714493d61cd43baab662c734261718d2084dbde94492d77fda0a6a04', when: 1798522525117 },
   '0030_nickname': { sha256: 'fc75e6820a35d08638a1d0d2f25bbed89869f172ab1806e80ba875061c521bf2', when: 1798547285035 },
+  '0031_claims_more': { sha256: '48b9cc6bbf73ee86845cbaafc907b72d43f355586f21b51e67f92a881610cd23', when: 1798559824020 },
+  '0032_claim_with': { sha256: '89c00fa63fe292d510b3e0ad344b7dcf00d2c3e083c2e2c1f64f73f407447f31', when: 1798568850621 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
