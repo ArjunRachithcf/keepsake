@@ -78,7 +78,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     if (!guard.start()) return false; setError(null);
     try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); return true; } catch (e) { setError(message(e)); return false; } finally { guard.end(); }
   };
-  const mine = g.claims.find((c) => c.mine);
+  // The claim `g.mine` describes and every route acts on (view.ts `myClaim`): one's own, else the one given with its
+  // giver. Both read `mine` once someone with a claim of their own also gives another (review of 5.4, 4), in either order.
+  const me = ctx?.household.me.id;
+  const mine = g.claims.find((c) => c.mine && me !== undefined && c.giver?.id === me) ?? g.claims.find((c) => c.mine);
   const others = g.claims.filter((c) => !c.mine);
   // A guest is marked as one, with their link's label (review M2); an imported reservation is nobody's.
   const who = (c: Gift['claims'][number]) => c.giver?.name
@@ -160,7 +163,6 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   };
   /** With a claim of one's own, stepping off the other one given with its giver. */
   const stepOffAlso = async () => {
-    const me = ctx?.household.me.id;
     if (me && my?.alsoWith && await call(`/claim/with/${me}`, 'DELETE')) toast({ text: t('together.steppedOff', { name: my.alsoWith.name }) });
   };
   const release = async () => {

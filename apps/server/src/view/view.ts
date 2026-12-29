@@ -32,12 +32,12 @@ import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celeb
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { answersSame, askedAbout } from '../household/kept';
 import { currency, hasPasskey, household, isKeptOrKid, keepersOf, keeps, keepsFor, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
-import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, seenBy, stewards, type Circle } from '../household/circles';
+import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, sees as personSees, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { callNameOf, callNamesOf, goesBy, kidsWhoCall } from '../household/nicknames';
-import { GIVE_AHEAD_DAYS, MAX_WITH, NO_GIFTS, askOf, mayGiveWith, hidesClaim, onClaim, withOf, withShown, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, MAX_WITH, NO_GIFTS, askOf, mayGiveWith, hidesClaim, sharedClaim, onClaim, withOf, withShown, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
@@ -240,6 +240,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** The household as the viewer sees it: only the people they see, in the household's order. */
   const people = lazy(() => new Map(household(db).filter((p) => seenIds().has(p.id)).map((p) => [p.id, p])));
   const seesPerson = (id: string | null): id is string => id !== null && seenIds().has(id);
+  /**
+   * What giving together's `canAdd` asks for every grown-up on every claim the viewer gives (gifts.ts `mayGiveWith`),
+   * read once an answer (review of 5.4 g48, 4): whether one person sees another, and someone by id.
+   */
+  const giveWithReads = lazy(() => {
+    const pairs = new Map<string, boolean>();
+    const byId = new Map<string, Person | undefined>();
+    return {
+      sees: (a: Person, b: Person) => { const k = `${a.id} ${b.id}`; let v = pairs.get(k); if (v === undefined) pairs.set(k, v = personSees(db, a, b)); return v; },
+      person: (id: string) => { if (!byId.has(id)) byId.set(id, getPerson(db, id)); return byId.get(id); },
+    };
+  });
   /** A person the viewer sees, or the 404 of someone not in the household: the same answer whether they exist or not. */
   const mustSee = (personId: string): Person => {
     const p = people().get(personId);
@@ -398,7 +410,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    */
   const togetherOf = (w: Wish, c: Claim | undefined, g: Gifts, over: boolean): Pick<api.MyGift, 'coGiver' | 'with' | 'canAddWith' | 'withTells' | 'withShows' | 'canAdd' | 'alsoWith'> => {
     // Someone with a claim of their own who also gives another with its giver may step off that one (review of 5.4, 4).
-    const also = g.claims.find((x) => x.id !== c?.id && x.giverId !== viewer.id && withOf(g, x.id).some((y) => y.personId === viewer.id));
+    // the first other one they were added to, as gifts.ts `removeWith` steps off (review of 5.4 g48, 3)
+    const also = sharedClaim(g.claims, g.with.filter((x) => x.claimId !== c?.id), viewer.id);
     const alsoWith = also ? ref(also.giverId) : null;
     if (!c) return { coGiver: false, with: [], canAddWith: false, withTells: false, withShows: [], canAdd: [], alsoWith };
     const ws = withOf(g, c.id);
@@ -413,7 +426,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       withTells: giver && unnamedToOthers(w.personId, viewer.id, c.createdAt),
       withShows: giver ? ws.filter((x) => unnamedToOthers(w.personId, x.personId, x.addedAt)).map((x) => ref(x.personId)).filter((r): r is api.PersonRef => r !== null) : [],
       // ids only (the household's people name them): it is on every gift of theirs, and names nobody new
-      canAdd: canAddWith ? [...people().values()].filter((p) => !ws.some((x) => x.personId === p.id) && mayGiveWith(db, viewer, w, p, ws))
+      canAdd: canAddWith ? [...people().values()].filter((p) => !ws.some((x) => x.personId === p.id) && mayGiveWith(db, viewer, w, p, ws, giveWithReads()))
         .map((p) => ({ id: p.id, tells: ws.length > 0 && unnamedToOthers(w.personId, p.id, now) })) : [],
       alsoWith,
     };
@@ -432,7 +445,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const byTime = <T extends { createdAt: string; id: string }>(xs: T[]) => [...xs].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     const claimed = g.claims.reduce((n, c) => n + c.quantity, 0);
     // One's own claim, else the one given with its giver (slice 5.4), which one acts on as they do.
-    const myClaim = me ? g.claims.find((c) => c.giverId === me) ?? g.claims.find((c) => onClaim(c, g.with, me)) : undefined;
+    // given with more than one giver, the one they were added to first, as gifts.ts `claimOf` acts on (review of 5.4 g48, 3)
+    const myClaim = me ? g.claims.find((c) => c.giverId === me) ?? sharedClaim(g.claims, g.with, me) : undefined;
     /**
      * A claim's co-givers the viewer reads by name (slice 5.4): every one to its own givers; to anyone else those they see
      * and no draw keeps unnamed to them.

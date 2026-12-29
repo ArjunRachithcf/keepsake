@@ -451,3 +451,102 @@ describe('review of 5.4', () => {
     expect((await gift('p_robin'))!.mine).toMatchObject({ canAddWith: false, canAdd: [] });
   });
 });
+
+describe('review of 5.4 (g48)', () => {
+  /** Christmas's draw is drawn: Alex, Sam, Robin, Mia and Ada are its people; Anne and Léo are in no draw. */
+  const live = async () => {
+    await built.app.close();
+    const d = withDraws(home());
+    d.insert(t.drawParticipant).values({ id: 'dp_ada', drawId: 'd_xmas', kind: 'person', personId: 'p_ada', createdAt: NOW }).run();
+    d.update(t.draw).set({ drawnAt: NOW }).where(eq(t.draw.id, 'd_xmas')).run();
+    await open(d);
+  };
+  const ADA = { id: 'p_ada', name: 'Ada' };
+
+  it('1: with a claim of their own after the one they give with someone, their gift reads their own claim', async () => {
+    db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_ada');
+    await ok(add('p_ada', 'p_anne'));
+    later();
+    await claim('p_anne');
+    await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' }));
+    const g = (await gift('p_anne'))!;
+    // both are marked mine, the shared one first: the web takes the one whose giver is the viewer (gift.tsx `mine`)
+    expect(g.claims.map((c) => [c.giver?.id, c.mine, c.state])).toEqual([['p_ada', true, 'claimed'], ['p_anne', true, 'bought']]);
+    expect(g.mine).toMatchObject({ state: 'bought', coGiver: false, alsoWith: ADA });
+  });
+
+  it('3: added to two claims, one acts on, reads and steps off the one added to first, whichever was claimed first', async () => {
+    db.update(t.wish).set({ quantity: 3 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_leon');
+    later();
+    await claim('p_robin');
+    later();
+    await ok(add('p_robin', 'p_anne'));
+    later();
+    await ok(add('p_leon', 'p_anne'));
+    expect((await gift('p_anne'))!.mine).toMatchObject({ coGiver: true, with: [ROBIN], alsoWith: LEON });
+    await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' }));
+    const state = () => Object.fromEntries(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).all().map((c) => [c.giverId, c.state]));
+    expect(state()).toEqual({ p_leon: 'claimed', p_robin: 'bought' });
+    expect((await gift('p_anne'))!.mine).toMatchObject({ state: 'bought', with: [ROBIN] });
+    // stepping off leaves Robin's; Léo's is the one left
+    expect((await off('p_anne', 'p_anne')).statusCode).toBe(204);
+    const left = withRows();
+    expect(left.map((x) => [db.select().from(t.claim).where(eq(t.claim.id, x.claimId)).get()!.giverId, x.personId])).toEqual([['p_leon', 'p_anne']]);
+    expect((await gift('p_anne'))!.mine).toMatchObject({ coGiver: true, state: 'claimed', with: [LEON], alsoWith: null });
+  });
+
+  /** Each event of a calendar file as "name start". */
+  const events = (ics: string) => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').slice(1).map((e) => `${/SUMMARY:(.*)\r/.exec(e)![1]} ${/DTSTART[^:]*:(.*)\r/.exec(e)![1]}`);
+  const feed = async (who: string) => {
+    const r = await send(who, 'POST', '/calendar', { celebrations: false, birthdays: false, giftDays: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const path = (r.json().url as string).replace(`${ORIGIN}/api`, '');
+    return async () => events((await built.app.inject({ method: 'GET', url: `/api${path}` })).body);
+  };
+
+  it('2: a co-giver\'s calendar link has the claim\'s gift day, until they step off; nobody else\'s does', async () => {
+    await claim('p_robin');
+    await ok(add('p_robin', 'p_anne'));
+    await ok(send('p_anne', 'PATCH', '/wishes/w_sam_book/claim', { giveOn: '2026-12-20' }));
+    const anne = await feed('p_anne');
+    const leon = await feed('p_leon');
+    const robin = await feed('p_robin');
+    expect(await anne()).toEqual(['Gift day 20261220']);
+    expect(await robin()).toEqual(['Gift day 20261220']);
+    expect(await leon()).toEqual([]);
+    expect((await off('p_anne', 'p_anne')).statusCode).toBe(204);
+    expect(await anne()).toEqual([]);
+  });
+
+  it('2: a drawn draw no longer changes once someone of it gives a claim with its giver and marks it bought', async () => {
+    await live();
+    // drawn after the sample household's own gifts, and Sam opened theirs
+    db.update(t.draw).set({ drawnAt: '2026-12-01T09:00:00.000Z' }).where(eq(t.draw.id, 'd_xmas')).run();
+    db.update(t.drawParticipant).set({ openedAt: '2026-12-01T10:00:00.000Z' }).where(eq(t.drawParticipant.id, 'dp_sam')).run();
+    const DRAW = '/celebrations/c_xmas/draw';
+    const canRedraw = async () => (await get('p_alex', DRAW)).canRedraw as boolean;
+    // Anne, in no draw, gives Sam's book with Ada, who is in it
+    await claim('p_anne');
+    await ok(add('p_anne', 'p_ada'));
+    expect(await canRedraw()).toBe(true);
+    await ok(send('p_ada', 'PATCH', '/wishes/w_sam_book/claim', { state: 'bought' }));
+    expect(await canRedraw()).toBe(false);
+    expect((await send('p_alex', 'DELETE', DRAW)).json()).toEqual(refusal('draw_gift_bought'));
+    // once Ada steps off, it is Anne's alone, and Anne is in no draw
+    expect((await off('p_ada', 'p_ada')).statusCode).toBe(204);
+    expect(await canRedraw()).toBe(true);
+  });
+
+  it('2: an account is not joined with a kept person while it gives one of their wishes with its giver', async () => {
+    db.insert(t.person).values({ id: 'p_kept', name: 'Kim', role: 'adult', kept: 1, createdAt: NOW }).run();
+    db.insert(t.wish).values({ id: 'w_kim_scarf', personId: 'p_kept', name: 'A scarf', state: 'listed', position: 1, addedBy: 'p_alex', createdAt: NOW, updatedAt: NOW }).run();
+    db.insert(t.claim).values({ id: 'cl_kim', wishId: 'w_kim_scarf', giverId: 'p_robin', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW }).run();
+    db.insert(t.claimWith).values({ id: 'cw_kim', claimId: 'cl_kim', personId: 'p_anne', addedAt: NOW, addedBy: 'p_robin' }).run();
+    const join = () => send('p_alex', 'POST', '/people/p_kept/join', { accountId: 'p_anne' });
+    expect((await join()).json()).toEqual(refusal('join_own_gift'));
+    db.delete(t.claimWith).where(eq(t.claimWith.id, 'cw_kim')).run();
+    expect((await join()).statusCode).toBe(204);
+  });
+});

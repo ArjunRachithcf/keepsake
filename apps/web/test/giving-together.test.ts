@@ -108,7 +108,7 @@ describe('whoever claimed it chooses who gives it with them', () => {
     expect(calls).toEqual([]);
   });
 
-  it('with three on it, the others cannot be ticked, and those on it can still be taken off', async () => {
+  it('with three on it, only those on it are listed, and they can still be taken off', async () => {
     const three = [ada, { id: 'p_ben', name: 'Ben' }, { id: 'p_cleo', name: 'Cléo' }];
     await show(wish([claim({ with: three })], { with: three, canAddWith: false }));
     await click(button(/^Give together/));
@@ -120,6 +120,20 @@ describe('whoever claimed it chooses who gives it with them', () => {
     expect(document.body.textContent).toContain('You also give one with Ada');
     await click(button(/^Step off/));
     expect(calls).toEqual([{ method: 'DELETE', url: '/api/wishes/w_kite/claim/with/p_anne', body: undefined }]);
+  });
+
+  it('reads and acts on their own claim when the one given with someone else comes first (review of 5.4 g48, 1)', async () => {
+    // The server lists claims by time: Ada's, which Anne gives with her, before Anne's own, which she has bought.
+    await show(wish([claim({ giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] }), claim({ state: 'bought' })],
+      { state: 'bought', alsoWith: { id: 'p_ada', name: 'Ada' } } as Together));
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('You bought this');
+    expect(text).not.toContain('You’re getting this');
+    expect(button(/^Not me after all/)).toBeUndefined();
+    expect(button(/^Mark bought/)).toBeUndefined();
+    expect(button(/^Bought/)?.getAttribute('aria-pressed')).toBe('true');
+    await click(button(/^Given/));
+    expect(calls).toEqual([{ method: 'PATCH', url: '/api/wishes/w_kite/claim', body: { state: 'given' } }]);
   });
 });
 

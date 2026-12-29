@@ -433,13 +433,27 @@ export const giverKey = (c: Pick<Claim, 'giverId' | 'guestId'>): string | null =
 /**
  * The claim a giver acts on: their own, else (a person) the one they give with its giver (slice 5.4), which they mark
  * bought or given, date, say how it goes and that it arrived as its giver does. One of their own comes first: someone
- * may have both, since refusing to add a co-giver who has a claim of their own would tell its giver that they do.
+ * may have both, since refusing to add a co-giver who has a claim of their own would tell its giver that they do. Given
+ * with more than one giver, the one they were added to first (`added_at`, then the row's id), as view.ts reads it
+ * (`sharedClaim`) and `removeWith` steps off (review of 5.4 g48, 3).
  */
 function claimOf(db: Db, who: Giver, wishId: string): Claim | undefined {
   const own = db.select().from(t.claim).where(and(eq(t.claim.wishId, wishId), giverIs(who))).get();
   if (own || !('personId' in who)) return own;
   return db.select({ c: t.claim }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
-    .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, who.personId))).get()?.c;
+    .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, who.personId))).orderBy(t.claimWith.addedAt, t.claimWith.id).get()?.c;
+}
+/**
+ * Of a wish's claims (`claims`, with their co-givers `withs`), the one `personId` gives with its giver and acts on when
+ * they have none of their own: the one they were added to first, as `claimOf` reads it. `withs` in `giftsOf`'s order.
+ */
+export function sharedClaim<C extends Pick<Claim, 'id' | 'giverId'>>(claims: readonly C[], withs: readonly Pick<ClaimWith, 'claimId' | 'personId'>[], personId: string): C | undefined {
+  for (const x of withs) {
+    if (x.personId !== personId) continue;
+    const c = claims.find((y) => y.id === x.claimId && y.giverId !== personId);
+    if (c) return c;
+  }
+  return undefined;
 }
 function myClaim(db: Db, me: Person, wishId: string): Claim | undefined {
   return claimOf(db, { personId: me.id }, wishId);
@@ -666,15 +680,20 @@ export function letGoOf(db: Db, wishId: string, personId: string): void {
  * person (or an account still asked whether it is them), who sees its person (ADR 0018 `sees`) and may see the wish,
  * and who sees and is seen by the giver and by everyone already giving it (review of 5.4, 3: the givers of a claim read
  * each other by name, so nobody is shown to someone outside their circles who never agreed to it; `sees` is one way for
- * an admin). Nothing here reads a draw.
+ * an admin). Nothing here reads a draw. `read` lets a caller asking for many people at once (view.ts `canAdd`) answer
+ * `sees` and the people from what it already read; the answer is the same.
  */
-export function mayGiveWith(db: Db, me: Person, w: Wish, p: Person | undefined, withs: readonly Pick<ClaimWith, 'personId'>[]): p is Person {
-  const owner = getPerson(db, w.personId);
+export function mayGiveWith(db: Db, me: Person, w: Wish, p: Person | undefined, withs: readonly Pick<ClaimWith, 'personId'>[], read: GiveWithReads = {}): p is Person {
+  const see = read.sees ?? ((a: Person, b: Person) => sees(db, a, b));
+  const person = read.person ?? ((id: string) => getPerson(db, id));
+  const owner = person(w.personId);
   if (!p || !owner || p.id === me.id || p.role === 'kid' || p.kept === 1 || asThePerson(p, w.personId)) return false;
-  if (!sees(db, p, owner) || !canSee(db, p, w)) return false;
-  const both = (a: Person | undefined) => a !== undefined && sees(db, a, p) && sees(db, p, a);
-  return both(me) && withs.every((x) => x.personId === p.id || both(getPerson(db, x.personId)));
+  if (!see(p, owner) || !canSee(db, p, w)) return false;
+  const both = (a: Person | undefined) => a !== undefined && see(a, p) && see(p, a);
+  return both(me) && withs.every((x) => x.personId === p.id || both(person(x.personId)));
 }
+/** What `mayGiveWith` may be told instead of reading it again: whether one person sees another, and someone by id. */
+export interface GiveWithReads { sees?: (a: Person, b: Person) => boolean; person?: (id: string) => Person | undefined }
 
 /**
  * Giving together (slice 5.4, ADR 0019): a claim's giver adds a grown-up who gives it with them, up to MAX_WITH. Only
@@ -717,7 +736,7 @@ export function removeWith(db: Db, me: Person, wishId: string, personId: string,
   const own = myClaim(db, me, wishId);
   const shared = personId === me.id
     ? db.select({ c: t.claim }).from(t.claimWith).innerJoin(t.claim, eq(t.claim.id, t.claimWith.claimId))
-      .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, me.id))).get()?.c
+      .where(and(eq(t.claim.wishId, wishId), eq(t.claimWith.personId, me.id))).orderBy(t.claimWith.addedAt, t.claimWith.id).get()?.c
     : undefined;
   const c = shared ?? own;
   if (!c) throw new Refused(404, 'not_claimed');

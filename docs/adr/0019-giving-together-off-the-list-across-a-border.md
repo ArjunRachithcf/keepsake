@@ -305,7 +305,9 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   they have one (in a live draw, that they give to its person). They act on their own claim first, and step off the
   one they give with by `DELETE /wishes/{id}/claim/with/{own id}` (`Gift.mine.alsoWith` names its giver).
 - **Acting**: a co-giver's `PATCH …/claim` (bought, given, the day, how, "It arrived") acts on the claim they give with
-  its giver (`claimOf`). Their "Not me after all" (`DELETE …/claim`) steps them off, as
+  its giver (`claimOf`); added to more than one, the one they were added to first (`added_at`), which their page
+  reads and `DELETE …/claim/with/{own id}` steps off too. The web reads the claim it shows from `Gift.mine`: one's own
+  when there is one, whichever comes first in `claims`. Their "Not me after all" (`DELETE …/claim`) steps them off, as
   `DELETE /wishes/{id}/claim/with/{own id}` does; the giver takes anyone off the same way. Not once its person has it
   (409 `received_stays`): the thank-you's givers stay as they were. The giver letting go (`DELETE …/claim`, or removing
   the wish, 5.1b's let-go) passes the claim to the first co-giver who has no claim of their own on it (`passOn`), who
@@ -339,9 +341,9 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   (it has no claim). Its person's, a kid's and the other wishes' persons' answers are byte for byte those of a twin
   household without the co-givers (`test/giving-together.test.ts`).
 - The web: "Give together" on one's own claim opens a sheet of those giving it with you (ticked) and whom the server
-  offers (`canAdd`; with three, the rest cannot be ticked); in a live draw a tick asks first, saying whom it names to
-  whom. A co-giver reads "Together with {names}" and "Step off"; everyone else "Anne and Léo are getting
-  this".
+  offers (`canAdd`; with three on it, only those on it are listed, and they can be taken off); in a live draw a tick
+  asks first, saying whom it names to whom. A co-giver reads "Together with {names}" and "Step off"; everyone else
+  "Anne and Léo are getting this".
 - **Still open**: a co-giver taken off by the giver is not told, nor one a claim passes to; a co-giver is not told `give_check` at the batch; a
   kept grown-up (no account) cannot be added, so a gift given with one is still the giver's alone.
 
