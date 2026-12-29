@@ -116,6 +116,8 @@ export const SINCE_0017: Record<string, string[]> = {
   // claims_more (0031): how a claim goes, when it was bought, arrived and asked about, empty on every row it finds
   // but a bought claim's `bought_on` (its own test in migrations.contract.test.ts)
   claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
+  // answers (0033): whom an answer is for and when it was changed, empty on every row it finds
+  question: ['answer_to', 'answer_edited_at'],
 };
 
 /** Every answer a GET gives each seeded person and Sam's guest (pictures left out: they hold no amount or state). */
@@ -336,6 +338,20 @@ export function sinceSnapshot(snapshot: string): string {
   together(all);
   forGivers(all);
   kidsCall(all);
+  // Slice 5.6: a question says whether it is named, who asked it to whoever answers it, whom its answer is for and
+  // whether it was changed (last; whether the reader may change it only once answered), one waiting for an answer
+  // whether it is named and by whom (last), and home lists the answers its reader gave (`answers`, after
+  // `questions`). Every question in `seeded` is anonymous and open.
+  const asked = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(asked);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if ('arrivesAt' in o && 'mine' in o && 'state' in o && !('named' in o)) Object.assign(o, { named: false, from: null, to: null, edited: false });
+    if ('for' in o && 'text' in o && 'on' in o && !('state' in o) && !('named' in o)) Object.assign(o, { named: false, from: null });
+    if ('questions' in o && 'suggested' in o && 'toApprove' in o && !('answers' in o)) after(o, 'questions', 'answers', []);
+    Object.values(o).forEach(asked);
+  };
+  asked(all);
   return JSON.stringify(all, null, 1);
 }
 

@@ -1,0 +1,216 @@
+// Named questions and answers told at once (slice 5.6, ADR 0019). A grown-up may sign a question: it reaches whoever
+// answers for the person at once (told at the next tick), they read the asker's name and nobody else does, and they
+// choose whom the answer is for. Any answer is told at the next tick to everyone who reads it but those who answer
+// for the person, and that set is the same whoever asked. Those who answer, and admins, change or delete an answer
+// (audited); a deleted answer is in no answer afterwards.
+import { and, eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as t from '../src/db/schema';
+import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
+
+const T0 = new Date('2026-12-01T10:00:00.000Z');
+const BATCH = new Date('2026-12-02T08:00:00.000Z');
+beforeAll(() => pin(T0));
+afterAll(() => { vi.useRealTimers(); });
+const homes: Home[] = [];
+const home = async () => { const h = await makeHome(); homes.push(h); return h; };
+afterEach(async () => { setNow(T0); for (const h of homes.splice(0)) await h.built.app.close(); });
+
+const ALL: (Who | Guest)[] = [...PEOPLE, ...(Object.keys(GUESTS) as Guest[])];
+type Asker = Who | Guest;
+
+async function askIn(h: Home, asker: Asker, person: string, o: { named?: boolean; text?: string } = {}) {
+  const url = asker.startsWith('g') ? '/api/guest/questions' : `/api/people/${person}/questions`;
+  const r = await ok(as(h, asker).send('POST', url, { text: o.text ?? 'Leather or wool gloves?', ...(o.named ? { named: true } : {}) }));
+  return r.json().id as string;
+}
+/** Everyone the queue told of an answer (`answer_posted`), after the tick. */
+async function toldOf(h: Home, questionId: string): Promise<string[]> {
+  await h.built.pusher.idle();
+  return h.db.select({ personId: t.notice.personId }).from(t.notice)
+    .where(and(eq(t.notice.kind, 'answer_posted'), eq(t.notice.subjectId, questionId))).all().map((n) => n.personId).sort();
+}
+const questionsOn = async (h: Home, who: Who, person: string) => (await as(h, who).get(`/api/people/${person}`)).json().questions as { id: string; [k: string]: unknown }[] | undefined;
+
+describe('a named question', () => {
+  it('reaches whoever answers at once, told at the next tick, with the asker\'s name; nobody else sees it until it is answered for everyone giving', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin', { named: true });
+    const sent = (await as(h, 'quinn').get('/api/people/p_robin')).json().questions;
+    expect(sent).toEqual([expect.objectContaining({ id: q, state: 'open', mine: true, named: true, from: null, arrivesAt: null })]);
+    expect((await as(h, 'robin').get('/api/home')).json().questions)
+      .toEqual([{ id: q, text: 'Leather or wool gloves?', on: '2026-12-01', for: { id: 'p_robin', name: 'Robin' }, named: true, from: { id: 'p_quinn', name: 'Quinn' } }]);
+    await h.built.pusher.idle();
+    const notices = (await as(h, 'robin').get('/api/notices')).json().notices;
+    expect(notices).toEqual([expect.objectContaining({ kind: 'question', question: q, person: expect.objectContaining({ id: 'p_robin' }) })]);
+    expect(h.pushes.get('p_robin')).toBe(1);
+    // the others giving to Robin, and Robin's guests, see nothing of it yet
+    for (const v of ['alex', 'sam', 'uma'] as const) expect(await questionsOn(h, v, 'p_robin'), v).toEqual([]);
+    expect((await as(h, 'gR').get('/api/guest')).json().questions).toEqual([]);
+    // the morning batch does not tell it again
+    setNow(BATCH);
+    h.built.morning(new Date());
+    await h.built.pusher.idle();
+    expect(h.db.select().from(t.notice).where(and(eq(t.notice.kind, 'question'), eq(t.notice.subjectId, q))).all()).toHaveLength(1);
+  });
+
+  it('answered for its asker only: Quinn reads it and is told; nobody else; opened later to everyone giving, they read it and are told', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin', { named: true });
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool, please', to: 'asker' }));
+    expect(await toldOf(h, q)).toEqual(['p_quinn']);
+    expect(await questionsOn(h, 'quinn', 'p_robin')).toEqual([expect.objectContaining({ id: q, state: 'answered', answer: 'Wool, please', to: 'asker', mine: true, from: null })]);
+    for (const v of ['alex', 'sam', 'uma'] as const) expect(await questionsOn(h, v, 'p_robin'), v).toEqual([]);
+    expect((await as(h, 'gR').get('/api/guest')).json().questions).toEqual([]);
+    const notice = (await as(h, 'quinn').get('/api/notices')).json().notices.find((n: { kind: string }) => n.kind === 'answer_posted');
+    expect(notice).toMatchObject({ question: q, person: { id: 'p_robin' } });
+
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { to: 'givers' }));
+    expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
+    for (const v of ['alex', 'sam', 'uma'] as const) {
+      expect(await questionsOn(h, v, 'p_robin'), v).toEqual([expect.objectContaining({ id: q, answer: 'Wool, please', to: 'givers', named: true, from: null, edited: true })]);
+    }
+    expect((await as(h, 'gR').get('/api/guest')).json().questions).toEqual([expect.objectContaining({ id: q, answer: 'Wool, please', from: null })]);
+  });
+
+  it('a kid\'s: her parent reads the asker\'s name and answers; an admin who does not answer for her does not read the name', async () => {
+    const h = await home();
+    const q = await askIn(h, 'robin', 'p_mia', { named: true });
+    expect((await as(h, 'sam').get('/api/home')).json().questions).toEqual([expect.objectContaining({ id: q, named: true, from: { id: 'p_robin', name: 'Robin' } })]);
+    expect(await questionsOn(h, 'sam', 'p_mia')).toEqual([expect.objectContaining({ id: q, from: { id: 'p_robin', name: 'Robin' } })]);
+    expect(await questionsOn(h, 'alex', 'p_mia')).toEqual([]);
+    await ok(as(h, 'sam').send('POST', `/api/questions/${q}/answer`, { text: 'Red', to: 'givers' }));
+    expect(await questionsOn(h, 'alex', 'p_mia')).toEqual([expect.objectContaining({ id: q, answer: 'Red', from: null, mayEdit: true })]);
+    expect((await as(h, 'mia').get('/api/home')).json().questions).toEqual([]);
+    expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_robin', 'p_uma']);
+  });
+
+  it('who asked a named question is sent to nobody but those who answer for its person', async () => {
+    const [a, b] = [await home(), await home()];
+    const qa = await askIn(a, 'quinn', 'p_robin', { named: true });
+    const qb = await askIn(b, 'uma', 'p_robin', { named: true });
+    b.db.update(t.question).set({ id: qa }).where(eq(t.question.id, qb)).run();
+    const viewers = ALL.filter((v) => !['quinn', 'uma', 'robin'].includes(v));
+    const same = async (stage: string) => {
+      for (const v of viewers) expect(await reads(a, v), `${stage}: ${v}`).toEqual(await reads(b, v));
+    };
+    await same('asked');
+    for (const h of [a, b]) await ok(as(h, 'robin').send('POST', `/api/questions/${qa}/answer`, { text: 'Wool, please', to: 'givers' }));
+    await same('answered for everyone giving');
+  }, 60_000);
+
+  it('refusals: a guest cannot sign; `to: asker` only on a named question; a named one reached them at once, so its asker cannot take it back', async () => {
+    const h = await home();
+    expect((await as(h, 'gR').send('POST', '/api/guest/questions', { text: 'x?', named: true })).statusCode).toBe(400);
+    const anon = await askIn(h, 'quinn', 'p_robin');
+    setNow(BATCH);
+    const r = await as(h, 'robin').send('POST', `/api/questions/${anon}/answer`, { text: 'Wool', to: 'asker' });
+    expect([r.statusCode, r.json().code]).toEqual([400, 'answer_to_named']);
+    await ok(as(h, 'robin').send('POST', `/api/questions/${anon}/answer`, { text: 'Wool', to: 'givers' }));
+    expect((await as(h, 'robin').send('PATCH', `/api/questions/${anon}/answer`, { to: 'asker' })).json().code).toBe('answer_to_named');
+    const named = await askIn(h, 'uma', 'p_robin', { named: true });
+    expect((await as(h, 'uma').send('DELETE', `/api/questions/${named}`)).json().code).toBe('question_reached');
+    expect((await as(h, 'robin').send('PATCH', `/api/questions/${named}/answer`, { text: 'Red' })).json().code).toBe('no_answer_yet');
+    expect((await as(h, 'robin').send('PATCH', `/api/questions/${named}/answer`, {})).statusCode).toBe(400);
+    // an answer by default is for its asker only
+    await ok(as(h, 'robin').send('POST', `/api/questions/${named}/answer`, { text: 'Red' }));
+    expect(h.db.select({ to: t.question.answerTo }).from(t.question).where(eq(t.question.id, named)).get()).toEqual({ to: 'asker' });
+  });
+});
+
+describe('answers told at once', () => {
+  it.each([
+    { askers: ['quinn', 'uma'] as Asker[], person: 'p_robin', answerer: 'robin' as Who, title: 'by one grown-up or another' },
+    { askers: ['gR', 'quinn'] as Asker[], person: 'p_robin', answerer: 'robin' as Who, title: 'by a guest or a grown-up' },
+    { askers: ['quinn', 'alex'] as Asker[], person: 'p_mia', answerer: 'sam' as Who, title: 'a kid\'s, by a grown-up or an admin' },
+  ])('the people told about an answer are the same whoever asked ($title), at the next tick, not at the batch', async ({ askers, person, answerer }) => {
+    const [a, b] = [await home(), await home()];
+    const qa = await askIn(a, askers[0]!, person);
+    const qb = await askIn(b, askers[1]!, person);
+    setNow(BATCH);
+    for (const [h, q] of [[a, qa], [b, qb]] as const) {
+      h.built.morning(new Date());
+      await h.built.pusher.idle();
+      await ok(as(h, answerer).send('POST', `/api/questions/${q}/answer`, { text: 'Wool, please' }));
+    }
+    const [ta, tb] = [await toldOf(a, qa), await toldOf(b, qb)];
+    expect(ta).toEqual(tb);
+    // everyone giving to the person, the askers among them, but those who answer for the person, and no kid
+    expect(ta).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_robin', 'p_sam', 'p_uma'].filter((p) => p !== `p_${answerer}` && p !== person));
+  });
+
+  it('a "rather not" still reaches only its asker, at the morning batch', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin');
+    setNow(BATCH);
+    h.built.morning(new Date());
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/decline`));
+    expect(await toldOf(h, q)).toEqual([]);
+    expect(h.db.select().from(t.notice).where(eq(t.notice.kind, 'answered')).all()).toEqual([]);
+    setNow(new Date('2026-12-03T08:00:00.000Z'));
+    h.built.morning(new Date());
+    h.built.pusher.batch();
+    expect(h.db.select({ personId: t.notice.personId }).from(t.notice).where(eq(t.notice.kind, 'answered')).all()).toEqual([{ personId: 'p_quinn' }]);
+  });
+});
+
+describe('changing and deleting an answer', () => {
+  it('its answerer and admins change it (audited); anyone else who reads it 403, a kid 404', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin');
+    setNow(BATCH);
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool, please' }));
+    expect((await as(h, 'robin').get('/api/home')).json().answers)
+      .toEqual([{ id: q, text: 'Leather or wool gloves?', on: '2026-12-02', for: { id: 'p_robin', name: 'Robin' }, named: false, from: null, answer: 'Wool, please', wish: null, to: 'givers', edited: false }]);
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { text: 'Merino wool' }));
+    await ok(as(h, 'alex').send('PATCH', `/api/questions/${q}/answer`, { text: 'Merino wool, size M' }));
+    expect((await as(h, 'sam').send('PATCH', `/api/questions/${q}/answer`, { text: 'x' })).statusCode).toBe(403);
+    expect((await as(h, 'sam').send('DELETE', `/api/questions/${q}/answer`)).statusCode).toBe(403);
+    expect((await as(h, 'mia').send('PATCH', `/api/questions/${q}/answer`, { text: 'x' })).statusCode).toBe(404);
+    expect(await questionsOn(h, 'uma', 'p_robin')).toEqual([expect.objectContaining({ answer: 'Merino wool, size M', edited: true })]);
+    expect(await questionsOn(h, 'uma', 'p_robin')).toEqual([expect.not.objectContaining({ mayEdit: true })]);
+    const audit = h.db.select().from(t.audit).where(eq(t.audit.action, 'answer_edited')).all();
+    expect(audit.map((x) => [x.actorId, x.subjectId])).toEqual([['p_robin', q], ['p_alex', q]]);
+    // an edit is not news again
+    expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
+    expect(h.db.select().from(t.notice).where(eq(t.notice.kind, 'answer_posted')).all()).toHaveLength(5);
+  });
+
+  it('a deleted answer is in no answer afterwards: the question is open again, its notices gone', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin');
+    const named = await askIn(h, 'uma', 'p_robin', { named: true, text: 'Which shop?' });
+    setNow(BATCH);
+    const ADDRESS = 'Rue des Lilas 12, 1201 Genève';
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: ADDRESS }));
+    await ok(as(h, 'robin').send('POST', `/api/questions/${named}/answer`, { text: `${ADDRESS} too`, to: 'givers' }));
+    await h.built.pusher.idle();
+    expect((await as(h, 'uma').get('/api/notices')).body).toContain('answer_posted');
+    await ok(as(h, 'robin').send('DELETE', `/api/questions/${q}/answer`));
+    expect((await as(h, 'alex').send('DELETE', `/api/questions/${named}/answer`)).statusCode).toBe(204);
+    for (const v of ALL) {
+      const all = await reads(h, v);
+      for (const [u, body] of Object.entries(all)) expect(body, `${v} ${u}`).not.toContain('Rue des Lilas');
+      expect(all['/api/notices'] ?? '', v).not.toContain('answer_posted');
+    }
+    // Sam (not its asker) reads the anonymous one open again, and the named one not at all: it is for Robin to answer
+    expect(await questionsOn(h, 'sam', 'p_robin')).toEqual([expect.objectContaining({ id: q, state: 'open', answer: null, to: null })]);
+    expect((await as(h, 'robin').get('/api/home')).json().questions.map((x: { id: string }) => x.id).sort()).toEqual([q, named].sort());
+    expect((await as(h, 'robin').get('/api/home')).json().answers).toEqual([]);
+    expect(h.db.select({ a: t.audit.actorId }).from(t.audit).where(eq(t.audit.action, 'answer_removed')).all()).toEqual([{ a: 'p_robin' }, { a: 'p_alex' }]);
+    // answered again, it is told again as any answer is
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Ask Alex for the address' }));
+    expect(await questionsOn(h, 'uma', 'p_robin')).toEqual(expect.arrayContaining([expect.objectContaining({ id: q, answer: 'Ask Alex for the address', edited: false })]));
+  }, 60_000);
+
+  it('an answer that is a wish: deleted, the wish stays on the list; its words are not changed', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_mia');
+    setNow(BATCH);
+    const w = (await ok(as(h, 'sam').send('POST', `/api/questions/${q}/wish`, { name: 'Blue mittens', celebrationId: null }))).json();
+    expect((await as(h, 'sam').send('PATCH', `/api/questions/${q}/answer`, { text: 'x' })).json().code).toBe('answer_is_wish');
+    await ok(as(h, 'sam').send('DELETE', `/api/questions/${q}/answer`));
+    expect(h.db.select({ id: t.wish.id }).from(t.wish).where(eq(t.wish.id, w.id)).get()).toEqual({ id: w.id });
+    expect(await questionsOn(h, 'uma', 'p_mia')).toEqual([expect.objectContaining({ state: 'open', wish: null })]);
+  });
+});

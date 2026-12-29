@@ -129,6 +129,8 @@ export const currentZone = (zone: string): string => ZONE_RENAMES[zone] ?? zone;
 // M4
 export type AskedQuestion = S['AskedQuestion'];
 export type QuestionToAnswer = S['QuestionToAnswer'];
+export type AnswerGiven = S['AnswerGiven'];
+export type AnswerTo = S['AnswerTo'];
 export type WishRef = S['WishRef'];
 export type Idea = S['Idea'];
 export type KidGift = S['KidGift'];

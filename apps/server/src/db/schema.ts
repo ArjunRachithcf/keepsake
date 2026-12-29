@@ -472,6 +472,9 @@ export const AUDIT_ACTIONS = [
   // A grown-up removed a listed wish (slice 5.1b): kept hidden for its givers while one has a gift on it, else gone at
   // once; `claim_lost` points at it.
   'wish_removed',
+  // An answer to a question changed or deleted by one who answers for its person, or by an admin (slice 5.6, ADR 0019):
+  // subject the question, never who asked it.
+  'answer_edited', 'answer_removed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
@@ -811,8 +814,17 @@ export const guestSession = sqliteTable('guest_session', {
  * sees it. Ids are random (no time in them). state: open → answered (in words, or with a wish: answer_wish_id) or
  * declined. kind (from `enum_rebuild`, ADR 0019, 0021): 'anonymous', every question so far; 'named' (the asker shows
  * their name) is written from slice 5.6 on. Not `open`, which is a state.
+ *
+ * From `answers` (slice 5.6, ADR 0019): a named question is delivered at once (deliver_at = asked_at) to whoever answers
+ * for its person, who reads the asker's name; `answer_to` is whom its answer is for: 'asker' (only them) or 'givers'
+ * (everyone giving to the person), chosen by the answerer; null on an anonymous question, whose answer is always for
+ * everyone giving, and on one not answered. `answer_edited_at`: when the answer was last changed (by an answerer or an
+ * admin, audited `answer_edited`); a deleted answer leaves the question open again, with no trace of the words.
+ * Checked in TypeScript (QUESTION_ANSWER_TO), as columns added by ALTER TABLE are.
  */
 export const QUESTION_KINDS = ['anonymous', 'named'] as const;
+export const QUESTION_ANSWER_TO = ['asker', 'givers'] as const;
+export type QuestionAnswerTo = (typeof QUESTION_ANSWER_TO)[number];
 export const question = sqliteTable('question', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
@@ -826,6 +838,8 @@ export const question = sqliteTable('question', {
   answerWishId: text('answer_wish_id').references(() => wish.id, { onDelete: 'set null' }),
   answeredAt: text('answered_at'),
   kind: text('kind', { enum: QUESTION_KINDS }).notNull().default('anonymous'),
+  answerTo: text('answer_to', { enum: QUESTION_ANSWER_TO }),
+  answerEditedAt: text('answer_edited_at'),
 }, (t) => [
   index('question_person').on(t.personId, t.deliverAt),
   index('question_asker').on(t.askerId),
@@ -894,9 +908,12 @@ export const nickname = sqliteTable('nickname', {
  * 0019): `suggestion_declined` and `suggestion_approved` to whoever suggested it, at the morning batch; `wish_declined`
  * and `wish_approved` to a kid whose waiting wish a parent said no or yes to, at the next tick. `give_check` (slice 5.3):
  * "Still giving it?" or "Did it arrive?" to a claim's giver, at the morning batch. `giving_with` (slice 5.4): a claim's
- * giver added the reader to give it with them (its subject is the `claim_with` row), at the next tick.
+ * giver added the reader to give it with them (its subject is the `claim_with` row), at the next tick. `answer_posted`
+ * (slice 5.6, ADR 0019): a question was answered, to everyone who reads that answer but those who answer for its
+ * person, at the next tick (the set told is the same whoever asked); a named question's `question` goes at the next
+ * tick too, as it is delivered at once.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with', 'answer_posted'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

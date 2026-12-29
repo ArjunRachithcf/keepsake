@@ -48,7 +48,7 @@ import {
 import { keyring } from '../draws/sealed';
 import { Refused } from '../errors';
 import * as t from '../db/schema';
-import { answersFor, getQuestion, givesTo, isAsker, isDelivered, questionsFor, seesQuestion, type Question } from '../questions/questions';
+import { answersFor, answerToOf, getQuestion, givesTo, isAsker, isDelivered, isNamed, mayEditAnswer, questionsFor, readsAsker, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
 import { getKidGift, kidGiftsOn } from '../kids/kid-gifts';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, shareEnds, sharesFor, takenBy, type GuestLink } from '../guests/guests';
@@ -177,16 +177,23 @@ function guestRefsOf(db: Db): (api.GuestRef & { id: string })[] {
   return db.select({ id: t.guestLink.id, label: t.guestLink.label, name: t.guestLink.guestName }).from(t.guestLink).all()
     .map((g) => ({ id: g.id, name: g.name ?? g.label, label: g.label }));
 }
-/** A question as a giver sees it (ADR 0008): never who asked; `mine` says only whether the viewer did. */
-function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (id: string) => string | null): api.AskedQuestion {
+/**
+ * A question as a giver sees it (ADR 0008): never who asked; `mine` says only whether the viewer did. `from`: a named
+ * question's asker, for those who answer for its person only (slice 5.6); `mayEdit`: the viewer may change or delete
+ * the answer.
+ */
+function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (id: string) => string | null, o: { from?: api.PersonRef | null; mayEdit?: boolean } = {}): api.AskedQuestion {
   const delivered = isDelivered(q, now);
   const name = q.answerWishId ? wishName(q.answerWishId) : null;
+  const answered = q.state === 'answered';
   return {
     id: q.id, text: q.text, on: today(tz, new Date(q.deliverAt)),
     state: delivered ? q.state : 'waiting',
-    answer: q.state === 'answered' ? q.answer : null,
+    answer: answered ? q.answer : null,
     wish: q.answerWishId && name ? { id: q.answerWishId, name } : null,
     mine, arrivesAt: mine && !delivered ? q.deliverAt : null,
+    named: isNamed(q), from: o.from ?? null, to: answered ? answerToOf(q) : null, edited: answered && q.answerEditedAt !== null,
+    ...(answered && o.mayEdit ? { mayEdit: true as const } : {}),
   };
 }
 /** Newest morning first; within a morning by id (random, so the order says nothing about who asked or when). */
@@ -787,7 +794,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const w = getWish(db, id);
     return w && mayRead(w) && !(w.state === 'removed' && sealedFor(w.personId)) ? w.name : null;
   };
-  const asked = (q: Question) => askedOf(q, !sealedFor(q.personId) && isAsker(q, { personId: viewer.id }), instant, cfg.timezone, wishName);
+  // A named question's asker is read by those who answer for its person (slice 5.6), by the name they see them by; the
+  // answer is changed by them or an admin, never while a draw seals its person from the viewer.
+  const asked = (q: Question) => askedOf(q, !sealedFor(q.personId) && isAsker(q, { personId: viewer.id }), instant, cfg.timezone, wishName, {
+    from: readsAsker(db, viewer, q) ? ref(q.askerId) : null,
+    mayEdit: !sealedFor(q.personId) && mayEditAnswer(db, viewer, q),
+  });
   const seesQ = (q: Question) => seesQuestion(db, viewer, q, instant, { asAsker: !sealedFor(q.personId) });
   const questionsOf = (personId: string) => questionsFor(db, [personId]).filter(seesQ).sort(byMorning).map(asked);
   // Ideas: only for a viewer who `seesIdeas`; for anyone else none is read. Named as gifts are (review H1).
@@ -916,6 +928,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const p = q ? people().get(q.personId) : undefined;
         if (!q || !p || !answersFor(db, viewer, p) || !isDelivered(q, instant)) return [];
         return [{ ...base, person: ref(p.id), question: q.id }];
+      }
+      // An answer the viewer reads now (slice 5.6): gone once deleted, or when they no longer read it.
+      case 'answer_posted': {
+        const q = getQuestion(db, n.subjectId);
+        if (!q || q.state !== 'answered' || !seesPerson(q.personId) || !seesQ(q)) return [];
+        return [{ ...base, person: ref(q.personId), question: q.id }];
       }
       case 'answered': {
         const q = getQuestion(db, n.subjectId);
@@ -1243,7 +1261,22 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
           const mine = [...people().values()].filter((p) => answersFor(db, viewer, p));
           const byId = new Map(mine.map((p) => [p.id, p]));
           return questionsFor(db, mine.map((p) => p.id)).filter((q) => q.state === 'open' && isDelivered(q, instant)).sort(byMorning)
-            .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) } }));
+            .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) }, named: isNamed(q), from: isNamed(q) ? ref(q.askerId) : null }));
+        })(),
+        // Answered for the viewer and those whose lists they keep, to change or delete (slice 5.6), newest answer first.
+        answers: viewer.role === 'kid' ? [] : (() => {
+          const mine = [...people().values()].filter((p) => answersFor(db, viewer, p) && !sealedFor(p.id));
+          const byId = new Map(mine.map((p) => [p.id, p]));
+          return questionsFor(db, mine.map((p) => p.id)).filter((q) => q.state === 'answered' && q.answeredAt !== null)
+            .sort((a, b) => b.answeredAt!.localeCompare(a.answeredAt!) || a.id.localeCompare(b.id))
+            .map((q) => {
+              const w = q.answerWishId ? wishName(q.answerWishId) : null;
+              return {
+                id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.answeredAt!)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) },
+                named: isNamed(q), from: isNamed(q) ? ref(q.askerId) : null, answer: q.answer, wish: q.answerWishId && w ? { id: q.answerWishId, name: w } : null,
+                to: answerToOf(q), edited: q.answerEditedAt !== null,
+              };
+            });
         })(),
         ...(saidNo.length ? { saidNo } : {}),
         // "You're giving" (slice 5.2): the viewer's claims and shares not given yet, soonest first (a day they chose,
@@ -1623,8 +1656,9 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
   const questions = (reach: ReturnType<typeof reachNow>) => {
     if (!reach) return [];
     const wishName = (id: string) => reachedWish(db, reach, l.id, getWish(db, id))?.name ?? null;
+    // A named question (slice 5.6, household askers only) only once answered for everyone giving.
     return questionsFor(db, [reach.personId])
-      .filter((q) => isAsker(q, { guestId: l.id }) || (isDelivered(q, instant) && (q.state === 'open' || q.state === 'answered')))
+      .filter((q) => isAsker(q, { guestId: l.id }) || (isDelivered(q, instant) && (isNamed(q) ? q.state === 'answered' && answerToOf(q) === 'givers' : q.state === 'open' || q.state === 'answered')))
       .sort(byMorning).map((q) => askedOf(q, isAsker(q, { guestId: l.id }), instant, cfg.timezone, wishName));
   };
   const one = (q: Question | undefined, reach: ReturnType<typeof reachNow>) => {

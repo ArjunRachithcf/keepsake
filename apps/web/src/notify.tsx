@@ -41,6 +41,8 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
   switch (n.kind) {
     case 'question': return { text: n.person && !isMe(n.person.id) ? t('notice.questionFor', { name: n.person.name }) : t('notice.question'), to: '/' };
     case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
+    // an answer told at once to everyone who reads it (slice 5.6, ADR 0019): it never says who asked
+    case 'answer_posted': return { text: n.person && isKid(n.person.id) ? t('notice.answerPostedKid', { name: n.person.name }) : t('notice.answerPosted', { name: someone(n.person) }), to: toPerson(n.person) };
     // when everyone opens theirs, while that is still to come: not "open yours" months ahead
     case 'draw': return {
       text: !c ? t('notice.drawnAny') : n.opensAt ? t('notice.drawnOpens', { celebration: c.name, when: dateTime(n.opensAt) }) : t('notice.drawn', { celebration: c.name }),
@@ -310,7 +312,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
         const chev = <Icon name="chevronRight" className="icon row-chev" />;
         // an answer to the reader's question and a guest's ask for a new link are under "More for givers" on the
         // person's page, shut on a phone: it opens for them (4.9 review, finding 2)
-        const opens = (n.kind === 'answered' || n.kind === 'link_asked') && n.person ? morePart(n.person.id) : null;
+        const opens = (n.kind === 'answered' || n.kind === 'answer_posted' || n.kind === 'link_asked') && n.person ? morePart(n.person.id) : null;
         return (
           <li key={n.id} data-row={n.id}>
             {said.to === ACCOUNT ? <button type="button" className="row row-link" onClick={() => { follow(); openAccount(); }}>{lead}{text}{chev}</button>

@@ -57,12 +57,12 @@ describe.each([
     setNow(BATCH);
     await same('from 08:00');
     const waiting = (await as(a, answerer).get('/api/home')).json().questions;
-    expect(waiting).toEqual([{ id: qa, text: 'Leather or wool gloves?', on: '2026-12-02', for: { id: person, name: person === 'p_mia' ? 'Mia' : 'Robin' } }]);
+    expect(waiting).toEqual([{ id: qa, text: 'Leather or wool gloves?', on: '2026-12-02', for: { id: person, name: person === 'p_mia' ? 'Mia' : 'Robin' }, named: false, from: null }]);
 
     for (const h of [a, b]) await ok(as(h, answerer).send('POST', `/api/questions/${qa}/answer`, { text: 'Wool, please' }));
     await same('answered');
     const seen = (await as(a, 'alex').get(`/api/people/${person}`)).json().questions;
-    expect(seen).toEqual([{ id: qa, text: 'Leather or wool gloves?', on: '2026-12-02', state: 'answered', answer: 'Wool, please', wish: null, mine: false, arrivesAt: null }]);
+    expect(seen).toEqual([{ id: qa, text: 'Leather or wool gloves?', on: '2026-12-02', state: 'answered', answer: 'Wool, please', wish: null, mine: false, arrivesAt: null, named: false, from: null, to: 'givers', edited: false, mayEdit: true }]);
 
     for (const h of [a, b]) expect((await as(h, 'alex').send('DELETE', `/api/questions/${qa}`)).statusCode).toBe(204);
     await same('removed by an admin');

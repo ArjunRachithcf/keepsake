@@ -153,3 +153,9 @@ suggester's phone lighting up does not show whoever watches a yes or a no who su
 it is two minutes old (a pending row may carry `next_at` from the start; a batch kind not due at a batch waits for the
 next one). `claim_lost` now also tells the givers of a listed wish its person or a keeper removed, which is kept for
 them while their gift holds it.
+
+**Amended** (2026-12-30, slice 5.6, ADR 0019, the owner's answer to open question 4): an answer to a question is no
+longer a batch kind. `answer_posted` goes at the next tick to everyone who reads the answer but those who answer for
+its person: for an anonymous question the same people whoever asked, so whose phone lights up after an answer points at
+nobody, which is what the batch was for. A named question (delivered at once) makes `question` at the next tick too.
+`answered` stays a batch kind for a "rather not", which its asker alone reads.

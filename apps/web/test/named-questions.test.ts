@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+// Slice 5.6 (ADR 0019): a question asked with one's name, delivered at once; whoever answers it reads who asked and
+// chooses who reads the answer; an answer can be changed or deleted; an answer that looks like an address gets a
+// one-time hint, "Move this to “Where parcels go”?"; an answer told at once reads "{name} answered a question".
+// Fictional names only.
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AnswerGiven, Household, Notice, QuestionToAnswer } from '../src/api';
+import { HouseholdContext } from '../src/household';
+import { setLocale } from '../src/i18n';
+import { noticeText } from '../src/notify';
+import { AskSheet, HomeAnswers, HomeQuestions, looksLikeAddress } from '../src/questions';
+import { ConfirmHost } from '../src/ui';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+const anne = { id: 'p_anne', name: 'Anne', role: 'adult', managers: [], signsIn: true, kept: false };
+const leo = { ...anne, id: 'p_leo', name: 'Léo' };
+const ada = { ...anne, id: 'p_ada', name: 'Ada', role: 'admin' };
+const household = (me: typeof anne) => ({ me, people: [anne, leo, ada], currency: 'CHF', addFromLink: true, mode: 'standalone', timeZone: 'UTC', parcels: [] }) as unknown as Household;
+
+let root: Root;
+let calls: { method: string; url: string; body: unknown }[];
+let reply: unknown = {};
+beforeEach(async () => {
+  await setLocale('en');
+  const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  calls = [];
+  reply = {};
+  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+    const method = init.method ?? 'GET';
+    if (method !== 'GET') calls.push({ method, url, body: init.body ? JSON.parse(init.body) : undefined });
+    return { status: method === 'POST' && url.endsWith('/questions') ? 201 : 200, ok: true, json: async () => reply };
+  });
+});
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
+
+const render = (el: ReturnType<typeof h>, me = anne) =>
+  act(() => root.render(h(HouseholdContext.Provider, { value: { household: household(me), reload: async () => undefined } }, h(ConfirmHost, null, el))));
+const button = (name: RegExp) => [...document.querySelectorAll('button')].find((b) => name.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
+const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefined(); act(() => b!.click()); await wait(10); };
+const type = async (value: string) => {
+  const area = document.querySelector('textarea') as HTMLTextAreaElement;
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+  act(() => { set.call(area, value); area.dispatchEvent(new Event('input', { bubbles: true })); });
+  await wait(5);
+};
+const submit = async () => { act(() => (document.querySelector('form') as HTMLFormElement).requestSubmit()); await wait(20); };
+const text = () => document.body.textContent ?? '';
+
+describe('what looks like an address', () => {
+  it.each([
+    'Rue des Lilas 12, 1201 Genève', 'Musterstrasse 5\n8000 Zürich', '221B Baker Street', '10 Downing St. London SW1A 2AA', 'PO Box 77',
+    '12 MG Road, Kochi, PIN 682001', 'Hauptstraße 3', '4 Chemin du Lac',
+  ])('"%s" does', (s) => { expect(looksLikeAddress(s)).toBe(true); });
+  it.each(['Wool, please', 'Size 38, in blue', 'Big or small? Small', 'The red one from 2024', 'No, I have one already', 'Any colour but green'])('"%s" does not', (s) => {
+    expect(looksLikeAddress(s)).toBe(false);
+  });
+});
+
+describe('the Ask sheet', () => {
+  it('anonymous by default: "Don’t sign it" and when the answer appears; with my name it is sent signed, and arrives now', async () => {
+    render(h(AskSheet, { name: 'Léo', url: '/people/p_leo/questions', open: true, canSign: true, onClose: () => undefined, onSent: () => undefined }));
+    await wait(10);
+    expect(text()).toContain('Don’t sign it: it stays anonymous.');
+    expect(text()).toContain('The answer appears on Léo’s page as soon as it is given.');
+    await click(button(/^With my name$/));
+    expect(text()).not.toContain('Don’t sign it');
+    expect(text()).toContain('Léo sees it is from you. Nobody else does.');
+    expect(text()).toContain('Arrives now.');
+    await type('Which size?');
+    reply = { id: 'q1', text: 'Which size?', on: '2026-12-01', state: 'open', answer: null, wish: null, mine: true, arrivesAt: null, named: true, from: null, to: null, edited: false };
+    await submit();
+    expect(calls).toEqual([{ method: 'POST', url: '/api/people/p_leo/questions', body: { text: 'Which size?', named: true } }]);
+    expect(text()).toContain('Sent with your name');
+    expect(text()).toContain('Léo has it now.');
+  });
+
+  it('in a draw (no canSign) there is no choice: always anonymous', async () => {
+    render(h(AskSheet, { name: 'Léo', url: '/people/p_leo/questions', open: true, onClose: () => undefined, onSent: () => undefined }));
+    await wait(10);
+    expect(button(/^With my name$/)).toBeUndefined();
+  });
+});
+
+const named: QuestionToAnswer = { id: 'q1', text: 'Which shop?', on: '2026-12-01', for: { id: 'p_anne', name: 'Anne' }, named: true, from: { id: 'p_leo', name: 'Léo' } };
+
+describe('answering a named question', () => {
+  it('reads who asked, and the answer is for them alone unless everyone giving is chosen', async () => {
+    render(h(HomeQuestions, { questions: [named], meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
+    expect(text()).toContain('From Léo · arrived');
+    await click(button(/^Answer$/));
+    expect(button(/^Only Léo$/)?.getAttribute('aria-pressed')).toBe('true');
+    expect(text()).toContain('One answer: only Léo reads it.');
+    await type('The bookshop by the station');
+    await click(button(/^Everyone giving to you$/));
+    await submit();
+    expect(calls).toEqual([{ method: 'POST', url: '/api/questions/q1/answer', body: { text: 'The bookshop by the station', to: 'givers' } }]);
+  });
+
+  it('an answer that looks like an address gets the hint once; a grown-up is told an admin sets it', async () => {
+    let done = 0;
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { done++; } }));
+    await click(button(/^Answer$/));
+    await type('Rue des Lilas 12, 1201 Genève');
+    await submit();
+    expect(calls.map((c) => c.body)).toEqual([{ text: 'Rue des Lilas 12, 1201 Genève' }]);
+    expect(text()).toContain('Move this to “Where parcels go”?');
+    expect(text()).toContain('An admin sets it in Family settings.');
+    expect(done).toBe(0);
+    await click(button(/^Keep it here$/));
+    expect(done).toBe(1);
+  });
+
+  it('an admin is offered Family settings', async () => {
+    render(h(HomeQuestions, { questions: [{ ...named, for: { id: 'p_ada', name: 'Ada' } }], meId: 'p_ada', celebrations: [], onChanged: () => undefined }), ada);
+    await click(button(/^Answer$/));
+    await type('221B Baker Street');
+    await submit();
+    expect([...document.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent])).toContainEqual(['/household', 'Open Family settings']);
+  });
+});
+
+describe('your answers', () => {
+  const given: AnswerGiven = { id: 'q2', text: 'Leather or wool?', on: '2026-12-02', for: { id: 'p_anne', name: 'Anne' }, named: true, from: { id: 'p_leo', name: 'Léo' }, answer: 'Wool', wish: null, to: 'asker', edited: false };
+
+  it('lists them with whom each is for; changing one sends only what changed', async () => {
+    render(h(HomeAnswers, { answers: [given], meId: 'p_anne', onChanged: () => undefined }));
+    expect(text()).toContain('Your answers');
+    expect(text()).toContain('For Léo only');
+    await click(button(/^Change/));
+    await click(button(/^Everyone giving to you$/));
+    await submit();
+    expect(calls).toEqual([{ method: 'PATCH', url: '/api/questions/q2/answer', body: { to: 'givers' } }]);
+  });
+
+  it('deleting one asks first, then the question waits again', async () => {
+    let changed = 0;
+    render(h(HomeAnswers, { answers: [given], meId: 'p_anne', onChanged: () => { changed++; } }));
+    await click(button(/^Delete the answer/));
+    expect(text()).toContain('“Wool” goes from every page. The question waits for an answer again.');
+    expect(calls).toEqual([]);
+    const yes = [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Delete the answer').at(-1) as HTMLButtonElement;
+    await click(yes);
+    await wait(20);
+    expect(calls).toEqual([{ method: 'DELETE', url: '/api/questions/q2/answer', body: undefined }]);
+    expect(changed).toBe(1);
+  });
+});
+
+describe('an answer told at once', () => {
+  const n = (person: { id: string; name: string } | null) => ({ id: 'n1', kind: 'answer_posted', on: '2026-12-02', read: false, celebration: null, person, question: 'q1', by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null }) as unknown as Notice;
+  it('names the person whose question it was, never who asked, and leads to their page', () => {
+    expect(noticeText(n({ id: 'p_leo', name: 'Léo' }), () => false)).toEqual({ text: 'Léo answered a question', to: '/family/p_leo' });
+    expect(noticeText(n({ id: 'p_kid', name: 'Noor' }), () => false, (id) => id === 'p_kid')).toEqual({ text: 'A question about Noor’s wishes has an answer', to: '/family/p_kid' });
+  });
+});

@@ -1612,12 +1612,12 @@ paths:
     post:
       tags: [questions]
       operationId: askQuestion
-      summary: 'Asks the person one anonymous question about their wishes (grown-ups; not the person, not a kid''s own parent). It reaches them at 08:00 household time the next day; until then only the asker sees it'
+      summary: 'Asks the person one question about their wishes (grown-ups; not the person, not a kid''s own parent). An anonymous one reaches them at 08:00 household time the next day; until then only the asker sees it. A named one (`named: true`, slice 5.6) reaches whoever answers for them at once (`question`, at the next tick), who read the asker''s name; nobody else does'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/QuestionInput' }
+            schema: { $ref: '#/components/schemas/AskInput' }
       responses:
         '201': { $ref: '#/components/responses/AskedAnswer' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1646,7 +1646,7 @@ paths:
     post:
       tags: [questions]
       operationId: answerQuestion
-      summary: 'The person (a kid''s parent for a kid) answers, once; everyone giving to them sees the answer'
+      summary: 'The person (a kid''s parent for a kid) answers, once; everyone giving to them sees the answer (a named question''s: only its asker unless `to: givers`). Everyone who reads it but those who answer for the person is told at the next tick (`answer_posted`, slice 5.6); `to: asker` on an anonymous question is 400 answer_to_named'
       requestBody:
         required: true
         content:
@@ -1655,6 +1655,32 @@ paths:
       responses:
         '204': { description: Answered }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    patch:
+      tags: [questions]
+      operationId: editAnswer
+      summary: 'Changes an answer''s words, or whom a named question''s answer is for (slice 5.6): those who answer for its person, and admins who read it (403 for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnswerEdit' }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [questions]
+      operationId: removeAnswer
+      summary: 'Deletes an answer (slice 5.6; same people as PATCH, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer'
+      responses:
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3389,7 +3415,7 @@ components:
         was: { type: [string, 'null'], description: 'kid_did edited: the wish''s name before the kid''s change, when the change renamed it; else null' }
         opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         id: { type: string }
-        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved, give_check, giving_with], description: 'giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller''s claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
+        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved, give_check, giving_with, answer_posted], description: 'answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller''s claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
         on: { $ref: '#/components/schemas/Day', description: 'The day it came; remind: the day the celebration comes' }
         read: { type: boolean, description: 'Marked seen, followed, or told 7 days ago or more' }
         celebration: { anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
@@ -3644,12 +3670,34 @@ components:
       properties:
         text: { type: string, minLength: 1, maxLength: 200 }
 
+    AskInput:
+      description: 'A question from someone of the household; a guest asks with QuestionInput only'
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 200 }
+        named: { type: boolean, description: 'Signed with the asker''s name, delivered at once (slice 5.6); absent or false: anonymous' }
+
+    AnswerTo:
+      description: 'Whom an answer is for: only the asker of a named question, or everyone giving to its person'
+      enum: [asker, givers]
+
     AnswerInput:
       type: object
       additionalProperties: false
       required: [text]
       properties:
         text: { type: string, minLength: 1, maxLength: 500 }
+        to: { $ref: '#/components/schemas/AnswerTo', description: 'A named question only (default asker)' }
+
+    AnswerEdit:
+      description: 'At least one of them'
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        to: { $ref: '#/components/schemas/AnswerTo', description: 'A named question only' }
 
     AnswerWishInput:
       description: 'A wish for the question''s person, as in WishInput (without personId)'
@@ -3676,10 +3724,10 @@ components:
         name: { type: string }
 
     AskedQuestion:
-      description: 'A question as a giver sees it: never who asked; `mine` for the caller''s own'
+      description: 'A question as a giver sees it: never who asked (but a named question''s asker, to those who answer for its person); `mine` for the caller''s own'
       type: object
       additionalProperties: false
-      required: [id, text, on, state, answer, wish, mine, arrivesAt]
+      required: [id, text, on, state, answer, wish, mine, arrivesAt, named, from, to, edited]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         text: { type: string }
@@ -3689,16 +3737,40 @@ components:
         wish: { description: 'Answered with a wish ("Add a wish instead")', anyOf: [{ $ref: '#/components/schemas/WishRef' }, { type: 'null' }] }
         mine: { type: boolean }
         arrivesAt: { description: 'For the caller''s own, until it is delivered: when (08:00 household time)', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        named: { type: boolean, description: 'Signed by its asker (slice 5.6): delivered at once' }
+        from: { description: 'A named question''s asker, to those who answer for its person only (null for anyone else, for an anonymous one, or once they left)', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        to: { description: 'Answered: whom the answer is for (an anonymous question''s always givers); else null', anyOf: [{ $ref: '#/components/schemas/AnswerTo' }, { type: 'null' }] }
+        edited: { type: boolean, description: 'The answer was changed after it was given' }
+        mayEdit: { type: boolean, enum: [true], description: 'Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin; absent otherwise' }
 
     QuestionToAnswer:
       type: object
       additionalProperties: false
-      required: [id, text, on, for]
+      required: [id, text, on, for, named, from]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         text: { type: string }
         on: { $ref: '#/components/schemas/Day' }
         for: { $ref: '#/components/schemas/PersonRef', description: 'Whose wishes it is about: the caller, or a kid of theirs' }
+        named: { type: boolean, description: 'Signed by its asker (slice 5.6): the answerer chooses whom the answer is for' }
+        from: { description: 'A named question''s asker (null for an anonymous one, or once they left)', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+
+    AnswerGiven:
+      description: 'A question the caller (or someone who also answers for its person) answered, for the caller to change or delete (slice 5.6)'
+      type: object
+      additionalProperties: false
+      required: [id, text, on, for, named, from, answer, wish, to, edited]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        text: { type: string }
+        on: { $ref: '#/components/schemas/Day', description: 'The day it was answered (household time)' }
+        for: { $ref: '#/components/schemas/PersonRef', description: 'Whose wishes it is about: the caller, or someone whose list they keep' }
+        named: { type: boolean }
+        from: { description: 'A named question''s asker', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+        answer: { type: [string, 'null'] }
+        wish: { anyOf: [{ $ref: '#/components/schemas/WishRef' }, { type: 'null' }] }
+        to: { $ref: '#/components/schemas/AnswerTo' }
+        edited: { type: boolean }
 
     IdeaInput:
       type: object
@@ -4532,13 +4604,14 @@ components:
     Home:
       type: object
       additionalProperties: false
-      required: [next, celebrations, wishes, suggestions, toApprove, suggested, thanks, thanked, gave, questions, together, giving, comingUp]
+      required: [next, celebrations, wishes, suggestions, toApprove, suggested, thanks, thanked, gave, questions, answers, together, giving, comingUp]
       properties:
         giving: { type: array, description: 'What the caller is giving and has not given yet (slice 5.2), soonest first; never a gift for someone whose draw is sealed to the caller. Always empty for kids', items: { $ref: '#/components/schemas/Giving' } }
         comingUp: { type: array, description: 'The next three celebrations of others within 60 days (slice 5.2), soonest first: one whose only birthday, or only person, is the caller''s is not one', maxItems: 3, items: { $ref: '#/components/schemas/ComingUp' } }
         together: { type: array, items: { $ref: '#/components/schemas/SameDay' }, description: 'Someone born on the same day would like one celebration, waiting for the caller''s yes (their own, or their kid''s)' }
         thanked: { type: array, description: 'Thank-yous for gifts the caller gave (always empty for kids)', items: { $ref: '#/components/schemas/ThankedYou' } }
-        questions: { type: array, description: 'Questions for the caller (and, for a kid''s parent, the kid''s) delivered and waiting for an answer; never who asked. Always empty for kids', items: { $ref: '#/components/schemas/QuestionToAnswer' } }
+        questions: { type: array, description: 'Questions for the caller (and, for a kid''s parent, the kid''s) delivered and waiting for an answer; never who asked (a named question''s asker only). Always empty for kids', items: { $ref: '#/components/schemas/QuestionToAnswer' } }
+        answers: { type: array, description: 'Questions answered for the caller and for those whose lists they keep, newest answer first, to change or delete (slice 5.6). Always empty for kids', items: { $ref: '#/components/schemas/AnswerGiven' } }
         next:
           description: The next celebration the caller is part of
           anyOf: [{ $ref: '#/components/schemas/Celebration' }, { type: 'null' }]

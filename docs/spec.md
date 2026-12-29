@@ -46,7 +46,7 @@ admin. Lessons kept in §10.
 | **Off-list gift** | "I'm bringing something else": something a grown-up brings that is not on the person's list, with their own claim on it (since 2026-12-29, ADR 0019). Seen before the day by the grown-ups who may give to the person, so nobody brings the same; never by the person, a kid or a guest. After the day the person has it and thanks for it like any gift. Only its giver changes it |
 | **Group gift** | A wish several people chip into: target, each one's share. Like claims, never shown to the person it is for |
 | **Profile** | Sizes, likes and a "please no" list, kept by the person, dated ("sizes from October") |
-| **Question** | An anonymous question to a person about their wishes: one question, one answer, no chat (ADR 0008) |
+| **Question** | A question to a person about their wishes: one question, one answer, no chat (ADR 0008); anonymous, or with the asker's name, delivered at once to whoever answers, who chooses whether the answer is for the asker alone or everyone giving (since 2026-12-30, ADR 0019). An answer is told at once to everyone who reads it, and whoever answers (or an admin) may change or delete it |
 | **Draw** | Part of a celebration: budget, participants, exclusions (host only, both ways), optionally "not last year's person", *draw together* time, reveal date or never (ADR 0004) |
 | **Assignment** | One giver → one receiver in a draw. Each giver sees only their own receiver until the reveal (ADR 0004) |
 | **Thank-you** | After a celebration, the person thanks the givers who chose to put their name on the gift |

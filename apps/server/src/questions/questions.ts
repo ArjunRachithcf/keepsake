@@ -10,6 +10,13 @@
 // - Who sees it once delivered: the person (to answer), and everyone giving to them (grown-ups, guests with a link to
 //   them), without its asker; its asker sees theirs marked "yours". A declined one only its asker.
 // - Admins remove an abusive one; that says nothing about the asker either (audited as who removed which question).
+// - Named questions (slice 5.6, ADR 0019): a grown-up of the household may sign one. It is delivered at once to whoever
+//   answers for the person, who reads the asker's name (and nobody else does); the answerer chooses whom the answer is
+//   for: only the asker, or everyone giving. Until it is answered for everyone giving, other givers do not see it.
+// - Answers at once (ADR 0019, amending 0008 and 0010): an answer is told at the next tick to everyone who reads it but
+//   those who answer for the person (`toldOfAnswer`), a set that is the same whoever asked. One who answers for the
+//   person, or an admin who reads the answer, may change or delete it (audited); a deleted answer leaves the question
+//   open again with no trace of its words.
 import { BATCH_HOUR } from '@keepsake/contracts';
 import { and, count, eq, inArray, lte } from 'drizzle-orm';
 import { ulid } from 'ulid';
@@ -18,12 +25,17 @@ import * as t from '../db/schema';
 import { randomId } from '../auth/tokens';
 import { addDays, atHour, today } from '../celebrations/dates';
 import { Refused } from '../errors';
-import { getPerson, isKeptOrKid, keepsFor, mustGetPerson, type Person } from '../household/people';
+import { sees } from '../household/circles';
+import { getPerson, household, isKeptOrKid, keepsFor, mustGetPerson, type Person } from '../household/people';
 import { addWish, type WishInput } from '../wishes/wishes';
 
 export type Question = typeof t.question.$inferSelect;
 /** Who asks: someone of the household, or a guest (their link). */
 export type Asker = { personId: string } | { guestId: string };
+export type AnswerTo = t.QuestionAnswerTo;
+export const isNamed = (q: Pick<Question, 'kind'>) => q.kind === 'named';
+/** Whom an answer is for: a named question's as its answerer chose; an anonymous one's always everyone giving. */
+export const answerToOf = (q: Pick<Question, 'kind' | 'answerTo'>): AnswerTo => (isNamed(q) ? q.answerTo ?? 'asker' : 'givers');
 
 /**
  * Open questions one asker may have waiting for one person, and delivered open ones a person may have waiting in all
@@ -57,16 +69,49 @@ export function seesQuestion(db: Db, me: Person, q: Question, now: Date, o: { as
   const p = getPerson(db, q.personId);
   if (!p) return false;
   if (answersFor(db, me, p)) return q.state === 'open' || q.state === 'answered';
+  // A named question reaches the other givers only once answered for everyone giving (slice 5.6).
+  if (isNamed(q)) return q.state === 'answered' && answerToOf(q) === 'givers' && givesTo(me, p.id);
   return q.state === 'answered' || (q.state === 'open' && givesTo(me, p.id));
+}
+
+/** Whether the viewer reads who asked: a named question, to whoever answers for its person (slice 5.6); nobody else. */
+export function readsAsker(db: Db, me: Person, q: Question): boolean {
+  if (!isNamed(q) || !q.askerId || me.role === 'kid') return false;
+  const p = getPerson(db, q.personId);
+  return Boolean(p && answersFor(db, me, p));
+}
+
+/** Who answers a person's questions, among everyone in the household: told of a question when it reaches them. */
+export function answerersOf(db: Db, personId: string): string[] {
+  const p = getPerson(db, personId);
+  return p ? household(db).filter((m) => answersFor(db, m, p)).map((m) => m.id) : [];
+}
+
+/**
+ * Who is told that a question was answered (ADR 0019, at the next tick): everyone in the household who sees its person
+ * and reads the answer as anyone but its asker does, but those who answer for the person (they gave it). For a named
+ * question answered for its asker only, that is its asker alone, whom the answerer read. For any other the set does not
+ * depend on who asked: an anonymous question's asker is told only as one of the givers.
+ */
+export function toldOfAnswer(db: Db, questionId: string, now = new Date()): string[] {
+  const q = get(db, questionId);
+  const p = q && q.state === 'answered' ? getPerson(db, q.personId) : undefined;
+  if (!q || !p) return [];
+  return household(db).filter((m) => !answersFor(db, m, p) && sees(db, m, p)
+    && (seesQuestion(db, m, q, now, { asAsker: false }) || (isNamed(q) && isAsker(q, { personId: m.id })))).map((m) => m.id);
 }
 
 export function questionsFor(db: Db, personIds: string[]): Question[] {
   return personIds.length ? db.select().from(t.question).where(inArray(t.question.personId, personIds)).all() : [];
 }
 
-/** Asks a person a question. Returns its id. */
-export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role'] }, personId: string, text: string, now = new Date()): string {
+/**
+ * Asks a person a question. Returns its id. `named`: the asker signs it (a grown-up of the household only; slice 5.6):
+ * delivered at once, so the moment it arrives tells the answerer nothing the name does not.
+ */
+export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role'] }, personId: string, text: string, now = new Date(), o: { named?: boolean } = {}): string {
   const p = mustGetPerson(db, personId);
+  if (o.named && !('personId' in who)) throw new Refused(403, 'asks_grown_up');
   if ('personId' in who) {
     if (who.role === 'kid') throw new Refused(403, 'asks_grown_up');
     if (who.personId === p.id) throw new Refused(403, 'own_wish_ask');
@@ -83,7 +128,8 @@ export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role
   const id = randomId();
   db.insert(t.question).values({
     id, personId: p.id, askerId: 'personId' in who ? who.personId : null, askerGuestId: 'guestId' in who ? who.guestId : null,
-    text: text.trim(), askedAt: now.toISOString(), deliverAt: deliveryOf(now, timeZone).toISOString(), state: 'open',
+    text: text.trim(), askedAt: now.toISOString(), deliverAt: (o.named ? now : deliveryOf(now, timeZone)).toISOString(), state: 'open',
+    kind: o.named ? 'named' : 'anonymous',
   }).run();
   return id;
 }
@@ -102,8 +148,8 @@ function answerable(db: Db, me: Person, id: string, now: Date): Question {
 
 /**
  * That a question was answered (or declined), ADR 0010: handed to the push queue the same way for every answer, guest
- * asker or not (PR #12 review, L6); the queue finds its asker at the tick (`askersOf`). The id goes to the asker's own
- * notice and nowhere else: no answer carries it.
+ * asker or not (PR #12 review, L6); the queue finds who is told at the tick (`askersOf` for a decline, `toldOfAnswer`
+ * for an answer, slice 5.6). The id goes to their own notices and nowhere else: no answer carries it.
  */
 export type TellAsker = () => void;
 const tellAsker = (_q: Question, tellIt?: TellAsker) => { tellIt?.(); };
@@ -114,9 +160,19 @@ export function askersOf(db: Db, questionId: string): string[] {
   return q?.askerId ? [q.askerId] : [];
 }
 
-export function answerQuestion(db: Db, me: Person, id: string, text: string, now = new Date(), tellIt?: TellAsker): string {
+/** Whom a new answer is for: chosen on a named question (only its asker unless said); none on an anonymous one. */
+function answerToFor(q: Question, to: AnswerTo | undefined): AnswerTo | null {
+  if (!isNamed(q)) {
+    if (to === 'asker') throw new Refused(400, 'answer_to_named');
+    return null;
+  }
+  return to ?? 'asker';
+}
+
+export function answerQuestion(db: Db, me: Person, id: string, text: string, now = new Date(), tellIt?: TellAsker, to?: AnswerTo): string {
   const q = answerable(db, me, id, now);
-  db.update(t.question).set({ state: 'answered', answer: text.trim(), answeredAt: now.toISOString() }).where(eq(t.question.id, q.id)).run();
+  const answerTo = answerToFor(q, to);
+  db.update(t.question).set({ state: 'answered', answer: text.trim(), answeredAt: now.toISOString(), answerTo }).where(eq(t.question.id, q.id)).run();
   tellAsker(q, tellIt);
   return q.personId;
 }
@@ -134,7 +190,7 @@ export function answerWithWish(db: Db, me: Person, id: string, i: WishInput, now
   const wishId = db.transaction((tx0) => {
     const tx = asDb(tx0);
     const w = addWish(tx, me, q.personId, i);
-    tx.update(t.question).set({ state: 'answered', answerWishId: w.id, answeredAt: now.toISOString() }).where(eq(t.question.id, q.id)).run();
+    tx.update(t.question).set({ state: 'answered', answerWishId: w.id, answeredAt: now.toISOString(), answerTo: answerToFor(q, undefined) }).where(eq(t.question.id, q.id)).run();
     return w.id;
   });
   tellAsker(q, tellIt);
@@ -160,5 +216,49 @@ export function removeQuestion(db: Db, me: Person, id: string, now = new Date())
   });
 }
 
+/**
+ * An answer one may change or delete (slice 5.6): one the caller reads, given, and they answer for its person or are an
+ * admin. One they cannot read is a 404, as for none; one they read but may not change a 403.
+ */
+function editable(db: Db, me: Person, id: string, now: Date): Question {
+  const q = get(db, id);
+  if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no_such_question');
+  if (q.state !== 'answered') throw new Refused(409, 'no_answer_yet');
+  if (me.role !== 'admin' && !answersFor(db, me, mustGetPerson(db, q.personId))) throw new Refused(403, 'answer_theirs');
+  return q;
+}
+export const mayEditAnswer = (db: Db, me: Person, q: Question): boolean =>
+  q.state === 'answered' && me.role !== 'kid' && (me.role === 'admin' || answersFor(db, me, mustGetPerson(db, q.personId)));
+
+/**
+ * Changes an answer's words, or whom a named question's answer is for. Audited. Returns whether more people read it
+ * now (a named answer opened to everyone giving), for whom the change is news, told as an answer is.
+ */
+export function editAnswer(db: Db, me: Person, id: string, patch: { text?: string; to?: AnswerTo }, now = new Date()): { personId: string; widened: boolean } {
+  const q = editable(db, me, id, now);
+  if (patch.text !== undefined && q.answer === null) throw new Refused(409, 'answer_is_wish');
+  if (patch.to !== undefined && !isNamed(q)) throw new Refused(400, 'answer_to_named');
+  const widened = patch.to === 'givers' && answerToOf(q) === 'asker';
+  db.transaction((tx) => {
+    tx.update(t.question).set({ ...(patch.text !== undefined ? { answer: patch.text.trim() } : {}), ...(patch.to ? { answerTo: patch.to } : {}), answerEditedAt: now.toISOString() })
+      .where(eq(t.question.id, q.id)).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId: me.id, action: 'answer_edited', subjectId: q.id }).run();
+  });
+  return { personId: q.personId, widened };
+}
+
+/**
+ * Deletes an answer: the question is open again, its words (or the wish it pointed at; the wish stays on the list) gone
+ * from every answer. Audited, never with what it said.
+ */
+export function removeAnswer(db: Db, me: Person, id: string, now = new Date()): string {
+  const q = editable(db, me, id, now);
+  db.transaction((tx) => {
+    tx.update(t.question).set({ state: 'open', answer: null, answerWishId: null, answeredAt: null, answerTo: null, answerEditedAt: null })
+      .where(eq(t.question.id, q.id)).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId: me.id, action: 'answer_removed', subjectId: q.id }).run();
+  });
+  return q.personId;
+}
 
 export const getQuestion = (db: Db, id: string): Question | undefined => get(db, id);

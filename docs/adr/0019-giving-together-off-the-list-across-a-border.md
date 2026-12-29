@@ -415,6 +415,47 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   off the list is one giver's claim; a celebration's page lists off-list gifts in its answer but the web shows them on
   the person's page only.
 
+## As built in 5.6
+
+- **Migration `answers` (0033)** adds to `question`: `answer_to` (`asker` or `givers`; null on an anonymous question,
+  whose answer is always for everyone giving, and on one not answered; checked in TypeScript, as columns added by ALTER
+  TABLE are) and `answer_edited_at`. `question.kind` (`anonymous`, `named`) has been there since `enum_rebuild`; every
+  question before this release stays anonymous.
+- **Who asks with their name**: a grown-up of the household, by `named: true` on `POST /people/{id}/questions`, under
+  the rules an anonymous question has (not the person, not their keeper, at most 3 open per asker and person). A guest
+  cannot (the guest route takes `text` only): a guest has no name the answerer could trust and no inbox for the
+  answer. The web offers it on a person's page and never in a draw, whose point is that the receiver does not know
+  who gives.
+- **Delivered at once**: `deliver_at` is `asked_at`, and `question` is told at the next tick to those who answer for
+  the person (the morning batch leaves named questions alone). The moment says nothing the name does not; so its
+  asker cannot take it back (409 `question_reached`, as for a delivered one).
+- **Who reads what.** Those who answer for the person read the asker's name (`AskedQuestion.from`,
+  `QuestionToAnswer.from`), by the name they see them by, and nobody else does: the name comes from the viewer's
+  people, so one they do not see reads as nobody. Until it is answered for everyone giving, a named question is in no
+  other giver's or guest's answer; answered for its asker only, it is in its asker's and its answerers' answers alone.
+  The answerer chooses with `to` on the answer (`asker` unless said; `to: asker` on an anonymous one is 400
+  `answer_to_named`); a named question answered with a wish is for its asker.
+- **Answers at once** (`answer_posted`, at the next tick, not a batch kind): told to everyone in the household who sees
+  the person and reads the answer as anyone but its asker reads it (`toldOfAnswer`: `seesQuestion` with `asAsker:
+  false`), but those who answer for the person; for a named question answered for its asker alone, its asker. So for an
+  anonymous question the set is the same whoever asked, a guest included, and its asker is told only as one of the
+  givers (`test/named-questions.test.ts` compares twins; `test/gate-surprise.test.ts` P2 now counts the same phones
+  lighting up whoever asked). `answered` stays for a "rather not", read by its asker alone and still a batch kind.
+- **Changing and deleting an answer** (`PATCH`, `DELETE /questions/{id}/answer`): those who answer for the person, and
+  admins who read the answer (403 for anyone else who reads it, 404 for anyone who does not, as `editable` decides; the
+  same 404 while a draw seals the person from the caller). The words of a text answer (an answer that is a wish is 409
+  `answer_is_wish`: delete it to answer in words), and a named answer's `to`. Audited `answer_edited` and
+  `answer_removed`, subject the question, never what it said or who asked. Opening a named answer to everyone giving
+  tells them as a new answer does; an edit otherwise tells nobody. A deleted answer leaves the question open again with
+  no trace of its words or of the wish it pointed at (the wish stays on the list), so it is in no answer afterwards and
+  its `answer_posted` notices drop. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
+  those whose lists they keep, newest first) carry it to the screens.
+- **The address hint** is the web's: after an answer whose words look like an address (`looksLikeAddress`: a street
+  word beside a number, a postcode before a place's name, a British postcode, a PO box, an Indian PIN), the sheet asks
+  once "Move this to “Where parcels go”?", says who reads that note, and offers Family settings to an admin (only
+  admins set a home's note) or says an admin sets it. It is one-time in that it follows that answer only; nothing is
+  stored.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in
