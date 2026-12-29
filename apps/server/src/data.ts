@@ -29,7 +29,7 @@ import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, 
 import { seesCelebration } from './celebrations/seen';
 import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
-import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
+import { chipIn, claimWish, editGroup, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import { setSettings, type SettingsPatch } from './household/settings';
 import { callNamesOf, setNickname } from './household/nicknames';
@@ -51,7 +51,7 @@ import {
   LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, sealedMates, unrevealedDraws } from './draws/draws';
-import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
+import { claimFor, revealed, setArrivedFor, setClaimStateFor, setGiveOnFor, setHowFor, unclaimFor } from './gifts/gifts';
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
@@ -114,7 +114,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
    * changing request (gifts/gifts.ts `revealed`): a person's reading requests then do the same work whatever is
    * hidden from them.
    */
-  const changed = <T>(v: T): T => { refreshRevealed(db, day()); return v; };
+  const changed = <T>(v: T): T => { refreshRevealed(db, day(), cfg.timezone); return v; };
   /** After a change to a draw or a link: a guest's claims they can no longer manage go (review M1), then `changed`. */
   const settled = <T>(v: T): T => { settleGuestClaims(db, keyring(cfg), day(), cfg.timezone); return changed(v); };
   const fresh = (r: Req, minutes?: number) => {
@@ -205,7 +205,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (!c || !seesCelebration(db, p, c)) throw new Refused(404, 'no_such_celebration');
     return p;
   };
-  pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on));
+  pusher.resolve('thanked', (id, on) => thankRecipients(db, id, on, cfg.timezone));
   // "The same person?" (slice 4.5): the kept person's keepers and the admins, while the account still waits.
   pusher.resolve('same_person', (id) => samePersonAsked(db, id));
   // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
@@ -259,7 +259,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
      * Before every request: what the day brings (gifts whose chosen day has passed) is settled by whoever comes first,
      * so nobody's answer, and no change, still finds yesterday. Done once a day, whatever is due.
      */
-    newDay: () => { revealed(db, day()); },
+    newDay: () => { revealed(db, day(), cfg.timezone); },
     /** The view layer for the request's person. One-off celebrations whose day has passed let go of their wishes first (ADR 0007). */
     view: (r: Req) => {
       const viewer = me(r);
@@ -596,13 +596,17 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
       claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity, day()).id),
-      /** Bought, given or back, and when it is given: both or neither. */
+      /** Bought, given or back, when it is given, how it goes and whether it arrived: all or none. */
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const by = onWish(r, wishId);
+        if (p.how !== undefined) setHow(db, by, wishId, p.how, day());
         if (p.giveOn !== undefined) setGiveOn(db, by, wishId, p.giveOn, day());
-        if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day());
+        if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day(), cfg.timezone);
+        if (p.arrived !== undefined) setArrived(db, by, wishId, p.arrived, day(), cfg.timezone);
         return wishId;
       })),
+      /** A keeper of the wish's person says what was posted to them arrived (slice 5.3). */
+      arrived: (r: Req, wishId: string) => changed(markArrived(db, onWish(r, wishId), wishId, day(), cfg.timezone).id),
       unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
@@ -754,8 +758,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const g = guestOf(r);
         const w = guestGiving(db, g, keyring(cfg), wishId);
+        if (p.how !== undefined) setHowFor(db, w, { guestId: g.id }, p.how, day());
         if (p.giveOn !== undefined) setGiveOnFor(db, w, { guestId: g.id }, p.giveOn, day());
-        if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day());
+        if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day(), cfg.timezone);
+        if (p.arrived !== undefined) setArrivedFor(db, w, { guestId: g.id }, p.arrived, day(), cfg.timezone);
         return w.id;
       })),
       unclaim: (r: Req, wishId: string) => {
@@ -774,7 +780,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       say: (r: Req, wishId: string, text: string) => {
         const by = me(r);
         atomically(() => {
-          const id = writeThanks(db, by, wishId, text, day());
+          const id = writeThanks(db, by, wishId, text, day(), cfg.timezone);
           tellLater('thanked', id);
           // A kid's own thank-you tells their parents (slice 4.6b), the same whoever gave.
           if (by.role === 'kid') kidDidLater(kidActed(db, by, 'kid_thanked', id));

@@ -25,6 +25,9 @@ export function giftRoutes(api: Router, data: Data) {
 
   api.delete('/wishes/:wishId/claim', (r) => data.gifts.unclaim(r, r.params.wishId));
 
+  // What was posted to someone a grown-up keeps arrived (slice 5.3): their keeper says so.
+  api.put('/wishes/:wishId/arrived', (r) => data.view(r).wish(data.gifts.arrived(r, r.params.wishId)));
+
   api.delete('/wishes/:wishId/imported-claim', (r) => data.gifts.releaseImported(r, r.params.wishId));
 
   api.put('/wishes/:wishId/named', (r) => {

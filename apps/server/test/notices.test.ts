@@ -523,7 +523,7 @@ describe('thank-yous never name a giver to someone who may not know', () => {
   function given(h: Home, person: string, givers: string[], quantity = givers.length) {
     h.db.insert(t.wish).values({ id: 'w_gift', personId: person, name: 'A blue mug', state: 'listed', quantity, position: 9, addedBy: person, createdAt: T0.toISOString(), updatedAt: T0.toISOString() }).run();
     givers.forEach((g, i) => h.db.insert(t.claim).values({ id: `cl_${i}`, wishId: 'w_gift', giverId: g, quantity: quantity / givers.length, state: 'given', givenOn: '2025-12-24', createdAt: T0.toISOString(), updatedAt: T0.toISOString() }).run());
-    refreshRevealed(h.db, '2026-12-01');
+    refreshRevealed(h.db, '2026-12-01', 'UTC');
   }
   const THANKS = { text: 'Thank you, I use it every morning' };
 
@@ -555,7 +555,7 @@ describe('thank-yous never name a giver to someone who may not know', () => {
   it('only for a gift its person has: before, the same 404 as for a wish with no gift; once only', async () => {
     const [a, none] = [await home(), await home()];
     a.db.insert(t.claim).values({ id: 'cl_t', wishId: 'w_sam_book', giverId: 'p_quinn', quantity: 1, state: 'given', givenOn: '2026-12-01', createdAt: T0.toISOString(), updatedAt: T0.toISOString() }).run();
-    refreshRevealed(a.db, '2026-12-01');
+    refreshRevealed(a.db, '2026-12-01', 'UTC');
     const [x, y] = [await as(a, 'sam').send('PUT', '/api/wishes/w_sam_book/thanks', THANKS), await as(none, 'sam').send('PUT', '/api/wishes/w_sam_book/thanks', THANKS)];
     expect([x.statusCode, x.body]).toEqual([404, y.body]);
     expect(await kinds(a, 'quinn')).toEqual([]);
@@ -583,7 +583,7 @@ describe('thank-yous never name a giver to someone who may not know', () => {
   it('the morning after: its person (a kid\'s parents too) is asked to say thank you; before, nobody', async () => {
     const h = await home();
     h.db.insert(t.claim).values({ id: 'cl_k', wishId: 'w_mia_bike', giverId: 'p_quinn', quantity: 1, state: 'given', givenOn: '2026-12-01', createdAt: T0.toISOString(), updatedAt: T0.toISOString() }).run();
-    refreshRevealed(h.db, '2026-12-01');
+    refreshRevealed(h.db, '2026-12-01', 'UTC');
     await morning(h, BATCH);
     for (const who of PEOPLE) expect((await kinds(h, who)).includes('say_thanks'), who).toBe(false);
     // Mia's birthday (14 March), the day after it: she has her bike.

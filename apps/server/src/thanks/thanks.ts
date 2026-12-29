@@ -15,8 +15,8 @@ export type ThankYou = typeof t.thankYou.$inferSelect;
 export const MAX_TEXT = 500;
 
 /** The household givers of a received gift (never the writer, nor whoever left: their gifts stay unnamed). */
-function giversOf(db: Db, wishId: string, today: string): string[] {
-  const o = revealed(db, today).over.find((x) => x.wishId === wishId);
+function giversOf(db: Db, wishId: string, today: string, zone: string): string[] {
+  const o = revealed(db, today, zone).over.find((x) => x.wishId === wishId);
   return o ? [...new Set(o.givers.map((g) => g.giverId).filter((g): g is string => g !== null))] : [];
 }
 
@@ -24,17 +24,17 @@ function giversOf(db: Db, wishId: string, today: string): string[] {
  * Who a thank-you goes to: the household givers of its gift but its writer. Worked out in the push queue (ADR 0010,
  * PR #12 review L6), never in the writer's request: the request does the same work whoever gave.
  */
-export function thankRecipients(db: Db, thankYouId: string, today: string): string[] {
+export function thankRecipients(db: Db, thankYouId: string, today: string, zone: string): string[] {
   const x = getThankYou(db, thankYouId);
-  return x ? giversOf(db, x.wishId, today).filter((g) => g !== x.writtenBy) : [];
+  return x ? giversOf(db, x.wishId, today, zone).filter((g) => g !== x.writtenBy) : [];
 }
 
 /**
  * Writes the thank-you for one of the caller's received gifts (a kid's parent: for the kid's). Returns its id. A gift
  * that is not in the caller's thank-yous is a 404, as for none.
  */
-export function writeThanks(db: Db, me: Person, wishId: string, text: string, today: string): string {
-  if (!thanksFor(db, me, today).some((x) => x.wishId === wishId)) throw new Refused(404, 'no_such_wish');
+export function writeThanks(db: Db, me: Person, wishId: string, text: string, today: string, zone: string): string {
+  if (!thanksFor(db, me, today, zone).some((x) => x.wishId === wishId)) throw new Refused(404, 'no_such_wish');
   if (db.select().from(t.thankYou).where(eq(t.thankYou.wishId, wishId)).get()) throw new Refused(409, 'thanked_already');
   const id = randomId();
   db.insert(t.thankYou).values({ id, wishId, writtenBy: me.id, text: text.trim(), day: today }).run();
@@ -47,8 +47,8 @@ export function thankYouFor(db: Db, wishIds: string[]): Map<string, ThankYou> {
 }
 
 /** The thank-yous for gifts the viewer gave (not ones they wrote themselves), newest first. */
-export function thankedBy(db: Db, viewerId: string, today: string): (ThankYou & { personId: string })[] {
-  const mine = revealed(db, today).over.filter((o) => o.givers.some((g) => g.giverId === viewerId));
+export function thankedBy(db: Db, viewerId: string, today: string, zone: string): (ThankYou & { personId: string })[] {
+  const mine = revealed(db, today, zone).over.filter((o) => o.givers.some((g) => g.giverId === viewerId));
   const byWish = thankYouFor(db, mine.map((o) => o.wishId));
   return mine.flatMap((o) => {
     const x = byWish.get(o.wishId);

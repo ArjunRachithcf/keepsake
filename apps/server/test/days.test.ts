@@ -161,7 +161,7 @@ describe('what follows the day', () => {
     await pick('alex', { hidden: true });
     db.insert(t.wish).values({ id: 'w_lamp', personId: 'p_robin', name: 'A lamp', state: 'listed', position: 9, celebrationId: 'c_robin', addedBy: 'p_robin', createdAt: NOW, updatedAt: NOW }).run();
     db.insert(t.claim).values({ id: 'cl_lamp', wishId: 'w_lamp', giverId: 'p_sam', quantity: 1, state: 'given', givenOn: '2026-12-10', occasionOn: '2026-12-12', createdAt: NOW, updatedAt: NOW }).run();
-    const has = (day: string) => JSON.stringify([...revealed(db, day).received]).includes('w_lamp');
+    const has = (day: string) => JSON.stringify([...revealed(db, day, 'UTC').received]).includes('w_lamp');
     expect([has('2026-12-13'), has('2026-12-19'), has('2026-12-20')]).toEqual([false, false, true]);
   });
 

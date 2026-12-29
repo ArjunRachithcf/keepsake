@@ -1,6 +1,6 @@
 // Request bodies checked against what contracts/openapi.yaml declares (the contract tests send the spec's samples).
 // Each reader returns the value or throws Refused(400) with a message naming the field.
-import { CLAIM_STATES, DAY_ANSWERS, LANGUAGES, MAX_DAYS, type Language } from '@keepsake/contracts';
+import { CLAIM_HOWS, CLAIM_STATES, DAY_ANSWERS, LANGUAGES, MAX_DAYS, type Language } from '@keepsake/contracts';
 import { LASTS, OPENS, USUAL, type Limits } from './guests/guests';
 import { Refused, type Field, type Problem } from './errors';
 import { ianaZone } from './celebrations/dates';
@@ -157,14 +157,17 @@ export function nullableDay(b: Body, field: Field): string | null | undefined {
   return isDay(v) ? v : bad(field, 'day_or_null');
 }
 
-/** A change to a claim: bought, given or back; the day it is given (null: not said); one of them at least. */
+/**
+ * A change to a claim: bought, given or back; the day it is given (null: not said); how it reaches its person (null: not
+ * said); whether it arrived (posted ones: "It arrived", "Not yet"); one of them at least.
+ */
 export function claimPatch(body: unknown): ClaimPatch {
-  const b = object(body, ['state', 'giveOn']);
-  const p = { state: oneOf(b, 'state', CLAIM_STATES), giveOn: nullableDay(b, 'giveOn') };
-  if (p.state === undefined && p.giveOn === undefined) throw new Refused(400, 'state_or_give_on');
+  const b = object(body, ['state', 'giveOn', 'how', 'arrived']);
+  const p = { state: oneOf(b, 'state', CLAIM_STATES), giveOn: nullableDay(b, 'giveOn'), how: b.how === null ? null : oneOf(b, 'how', CLAIM_HOWS), arrived: bool(b, 'arrived') };
+  if (p.state === undefined && p.giveOn === undefined && p.how === undefined && p.arrived === undefined) throw new Refused(400, 'state_or_give_on');
   return p;
 }
-export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: string | null }
+export interface ClaimPatch { state?: (typeof CLAIM_STATES)[number]; giveOn?: string | null; how?: (typeof CLAIM_HOWS)[number] | null; arrived?: boolean }
 
 /** Pairs of two ids ([[a, b], …]). */
 export function idPairs(b: Body, field: Field, max: number): [string, string][] | undefined {

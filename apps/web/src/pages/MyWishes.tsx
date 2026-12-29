@@ -295,7 +295,10 @@ function Peek({ wish }: { wish: Wish }) {
   return <span><span>{wish.name}</span>{wish.priceMinor !== null && (wish.priceCurrency ?? household.currency) && <span>{shortMoney(wish.priceMinor, (wish.priceCurrency ?? household.currency)!)}</span>}</span>;
 }
 
-/** "You're giving" (slice 5.2): what the reader said they would get and has not given yet; each opens its person's page. */
+/**
+ * "You're giving" (slice 5.2): what the reader said they would get and has not given yet (a posted one until it arrives,
+ * slice 5.3, with what they are asked after its day); each opens its person's page, where they answer.
+ */
 function GivingGroup({ giving }: { giving: Home['giving'] }) {
   const shown = giving.filter((g) => knownWishes([g.wish]).length > 0);
   if (!shown.length) return null;
@@ -308,7 +311,11 @@ function GivingGroup({ giving }: { giving: Home['giving'] }) {
           <li key={wish.id}><Link to={`/family/${person.id}`} className="row row-link">
             <span className="row-main">
               <span className="row-title wrap">{wish.name}</span>
-              <span className="row-sub wrap">{[t('giving.for', { name: person.name }), on ? day(on) : null, mine?.state === 'bought' ? t('gift.bought') : null].filter(Boolean).join(' · ')}</span>
+              <span className="row-sub wrap">{[t('giving.for', { name: person.name }), on ? day(on) : null, mine?.state === 'bought' ? t('gift.bought') : null,
+                // slice 5.3: a posted one stays here until it arrives
+                mine?.state === 'given' && mine.how === 'post' && !mine.ask ? t('giving.onItsWay') : null].filter(Boolean).join(' · ')}</span>
+              {/* asked after its day (slice 5.3): the answer is on its person's page */}
+              {mine?.ask && <span className="ks-taken">{t('giving.ask', { kind: mine.ask.kind })}</span>}
             </span>
             <Icon name="chevronRight" className="icon row-chev" />
           </Link></li>

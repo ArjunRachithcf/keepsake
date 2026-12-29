@@ -113,6 +113,9 @@ export const SINCE_0017: Record<string, string[]> = {
   circle: ['*'], circle_member: ['*'],
   // celebration_zone (0023): each celebration's own zone, null (the household's) for every one made before it
   celebration: ['time_zone'],
+  // claims_more (0031): how a claim goes, when it was bought, arrived and asked about, empty on every row it finds
+  // but a bought claim's `bought_on` (its own test in migrations.contract.test.ts)
+  claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
 };
 
 /** Every answer a GET gives each seeded person and Sam's guest (pictures left out: they hold no amount or state). */
@@ -301,6 +304,19 @@ export function sinceSnapshot(snapshot: string): string {
     Object.values(o).forEach((x) => bare(x, kid));
   };
   for (const kid of ['p_mia', 'p_leo']) for (const [k, v] of Object.entries(all)) if (k.startsWith(`${kid} `)) bare(v, kid);
+  // Slice 5.3: a claim says how it goes and whether it arrived (after `mine`), the caller's own claim how, when it
+  // arrived and what they are asked (after `giveOn`), and a gift whether its reader may say a parcel arrived (last). No
+  // claim in `seeded` says how, none is past its day, and nothing was posted.
+  const howWent = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(howWent);
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if ('imported' in o && 'quantity' in o && 'mine' in o && !('how' in o)) Object.assign(o, { how: null, arrived: false });
+    if ('forDate' in o && 'giveOn' in o && !('how' in o)) Object.assign(o, { how: null, arrivedAt: null, ask: null });
+    if ('shareOffered' in o && 'claims' in o && !('canSayArrived' in o)) o.canSayArrived = false;
+    Object.values(o).forEach(howWent);
+  };
+  howWent(all);
   forGivers(all);
   kidsCall(all);
   return JSON.stringify(all, null, 1);

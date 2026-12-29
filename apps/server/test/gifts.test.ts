@@ -48,7 +48,7 @@ async function fresh() {
 }
 afterAll(() => built?.app.close());
 /** A change made straight in the database (a test's time travel): what is received is rebuilt as after any change. */
-const direct = (f: () => void) => { f(); refreshRevealed(db, TODAY()); };
+const direct = (f: () => void) => { f(); refreshRevealed(db, TODAY(), standalone().timezone); };
 
 const as = (who: Who) => ({
   get: (url: string) => built!.app.inject({ url, headers: { cookie: cookies[who]! } }),
@@ -108,6 +108,7 @@ const claim = async (w: string, state?: 'bought' | 'given', who: Who = 'quinn') 
 /** Quinn says when they give it; then, `n` days on, whoever looks next (the database's give_on: time travel). */
 const giveOn = (w: string, day: string | null, who: Who = 'quinn') => as(who).send('PATCH', `/api/wishes/${w}/claim`, { giveOn: day });
 const dayPassed = (w: string, n = 1) => direct(() => { db.update(t.claim).set({ giveOn: D(-n) }).where(eq(t.claim.wishId, w)).run(); });
+const claim2given = (w: string) => ok(as('quinn').send('PATCH', `/api/wishes/${w}/claim`, { state: 'given' }));
 const groupGiven = async (w: string) => { await group(w); await ok(as('quinn').send('PATCH', `/api/wishes/${w}/group`, { state: 'given' })); };
 /**
  * Given `n` days ago (the database's given_on: time travel). `look`: whoever looks next sees today's state (a rebuild,
@@ -120,6 +121,12 @@ const givenAgo = (w: string, n: number, look = true) => {
   };
   if (look) direct(f); else f();
 };
+/** How Quinn's claim goes (slice 5.3): bring, post, someone. */
+const how = (w: string, h: 'bring' | 'post' | 'someone') => ok(as('quinn').send('PATCH', `/api/wishes/${w}/claim`, { how: h }));
+/** Claimed `claimed` days ago and bought `bought` days ago (the database's created_at and bought_on: time travel). */
+const boughtAgo = (w: string, claimed: number, bought: number) => direct(() => {
+  db.update(t.claim).set({ createdAt: `${D(-claimed)}T10:00:00.000Z`, boughtOn: D(-bought) }).where(eq(t.claim.wishId, w)).run();
+});
 const dateOf = (cel: string, day: string) => ok(as('alex').send('PATCH', `/api/celebrations/${cel}`, { date: day }));
 const moveTo = (w: string, cel: string | null) => ok(as('sam').send('PATCH', `/api/wishes/${w}`, { celebrationId: cel }));
 const named = (w: string) => ok(as('quinn').send('PUT', `/api/wishes/${w}/named`, { named: true }));
@@ -197,6 +204,26 @@ const STATES: Record<string, State> = {
   'revealed, then the date corrected later (it stays revealed)': {
     pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w, 'given'); givenAgo(w, 10); },
     post: (w) => dateOf(TARGETS[w].cel, D(5)).then(), over: yes, given: true,
+  },
+  // Bring or post (slice 5.3, ADR 0019).
+  'bought by the day and brought, the day passed (given by itself)': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w, 'bought'); await how(w, 'bring'); boughtAgo(w, 10, 9); }, over: yes, given: true,
+  },
+  'someone brings it, bought by the day, the day passed (given by itself)': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w, 'bought'); await how(w, 'someone'); boughtAgo(w, 10, 8); }, over: yes, given: true,
+  },
+  'bought after the day and brought (asked, never given by itself)': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w, 'bought'); await how(w, 'bring'); boughtAgo(w, 10, 5); }, over: no,
+  },
+  'bought by the day, not said how, the day passed (asked, never given by itself)': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w, 'bought'); boughtAgo(w, 10, 9); }, over: no,
+  },
+  'posted and given, the day passed, not arrived': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(), gifts: async (w) => { await claim(w); await how(w, 'post'); await claim2given(w); givenAgo(w, 10); }, over: no,
+  },
+  'posted and given, the day passed, then arrived': {
+    pre: (w) => dateOf(TARGETS[w].cel, D(-8)).then(),
+    gifts: async (w) => { await claim(w); await how(w, 'post'); await claim2given(w); givenAgo(w, 10); await ok(as('quinn').send('PATCH', `/api/wishes/${w}/claim`, { arrived: true })); }, over: yes, given: true,
   },
   'the giver removed (bought)': {
     gifts: (w) => claim(w, 'bought'), post: () => ok(as('alex').send('DELETE', '/api/people/p_quinn')).then(), over: no, quinnGone: true,

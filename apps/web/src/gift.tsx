@@ -2,6 +2,10 @@
 // "Mark bought", "Anna is getting this", bought struck through, a group gift with "Chip in". Only a wish that comes
 // with `gift` shows any of it, and the server sends `gift` to givers only, never to the wish's person or a kid.
 //
+// Bring or post (slice 5.3, ADR 0019): "Bought ✓" with Undo; how it gets there ("You'll post it"); after its day the
+// giver is asked "Still giving it?" (Yes, given · It's late: move the day · Not me after all), and of a posted gift "Did
+// it reach {name}?" (It arrived · Not yet); a kid's parent says a parcel for the kid arrived.
+//
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -65,9 +69,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const [filling, setFilling] = useState(false);
   const fill = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => fill.current.forEach(clearTimeout), []);
-  const call = async (path: string, method: string, body?: unknown) => {
-    if (!guard.start()) return; setError(null);
-    try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  /** True once the server took it; false when it was refused, failed or another action was still running. */
+  const call = async (path: string, method: string, body?: unknown): Promise<boolean> => {
+    if (!guard.start()) return false; setError(null);
+    try { await api(`${guest ? '/guest' : ''}/wishes/${wish.id}${path}`, { method, body }); onChanged(); return true; } catch (e) { setError(message(e)); return false; } finally { guard.end(); }
   };
   const mine = g.claims.find((c) => c.mine);
   const others = g.claims.filter((c) => !c.mine);
@@ -78,11 +83,24 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const admin = ctx?.household.me.role === 'admin';
   const lines: { text: string; mine: boolean }[] = [];
   const giveOn = mine && mine.state !== 'given' ? g.mine?.giveOn ?? null : null;
-  if (mine) lines.push({ text: giveOn ? t('gift.mineOn', { state: mine.state, date: longDay(giveOn) }) : t('gift.mine', { state: mine.state }), mine: true });
+  const my = g.group ? null : g.mine;
+  /** Posted and given, not arrived yet: on its way (slice 5.3). */
+  const onItsWay = (c: { state: string; how?: string | null; arrived?: boolean }) => c.state === 'given' && c.how === 'post' && !c.arrived;
+  const check = my?.ask ?? null;
+  /** The viewer's own claim already offers "It arrived" (asked, or on its way): a keeper who posted it gets one button. */
+  const ownArrival = Boolean(mine && (check?.kind === 'arrived' || (!check && onItsWay(mine))));
+  if (mine && check) lines.push({ text: check.kind === 'arrived' ? t('check.arrived', { name: to, date: longDay(check.on) }) : t('check.still', { date: longDay(check.on) }), mine: true });
+  else if (mine && onItsWay(mine)) lines.push({ text: t('gift.onItsWay', { name: to }), mine: true });
+  else if (mine) {
+    lines.push({ text: giveOn ? t('gift.mineOn', { state: mine.state, date: longDay(giveOn) }) : t('gift.mine', { state: mine.state }), mine: true });
+    if (my?.how && mine.state !== 'given') lines.push({ text: t('gift.how', { how: my.how }), mine: true });
+  }
   const getting = others.filter((c) => c.state === 'claimed').map(who);
-  const bought = others.filter((c) => c.state !== 'claimed').map(who);
+  const posted = others.filter(onItsWay).map(who);
+  const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).map(who);
   if (getting.length) lines.push({ text: t('gift.getting', { names: listOf(getting), n: getting.length }), mine: false });
   if (bought.length) lines.push({ text: t('gift.boughtBy', { names: listOf(bought), n: bought.length }), mine: false });
+  if (posted.length) lines.push({ text: t('gift.postedBy', { names: listOf(posted), n: posted.length }), mine: false });
   if (wish.quantity > 1 && !g.group && g.claimed > 0) lines.push({ text: t('gift.claimedOf', { claimed: g.claimed, quantity: wish.quantity }), mine: false });
 
   const grp = g.group;
@@ -109,6 +127,23 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     if (!free || still()) { onChanged(); return; }
     fill.current = [setTimeout(() => setFilling(true), 180), setTimeout(onChanged, 560), setTimeout(() => setFilling(false), 4000)];
   };
+  /** "Bought ✓", with Undo (slice 5.3). */
+  const markBought = async () => {
+    if (!guard.start()) return; setError(null);
+    const url = `${guest ? '/guest' : ''}/wishes/${wish.id}/claim`;
+    try {
+      await api(url, { method: 'PATCH', body: { state: 'bought' } });
+      onChanged();
+      toast({ text: t('toast.bought'), undo: () => void api(url, { method: 'PATCH', body: { state: 'claimed' } }).then(onChanged, (e) => toast({ text: message(e) })) });
+    } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
+  // the toast only once the server took it: a refusal shows its error alone
+  const arrived = async (path: string, method: string, body?: unknown) => {
+    if (await call(path, method, body)) toast({ text: t('toast.arrived', { name: to }) });
+  };
+  const notYet = async () => {
+    if (await call('/claim', 'PATCH', { arrived: false })) toast({ text: t('check.notYetToast') });
+  };
   const release = async () => {
     if (await ask({ title: t('gift.releaseTitle'), body: t('gift.releaseBody'), confirm: t('gift.releaseYes'), dismiss: t('gift.releaseNo') })) void call('/imported-claim', 'DELETE');
   };
@@ -126,18 +161,31 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
       {free && filling && <span className="ks-fill" aria-hidden="true" />}
       {open && <span className="ks-wish-do" ref={act}>
         {free && <Act primary disabled={busy} onClick={() => void take()} label={wish.name}>{t('gift.get')}</Act>}
-        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? t('gift.changeDay') : t('gift.sayDay')}</Act>}
+        {/* asked after its day (slice 5.3): its yes is the row's main action */}
+        {mine && check?.kind === 'still_giving' && <Act primary disabled={busy} label={wish.name} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('check.yesGiven')}</Act>}
+        {mine && check?.kind === 'arrived' && <Act primary disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>}
+        {!grp && mine && mine.state !== 'given' && !check && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? t('gift.changeDay') : t('gift.sayDay')}</Act>}
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
         {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
-        {mine && mine.state !== 'given' && (
+        {/* After its day (slice 5.3): the rest of "Still giving it?" or "Did it arrive?", in place of the usual actions */}
+        {mine && check?.kind === 'still_giving' && <>
+          <Act disabled={busy} label={wish.name} onClick={sayDay}>{t('check.late')}</Act>
+          <Act plain disabled={busy} label={wish.name} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>
+        </>}
+        {mine && check?.kind === 'arrived' && <>
+          <Act disabled={busy} label={wish.name} onClick={() => void notYet()}>{t('check.notYet')}</Act>
+        </>}
+        {mine && !check && mine.state !== 'given' && (
           <Act pressed={mine.state === 'bought'} disabled={busy} label={wish.name}
-            onClick={() => void call('/claim', 'PATCH', { state: mine.state === 'bought' ? 'claimed' : 'bought' })}>{mine.state === 'bought' ? t('gift.bought') : t('gift.markBought')}</Act>
+            onClick={() => void (mine.state === 'bought' ? call('/claim', 'PATCH', { state: 'claimed' }) : markBought())}>{mine.state === 'bought' ? t('gift.bought') : t('gift.markBought')}</Act>
         )}
-        {mine?.state === 'bought' && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
-        {mine?.state === 'given' && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
-        {mine?.state === 'claimed' && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {mine?.state === 'bought' && !check && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('gift.given')}</Act>}
+        {mine && !check && onItsWay(mine) && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>}
+        {mine?.state === 'given' && !check && !g.mine?.over && <Act disabled={busy} onClick={() => void call('/claim', 'PATCH', { state: 'bought' })}>{t('gift.notGiven')}</Act>}
+        {mine?.state === 'claimed' && !check && <Act plain disabled={busy} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>}
+        {!guest && g.canSayArrived && !ownArrival && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/arrived', 'PUT')}>{t('check.arrivedYes')}</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
         {shareable && g.shareOffered && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
         {grp?.state === 'open' && grp.myShareMinor !== null && <Act plain disabled={busy} onClick={() => void call('/group/share', 'DELETE')}>{t('gift.shareBack')}</Act>}

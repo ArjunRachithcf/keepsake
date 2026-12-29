@@ -9,26 +9,28 @@
 //   and their "Remind me"s about its people are told once, by the longest lead;
 // - a draw whose reveal date has come, to its people and its host;
 // - gifts that reached their person (the day after the celebration, as their thank-yous show them), to that person
-//   and, for a kid, the kid's parents.
+//   and, for a kid, the kid's parents; a posted one on the day it is marked arrived, when that is later (slice 5.3);
+// - "Still giving it?" after a claim's day, and "Did it arrive?" for a posted gift, to its giver (`give_check`, slice
+//   5.3): once each time it is asked.
 // It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018).
 // Each notice is made once (notices/notices.ts noticeId), so running it again, or after a restart, adds nothing. A
 // batch missed (the server was off at 08:00) runs at the next start the same day; the questions and thank-yous of the
 // last week are caught up too, and a reminder whose celebration has not come yet.
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { addDays, atHour, daysBetween, nextDay, today } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
-import { revealed } from '../gifts/gifts';
+import { askOf, calendarOf, revealed } from '../gifts/gifts';
 import { getPerson, household, isKeptOrKid, keepsFor, type Person } from '../household/people';
 import { seenBy } from '../household/circles';
 import { seesCelebration } from '../celebrations/seen';
 import { answersFor, BATCH_HOUR } from '../questions/questions';
 import { latestDraws, isRevealed, participantsOf, sealedMates } from '../draws/draws';
 import { KEEP_DAYS, noticeId, pruneNotices, tell } from '../notices/notices';
-import { purgeDeclined, purgeRemoved } from '../wishes/wishes';
+import { canSee, purgeDeclined, purgeRemoved } from '../wishes/wishes';
 
 /** A celebration's own people are reminded this many days before it. */
 export const REMIND_DAYS = 7;
@@ -128,12 +130,31 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
 
     // Gifts that reached their person: the person (and a kid's parents, a kept person's keepers) can say thank you. One
     // notice a celebration; someone kept is told nothing (notices.ts `tell`).
-    for (const o of revealed(db, day).over) {
-      if (o.on > day || o.on < since) continue;
+    // A posted gift marked arrived after its day is news on the day it arrived (slice 5.3), told as that day's.
+    for (const o of revealed(db, day, cfg.timezone).over) {
+      const came = o.arrivedAt ? today(cfg.timezone, new Date(o.arrivedAt)) : null;
+      const on = came && came > o.on ? came : o.on;
+      if (on > day || on < since) continue;
       const p = byId.get(o.personId);
       if (!p) continue;
       const to = isKeptOrKid(p) ? [p.id, ...people.filter((m) => keepsFor(db, m, p)).map((m) => m.id)] : [p.id];
-      add(tell(db, to, 'say_thanks', o.celebrationId ?? 'any', o.on));
+      add(tell(db, to, 'say_thanks', o.celebrationId ?? 'any', on));
+    }
+
+    // "Still giving it?" and "Did it arrive?" (slice 5.3, ADR 0019): to a claim's giver, once each time it is asked (the
+    // day the ask came is in the notice's id), while they see its wish and its person; nothing while the draw is sealed
+    // for them. A guest's claim is asked on the guest page only. An ask that came more than KEEP_DAYS ago is not told
+    // (again): its notice is pruned by then, and telling it would bring the same ask back as news (review of 5.3); it
+    // stands on the gift itself (`Gift.mine.ask`).
+    const cal = calendarOf(db);
+    const open = db.select().from(t.claim).where(and(isNotNull(t.claim.giverId), or(ne(t.claim.state, 'given'),
+      and(eq(t.claim.how, 'post'), isNull(t.claim.arrivedAt), isNull(t.claim.revealedOn))))).all();
+    for (const c of open) {
+      const giver = byId.get(c.giverId!);
+      const w = giver ? db.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get() : undefined;
+      const a = w ? askOf(w, c, cal, day, cfg.timezone) : null;
+      if (!giver || !w || !a || a.came < addDays(day, -KEEP_DAYS) || !canSee(db, giver, w) || !seenOf(giver.id).has(w.personId) || sealedOf(giver.id)(w.personId)) continue;
+      add(tell(db, [giver.id], 'give_check', c.id, a.came, { toldOn: day }));
     }
 
     pruneNotices(db, addDays(day, -KEEP_DAYS));
