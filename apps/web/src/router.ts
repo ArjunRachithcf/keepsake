@@ -1,4 +1,4 @@
-// A small router over the History API: /, /wishes/:list, /family, /family/:id, /household, /celebrations, /celebrations/:id, and the
+// A small router over the History API: /, /wishes/:list, /family, /family/:id, /you, /household, /celebrations, /celebrations/:id, and the
 // one-time links /setup and /enrol, the guest page /guest (ADR 0009), and the public welcome /welcome (ADR 0014). The server answers every one of them with
 // the page (apps/server/src/paths.ts). A move pushes deeper (a list to its detail), pops back, or fades between tabs,
 // on motion.js's screen transitions; a person's page unfolds from their block and folds back into it (fold.ts).
@@ -10,6 +10,7 @@ export type Route =
   | { tab: 'wishes'; list?: string }
   | { tab: 'family'; person?: string }
   | { tab: 'household' }
+  | { tab: 'you' }
   | { tab: 'celebrations'; celebration?: string }
   | { tab: 'setup' | 'enrol' | 'guest' | 'welcome' };
 
@@ -21,6 +22,7 @@ export function parse(path: string): Route {
   if (a === 'celebrations') return b && ID.test(b) ? { tab: 'celebrations', celebration: b } : { tab: 'celebrations' };
   if (a === 'wishes') return b && ID.test(b) ? { tab: 'wishes', list: b } : { tab: 'wishes' };
   if (a === 'household') return { tab: 'household' };
+  if (a === 'you') return { tab: 'you' };
   if (a === 'setup' || a === 'enrol' || a === 'guest' || a === 'welcome') return { tab: a };
   return { tab: 'wishes' };
 }
@@ -29,7 +31,8 @@ export function parse(path: string): Route {
 export function place(path: string): { section: string; depth: number } {
   const r = parse(path);
   if (r.tab === 'family') return { section: 'family', depth: r.person ? 1 : 0 };
-  if (r.tab === 'household') return { section: 'family', depth: 1 };
+  // Family settings and "About you" (slice 4.8) are one step into Family
+  if (r.tab === 'household' || r.tab === 'you') return { section: 'family', depth: 1 };
   if (r.tab === 'celebrations') return { section: 'celebrations', depth: r.celebration ? 1 : 0 };
   if (r.tab === 'wishes') return { section: 'wishes', depth: r.list ? 1 : 0 };
   return { section: r.tab, depth: 0 };

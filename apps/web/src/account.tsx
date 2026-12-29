@@ -40,12 +40,11 @@ export function AccountSheet({ open, onClose, onSignOut }: { open: boolean; onCl
 
 /**
  * "About you": where your sizes, likes and birthday are (Family RC3: the birthday has one home, so it is not in this
- * sheet). Your own page on Family until slice 4.8 gives "About you" its own page at /you.
+ * sheet), its own page at /you (slice 4.8).
  */
 export function AboutYou({ onClose }: { onClose: () => void }) {
-  const { me } = useHousehold();
   const go = useGo();
-  const to = `/family/${me.id}`;
+  const to = '/you';
   return (
     <Group>
       <li>

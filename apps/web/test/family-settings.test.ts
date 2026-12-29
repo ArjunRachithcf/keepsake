@@ -124,7 +124,13 @@ describe('a person\'s row', () => {
     expect(document.body.textContent).not.toMatch(/only (she|he|they) can/i);
     // where the reader sets it, the button, and no reason
     expect(buttons('p_ada')).toEqual(['Change birthday (Ada)']);
-    expect(buttons('p_anne')).toEqual(['Change birthday (Anne)']);
+    // your own is changed on "About you" alone (slice 4.8, one home), which your row opens: no button and no reason here
+    expect(tools('p_anne')).toBeNull();
+    expect(row('Anne').lines.filter((l) => /birthday is|sets? (their|your) own/.test(l))).toEqual([]);
+    expect(document.querySelector('.ks-people > li[data-row="p_anne"] a')?.getAttribute('href')).toBe('/family/p_anne');
+    await show(household({ ...anne, birthday: null }, [{ ...anne, birthday: null }, ada]));
+    expect(tools('p_anne')).toBeNull();
+    expect(document.body.textContent).not.toContain('Add your birthday');
     expect(row('Ada').lines.filter((l) => l.includes('birthday on'))).toEqual([]);
     expect(buttons('p_robin')).toEqual([]);
     expect(tools('p_robin')).toBeNull();

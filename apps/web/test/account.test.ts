@@ -111,17 +111,17 @@ describe('the account sheet, regrouped', () => {
     expect(host.querySelector('[aria-label]')).toBeNull();
   });
 
-  it('"About you" goes to your own page (sizes, likes and the birthday) and closes the sheet', async () => {
+  it('"About you" goes to its page at /you (sizes, likes and the birthday, slice 4.8) and closes the sheet', async () => {
     server();
     const went: string[] = [];
     const onClose = vi.fn();
     await render(h(AboutYou, { onClose }), (to) => went.push(to));
     const a = host.querySelector('a')!;
-    expect(a.getAttribute('href')).toBe('/family/p_robin');
+    expect(a.getAttribute('href')).toBe('/you');
     expect(a.textContent).toContain('Sizes, likes and birthday');
     act(() => a.click());
     expect(onClose).toHaveBeenCalled();
-    expect(went).toEqual(['/family/p_robin']);
+    expect(went).toEqual(['/you']);
   });
 });
 

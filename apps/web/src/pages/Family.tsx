@@ -1,23 +1,26 @@
-// Family (spec §4): a block per person, whoever celebrates next first and largest, with what a giver can do (slice 5.2,
-// `GET /family`): how many of their wishes are free for their next day, how many you are getting, how many wait for
-// your yes, an ask to celebrate together. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
-// "Manage": adding someone (a child, or a grown-up who signs in: slice 4.4, also under the plus), for a circle's
-// stewards who is in it, and for admins Family settings. Only the people the
-// reader sees are here (ADR 0018); in two or more circles, a chip row shows one circle at a time (slice 4.2).
+// Family (spec §4): a block per person, whoever celebrates next first and largest, two on the same day the same size
+// (slice 4.8), with what a giver can do (slice 5.2, `GET /family`): how many of their wishes are free for their next day
+// and how many you are getting; what waits for you is a pill (how many wait for your yes, an ask to celebrate together),
+// and so is a birthday celebrated together, on each of its people's blocks (Family answer 7). Then, each under its
+// heading (slice 1.7), "You" ("About you" at /you, with how much givers know: slice 4.8) and, for grown-ups, "Manage":
+// adding someone (a child, or a grown-up who signs in: slice 4.4, also under the plus), for a circle's stewards who is
+// in it, and for admins Family settings. Kids see all of it but "Manage". Only the people the reader sees are here
+// (ADR 0018); in two or more circles, a chip row shows one circle at a time (slice 4.2).
 import { useEffect, useRef, useState } from 'react';
 import { useAdding, useSomeoneChoice } from '../adding';
-import { api, DEFAULT_EDGE_NAME, type Celebration, type Family as Lines, type FamilyPerson, type Person } from '../api';
+import { api, DEFAULT_EDGE_NAME, type Celebration, type Family as Lines, type FamilyPerson, type Person, type PersonPage, type Profile } from '../api';
 import { Icon } from '../icons';
 import { useGo } from '../router';
 import { Block, comingLine, freeText, isOwnDayOf, type Tone } from '../blocks';
-import { eitherOf } from '../format';
+import { eitherOf, listOf } from '../format';
 import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { rich, t } from '../i18n';
 import { Chips, Group, Link, Notice, usePageTitle } from '../ui';
 import { KeptCircles, myCircles } from '../circles';
 import { AddSomeone } from '../someone';
+import { profileStatus } from '../profile';
 
-/** Everyone else's colours, in turn; never `soft`, which is yours (your page, the account's "About you"). */
+/** Everyone else's colours, in turn; never `soft`, which is yours. */
 export const TONES: Tone[] = ['violet', 'teal', 'deep'];
 const SIZES = [96, 64, 48, 38];
 
@@ -29,7 +32,7 @@ export function nextOf(id: string, upcoming: Celebration[]): Celebration | undef
 }
 
 /** What the page last showed, for whoever is signed in: it is there at once on the way back, and a person's page starts with it. */
-interface Seen { me: string; upcoming: Celebration[] | null; lines: Record<string, FamilyPerson> }
+interface Seen { me: string; upcoming: Celebration[] | null; lines: Record<string, FamilyPerson>; profile: Profile | null }
 let seen: Seen | null = null;
 export const familySeen = (me: string) => (seen?.me === me ? seen : null);
 
@@ -37,6 +40,19 @@ export const familySeen = (me: string) => (seen?.me === me ? seen : null);
 export function inOrder(people: Person[], upcoming: Celebration[]): Person[] {
   const rank = (p: Person) => { const c = nextOf(p.id, upcoming); return c && isOwnDayOf(c, p.id) ? c.daysUntil : 10_000; };
   return [...people].sort((a, b) => rank(a) - rank(b));
+}
+/**
+ * How large each block in `order` is, 0 the largest to 3 (slice 4.8, Family answer 1): whoever's own day comes next is
+ * the largest, the next smaller, and so on; ties are compared by date, so two whose own day is the same (a birthday
+ * celebrated together, two born on one day) are the same size. Those with no own day coming are all the size after
+ * the last day, never the largest while someone's day is coming. Where no one's is (no birthdays entered yet, or still
+ * loading), the first block keeps the poster look: the largest, with the orbs, the others one size smaller.
+ */
+export function sizesOf(order: Person[], upcoming: Celebration[]): number[] {
+  const on = order.map((p) => { const c = nextOf(p.id, upcoming); return c && isOwnDayOf(c, p.id) ? c.nextDate : null; });
+  const days = [...new Set(on.filter((d): d is string => d !== null))];
+  if (!days.length) return on.map((_, i) => (i ? 1 : 0));
+  return on.map((d) => Math.min(d === null ? days.length : days.indexOf(d), SIZES.length - 1));
 }
 /** The colour of someone's block, and so of their page: soft for yourself. */
 export function toneOf(id: string, me: string, people: Person[], upcoming: Celebration[]): Tone {
@@ -46,10 +62,12 @@ export function toneOf(id: string, me: string, people: Person[], upcoming: Celeb
 
 /** `askAdmin`: they opened Family settings, which are the admins' (App.tsx), so the page says whom to ask. */
 export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
-  const { household, me } = useHousehold();
+  const { household, me, who } = useHousehold();
   const { added } = useAdding();
   const [upcoming, setUpcoming] = useState<Celebration[] | null>(() => familySeen(me.id)?.upcoming ?? null);
   const [lines, setLines] = useState<Record<string, FamilyPerson>>(() => familySeen(me.id)?.lines ?? {});
+  // your sizes and likes, for the status on "About you"
+  const [profile, setProfile] = useState<Profile | null>(() => familySeen(me.id)?.profile ?? null);
   const [adding, setAdding] = useState(false);
   const [chip, setChip] = useState('all');
   const go = useGo();
@@ -67,10 +85,12 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
     // one answer for every block, in place of a page per person (slice 5.2); a server from before it has none, and the
     // blocks then say when their day is and what waits, as before
     api<Lines>('/family').then((f) => { if (live) setLines(Object.fromEntries((f.people ?? []).map((l) => [l.personId, l]))); }, () => undefined);
+    // what givers read about you; without it the row says what is there, as before
+    api<PersonPage>(`/people/${me.id}`).then((p) => { if (live) setProfile(p.profile); }, () => undefined);
     return () => { live = false; };
-  }, [ids, added, zone]);
+  }, [ids, added, zone, me.id]);
 
-  useEffect(() => { seen = { me: me.id, upcoming, lines }; }, [me.id, upcoming, lines]);
+  useEffect(() => { seen = { me: me.id, upcoming, lines, profile }; }, [me.id, upcoming, lines, profile]);
 
   // a kid's parents, read-only, for everyone (slice 1.8); none chosen says nothing here: the kid's page explains it
   const parentsLine = (p: Person) => {
@@ -94,11 +114,23 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
       // kid reads no counts (slice 5.2), only how many wishes there are
       l ? (l.counts ? freeText(l.counts, Boolean(l.next)) : t(l.wishes === 0 && l.next ? 'year.noWishes' : 'person.count', { n: l.wishes })) : null,
       l?.counts?.mine ? t('family.mine', { n: l.counts.mine }) : null,
-      l?.waiting ? t('family.waiting', { n: l.waiting }) : null,
-      l?.together ? t('family.asksTogether') : null,
       p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');
   };
+  // what waits for the reader, as pills under the line (slice 4.8, Family tab row 3), and a birthday celebrated together
+  // marked on each of its people's blocks (Family answer 7: two blocks, not one)
+  const pills = (p: Person) => {
+    const l = lines[p.id];
+    if (!l) return [];
+    const withYou = l.joinedWith.includes(me.id);
+    const others = listOf(l.joinedWith.filter((x) => x !== me.id).map((x) => who(x).name));
+    return [
+      l.waiting ? t('family.waiting', { n: l.waiting }) : null,
+      l.together ? t('family.asksTogether') : null,
+      !l.joinedWith.length ? null : withYou ? (others ? t('family.togetherYouAnd', { names: others }) : t('family.togetherYou')) : t('family.together', { names: others }),
+    ].filter((x): x is string => x !== null);
+  };
+  const sizes = sizesOf(order, upcoming ?? []);
   const admin = me.role === 'admin';
   const admins = household.people.filter((p) => p.role === 'admin').map((p) => p.name);
   const chev = <Icon name="chevronRight" className="icon row-chev" />;
@@ -114,13 +146,14 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
       {upcoming && circle && order.length === 0 && <p className="ks-step-sub">{t('family.circleEmpty', { name: circle.name })}</p>}
       {upcoming && order.length > 0 && <nav className="ks-blocks is-people" aria-label={circle ? t('family.blocksOf', { name: circle.name }) : t('family.blocks')}>
         {/* each keeps its colour (their page's) whichever circle shows; the next of those shown is the biggest */}
-        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={circle ? toneOf(p.id, me.id, household.people, upcoming) : TONES[i % TONES.length]!} large={p.name} sub={sub(p) || t(p.role === 'kid' ? 'role.kid' : 'role.adult')} max={SIZES[Math.min(i, 3)]!} wide={i ? 72 : 136} orbs={i === 0} className={`is-size-${Math.min(i, 3)}`} />)}
+        {order.map((p, i) => <Block key={p.id} to={`/family/${p.id}`} tone={circle ? toneOf(p.id, me.id, household.people, upcoming) : TONES[i % TONES.length]!} large={p.name} sub={sub(p) || t(p.role === 'kid' ? 'role.kid' : 'role.adult')} pills={pills(p)} max={SIZES[sizes[i]!]!} wide={sizes[i] ? 72 : 136} orbs={sizes[i] === 0} className={`is-size-${sizes[i]}`} />)}
       </nav>}
       {/* after a gap, under headings of their own, so "You" no longer reads as one more person, and clear of the tab bar */}
       {upcoming && <div className="ks-family-more">
         <Group title={t('family.you')}>
-          <li><Link to={`/family/${me.id}`} className="row row-link">
-            <span className="row-main"><span className="row-title">{t('account.aboutYou')}</span><span className="row-sub wrap">{t('account.aboutYouSub')}</span></span>{chev}
+          {/* your profile, not your page as givers see it (Family answer 2), with how much of it givers have */}
+          <li><Link to="/you" className="row row-link">
+            <span className="row-main"><span className="row-title">{t('account.aboutYou')}</span><span className="row-sub wrap">{t('account.aboutYouSub')}</span>{profile && <span className="row-foot ks-you-status">{profileStatus(profile)}</span>}</span>{chev}
           </Link></li>
         </Group>
         {me.role !== 'kid' && (

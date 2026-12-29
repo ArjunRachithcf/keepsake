@@ -228,7 +228,9 @@ export function HouseholdPage() {
               // what is done from here: a birthday the reader sets, and standalone a sign-in link, signing out, a reset
               const signsOut = standalone && p.id !== me.id && p.signsIn === true;
               const resets = standalone && p.signsIn === true && p.role !== 'admin';
-              const buttons = p.setsBirthday || (standalone && p.signsIn === false) || signsOut || resets;
+              // one home for one's own birthday and the age shown (slice 4.8): "About you", which this row opens
+              const setsBirthday = p.setsBirthday && p.id !== me.id;
+              const buttons = setsBirthday || (standalone && p.signsIn === false) || signsOut || resets;
               return [
                 <li key={p.id} data-row={p.id}>
                   {/* the row opens their page (Family › their name): removing them, and all else of theirs, is there */}
@@ -261,9 +263,9 @@ export function HouseholdPage() {
                       )}
                       {buttons && (
                         <span className="ks-row-buttons">
-                          {p.setsBirthday && (p.birthday
+                          {setsBirthday && (p.birthday
                             ? <button type="button" className="btn btn-sm" onClick={() => setBirthday(p)}>{t('person.changeBirthday')}<span className="sr-only"> ({p.name})</span></button>
-                            : <button type="button" className="btn btn-sm btn-primary" onClick={() => setBirthday(p)}>{p.id === me.id ? t('person.addYourBirthday') : t('person.addBirthday', { name: p.name })}</button>)}
+                            : <button type="button" className="btn btn-sm btn-primary" onClick={() => setBirthday(p)}>{t('person.addBirthday', { name: p.name })}</button>)}
                           {standalone && <>
                             {p.signsIn === false && (
                               <button type="button" className={`btn btn-sm${p.invite ? '' : ' btn-primary'}`} onClick={() => void invite(p)}>
@@ -305,7 +307,7 @@ export function HouseholdPage() {
         </Sec>
       </div>
       <AddSomeone open={adding} onClose={() => setAdding(false)} onAdded={() => void reload()} />
-      <Sheet title={birthday?.id === me.id ? t('birthday.yours') : t('household.birthdayOf', { name: birthday?.name ?? '' })} open={birthday !== null} onClose={() => setBirthday(null)}>
+      <Sheet title={t('household.birthdayOf', { name: birthday?.name ?? '' })} open={birthday !== null} onClose={() => setBirthday(null)}>
         {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
       </Sheet>
     </>

@@ -12,6 +12,7 @@ import { Family } from './pages/Family';
 import { HouseholdPage } from './pages/HouseholdPage';
 import { MyWishes } from './pages/MyWishes';
 import { Person } from './pages/Person';
+import { You } from './pages/You';
 import { Enrol, SignIn, takeToken, Welcome } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
@@ -29,8 +30,8 @@ const TABS: { to: string; tab: 'wishes' | 'family' | 'celebrations'; label: Mess
   { to: '/family', tab: 'family', label: 'tab.family' },
   { to: '/celebrations', tab: 'celebrations', label: 'tab.year' },
 ];
-/** The tab a page is under (Household is Family's, on a phone). */
-const tabOf = (r: Route) => (r.tab === 'household' ? 'family' : r.tab);
+/** The tab a page is under (Family settings and "About you" are Family's). */
+const tabOf = (r: Route) => (r.tab === 'household' || r.tab === 'you' ? 'family' : r.tab);
 
 // The language around everything, the early screens (an error, the sign-in, a guest's page) included: a change of it
 // draws the whole app again in the new one (i18n/index.tsx). The toast too is around every screen, a guest's page
@@ -74,6 +75,10 @@ function Keepsake() {
   const [askAdmin, setAskAdmin] = useState(false);
   useLayoutEffect(() => { if (notAdmin) { setAskAdmin(true); replace('/family'); } }, [notAdmin, replace]);
   useEffect(() => { if (path !== '/family' && path !== '/household') setAskAdmin(false); }, [path]);
+  // One's own page is "About you" (slice 4.8, Family RC3: one home): /family/{own id} (a notice, a row of Family
+  // settings, an old bookmark) is /you, in its place, as a non-admin's /household is /family.
+  const ownPage = route.tab === 'family' && household !== null && route.person === household.me.id;
+  useLayoutEffect(() => { if (ownPage) replace('/you'); }, [ownPage, replace]);
 
   const signedIn = (s: AuthSession) => { setSession(s); go('/'); };
   const signOut = async () => {
@@ -101,7 +106,7 @@ function Keepsake() {
     return <HouseholdContext.Provider value={{ household, reload }}><AskBirthday onSignOut={household.mode === 'standalone' ? () => void signOut() : undefined} /></HouseholdContext.Provider>;
   }
 
-  const shown: Route = notAdmin ? { tab: 'family' } : route;
+  const shown: Route = notAdmin ? { tab: 'family' } : ownPage ? { tab: 'you' } : route;
   return (
     <Nav.Provider value={go}>
       <HouseholdContext.Provider value={{ household, reload }}>
@@ -110,10 +115,11 @@ function Keepsake() {
           <AddingProvider>
             <Bar route={shown} onAccount={() => setAccount(true)} />
             {/* keyed by the page shown, so Family stays as it is when a non-admin's /household becomes /family */}
-            <main id="main" className={`ks-page vt-screen${shown.tab === 'household' || (shown.tab === 'celebrations' && !shown.celebration) ? ' is-plain' : ''}`} key={notAdmin ? '/family' : path} data-arrive={arrival}>
+            <main id="main" className={`ks-page vt-screen${shown.tab === 'household' || shown.tab === 'you' || (shown.tab === 'celebrations' && !shown.celebration) ? ' is-plain' : ''}`} key={notAdmin ? '/family' : ownPage ? '/you' : path} data-arrive={arrival}>
               {shown.tab === 'wishes' && <MyWishes list={shown.list} />}
               {shown.tab === 'family' && (shown.person ? <Person key={shown.person} id={shown.person} /> : <Family askAdmin={askAdmin || notAdmin} />)}
               {shown.tab === 'household' && <HouseholdPage />}
+              {shown.tab === 'you' && <You />}
               {shown.tab === 'celebrations' && (shown.celebration ? <CelebrationView key={shown.celebration} id={shown.celebration} /> : <Celebrations />)}
             </main>
           </AddingProvider>

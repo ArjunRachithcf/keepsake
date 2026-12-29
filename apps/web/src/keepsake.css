@@ -631,6 +631,12 @@ body.has-wallpaper { color: var(--k-ink); --text-2: var(--k-mute); }
 .ks-blocks.is-people .is-size-0 { min-height: 214px; }
 .ks-blocks.is-people .is-size-1 { min-height: 130px; }
 .ks-blocks.is-people .is-size-2 { min-height: 112px; }
+/* what waits for the reader on a Family block, and a birthday celebrated together (slice 4.8): pills under the line */
+.ks-block-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 10px; max-width: 520px; }
+.ks-block-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border-radius: 16px; background: color-mix(in srgb, var(--on) 16%, transparent); box-shadow: inset 0 0 0 1px var(--line); font-size: 0.9375rem; line-height: 1.3334; font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
+/* "About you" (/you, slice 4.8): its groups one under the other, a readable width; on Family, its status under the row */
+.ks-you { display: grid; gap: 28px; align-content: start; width: 100%; max-width: 720px; }
+.ks-page .ks-you-status { color: var(--k-ink); font-weight: 600; }
 .ks-next { padding: calc(70px + env(safe-area-inset-top)) var(--k-side) 12px; }
 .ks-next .ks-large { font-variant-numeric: normal; }
 .ks-next-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 4px; font-weight: 600; color: var(--k-link); text-decoration: none; }
@@ -1668,7 +1674,8 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .input,
   .select,
   .textarea,
-  .help-btn
+  .help-btn,
+  .ks-block-pill
 ):is(:lang(hi), :lang(ml)) { line-height: 1.5; }
 
 /* Circles (slice 4.2): a circle's sheet, one field under another; the first-run offer of a home; where parcels go keeps

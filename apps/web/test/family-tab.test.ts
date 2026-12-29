@@ -129,7 +129,7 @@ describe('"You" and "Manage"', () => {
   it('come after the people, each under its heading: your own page, then adding someone and, for an admin, Family settings', async () => {
     await show(anne, [anne, robin, ada]);
     expect(headings()).toEqual(['You', 'Manage']);
-    expect(rows('You')).toEqual([{ title: 'About you', sub: 'Sizes, likes and birthday', href: '/family/p_anne', tag: 'A' }]);
+    expect(rows('You')).toEqual([{ title: 'About you', sub: 'Sizes, likes and birthday', href: '/you', tag: 'A' }]);
     expect(rows('Manage')).toEqual([
       { title: 'Add someone', sub: 'A child, a grown-up who signs in, or someone without an account', href: null, tag: 'BUTTON' },
       { title: 'Family settings', sub: 'People, circles, parents, guest links and currency', href: '/household', tag: 'A' },

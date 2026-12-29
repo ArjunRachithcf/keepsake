@@ -347,13 +347,20 @@ describe('Family', () => {
   });
 
   it('in two or more circles, a chip row shows one circle at a time, the next of those shown the biggest', async () => {
+    // Mia's birthday is next of everyone's, Ada's next of Home's (slice 4.8: sizes follow the days, ties by date)
+    const day = (id: string, days: number) => ({ id: `c_${id}`, name: 'A birthday', autoName: true, date: '2027-01-01', nextDate: `2027-01-${String(days).padStart(2, '0')}`,
+      ownDate: `2027-01-${String(days).padStart(2, '0')}`, daysUntil: days, upcoming: true, recurrence: 'yearly', birthdays: [{ personId: id, turns: null }], sameDay: [], people: [id],
+      plans: [], toApprove: 0, draw: null });
+    routes['/celebrations'] = { upcoming: [day('p_mia', 3), day('p_ada', 9), day('p_robin', 20)], past: [] };
     await show(household(anne, [anne, robin, ada, mia, leo]), h(Family));
+    expect(document.querySelector('.ks-blocks.is-people .ks-block.is-size-0 .ks-large')!.textContent).toBe('Mia');
     expect([...document.querySelectorAll('.ks-chips .chip')].map((c) => plain(c.textContent))).toEqual(['All', 'Home', 'Relatives abroad']);
     expect(document.querySelectorAll('.ks-blocks.is-people .ks-block')).toHaveLength(4);
     await press('Home');
     expect(document.querySelectorAll('.ks-blocks.is-people .ks-block')).toHaveLength(2);
     expect(document.querySelector('.ks-blocks.is-people')!.getAttribute('aria-label')).toBe('The family: Home');
     expect(document.querySelector('.ks-blocks.is-people .ks-block')!.className).toContain('is-size-0');
+    expect(document.querySelector('.ks-blocks.is-people .ks-block .ks-large')!.textContent).toBe('Ada');
     await press('All');
     expect(document.querySelectorAll('.ks-blocks.is-people .ks-block')).toHaveLength(4);
   });
