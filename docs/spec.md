@@ -111,8 +111,8 @@ out of git (`seed/` is ignored). ADR 0005.
 
 ## 6. Notifications
 
-In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake": never a gift, a wish, a giver, a person or
-even what kind of thing, so a lock screen and the push service give nothing away; the app shows what is new ("Your draw
+In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake", in its reader's language (ADR 0015): never
+a gift, a wish, a giver, a person or even what kind of thing, so a lock screen and the push service give nothing away; the app shows what is new ("Your draw
 is ready", "Leo answered your question") once opened, as the person. Questions, reminders and reveals come in the 08:00
 batch (ADR 0008), at 08:00 in each person's time zone since 2026-12-25 (§13). "Remind me" sends one a set number of days
 before each of a person's celebrations; a celebration's own people hear of it a week before. A reminder comes at the

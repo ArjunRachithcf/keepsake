@@ -335,6 +335,8 @@ export const de: Catalogue<Messages> = {
     'account.notifyOff': 'Dieses Keepsake sendet keine Mitteilungen. Neues erscheint unter Meine Wünsche.',
     'account.notifyUnsupported': 'Dieser Browser kann keine Mitteilungen von Keepsake zeigen (auf einem iPhone: Keepsake zuerst zum Home-Bildschirm hinzufügen).',
     'account.notifyBlocked': 'Mitteilungen von Keepsake sind in den Einstellungen dieses Browsers blockiert.',
+    'push.title': 'Keepsake',
+    'push.body': 'Etwas Neues in Keepsake',
     'zone.Africa': 'Afrika',
     'zone.America': 'Amerika',
     'zone.Antarctica': 'Antarktis',

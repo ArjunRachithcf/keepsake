@@ -1,8 +1,11 @@
 // Keepsake's service worker (ADR 0010): the offline shell and Web Push. Nothing of the household is ever cached:
 // /api is never touched here (every answer goes to the network, as the person, and is never kept), only the page and
 // the build's files are. A push shows one fixed text and nothing from the push itself (its payload is always the
-// same, {"v":1}); what is new is read from the API once Keepsake is open.
+// same, {"v":1}); the text is in the language of the person this device's pushes are for, as their page told it
+// (`keep-push-text`, ADR 0015), English otherwise; what is new is read from the API once Keepsake is open.
 /* global self, caches, clients, fetch, Response */
+// Still v5 after slice 2.7: the push's words are one more file beside KEPT, and nothing a v5 cache holds is wrong for
+// this worker, so the name stays and nobody's kept page or language chunk is dropped for it.
 // v5 (slice 0.4): keeps the page's language chunk with the shell (`keep-language` below), so a page in French opens
 // offline in French; activating it drops v4's cache, whose kept page names no language chunk.
 // v4 (slice 0.8): the first shell that renders nothing for a notice kind or wish state it does not know; activating it
@@ -70,16 +73,42 @@ async function keepLanguage(path) {
   for (const old of before) if (old !== path && !named.has(old)) await cache.delete(old);
 }
 
-let languageQueue = Promise.resolve();
+// The push's two strings (ADR 0015, slice 2.7): the page of the person this device's pushes are for tells them in that
+// person's language, at once and whenever it changes (`{ type: 'keep-push-text', title, body }`). They are kept in the
+// shell cache under PUSH_TEXT, beside KEPT and outside /assets/, so keepShell never drops them; a new SHELL drops them
+// with the rest, and the page tells them again when the new worker takes over. A push never carries words of its own:
+// it stays {"v":1}, and without kept words (or with any that are not two short lines) it is in English.
+const PUSH_TEXT = '/keepsake-push.json';
+const ENGLISH = { title: 'Keepsake', body: 'Something new in Keepsake' };
+/** One short line of text: nothing longer, empty, or with a control character reaches a lock screen. */
+const isLine = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 120 && ![...s].some((c) => c < ' ' || c === '\u007f');
+async function pushText() {
+  try {
+    const r = await (await caches.open(SHELL)).match(PUSH_TEXT);
+    const k = r ? await r.json() : null;
+    if (k && isLine(k.title) && isLine(k.body)) return { title: k.title, body: k.body };
+  } catch { /* unreadable: English */ }
+  return ENGLISH;
+}
+async function keepPushText({ title, body }) {
+  const cache = await caches.open(SHELL);
+  await cache.put(PUSH_TEXT, new Response(JSON.stringify({ title, body }), { headers: { 'content-type': 'application/json' } }));
+}
+
+// One after another, in the order the page sent them: two messages close together (English while the page starts,
+// then the person's French) must not let the first one's delete or put land after the second one's.
+let queue = Promise.resolve();
+const inTurn = (work) => { queue = queue.then(work, work); return queue; };
 self.addEventListener('message', (event) => {
   const d = event.data;
-  if (!d || d.type !== 'keep-language') return;
-  if (event.origin && event.origin !== self.location.origin) return;
-  if (d.path !== null && !(typeof d.path === 'string' && LANGUAGE_CHUNK.test(d.path))) return;
-  // one after another, in the order the page sent them: two messages close together (English while the page starts,
-  // then the person's French) must not let the first one's delete land after the second one's put
-  languageQueue = languageQueue.then(() => keepLanguage(d.path), () => keepLanguage(d.path));
-  event.waitUntil(languageQueue);
+  if (!d || (event.origin && event.origin !== self.location.origin)) return;
+  if (d.type === 'keep-language') {
+    if (d.path !== null && !(typeof d.path === 'string' && LANGUAGE_CHUNK.test(d.path))) return;
+    event.waitUntil(inTurn(() => keepLanguage(d.path)));
+  } else if (d.type === 'keep-push-text') {
+    if (!isLine(d.title) || !isLine(d.body)) return;
+    event.waitUntil(inTurn(() => keepPushText(d)));
+  }
 });
 
 self.addEventListener('install', (event) => {
@@ -137,11 +166,13 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-// A push: always the same words, whatever it carried. The tag keeps one notification, never a stack.
+// A push: always the same words, whatever it carried, in the language its person's page kept. The tag keeps one
+// notification, never a stack.
 self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification('Keepsake', {
-    body: 'Something new in Keepsake', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true,
-  }));
+  event.waitUntil((async () => {
+    const { title, body } = await pushText();
+    await self.registration.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

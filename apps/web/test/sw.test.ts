@@ -10,12 +10,12 @@ const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ORIGIN = 'https://gifts.example.org:9443';
 const SIGN_IN = '<!doctype html><html><head><title>Sign in</title></head><body>Sign in to HomersLab</body></html>';
 
-interface FakeRes { ok: boolean; status: number; redirected: boolean; type: string; headers: Headers; body: string; clone(): FakeRes; text(): Promise<string> }
+interface FakeRes { ok: boolean; status: number; redirected: boolean; type: string; headers: Headers; body: string; clone(): FakeRes; text(): Promise<string>; json(): Promise<unknown> }
 const res = (body: string, o: { status?: number; redirected?: boolean; type?: string; ctype?: string } = {}): FakeRes => {
   const r: FakeRes = {
     ok: (o.status ?? 200) < 300, status: o.status ?? 200, redirected: o.redirected ?? false, type: o.type ?? 'basic',
     headers: new Headers({ 'content-type': o.ctype ?? 'text/html; charset=utf-8' }), body,
-    clone: () => res(body, o), text: async () => body,
+    clone: () => res(body, o), text: async () => body, json: async () => JSON.parse(body) as unknown,
   };
   return r;
 };
@@ -25,6 +25,7 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
   const handlers = new Map<string, (e: unknown) => void>();
   const store = new Map<string, FakeRes>();
   const fetched: { path: string; init?: RequestInit }[] = [];
+  const shown: (NotificationOptions & { title: string })[] = [];
   const key = (r: unknown) => new URL(typeof r === 'string' ? r : (r as { url: string }).url, ORIGIN).pathname;
   const cache = {
     put: async (r: unknown, v: FakeRes) => { store.set(key(r), v); },
@@ -37,7 +38,8 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
   const caches = { open: async () => cache, keys: async () => [...names], delete: async (n: string) => names.delete(n), match: cache.match };
   const self = {
     location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
-    skipWaiting: async () => undefined, clients: { claim: async () => undefined }, registration: {},
+    skipWaiting: async () => undefined, clients: { claim: async () => undefined },
+    registration: { showNotification: async (title: string, o: NotificationOptions) => { shown.push({ title, ...o }); } },
   };
   const fetch = async (r: unknown, init?: RequestInit) => {
     const path = key(r);
@@ -60,7 +62,7 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     return out;
   };
   return {
-    store, fetched, names,
+    store, fetched, names, shown,
     install: () => run('install', {}),
     activate: () => run('activate', {}),
     navigate: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } }),
@@ -68,6 +70,8 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     get: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'cors' } }) as Promise<FakeRes | undefined>,
     /** What the page posts to the worker (i18n/index.tsx: the language chunk it uses). */
     post: (data: unknown, origin = ORIGIN) => run('message', { data, origin }),
+    /** A push arriving, with whatever it carries (Keepsake's is always {"v":1}). */
+    push: (data: unknown = { json: () => ({ v: 1 }), text: () => '{"v":1}' }) => run('push', { data }),
   };
 }
 
@@ -211,5 +215,76 @@ describe('the service worker keeps the page\'s language chunk (ADR 0015, slice 0
     await w.post({ type: 'something-else', path: FR });
     expect(w.fetched).toEqual([]);
     expect(w.store.size).toBe(0);
+  });
+});
+
+describe('a push\'s words are its reader\'s, and nothing from the push itself (ADR 0015, slice 2.7)', () => {
+  const BUILT = INDEX.replace('/src/main.tsx', '/assets/index-abc123.js');
+  const FR = '/assets/fr-d4e5f6.js';
+  const built = (path: string) => (path === '/' ? res(BUILT) : res(`file ${path}`, { ctype: 'text/javascript' }));
+  const FRENCH = { type: 'keep-push-text', title: 'Keepsake', body: 'Du nouveau dans Keepsake' };
+  const words = (w: ReturnType<typeof worker>) => w.shown.map(({ title, body }) => ({ title, body }));
+
+  it('without words kept, a push is in English, with one tag so a second replaces the first', async () => {
+    const w = worker(built);
+    await w.push();
+    expect(w.shown).toEqual([{ title: 'Keepsake', body: 'Something new in Keepsake', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true }]);
+  });
+
+  it('the words the page kept are shown; a later language replaces them', async () => {
+    const w = worker(built);
+    await w.post(FRENCH);
+    await w.push();
+    await w.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Etwas Neues in Keepsake' });
+    await w.push();
+    expect(words(w)).toEqual([{ title: 'Keepsake', body: 'Du nouveau dans Keepsake' }, { title: 'Keepsake', body: 'Etwas Neues in Keepsake' }]);
+  });
+
+  it('a push carrying words of its own still shows the kept ones: the payload is never read', async () => {
+    const w = worker(built);
+    await w.post(FRENCH);
+    const said = { json: () => ({ title: 'Your draw', body: 'Robin got Sam' }), text: () => 'Robin got Sam' };
+    await w.push(said);
+    expect(words(w)).toEqual([{ title: 'Keepsake', body: 'Du nouveau dans Keepsake' }]);
+    const handler = SRC.slice(SRC.indexOf("addEventListener('push'"), SRC.indexOf("addEventListener('notificationclick'"));
+    expect(handler).not.toMatch(/event\.data|\.json\(|\.text\(/);
+  });
+
+  it('the words survive keepShell (a navigation that drops unused build files) and a new language chunk', async () => {
+    const w = worker(built);
+    await w.navigate('/');
+    await w.post(FRENCH);
+    await w.post({ type: 'keep-language', path: FR });
+    w.store.set('/assets/old-999.js', res('old'));
+    await w.navigate('/');
+    await w.post({ type: 'keep-language', path: null });
+    expect(w.store.has('/assets/old-999.js')).toBe(false);
+    await w.push();
+    expect(words(w)).toEqual([{ title: 'Keepsake', body: 'Du nouveau dans Keepsake' }]);
+  });
+
+  it('two messages close together are kept in the order sent', async () => {
+    const w = worker(built);
+    for (let i = 0; i < 5; i++) {
+      await Promise.all([w.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Something new in Keepsake' }), w.post(FRENCH)]);
+      await w.push();
+      expect(words(w).at(-1), `round ${i}`).toEqual({ title: 'Keepsake', body: 'Du nouveau dans Keepsake' });
+    }
+  });
+
+  it('keeps nothing but two short lines from a page of this origin; words kept badly fall back to English', async () => {
+    const w = worker(built);
+    const bad = [
+      { title: 'Keepsake' }, { title: '', body: 'x' }, { title: 'Keepsake', body: '   ' }, { title: 'Keepsake', body: 42 },
+      { title: 'Keepsake', body: 'x'.repeat(121) }, { title: 'Keepsake', body: 'two\nlines' }, { title: ['Keepsake'], body: 'x' },
+    ];
+    for (const b of bad) await w.post({ type: 'keep-push-text', ...b });
+    await w.post(FRENCH, 'https://elsewhere.example');
+    expect(w.store.size).toBe(0);
+    w.store.set('/keepsake-push.json', res('not json', { ctype: 'application/json' }));
+    await w.push();
+    w.store.set('/keepsake-push.json', res(JSON.stringify({ title: 'Keepsake', body: 'x'.repeat(200) }), { ctype: 'application/json' }));
+    await w.push();
+    expect(words(w)).toEqual([{ title: 'Keepsake', body: 'Something new in Keepsake' }, { title: 'Keepsake', body: 'Something new in Keepsake' }]);
   });
 });

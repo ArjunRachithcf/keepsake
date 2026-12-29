@@ -380,6 +380,8 @@ export const fr: Catalogue<Messages> = {
     'account.notifyUnsupported': 'Ce navigateur ne peut pas afficher les notifications de Keepsake (sur un iPhone\u00a0: ajoutez d’abord Keepsake à l’écran d’accueil).',
     'account.notifyUnsupported@kid': 'Ce navigateur ne peut pas afficher les notifications de Keepsake (sur un iPhone\u00a0: ajoute d’abord Keepsake à l’écran d’accueil).',
     'account.notifyBlocked': 'Les notifications de Keepsake sont bloquées dans les réglages de ce navigateur.',
+    'push.title': 'Keepsake',
+    'push.body': 'Du nouveau dans Keepsake',
     'zone.Africa': 'Afrique',
     'zone.America': 'Amérique',
     'zone.Antarctica': 'Antarctique',
