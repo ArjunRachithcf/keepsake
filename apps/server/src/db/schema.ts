@@ -363,10 +363,10 @@ export const wish = sqliteTable('wish', {
    */
   declinedFrom: text('declined_from', { enum: DECLINED_FROM }),
   /**
-   * What a listed wish read before its kid changed it alone (slice 4.6b, ADR 0018), for their parents' "Undo the
-   * change": JSON `{ audit, day, wish }`, the audit row of the first change of that day (the one `kid_did` points at),
-   * the household day, and the editable fields as they were. A kid's further changes the same day keep it; a parent's
-   * undo, or any change by someone else, clears it. Never sent.
+   * What a listed wish read before its kid changed it alone (slice 4.6b, ADR 0018), for their parents' "Undo": JSON
+   * `{ audit, day, was, now }` (notices/before.ts): the audit row of the run's first change (the one `kid_did` points
+   * at), the household day it started, the editable fields as the parents last accepted them and as the kid left them.
+   * A parent's undo, or a keeper's own edit, clears it. Never sent.
    */
   beforeJson: text('before_json'),
 }, (t) => [
@@ -405,7 +405,7 @@ export const profile = sqliteTable('profile', {
   pleaseNoUpdatedAt: text('please_no_updated_at'),
   /**
    * The profile as it read before its kid changed it alone (slice 4.6b, ADR 0018), for their parents' Undo: JSON
-   * `{ audit, day, profile }` as `wish.before_json`, at most one a day per kid. Cleared by the undo or a keeper's change.
+   * `{ audit, day, was, now }` as `wish.before_json`, at most one run a day per kid. Cleared by the undo or a keeper's change.
    * Never sent.
    */
   beforeJson: text('before_json'),

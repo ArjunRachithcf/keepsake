@@ -33,7 +33,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     }
     // A change Leo made alone to a listed wish (slice 4.6b), told to the admin, who undoes it from the notice.
     db.insert(t.wish).values({ id: 'w_leo_changed', personId: 'p_leo', name: 'A box kite', state: 'listed', position: 4, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-02T10:00:00.000Z',
-      beforeJson: JSON.stringify({ audit: 'a_leo_edit', day: '2026-11-02', was: { name: 'A kite', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null, mostWanted: 0, celebrationId: null, wasFor: null } }) }).run();
+      beforeJson: JSON.stringify({ audit: 'a_leo_edit', day: '2026-11-02', was: { name: 'A kite', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null, mostWanted: 0, celebrationId: null, wasFor: null },
+        now: { name: 'A box kite', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null, mostWanted: 0, celebrationId: null, wasFor: null } }) }).run();
     db.insert(t.audit).values({ id: 'a_leo_edit', at: '2026-11-02T10:00:00.000Z', actorId: 'p_leo', action: 'wish_kid_edited', subjectId: 'w_leo_changed' }).run();
     db.insert(t.notice).values({ id: 'n_leo_edit', personId: 'p_alex', kind: 'kid_did', subjectId: 'a_leo_edit', day: '2026-11-02' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');

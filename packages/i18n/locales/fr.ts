@@ -1775,7 +1775,7 @@ export const fr: Catalogue<Messages> = {
     'account.everywhereTitle': 'Se déconnecter partout\u00a0?',
     'account.everywhereTitle@kid': 'Te déconnecter partout\u00a0?',
     'account.everywhereBody': 'Chaque appareil où votre session est ouverte, celui-ci aussi. Vos clés d’accès restent\u00a0: une suffit pour vous reconnecter.',
-    'account.everywhereBody@kid': 'Chaque appareil où ta session est ouverte, celui-ci aussi. Tes clés d’accès restent\u00a0: une suffit pour te reconnecter.',
+    'account.everywhereBody@kid': 'Chaque appareil où ta session est ouverte, celui-ci aussi. Tes clés d’accès restent\u00a0: une suffit pour te reconnecter. Tes parents sauront que tu t’es déconnecté·e.',
     'account.everywhereNo': 'Garder ma session',
     // cercles (tranche 4.2)
     'circles.title': 'Cercles',

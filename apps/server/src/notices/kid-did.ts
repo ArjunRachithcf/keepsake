@@ -8,8 +8,9 @@
 // A notice is told and listed only while what it points at still stands (`stands`): a removal not put back, a change
 // not undone or overtaken by a newer one, a no not taken back, the latest change of the birthday or of the age switch,
 // a thank-you still there. A parent may take back a change of a wish or of the profile from the notice (`undoKidDid`):
-// what it read before is kept for that (notices/before.ts), one run a day, so a kid who changes their profile ten
-// times tells a parent once.
+// what it read before the kid's first change not yet undone is kept for that, with what the kid left (notices/before.ts),
+// one run a day, so a kid who changes their profile ten times tells a parent once, and only the parts nobody else has
+// written since are put back.
 //
 // The givers of a removed wish are told too, by `claim_lost`, but only at the morning batch (a batch kind, push.ts):
 // a giver's phone lighting up half a minute after the kid's tap would show the kid, who watches, that someone had a
@@ -20,16 +21,16 @@
 // A kid can act as often as they like, so a parent is told at most `KID_DID_PER_DAY` things a kid did in one day (the
 // rest are on the kid's page): otherwise a kid alone could fill a parent's notices and push their other news, a new
 // admin among it, out of the list (4.6a review, finding 1).
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, gt } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { getPerson, household, managesKid, type Person } from '../household/people';
-import { getProfile, undoProfileChange, type ProfileParts } from '../household/profile';
+import { getProfile, profileStillChanged, undoProfileChange, type ProfileParts } from '../household/profile';
 import { getThankYou } from '../thanks/thanks';
-import { getWish, undoWishChange, type Wish, type WishFields } from '../wishes/wishes';
-import { beforeOf } from './before';
+import { getWish, undoWishChange, WISH_PARTS, type Wish, type WishFields } from '../wishes/wishes';
+import { beforeOf, stillChanged, undone, type Before } from './before';
 
 type Audit = typeof t.audit.$inferSelect;
 type AuditAction = Audit['action'];
@@ -50,22 +51,45 @@ export const kidDid = (a: Audit): KidDid | null => (isKidAction(a.action) ? KID_
 /** At most this many `kid_did` notices from one kid reach one parent on one day (the notice's `day`). */
 export const KID_DID_PER_DAY = 10;
 
+/** A kid's acts that may repeat without end (signing out, their birthday, the age switch): `mayLog` bounds their rows. */
+export type RepeatedAct = 'birthday_kid_changed' | 'kid_signed_out' | 'show_age_kid_changed';
+/** A sign-out within this long of the last one is the same: the page's `/me/signing-out` and the sign-out itself. */
+export const SIGNED_OUT_GAP_MS = 10 * 60_000;
+
+/**
+ * Whether a kid's act that may repeat still leaves an audit row, and so a `kid_did` (4.6b review, finding 4): fewer than
+ * `KID_DID_PER_DAY` of the same in the last 24 hours, and no sign-out in the last `SIGNED_OUT_GAP_MS`. The notices are
+ * capped already (`kidDidTold`); this keeps a kid looping a request from growing the audit log and the queue without
+ * end. The act itself is done either way, and the parents have already been told of one like it.
+ */
+export function mayLog(db: Db, kidId: string, action: RepeatedAct, now = new Date()): boolean {
+  const since = (ms: number) => db.select({ n: count() }).from(t.audit)
+    .where(and(eq(t.audit.actorId, kidId), eq(t.audit.action, action), gt(t.audit.at, new Date(now.getTime() - ms).toISOString()))).get()?.n ?? 0;
+  return since(24 * 3600_000) < KID_DID_PER_DAY && (action !== 'kid_signed_out' || since(SIGNED_OUT_GAP_MS) === 0);
+}
+
 /**
  * Something a kid did alone, kept (slice 4.6b): its audit row, whose id the caller hands to the queue as a `kid_did` in
- * the same transaction. `subjectId`: what it points at (the kid for the birthday and signing out, the thank-you).
+ * the same transaction. `subjectId`: what it points at (the kid for the birthday and signing out, the thank-you). Null,
+ * and nothing written, for an act repeated past `mayLog` (a thank-you is once a gift).
  */
-export function kidActed(db: Db, kid: Pick<Person, 'id'>, action: 'birthday_kid_changed' | 'kid_thanked' | 'kid_signed_out', subjectId: string): string {
+export function kidActed(db: Db, kid: Pick<Person, 'id'>, action: 'birthday_kid_changed' | 'kid_thanked' | 'kid_signed_out', subjectId: string): string | null {
+  if (action !== 'kid_thanked' && !mayLog(db, kid.id, action)) return null;
   const id = ulid();
   db.insert(t.audit).values({ id, at: new Date().toISOString(), actorId: kid.id, action, subjectId }).run();
   return id;
 }
 
-/** A kid's change to a listed wish (`wish_kid_edited`), while it stands: the wish, still on the list, with what it read before that day's change. */
-export function changeOf(db: Db, a: Audit): { wish: Wish; was: WishFields } | undefined {
+/**
+ * A kid's change to a listed wish (`wish_kid_edited`), while it stands: the latest run's (an earlier day's is overtaken
+ * by it), on a wish still on the list, with some part still as the kid left it. `was`: what Undo would make it read.
+ */
+export function changeOf(db: Db, a: Audit): { wish: Wish; was: WishFields; before: Before<WishFields> } | undefined {
   if (a.action !== 'wish_kid_edited') return undefined;
   const w = getWish(db, a.subjectId);
   const b = w && beforeOf<WishFields>(w.beforeJson);
-  return w && b && b.audit === a.id && w.personId === a.actorId && w.state === 'listed' ? { wish: w, was: b.was } : undefined;
+  if (!w || !b || b.audit !== a.id || w.personId !== a.actorId || w.state !== 'listed' || !stillChanged(b, w, WISH_PARTS)) return undefined;
+  return { wish: w, was: undone(b, w as WishFields, WISH_PARTS), before: b };
 }
 
 /** A kid's no to a suggestion for them (`wish_said_no` by its own person), while it stands: still declined by that no. */
@@ -75,11 +99,12 @@ export function noOf(db: Db, a: Audit): Wish | undefined {
   return w && w.state === 'declined' && w.personId === a.actorId && w.decidedBy === a.actorId && w.decidedAt === a.at ? w : undefined;
 }
 
-/** A kid's change to their profile (`profile_kid_changed`), while it stands: what it read before that day's change. */
-export function profileChangeOf(db: Db, a: Audit): ProfileParts | undefined {
+/** A kid's change to their profile (`profile_kid_changed`), while it stands: the latest run's, some part still as the kid left it. */
+export function profileChangeOf(db: Db, a: Audit): Before<ProfileParts> | undefined {
   if (a.action !== 'profile_kid_changed') return undefined;
-  const b = beforeOf<ProfileParts>(getProfile(db, a.subjectId).beforeJson);
-  return b && b.audit === a.id ? b.was : undefined;
+  const p = getProfile(db, a.subjectId);
+  const b = beforeOf<ProfileParts>(p.beforeJson);
+  return b && b.audit === a.id && profileStillChanged(p, b) ? b : undefined;
 }
 
 /** Whether this is the kid's latest row of its action about the same thing (the birthday, the age switch): an older one is overtaken. */
@@ -101,8 +126,8 @@ export function stands(db: Db, a: Audit): boolean {
 }
 
 /**
- * A parent takes back a kid's change from its `kid_did` notice (slice 4.6b): a listed wish reads as before that day's
- * change, or the profile does. Only whoever the kid's change may tell (`managesKid`, the switch aside) and only while
+ * A parent takes back a kid's change from its `kid_did` notice (slice 4.6b): the parts of a listed wish, or of the
+ * profile, the kid changed and nobody has written since read as before the kid's change. Only whoever the kid's change may tell (`managesKid`, the switch aside) and only while
  * it stands; else 409 `undo_gone` (undone already, overtaken by a newer change, or nothing that can be undone).
  */
 export function undoKidDid(db: Db, me: Person, auditId: string): void {
@@ -110,9 +135,9 @@ export function undoKidDid(db: Db, me: Person, auditId: string): void {
   const kid = a && getPerson(db, a.actorId);
   if (!a || !kid || !managesKid(db, me, kid)) throw new Refused(409, 'undo_gone');
   const change = changeOf(db, a);
-  if (change) { undoWishChange(db, me, change.wish, change.was); return; }
-  const was = profileChangeOf(db, a);
-  if (was) { undoProfileChange(db, me, kid.id, was); return; }
+  if (change) { undoWishChange(db, me, change.wish, change.before); return; }
+  const before = profileChangeOf(db, a);
+  if (before) { undoProfileChange(db, me, kid.id, before); return; }
   throw new Refused(409, 'undo_gone');
 }
 

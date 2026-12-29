@@ -453,10 +453,10 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   they turned their kid notices off, with "Put it back" and "Fine" on the notice; whoever has a gift on it is told at
   the morning batch, unless it was put back by then.
 - Then (4.6b, 2026-12-29): the same notice tells the parents when the kid changes a listed wish (it stays listed;
-  "Undo" brings back what it read before that day's change), says no to a suggestion ("Bring back"),
+  "Undo" brings back what it read before the kid's changes not yet undone, leaving what anyone else changed since), says no to a suggestion ("Bring back"),
   changes their birthday (a parent corrects it on the kid's page), changes their sizes, likes or "Please no" (at most
-  once a day, with "Undo"), changes whether others see their age, writes a thank-you, or signs out (the kid
-  is asked first, and told that their parents will know). A kid's parents edit a signed-in kid's sizes and likes too.
+  once a day, with "Undo"), changes whether others see their age, writes a thank-you, or signs out, everywhere
+  too (the kid is asked first, and told that their parents will know). A kid's parents edit a signed-in kid's sizes and likes too.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

@@ -1678,7 +1678,7 @@ export interface paths {
         put?: never;
         /**
          * "Undo the change" on a kid_did notice of the caller's (slice 4.6b): a kid's change to a listed wish (did edited) or to their profile (did profile) is taken back, and the notice is seen
-         * @description The wish, or the profile, reads again as it did before the kid's first change of that day (a celebration the kid has left since comes back as any time). Only while the change still stands and the caller still keeps the kid (a kid's parents, the admins when none is set); else 409 `undo_gone`: undone already, changed again on a later day, or a did that has no undo. A notice that is not the caller's, or of another kind, is a 404.
+         * @description The parts of the wish, or of the profile, the kid changed read again as before the kid's first change not yet undone (a celebration the kid has left since comes back as any time); a part anyone else has written since stays as it is. Only while the change still stands and the caller still keeps the kid (a kid's parents, the admins when none is set); else 409 `undo_gone`: undone already, overtaken by the kid's change on a later day (whose notice undoes both), nothing of it left, or a did that has no undo. A notice that is not the caller's, or of another kind, is a 404.
          */
         post: operations["undoKidDid"];
         delete?: never;
@@ -2345,7 +2345,7 @@ export interface components {
             /** @description kid_did (removed, edited, declined, thanked) and claim_lost: the wish, as the reader sees it; else null */
             wish: components["schemas"]["WishRef"] | null;
             /**
-             * @description kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the day's change, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid's page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null
+             * @description kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid's changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid's page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null
              * @enum {string|null}
              */
             did: "removed" | "edited" | "declined" | "birthday" | "profile" | "show_age" | "thanked" | "signed_out" | null;

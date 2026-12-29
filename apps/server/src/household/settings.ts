@@ -11,6 +11,7 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { ianaZone } from '../celebrations/dates';
+import { mayLog } from '../notices/kid-did';
 import { keeps, mustGetPerson, type Person } from './people';
 
 export interface Settings {
@@ -59,7 +60,8 @@ export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
   // A kid who changes whether others read their age (ADR 0018: "parents told") leaves an audit row now, so slice 4.6's
   // `kid_did` notice has one to point at for every change made before it (review of 4.3), handed to `told` inside the
   // change's transaction (slice 4.6b). A keeper's change is not one.
-  const kidAge = me.role === 'kid' && me.id === p.id && set.showAge !== undefined && set.showAge !== p.showAge;
+  // A kid flipping it in a loop leaves at most a day's worth of rows (`mayLog`, 4.6b review, finding 4).
+  const kidAge = me.role === 'kid' && me.id === p.id && set.showAge !== undefined && set.showAge !== p.showAge && mayLog(db, p.id, 'show_age_kid_changed');
   db.transaction((tx) => {
     if (Object.keys(given).length) tx.update(t.person).set(given).where(eq(t.person.id, p.id)).run();
     if (!kidAge) return;

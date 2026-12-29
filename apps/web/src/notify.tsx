@@ -119,7 +119,7 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
 
 /**
  * What a parent may do from a new `kid_did` notice (slices 4.6a and 4.6b), or null when there is nothing to take back:
- * put a removed wish back, bring a declined suggestion back (both as on the kid's page), or undo the day's change of a
+ * put a removed wish back, bring a declined suggestion back (both as on the kid's page), or undo the kid's changes of a
  * listed wish or of the profile (`POST /notices/{id}/undo`). `run` does it and gives the toast's words.
  */
 function kidAction(n: NoticeT, kid: NonNullable<NoticeT['person']>): { text: string; label: string; fine: string; run: () => Promise<string> } | null {

@@ -6,6 +6,9 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
+import { getPerson } from '../src/household/people';
+import { relabelOdd } from '../src/money/odd-prices';
+import { sessionCookie } from './helpers';
 import { PEOPLE, as, makeHome, ok, pin, setNow, type Home, type Who } from './m4';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
@@ -61,9 +64,52 @@ describe('a kid\'s change to a listed wish', () => {
     const [n, more] = await firstOf(h, 'sam');
     expect(more).toEqual([]);
     expect(n).toMatchObject({ was: 'A red bike', wish: { name: 'A bike' } });
-    // the undo takes back that day's change only
+    // the undo takes back both days' changes: the earlier day's notice is gone, its change with it (4.6b review, finding 1)
     await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
-    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', note: 'Red, please' });
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', note: null, beforeJson: null });
+  });
+
+  it('a rename one day and a note the next: the one notice still names the old name, and Undo brings it back (4.6b review, finding 1)', async () => {
+    const h = await home();
+    await edit(h, 'mia', 'w_mia_bike', { name: 'Slime' });
+    expect((await kidDid(h, 'sam')).map((n) => [n.did, n.was, n.wish?.name])).toEqual([['edited', 'A red bike', 'Slime']]);
+    setNow(NEXT_DAY);
+    await edit(h, 'mia', 'w_mia_bike', { note: 'Green slime' });
+    const [n, more] = await firstOf(h, 'sam');
+    expect([n.did, n.was, n.wish?.name, more]).toEqual(['edited', 'A red bike', 'Slime', []]);
+    expect(await pushed(h, 'sam')).toBe(2);
+    await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', note: null, state: 'listed', beforeJson: null });
+    // a kid's change back to what the parents accepted leaves nothing to undo, and tells nothing
+    setNow(new Date(NEXT_DAY.getTime() + 86_400_000));
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A bike' });
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A red bike' });
+    expect(wish(h, 'w_mia_bike').beforeJson).toBeNull();
+    expect(await kidDid(h, 'sam')).toEqual([]);
+  });
+
+  it('Undo leaves what someone else wrote since the kid\'s change, and a part they wrote is no longer the kid\'s (4.6b review, finding 2)', async () => {
+    const h = await home();
+    const alex = getPerson(h.db, 'p_alex')!;
+    h.db.update(t.wish).set({ priceMinor: 5000, priceCurrency: 'CHF' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await edit(h, 'mia', 'w_mia_bike', { note: 'With a bell' });
+    // an admin relabels its price (money/odd-prices.ts), which never clears the kid's run
+    relabelOdd(h.db, alex, 'w_mia_bike', 'EUR', new Set(['w_mia_bike']));
+    const [n] = await firstOf(h, 'sam');
+    await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ note: null, priceMinor: 5000, priceCurrency: 'EUR', beforeJson: null });
+    // the kid changes the price, the admin relabels it again: nothing of the kid's change is left, so no notice and no undo
+    await edit(h, 'mia', 'w_mia_bike', { priceMinor: 4000, priceCurrency: 'EUR' });
+    const [m] = await firstOf(h, 'sam');
+    relabelOdd(h.db, alex, 'w_mia_bike', 'CHF', new Set(['w_mia_bike']));
+    expect(await kidDid(h, 'sam')).toEqual([]);
+    expect((await send(h, 'sam', 'POST', `/api/notices/${m.id}/undo`)).statusCode).toBe(409);
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ priceMinor: 4000, priceCurrency: 'CHF' });
+    // the kid's next change: the admin's price is what the parents accepted, and Undo leaves it
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A bike' });
+    const [o] = await firstOf(h, 'sam');
+    await ok(send(h, 'sam', 'POST', `/api/notices/${o.id}/undo`));
+    expect(wish(h, 'w_mia_bike')).toMatchObject({ name: 'A red bike', priceMinor: 4000, priceCurrency: 'CHF' });
   });
 
   it('a parent\'s own change ends the undo; a kid\'s change to a waiting wish, or one that changes nothing, tells nobody', async () => {
@@ -178,6 +224,51 @@ describe('a kid\'s birthday, age switch, thank-you and signing out', () => {
     expect(await kidDid(h, 'sam')).toEqual([]);
   });
 
+  it('a kid\'s sign-out everywhere, or a sign-out the server sees, tells the parent once; a grown-up\'s tells nobody (4.6b review, finding 3)', async () => {
+    const h = await home();
+    for (const [who, url] of [['alex', '/api/me/sessions/end'], ['robin', '/api/me/sessions/end'], ['robin', '/api/auth/sign-out']] as const) {
+      expect((await send(h, who, 'POST', url)).statusCode, who).toBe(204);
+      h.cookies[who] = sessionCookie(h.db, `p_${who}`);
+    }
+    for (const who of PEOPLE) expect(await kidDid(h, who), who).toEqual([]);
+    expect((await send(h, 'mia', 'POST', '/api/me/sessions/end')).statusCode).toBe(204);
+    h.cookies.mia = sessionCookie(h.db, 'p_mia');
+    expect((await kidDid(h, 'sam')).map((n) => [n.did, n.person?.id])).toEqual([['signed_out', 'p_mia']]);
+    await onlyTold(h, ['sam']);
+    // Leo, standalone: the page tells first, then signs out; one sign-out is told once
+    const signedOut = () => h.db.select().from(t.audit).where(and(eq(t.audit.action, 'kid_signed_out'), eq(t.audit.actorId, 'p_leo'))).all();
+    expect((await send(h, 'leo', 'POST', '/api/me/signing-out')).statusCode).toBe(204);
+    expect((await send(h, 'leo', 'POST', '/api/auth/sign-out')).statusCode).toBe(204);
+    expect(signedOut()).toHaveLength(1);
+    h.cookies.leo = sessionCookie(h.db, 'p_leo');
+    expect((await kidDid(h, 'alex')).map((n) => n.did)).toEqual(['signed_out']);
+    // an older page that only signs out still tells
+    setNow(new Date(T0.getTime() + 11 * 60_000));
+    expect((await send(h, 'leo', 'POST', '/api/auth/sign-out')).statusCode).toBe(204);
+    expect(signedOut()).toHaveLength(2);
+    expect((await kidDid(h, 'alex')).map((n) => n.did)).toEqual(['signed_out', 'signed_out']);
+  });
+
+  it('a kid looping a repeated act leaves at most a day\'s worth of rows (4.6b review, finding 4)', async () => {
+    const h = await home();
+    const rows = (action: string) => h.db.select().from(t.audit).where(and(eq(t.audit.action, action as 'kid_signed_out'), eq(t.audit.actorId, 'p_mia'))).all().length;
+    for (let i = 0; i < 50; i++) await ok(send(h, 'mia', 'POST', '/api/me/signing-out'));
+    expect(rows('kid_signed_out')).toBe(1);
+    for (let i = 1; i <= 12; i++) {
+      setNow(new Date(T0.getTime() + i * 11 * 60_000));
+      await ok(send(h, 'mia', 'POST', '/api/me/signing-out'));
+      await ok(send(h, 'mia', 'PATCH', '/api/me/settings', { showAge: i % 2 === 0 }));
+      await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/birthday', { birthday: i % 2 === 0 ? '2019-03-14' : '2018-03-14' }));
+    }
+    expect([rows('kid_signed_out'), rows('show_age_kid_changed'), rows('birthday_kid_changed')]).toEqual([10, 10, 10]);
+    // the acts themselves are done all the same
+    expect(h.db.select().from(t.person).where(eq(t.person.id, 'p_mia')).get()!.showAge).toBe(1);
+    // a day later, a sign-out is told again
+    setNow(new Date(T0.getTime() + 26 * 3600_000));
+    await ok(send(h, 'mia', 'POST', '/api/me/signing-out'));
+    expect(rows('kid_signed_out')).toBe(11);
+  });
+
   it('signing out: a kid\'s tells the parent; anyone else\'s does nothing', async () => {
     const h = await home();
     for (const who of ['alex', 'sam', 'robin'] as const) expect((await send(h, who, 'POST', '/api/me/signing-out')).statusCode).toBe(204);
@@ -218,13 +309,32 @@ describe('a kid\'s change to their profile', () => {
   });
 });
 
+describe('a kid\'s change to their profile, across days and around a keeper (4.6b review, findings 1 and 2)', () => {
+  it('a change one day and another the next: Undo on the one notice takes back both', async () => {
+    const h = await home();
+    const before = profile(h, 'mia');
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: ['Slime'] }));
+    setNow(NEXT_DAY);
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { sizes: [{ label: 'Shoes', value: '33' }] }));
+    const [n, more] = await firstOf(h, 'sam');
+    expect([n.did, more]).toEqual(['profile', []]);
+    await ok(send(h, 'sam', 'POST', `/api/notices/${n.id}/undo`));
+    const after = profile(h, 'mia')!;
+    expect([after.likesJson, after.sizesJson, after.beforeJson]).toEqual([before?.likesJson ?? '[]', before?.sizesJson ?? '[]', null]);
+  });
+});
+
 describe('what a kid did, never more than the cap a day', () => {
   it('all of a kid\'s acts count together toward KID_DID_PER_DAY', async () => {
     const h = await home();
-    for (let i = 0; i < 12; i++) {
-      setNow(new Date(T0.getTime() + i * 1000));
+    // ten sign-outs, a change of the profile and of a wish: twelve acts, ten notices
+    for (let i = 0; i < 10; i++) {
+      setNow(new Date(T0.getTime() + i * 11 * 60_000));
       await ok(send(h, 'mia', 'POST', '/api/me/signing-out'));
     }
+    await ok(send(h, 'mia', 'PUT', '/api/people/p_mia/profile', { likes: ['Slime'] }));
+    await edit(h, 'mia', 'w_mia_bike', { name: 'A blue bike' });
     expect(await kidDid(h, 'sam')).toHaveLength(10);
+    expect(h.db.select().from(t.pendingNotice).all()).toEqual([]);
   });
 });

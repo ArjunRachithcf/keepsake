@@ -2014,6 +2014,7 @@ const messages = {
   'account.everywhere': 'Sign out everywhere',
   'account.everywhereTitle': 'Sign out everywhere?',
   'account.everywhereBody': 'Every device you are signed in on, this one too. Your passkeys stay: sign in again with one.',
+  'account.everywhereBody@kid': 'Every device you are signed in on, this one too. Your passkeys stay: sign in again with one. Your parents are told that you signed out.',
   'account.everywhereNo': 'Stay signed in',
   // circles on screen (slice 4.2, ADR 0018): Family settings › Circles, a circle's sheet, the first-run home, the chip
   // row on Family, a person's circles for admins, and where parcels go. A home is "Home" (FR "foyer"); a circle's

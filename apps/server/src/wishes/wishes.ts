@@ -25,7 +25,7 @@ import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
-import { startsRun, type Before } from '../notices/before';
+import { afterKidChange, stillChanged, undone, type Before, type Parts } from '../notices/before';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -257,13 +257,17 @@ const fieldsOf = (w: WishFields): WishFields => ({
 });
 const sameFields = (a: WishFields, b: WishFields) => JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
 
+/** What Undo puts back, or leaves, as a whole (notices/before.ts): a price with its currency, a celebration with "was for". */
+export const WISH_PARTS: Parts<WishFields> = [['name'], ['link'], ['priceMinor', 'priceCurrency'], ['quantity'], ['note'], ['mostWanted'], ['celebrationId', 'wasFor']];
+
 /**
  * Changes a wish. A kid's change to a listed wish of theirs keeps it listed (slice 1.13, ADR 0018): sending it back to a
- * parent hid it from its givers. It also keeps what the wish read before, for the parents' "Undo" (slice
- * 4.6b, `before_json`): the first change of a household day (`today`) writes it with an audit row (`wish_kid_edited`),
- * handed to `told` inside the change's transaction for the `kid_did` notice; the kid's further changes that day keep
- * it, so the parents are told once a day per wish and Undo takes back the day's change. Anyone else's change clears it:
- * an undo would overwrite it.
+ * parent hid it from its givers. It also keeps what the wish read before, for the parents' "Undo" (slice 4.6b,
+ * `before_json`, notices/before.ts): the first change of a household day (`today`) starts a run with an audit row
+ * (`wish_kid_edited`), handed to `told` inside the change's transaction for the `kid_did` notice; the kid's further
+ * changes that day keep it, so the parents are told once a day per wish. What it read before goes back to before the
+ * kid's first change not yet undone, across days. A kid's change back to that clears it, and so does a keeper's own
+ * change: an undo would overwrite it.
  */
 export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>, today = '', told: (auditId: string) => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
@@ -289,8 +293,14 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   // What the kid's parents may undo (slice 4.6b): only a listed wish of the kid's own, changed by the kid; a waiting
   // one is seen by a parent before anyone else anyway. The kid's change to a waiting wish leaves it as it is.
   const kidAlone = me.role === 'kid' && me.id === w.personId;
-  const run = kidAlone && w.state === 'listed' && !sameFields(w, next) && startsRun(w.beforeJson, today) ? ulid() : null;
-  const beforeJson = run ? JSON.stringify({ audit: run, day: today, was: fieldsOf(w) } satisfies Before<WishFields>) : kidAlone ? w.beforeJson : null;
+  let beforeJson = kidAlone ? w.beforeJson : null, run: string | null = null;
+  if (kidAlone && w.state === 'listed' && !sameFields(w, next)) {
+    const fresh = ulid();
+    const b: Before<WishFields> = afterKidChange(w.beforeJson, fieldsOf(w), next, WISH_PARTS, today, fresh);
+    const left = stillChanged(b, next, WISH_PARTS);
+    beforeJson = left ? JSON.stringify(b) : null;
+    run = left && b.audit === fresh ? fresh : null;
+  }
   db.transaction((tx) => {
     tx.update(t.wish).set({ ...next, state: w.state, beforeJson, updatedAt: now }).where(eq(t.wish.id, id)).run();
     if (run) {
@@ -302,15 +312,17 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
 }
 
 /**
- * "Undo" (slice 4.6b): the wish reads again as it did before its kid's change (`before_json`), and that is
- * cleared. A celebration its person has left since comes back as any time. Audited (`wish_change_undone`). Who may, and
- * whether the change still stands, is the caller's (notices/kid-did.ts `undoKidDid`).
+ * "Undo" (slice 4.6b): the parts of the wish its kid changed read again as before (`before_json`, notices/before.ts),
+ * those someone else has written since stay as they are, and `before_json` is cleared. A celebration its person has left
+ * since comes back as any time. Audited (`wish_change_undone`). Who may, and whether the change still stands, is the
+ * caller's (notices/kid-did.ts `undoKidDid`).
  */
-export function undoWishChange(db: Db, me: Person, w: Wish, was: WishFields): Wish {
+export function undoWishChange(db: Db, me: Person, w: Wish, b: Before<WishFields>): Wish {
+  const was = undone(b, fieldsOf(w), WISH_PARTS);
   const celebrationId = was.celebrationId !== null && !isIn(db, was.celebrationId, w.personId) ? null : was.celebrationId;
   const now = new Date().toISOString();
   db.transaction((tx) => {
-    tx.update(t.wish).set({ ...fieldsOf(was), celebrationId, beforeJson: null, updatedAt: now }).where(eq(t.wish.id, w.id)).run();
+    tx.update(t.wish).set({ ...was, celebrationId, beforeJson: null, updatedAt: now }).where(eq(t.wish.id, w.id)).run();
     tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_change_undone', subjectId: w.id }).run();
   });
   return getWish(db, w.id)!;

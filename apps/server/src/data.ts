@@ -12,7 +12,7 @@ import type { Db } from './db/open';
 import { callerOf } from './auth/hook';
 import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
-import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
+import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
@@ -143,7 +143,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   // One durable row per change; who is told is found at the tick (PR #12 review, N-M1).
   const tellLater = (kind: NoticeKind, subjectId: string, o?: { again?: boolean; people?: string[] }) => pusher.tell({ kind, subjectId, day: day(), people: o?.people, again: o?.again });
   /** Something a kid did alone (its audit row): their parents are told at the next tick (slices 4.6a and 4.6b, ADR 0018). */
-  const kidDidLater = (auditId: string) => tellLater('kid_did', auditId);
+  const kidDidLater = (auditId: string | null) => { if (auditId) tellLater('kid_did', auditId); };
+  /** A kid signed out, or is about to (slice 4.6b): their parents are told, once for one sign-out (`mayLog`). */
+  const kidSignedOut = (kid: Pick<Person, 'id'>) => kidDidLater(kidActed(db, kid, 'kid_signed_out', kid.id));
   /** Someone became an admin (Gate re-attack 2, C1): everyone else in the household is told, at the morning batch. */
   const tellNewAdmin = (id: string, by: string) =>
     tellLater('new_admin', id, { people: household(db).map((p) => p.id).filter((p) => p !== id && p !== by) });
@@ -319,10 +321,23 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         endDeviceSessions(db, fastifyRequestOf(r).cookies?.[GUEST_COOKIE]);
         return createSession(db, personId, passkeyId).token;
       },
-      endThisSession: (r: Req) => endSession(db, cookie(r)),
+      // A kid's sign-out tells their parents (slice 4.6b; 4.6b review, finding 3), from the server where it sees it,
+      // standalone: a page that did not call `/me/signing-out` first (an older one) still tells, and one that did tells
+      // once (`mayLog`).
+      endThisSession: (r: Req) => atomically(() => {
+        const s = cfg.mode === 'standalone' ? liveSession(db, cookie(r)) : null;
+        const kid = s ? getPerson(db, s.personId) : undefined;
+        if (kid?.role === 'kid') kidSignedOut(kid);
+        endSession(db, cookie(r));
+      }),
       // One's own sign-out everywhere, or a passkey removed: the devices' subscriptions go too, those another's
-      // sign-out had kept (Gate re-attack 2, C2).
-      endMySessions: (r: Req) => atomically(() => { const id = me(r).id; endAllSessions(db, id); if (cfg.mode === 'standalone') dropKeptSubscriptions(db, id); }),
+      // sign-out had kept (Gate re-attack 2, C2). A kid's sign-out everywhere tells their parents (4.6b review, finding 3).
+      endMySessions: (r: Req) => atomically(() => {
+        const by = me(r);
+        if (by.role === 'kid') kidSignedOut(by);
+        endAllSessions(db, by.id);
+        if (cfg.mode === 'standalone') dropKeptSubscriptions(db, by.id);
+      }),
       removeMyPasskey: (r: Req, id: string) => atomically(() => { const p = me(r).id; removePasskey(db, p, id); if (cfg.mode === 'standalone') dropKeptSubscriptions(db, p); }),
       /** A kid's parent or an admin ends someone's sessions. */
       endSessionsOf: (r: Req, personId: string) => {
@@ -518,7 +533,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        */
       signingOut: (r: Req) => {
         const by = me(r);
-        if (by.role === 'kid') atomically(() => kidDidLater(kidActed(db, by, 'kid_signed_out', by.id)));
+        if (by.role === 'kid') atomically(() => kidSignedOut(by));
       },
     },
     wishes: {
