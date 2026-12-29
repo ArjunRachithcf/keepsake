@@ -316,4 +316,42 @@ describe('German (slice 2.6b, docs/i18n.md)', () => {
     expect(['mac', 'iPhone', 'windows'].map((device) => de$('passkey.nameThis', { device }))).toEqual(['Dieser Mac', 'Dieses iPhone', 'Dieser Windows-PC']);
     expect(de$('passkey.nameOf', { name: 'Léo', device: 'androidPhone' })).toBe('Android-Handy von Léo');
   });
+
+  // English's "it" for a wish has no gender; a German "er" after a person ("Léo sagt Ja, bevor er auf die Liste
+  // kommt") reads as that person, so where a person stands nearer than the wish, German names the wish
+  it('names the wish where an "er" would read as a person', () => {
+    const named = ['suggest.about', 'suggest.aboutKid', 'toast.suggestedKidAnyone', 'suggested.foot', 'suggested.foot@kid', 'waiting.foot', 'wishForm.holdForMeHint'];
+    for (const k of named) {
+      const m = (de.messages as Record<string, string>)[k]!;
+      expect(m, k).toContain('der Wunsch');
+      expect(m, k).not.toMatch(/(^|[^\p{L}])er([^\p{L}]|$)/u);
+    }
+    expect(de$('suggest.about', { name: 'Léo' })).toBe('Ein Vorschlag: Léo sagt Ja oder Nein, bevor der Wunsch auf die Liste kommt.');
+  });
+
+  it('says "am" before a date, and quotes the button it tells you to press', () => {
+    expect(de$('links.made', { day: '7. Jan.' })).toBe('erstellt am 7. Jan.');
+    const button = `„${de.messages['household.resetYes']}“`;
+    for (const k of ['household.resetApproved', 'household.resetAsked'] as const) expect(de.messages[k], k).toContain(`auf ${button}`);
+    // the page's title says what its heading says ("Für dich angekommen")
+    expect(de.messages['wishes.received']).toBe('Angekommen');
+  });
+});
+
+// WCAG 2.5.3 Label in Name: a button whose accessible name is longer than what it shows starts with the words shown,
+// so "click Change" reaches it by voice and a screen reader hears the shown word first
+describe('a button\'s longer name starts with the words it shows', () => {
+  const pairs = [
+    ['parents.change', 'parents.changeLabel'], ['parents.choose', 'parents.chooseLabel'],
+    ['person.circlesChange', 'person.circlesChangeLabel'],
+    ['notice.undoChange', 'notice.undoChangeLabel'], ['notice.undoChange', 'notice.undoProfileLabel'],
+    ['notice.fine', 'notice.fineChangeLabel'], ['notice.fine', 'notice.fineProfileLabel'],
+  ] as const;
+  it.each([en, fr, de])('in $code', (cat) => {
+    const tr = translator(cat, en, { kid: false });
+    for (const [shown, name] of pairs) {
+      const label = tr.text(name, { kid: 'Ada', name: 'Ada', wish: 'A red kite' }), words = tr.text(shown);
+      expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
+    }
+  });
 });
