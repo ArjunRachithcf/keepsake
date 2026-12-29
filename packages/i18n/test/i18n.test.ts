@@ -215,10 +215,16 @@ describe('every catalogue: its language, French typography and register (docs/i1
   // slice 4.6b final review: Keepsake stores no gender, so a sentence about a person is written around agreement
   // (docs/i18n.md), never with an inclusive ending ("déconnecté·e", "ami(e)") or "lui ou elle"; the middle dot as a
   // separator between spaces ("{name} · {amount}") stays
-  it('no catalogue agrees with a person\'s gender through an inclusive ending, and French never says "lui ou elle"', () => {
+  it('no catalogue agrees with a person\'s gender through an inclusive ending or both forms with a slash, and French never says "lui ou elle"', () => {
     const inclusive = /\p{L}·\p{L}|\p{L}\((e|es|ne|le)\)|\b(il|elle|lui) ou (elle|il|lui)\b/iu;
     const found = [fr, de, hi, ml].flatMap((c) => Object.entries(c.messages).filter(([, m]) => inclusive.test(m ?? '')).map(([k]) => `${c.code} ${k}`));
     expect(found).toEqual([]);
+    // slice 2.6a review: nor with both forms side by side ("लाऊँगा / लाऊँगी", "Freund/in"); no message has a slash
+    // between letters, so any slash between two words is refused
+    const slashed = /\p{L}\p{M}*\s?\/\s?\p{L}/u;
+    expect(slashed.test('लाऊँगा / लाऊँगी') && slashed.test('Freund/in') && !slashed.test('{name} / {amount}')).toBe(true);
+    const both = [en, fr, de, hi, ml].flatMap((c) => Object.entries(c.messages).filter(([, m]) => slashed.test(m ?? '')).map(([k]) => `${c.code} ${k}`));
+    expect(both).toEqual([]);
     expect(text(fr.messages['notice.kidSignedOut']!, { kid: 'Léo' }, 'fr')).toBe('Léo a fermé sa session Keepsake sur un appareil');
     expect(fr.messages['signOut.kidBody']).toMatch(/On prévient tes parents de ta déconnexion\.$/);
   });
