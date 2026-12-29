@@ -577,6 +577,29 @@ describe('migrations', () => {
     }
   });
 
+  it('0031 (claims_more) adds how a claim goes, when it was bought, arrived and asked about, changing no row; a claim already bought was bought on the day it last changed', () => {
+    const { file, cleanup } = head(30);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("update claim set state = 'bought', updated_at = '2026-12-02T23:30:00.000Z' where id = 'cl1'").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0031 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now, SINCE_0031)).toEqual(before);
+      expect(now.prepare('select id, how, bought_on, arrived_at, asked_on, asks from claim order by id').all()).toEqual([
+        { id: 'cl1', how: null, bought_on: '2026-12-02', arrived_at: null, asked_on: null, asks: 0 },
+        { id: 'cl2', how: null, bought_on: null, arrived_at: null, asked_on: null, asks: 0 },
+      ]);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],

@@ -159,19 +159,20 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
       {free && filling && <span className="ks-fill" aria-hidden="true" />}
       {open && <span className="ks-wish-do" ref={act}>
         {free && <Act primary disabled={busy} onClick={() => void take()} label={wish.name}>{t('gift.get')}</Act>}
-        {!grp && mine && mine.state !== 'given' && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? t('gift.changeDay') : t('gift.sayDay')}</Act>}
+        {/* asked after its day (slice 5.3): its yes is the row's main action */}
+        {mine && check?.kind === 'still_giving' && <Act primary disabled={busy} label={wish.name} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('check.yesGiven')}</Act>}
+        {mine && check?.kind === 'arrived' && <Act primary disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>}
+        {!grp && mine && mine.state !== 'given' && !check && <Act primary={!giveOn} disabled={busy} onClick={sayDay} label={wish.name}>{giveOn ? t('gift.changeDay') : t('gift.sayDay')}</Act>}
         {!guest && grp?.state === 'open' && <Act primary={grp.myShareMinor === null} disabled={busy} onClick={() => setSheet('chip')} label={wish.name}>{grp.myShareMinor === null ? t('chip.in') : t('chip.change')}</Act>}
       </span>}
       {open && <span className="ks-wish-actions">
         {!grp && mine && wish.quantity > 1 && mine.state !== 'given' && g.left > 0 && <Act disabled={busy} onClick={() => void call('/claim', 'PUT', { quantity: mine.quantity + 1 })}>{t('gift.oneMore')}</Act>}
-        {/* After its day (slice 5.3): "Still giving it?" or "Did it arrive?", in place of the usual actions */}
+        {/* After its day (slice 5.3): the rest of "Still giving it?" or "Did it arrive?", in place of the usual actions */}
         {mine && check?.kind === 'still_giving' && <>
-          <Act primary disabled={busy} label={wish.name} onClick={() => void call('/claim', 'PATCH', { state: 'given' })}>{t('check.yesGiven')}</Act>
           <Act disabled={busy} label={wish.name} onClick={sayDay}>{t('check.late')}</Act>
           <Act plain disabled={busy} label={wish.name} onClick={() => void call('/claim', 'DELETE')}>{t('claim.notMe')}</Act>
         </>}
         {mine && check?.kind === 'arrived' && <>
-          <Act primary disabled={busy} label={wish.name} onClick={() => void arrived('/claim', 'PATCH', { arrived: true })}>{t('check.arrivedYes')}</Act>
           <Act disabled={busy} label={wish.name} onClick={() => void notYet()}>{t('check.notYet')}</Act>
         </>}
         {mine && !check && mine.state !== 'given' && (
