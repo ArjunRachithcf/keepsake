@@ -6,11 +6,11 @@
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AnswerGiven, Household, Notice, QuestionToAnswer } from '../src/api';
+import type { AnswerGiven, AskedQuestion, Household, Notice, QuestionToAnswer } from '../src/api';
 import { HouseholdContext } from '../src/household';
 import { setLocale } from '../src/i18n';
 import { noticeText } from '../src/notify';
-import { AskSheet, HomeAnswers, HomeQuestions, looksLikeAddress } from '../src/questions';
+import { AskSheet, HomeAnswers, HomeQuestions, QuestionsGroup, looksLikeAddress } from '../src/questions';
 import { ConfirmHost } from '../src/ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -150,10 +150,37 @@ describe('your answers', () => {
   });
 });
 
+describe('an admin moderating an answer on a person\'s page (5.6 review)', () => {
+  // Ada (admin) reads Anne's answer to Léo's named question, opened to everyone giving: she does not answer for Anne,
+  // so she reads no `from` and may change the words only, never whom the answer is for.
+  const shown: AskedQuestion = { id: 'q3', text: 'Leather or wool?', on: '2026-12-02', state: 'answered', answer: 'Wool', wish: null, mine: false, arrivesAt: null, named: true, from: null, to: 'givers', edited: false, mayEdit: true };
+
+  it('changes its words, with no choice of whom it is for', async () => {
+    render(h(QuestionsGroup, { name: 'Anne', questions: [shown], onChanged: () => undefined }), ada);
+    await click(button(/^Change/));
+    expect(button(/^Everyone giving/)).toBeUndefined();
+    expect(button(/^Only/)).toBeUndefined();
+    await type('Wool, size M');
+    await submit();
+    expect(calls).toEqual([{ method: 'PATCH', url: '/api/questions/q3/answer', body: { text: 'Wool, size M' } }]);
+  });
+
+  it('a named answer that is a wish: nothing to change, only delete', () => {
+    render(h(QuestionsGroup, { name: 'Anne', questions: [{ ...shown, answer: null, wish: { id: 'w1', name: 'Blue mittens' } }], onChanged: () => undefined }), ada);
+    expect(button(/^Change/)).toBeUndefined();
+    expect(button(/^Delete the answer/)).toBeDefined();
+  });
+});
+
 describe('an answer told at once', () => {
   const n = (person: { id: string; name: string } | null) => ({ id: 'n1', kind: 'answer_posted', on: '2026-12-02', read: false, celebration: null, person, question: 'q1', by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null }) as unknown as Notice;
   it('names the person whose question it was, never who asked, and leads to their page', () => {
     expect(noticeText(n({ id: 'p_leo', name: 'Léo' }), () => false)).toEqual({ text: 'Léo answered a question', to: '/family/p_leo' });
     expect(noticeText(n({ id: 'p_kid', name: 'Noor' }), () => false, (id) => id === 'p_kid')).toEqual({ text: 'A question about Noor’s wishes has an answer', to: '/family/p_kid' });
+  });
+  it('for a kept grown-up, whose keeper answered, it does not say they did (5.6 review)', () => {
+    expect(noticeText(n({ id: 'p_kept', name: 'Ines' }), () => false, () => false, (id) => id === 'p_kept')).toEqual({ text: 'A question about Ines’s wishes has an answer', to: '/family/p_kept' });
+    const answered = { ...n({ id: 'p_kept', name: 'Ines' }), kind: 'answered' } as Notice;
+    expect(noticeText(answered, () => false, () => false, (id) => id === 'p_kept')?.text).toBe('Your question for Ines has an answer');
   });
 });

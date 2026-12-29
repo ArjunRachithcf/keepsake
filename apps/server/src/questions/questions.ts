@@ -122,7 +122,10 @@ export function ask(db: Db, timeZone: string, who: Asker & { role?: Person['role
   if ((db.select({ n: count() }).from(t.question).where(and(open, mine)).get()?.n ?? 0) >= MAX_OPEN_PER_ASKER) {
     throw new Refused(409, 'questions_waiting_yours');
   }
-  if ((db.select({ n: count() }).from(t.question).where(and(open, lte(t.question.deliverAt, now.toISOString()))).get()?.n ?? 0) >= MAX_OPEN_PER_PERSON) {
+  // Only anonymous ones count toward the person's limit: everyone giving sees those once delivered (ADR 0008). A named
+  // one is hidden from them until answered for everyone giving, so counting it would tell them it exists (5.6 review).
+  const seenByAll = and(open, eq(t.question.kind, 'anonymous'), lte(t.question.deliverAt, now.toISOString()));
+  if ((db.select({ n: count() }).from(t.question).where(seenByAll).get()?.n ?? 0) >= MAX_OPEN_PER_PERSON) {
     throw new Refused(409, 'questions_waiting_many');
   }
   const id = randomId();
@@ -217,25 +220,35 @@ export function removeQuestion(db: Db, me: Person, id: string, now = new Date())
 }
 
 /**
- * An answer one may change or delete (slice 5.6): one the caller reads, given, and they answer for its person or are an
- * admin. One they cannot read is a 404, as for none; one they read but may not change a 403.
+ * Who may change or delete an answer (slice 5.6): whoever answers for its person; an admin too, for moderation, but never
+ * on a question they asked themselves (an answer given to them is not theirs to rewrite or remove; they may still remove
+ * the whole question) and never whom it is for: only the answerer chooses that.
  */
-function editable(db: Db, me: Person, id: string, now: Date): Question {
+function mayTouch(db: Db, me: Person, q: Question, o: { to?: boolean } = {}): boolean {
+  if (me.role === 'kid') return false;
+  if (answersFor(db, me, mustGetPerson(db, q.personId))) return true;
+  return !o.to && me.role === 'admin' && !isAsker(q, { personId: me.id });
+}
+
+/**
+ * An answer one may change or delete: one the caller reads, given, and `mayTouch` allows. One they cannot read is a 404,
+ * as for none; one they read but may not change (or whose `to` they may not change) a 403.
+ */
+function editable(db: Db, me: Person, id: string, now: Date, o: { to?: boolean } = {}): Question {
   const q = get(db, id);
   if (!q || !seesQuestion(db, me, q, now)) throw new Refused(404, 'no_such_question');
   if (q.state !== 'answered') throw new Refused(409, 'no_answer_yet');
-  if (me.role !== 'admin' && !answersFor(db, me, mustGetPerson(db, q.personId))) throw new Refused(403, 'answer_theirs');
+  if (!mayTouch(db, me, q, o)) throw new Refused(403, 'answer_theirs');
   return q;
 }
-export const mayEditAnswer = (db: Db, me: Person, q: Question): boolean =>
-  q.state === 'answered' && me.role !== 'kid' && (me.role === 'admin' || answersFor(db, me, mustGetPerson(db, q.personId)));
+export const mayEditAnswer = (db: Db, me: Person, q: Question): boolean => q.state === 'answered' && mayTouch(db, me, q);
 
 /**
  * Changes an answer's words, or whom a named question's answer is for. Audited. Returns whether more people read it
  * now (a named answer opened to everyone giving), for whom the change is news, told as an answer is.
  */
 export function editAnswer(db: Db, me: Person, id: string, patch: { text?: string; to?: AnswerTo }, now = new Date()): { personId: string; widened: boolean } {
-  const q = editable(db, me, id, now);
+  const q = editable(db, me, id, now, { to: patch.to !== undefined });
   if (patch.text !== undefined && q.answer === null) throw new Refused(409, 'answer_is_wish');
   if (patch.to !== undefined && !isNamed(q)) throw new Refused(400, 'answer_to_named');
   const widened = patch.to === 'givers' && answerToOf(q) === 'asker';

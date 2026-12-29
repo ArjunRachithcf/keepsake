@@ -99,6 +99,22 @@ describe('a named question', () => {
     await same('answered for everyone giving');
   }, 60_000);
 
+  it('is not counted toward the person\'s limit of open questions, which only those everyone giving sees count toward (5.6 review)', async () => {
+    const h = await home();
+    await askIn(h, 'quinn', 'p_robin', { named: true });
+    const at = new Date(T0.getTime() - 86_400_000).toISOString();
+    h.db.insert(t.question).values(Array.from({ length: 29 }, (_, i) => ({
+      id: `q_full_${i}`, personId: 'p_robin', askerId: null, askerGuestId: 'l_gR', text: `Question ${i}?`, askedAt: at, deliverAt: at, state: 'open' as const, kind: 'anonymous' as const,
+    }))).run();
+    expect(await questionsOn(h, 'sam', 'p_robin')).toHaveLength(29);
+    // Sam sees 29 open questions, so his own may be the 30th: the hidden named one changes nothing
+    await askIn(h, 'sam', 'p_robin', { text: 'The 30th?' });
+    setNow(BATCH);
+    h.built.morning(new Date());
+    const r = await as(h, 'uma').send('POST', '/api/people/p_robin/questions', { text: 'One more?' });
+    expect([r.statusCode, r.json().code]).toEqual([409, 'questions_waiting_many']);
+  });
+
   it('refusals: a guest cannot sign; `to: asker` only on a named question; a named one reached them at once, so its asker cannot take it back', async () => {
     const h = await home();
     expect((await as(h, 'gR').send('POST', '/api/guest/questions', { text: 'x?', named: true })).statusCode).toBe(400);
@@ -198,10 +214,67 @@ describe('changing and deleting an answer', () => {
     expect((await as(h, 'robin').get('/api/home')).json().questions.map((x: { id: string }) => x.id).sort()).toEqual([q, named].sort());
     expect((await as(h, 'robin').get('/api/home')).json().answers).toEqual([]);
     expect(h.db.select({ a: t.audit.actorId }).from(t.audit).where(eq(t.audit.action, 'answer_removed')).all()).toEqual([{ a: 'p_robin' }, { a: 'p_alex' }]);
-    // answered again, it is told again as any answer is
+    // answered again, it is told again as any answer is (unread and pushed again: the next test)
     await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Ask Alex for the address' }));
     expect(await questionsOn(h, 'uma', 'p_robin')).toEqual(expect.arrayContaining([expect.objectContaining({ id: q, answer: 'Ask Alex for the address', edited: false })]));
   }, 60_000);
+
+  it('an admin never rewrites, deletes or widens an answer given to a question they asked (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'alex', 'p_robin', { named: true });
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Rue des Lilas 12', to: 'asker' }));
+    expect(await questionsOn(h, 'alex', 'p_robin')).toEqual([expect.not.objectContaining({ mayEdit: true })]);
+    for (const [method, body] of [['PATCH', { to: 'givers' }], ['PATCH', { text: 'something Robin never said' }], ['DELETE', undefined]] as const) {
+      const r = await as(h, 'alex').send(method, `/api/questions/${q}/answer`, body);
+      expect([r.statusCode, r.json().code], `${method} ${JSON.stringify(body)}`).toEqual([403, 'answer_theirs']);
+    }
+    expect(h.db.select({ answer: t.question.answer, to: t.question.answerTo }).from(t.question).where(eq(t.question.id, q)).get())
+      .toEqual({ answer: 'Rue des Lilas 12', to: 'asker' });
+    for (const v of ['sam', 'uma'] as const) expect(await questionsOn(h, v, 'p_robin'), v).toEqual([]);
+    expect(h.db.select().from(t.audit).where(eq(t.audit.action, 'answer_edited')).all()).toEqual([]);
+    // the same for an anonymous one they asked: its answer is not theirs to rewrite
+    const anon = await askIn(h, 'alex', 'p_robin', { text: 'Which colour?' });
+    setNow(BATCH);
+    await ok(as(h, 'robin').send('POST', `/api/questions/${anon}/answer`, { text: 'Green' }));
+    expect((await as(h, 'alex').send('PATCH', `/api/questions/${anon}/answer`, { text: 'Purple' })).statusCode).toBe(403);
+    // they may still remove the whole question (abuse), as before
+    expect((await as(h, 'alex').send('DELETE', `/api/questions/${anon}`)).statusCode).toBe(204);
+  });
+
+  it('only whoever answers chooses whom a named answer is for: an admin changes its words, never its `to` (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin', { named: true });
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool', to: 'givers' }));
+    expect(await questionsOn(h, 'alex', 'p_robin')).toEqual([expect.objectContaining({ id: q, mayEdit: true, from: null })]);
+    const r = await as(h, 'alex').send('PATCH', `/api/questions/${q}/answer`, { to: 'asker' });
+    expect([r.statusCode, r.json().code]).toEqual([403, 'answer_theirs']);
+    expect((await as(h, 'alex').send('PATCH', `/api/questions/${q}/answer`, { text: 'Wool', to: 'givers' })).statusCode).toBe(403);
+    await ok(as(h, 'alex').send('PATCH', `/api/questions/${q}/answer`, { text: 'Wool (moderated)' }));
+    expect(h.db.select({ answer: t.question.answer, to: t.question.answerTo }).from(t.question).where(eq(t.question.id, q)).get())
+      .toEqual({ answer: 'Wool (moderated)', to: 'givers' });
+    // Robin, who answered, still may
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { to: 'asker' }));
+  });
+
+  it('an answer deleted and given again the same day is news again: unread, and a push (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin');
+    setNow(BATCH);
+    h.built.morning(new Date());
+    await h.built.pusher.idle();
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool' }));
+    await h.built.pusher.idle();
+    const before = h.pushes.get('p_sam') ?? 0;
+    const posted = async () => (await as(h, 'sam').get('/api/notices')).json().notices.filter((n: { kind: string }) => n.kind === 'answer_posted');
+    expect(await posted()).toEqual([expect.objectContaining({ question: q, read: false })]);
+    await ok(as(h, 'sam').send('POST', '/api/notices/read'));
+    expect(await posted()).toEqual([expect.objectContaining({ read: true })]);
+    await ok(as(h, 'robin').send('DELETE', `/api/questions/${q}/answer`));
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Merino, size M' }));
+    await h.built.pusher.idle();
+    expect(await posted()).toEqual([expect.objectContaining({ question: q, read: false })]);
+    expect(h.pushes.get('p_sam')).toBe(before + 1);
+  });
 
   it('an answer that is a wish: deleted, the wish stays on the list; its words are not changed', async () => {
     const h = await home();

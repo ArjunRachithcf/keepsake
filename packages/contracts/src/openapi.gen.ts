@@ -1292,11 +1292,11 @@ export interface paths {
         put?: never;
         /** The person (a kid's parent for a kid) answers, once; everyone giving to them sees the answer (a named question's: only its asker unless `to: givers`). Everyone who reads it but those who answer for the person is told at the next tick (`answer_posted`, slice 5.6); `to: asker` on an anonymous question is 400 answer_to_named */
         post: operations["answerQuestion"];
-        /** Deletes an answer (slice 5.6; same people as PATCH, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer */
+        /** Deletes an answer (slice 5.6; same people as PATCH for its words, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer */
         delete: operations["removeAnswer"];
         options?: never;
         head?: never;
-        /** Changes an answer's words, or whom a named question's answer is for (slice 5.6): those who answer for its person, and admins who read it (403 for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is */
+        /** Changes an answer's words, or whom a named question's answer is for (slice 5.6): those who answer for its person, and admins who read it, never on a question they asked and never its `to`, which only those who answer for its person choose (403 answer_theirs for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is */
         patch: operations["editAnswer"];
         trace?: never;
     };
@@ -2866,7 +2866,7 @@ export interface components {
             /** @description The answer was changed after it was given */
             edited: boolean;
             /**
-             * @description Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin; absent otherwise
+             * @description Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin who did not ask it (who changes its words only, never whom it is for); absent otherwise
              * @enum {boolean}
              */
             mayEdit?: true;

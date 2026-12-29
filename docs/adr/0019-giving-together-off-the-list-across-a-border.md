@@ -442,13 +442,17 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   givers (`test/named-questions.test.ts` compares twins; `test/gate-surprise.test.ts` P2 now counts the same phones
   lighting up whoever asked). `answered` stays for a "rather not", read by its asker alone and still a batch kind.
 - **Changing and deleting an answer** (`PATCH`, `DELETE /questions/{id}/answer`): those who answer for the person, and
-  admins who read the answer (403 for anyone else who reads it, 404 for anyone who does not, as `editable` decides; the
-  same 404 while a draw seals the person from the caller). The words of a text answer (an answer that is a wish is 409
-  `answer_is_wish`: delete it to answer in words), and a named answer's `to`. Audited `answer_edited` and
+  admins who read the answer, for moderation, but never on a question they asked themselves: an answer given to them is
+  not theirs to rewrite or delete (they may still remove the whole question, as ADR 0008 lets an admin). Only those who
+  answer for the person change a named answer's `to`: whom an answer is for is the answerer's choice alone (403
+  `answer_theirs` for an admin too, 5.6 review). Anyone else who reads it 403, anyone who does not 404, as `mayTouch`
+  and `editable` decide; the same 404 while a draw seals the person from the caller. The words of a text answer (an
+  answer that is a wish is 409 `answer_is_wish`: delete it to answer in words), and a named answer's `to`. Audited `answer_edited` and
   `answer_removed`, subject the question, never what it said or who asked. Opening a named answer to everyone giving
   tells them as a new answer does; an edit otherwise tells nobody. A deleted answer leaves the question open again with
   no trace of its words or of the wish it pointed at (the wish stays on the list), so it is in no answer afterwards and
-  its `answer_posted` notices drop. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
+  its `answer_posted` notices drop. Given again, even the same day, it is told again: unread and pushed anew, not the old
+  notice back as it was read. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
   those whose lists they keep, newest first) carry it to the screens.
 - **The address hint** is the web's: after an answer whose words look like an address (`looksLikeAddress`: a street
   word beside a number, a postcode before a place's name, a British postcode, a PO box, an Indian PIN), the sheet asks

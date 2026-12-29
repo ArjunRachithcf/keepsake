@@ -38,11 +38,14 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
   const c = n.celebration;
   // who did it: an admin, unnamed, when the server names nobody
   const by = { by: n.by?.name ?? '', known: n.by ? 'yes' : 'no' };
+  // someone whose questions another answers: a kid (their parents) or a kept grown-up (their keepers)
+  const keptBy = (id: string) => isKid(id) || isKeptGrownUp(id);
   switch (n.kind) {
     case 'question': return { text: n.person && !isMe(n.person.id) ? t('notice.questionFor', { name: n.person.name }) : t('notice.question'), to: '/' };
-    case 'answered': return { text: n.person && isKid(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
+    // a kid's or a kept grown-up's answer is their keeper's: the sentence does not say they answered (5.6 review)
+    case 'answered': return { text: n.person && keptBy(n.person.id) ? t('notice.answeredKid', { name: n.person.name }) : t('notice.answered', { name: n.person?.name ?? t('person.someone') }), to: toPerson(n.person) };
     // an answer told at once to everyone who reads it (slice 5.6, ADR 0019): it never says who asked
-    case 'answer_posted': return { text: n.person && isKid(n.person.id) ? t('notice.answerPostedKid', { name: n.person.name }) : t('notice.answerPosted', { name: someone(n.person) }), to: toPerson(n.person) };
+    case 'answer_posted': return { text: n.person && keptBy(n.person.id) ? t('notice.answerPostedKid', { name: n.person.name }) : t('notice.answerPosted', { name: someone(n.person) }), to: toPerson(n.person) };
     // when everyone opens theirs, while that is still to come: not "open yours" months ahead
     case 'draw': return {
       text: !c ? t('notice.drawnAny') : n.opensAt ? t('notice.drawnOpens', { celebration: c.name, when: dateTime(n.opensAt) }) : t('notice.drawn', { celebration: c.name }),

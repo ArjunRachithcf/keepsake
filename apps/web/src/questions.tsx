@@ -122,7 +122,7 @@ export function looksLikeAddress(text: string): boolean {
  * The one-time hint after an answer that looks like an address (slice 5.6, ADR 0019): "Where parcels go" keeps one for
  * the grown-ups who share a circle with the person, never kids or guests. An admin sets it in Family settings.
  */
-function AddressHint({ onKeep, onChange }: { onKeep: () => void; onChange?: () => void }) {
+function AddressHint({ onKeep }: { onKeep: () => void }) {
   const { me } = useHousehold();
   return (
     <>
@@ -132,8 +132,7 @@ function AddressHint({ onKeep, onChange }: { onKeep: () => void; onChange?: () =
       </Notice>
       <div className="ks-wish-actions">
         {me.role === 'admin' && <Link to="/household" className="btn btn-primary" onFollow={onKeep}>{t('question.addressAdmin')}</Link>}
-        {onChange && <button type="button" className="btn" onClick={onChange}>{t('question.changeAnswer')}</button>}
-        <button type="button" className={`btn${me.role === 'admin' || onChange ? ' btn-plain' : ' btn-primary'}`} onClick={onKeep} autoFocus>{t('question.addressKeep')}</button>
+        <button type="button" className={`btn${me.role === 'admin' ? ' btn-plain' : ' btn-primary'}`} onClick={onKeep} autoFocus>{t('question.addressKeep')}</button>
       </div>
     </>
   );
@@ -150,11 +149,18 @@ function AnswerToChips({ value, onChange, from, kid }: { value: AnswerTo; onChan
 }
 
 /**
+ * Whether the reader chooses whom a named answer is for: only those who answer for its person do, and only they read who
+ * asked (`from`); an admin who moderates an answer changes its words, never that (5.6 review).
+ */
+const choosesWhom = (q: Pick<AnswerGiven, 'named' | 'from'>) => q.named && q.from !== null;
+
+/**
  * Changing an answer (slice 5.6): its words, unless it is a wish, and for a named question whom it is for. The same
  * one-time hint follows words that look like an address.
  */
 function EditAnswerForm({ q, kid, onDone }: { q: Pick<AnswerGiven, 'id' | 'answer' | 'named' | 'from' | 'to'>; kid: string | null; onDone: () => void }) {
   const id = useId();
+  const choosesTo = choosesWhom(q);
   const [text, setText] = useState(q.answer ?? '');
   const [to, setTo] = useState<AnswerTo>(q.to);
   const [error, setError] = useState<string | null>(null);
@@ -165,15 +171,15 @@ function EditAnswerForm({ q, kid, onDone }: { q: Pick<AnswerGiven, 'id' | 'answe
     if (!guard.start()) return; setError(null);
     const words = q.answer !== null && text.trim() !== q.answer ? text.trim() : undefined;
     try {
-      await api(`/questions/${q.id}/answer`, { method: 'PATCH', body: { ...(words !== undefined ? { text: words } : {}), ...(q.named && to !== q.to ? { to } : {}) } });
+      await api(`/questions/${q.id}/answer`, { method: 'PATCH', body: { ...(words !== undefined ? { text: words } : {}), ...(choosesTo && to !== q.to ? { to } : {}) } });
       if (words !== undefined && looksLikeAddress(words)) setHint(true); else onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   if (hint) return <AddressHint onKeep={onDone} />;
-  const unchanged = (q.answer === null || text.trim() === q.answer) && (!q.named || to === q.to);
+  const unchanged = (q.answer === null || text.trim() === q.answer) && (!choosesTo || to === q.to);
   return (
     <form onSubmit={send} noValidate>
-      {q.named && <AnswerToChips value={to} onChange={setTo} from={q.from} kid={kid} />}
+      {choosesTo && <AnswerToChips value={to} onChange={setTo} from={q.from} kid={kid} />}
       {q.answer !== null && (
         <Field label={t('question.yourAnswer')} id={`${id}-a`}>
           <textarea className="textarea" id={`${id}-a`} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
@@ -231,7 +237,7 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
             <span className="row-sub wrap">{asked(q, name, kid)}{forAsker(q) && <span className="badge">{forAsker(q)}</span>}{q.edited && <span className="badge">{t('question.edited')}</span>}</span>
             {q.mayEdit && (
               <span className="ks-wish-actions">
-                {q.answer !== null || q.named ? <button type="button" className="btn btn-sm" onClick={() => setEditing(q)}>{t('question.change')}<span className="sr-only">: {q.text}</span></button> : null}
+                {q.answer !== null || choosesWhom(q) ? <button type="button" className="btn btn-sm" onClick={() => setEditing(q)}>{t('question.change')}<span className="sr-only">: {q.text}</span></button> : null}
                 <button type="button" className="btn btn-sm btn-plain" onClick={() => void removeAnswer(q)}>{t('question.removeAnswer')}<span className="sr-only">: {q.text}</span></button>
               </span>
             )}
@@ -365,7 +371,7 @@ export function HomeAnswers({ answers, meId, onChanged }: { answers: AnswerGiven
               {(a.for.id !== meId || a.from) && <span className="row-sub">{[a.for.id !== meId ? t('answers.for', { name: a.for.name }) : null, a.from ? t('question.from', { name: a.from.name }) : null].filter(Boolean).join(' · ')}</span>}
               <span className="row-sub wrap">{a.wish ? t('question.answeredWish', { wish: a.wish.name }) : t('question.quoted', { text: a.answer ?? '' })}{forAsker({ ...a, mine: false }) && <span className="badge">{forAsker({ ...a, mine: false })}</span>}{a.edited && <span className="badge">{t('question.edited')}</span>}</span>
               <span className="ks-wish-actions">
-                {(a.answer !== null || a.named) && <button type="button" className="btn btn-sm" onClick={() => setEditing(a)}>{t('question.change')}<span className="sr-only">: {a.text}</span></button>}
+                {(a.answer !== null || choosesWhom(a)) && <button type="button" className="btn btn-sm" onClick={() => setEditing(a)}>{t('question.change')}<span className="sr-only">: {a.text}</span></button>}
                 <button type="button" className="btn btn-sm btn-plain" onClick={() => void removeAnswer(a)}>{t('question.removeAnswer')}<span className="sr-only">: {a.text}</span></button>
               </span>
             </span>

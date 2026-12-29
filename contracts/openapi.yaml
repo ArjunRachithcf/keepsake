@@ -1662,7 +1662,7 @@ paths:
     patch:
       tags: [questions]
       operationId: editAnswer
-      summary: 'Changes an answer''s words, or whom a named question''s answer is for (slice 5.6): those who answer for its person, and admins who read it (403 for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is'
+      summary: 'Changes an answer''s words, or whom a named question''s answer is for (slice 5.6): those who answer for its person, and admins who read it, never on a question they asked and never its `to`, which only those who answer for its person choose (403 answer_theirs for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is'
       requestBody:
         required: true
         content:
@@ -1678,7 +1678,7 @@ paths:
     delete:
       tags: [questions]
       operationId: removeAnswer
-      summary: 'Deletes an answer (slice 5.6; same people as PATCH, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer'
+      summary: 'Deletes an answer (slice 5.6; same people as PATCH for its words, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer'
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3695,6 +3695,7 @@ components:
       description: 'At least one of them'
       type: object
       additionalProperties: false
+      minProperties: 1
       properties:
         text: { type: string, minLength: 1, maxLength: 500 }
         to: { $ref: '#/components/schemas/AnswerTo', description: 'A named question only' }
@@ -3741,7 +3742,7 @@ components:
         from: { description: 'A named question''s asker, to those who answer for its person only (null for anyone else, for an anonymous one, or once they left)', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         to: { description: 'Answered: whom the answer is for (an anonymous question''s always givers); else null', anyOf: [{ $ref: '#/components/schemas/AnswerTo' }, { type: 'null' }] }
         edited: { type: boolean, description: 'The answer was changed after it was given' }
-        mayEdit: { type: boolean, enum: [true], description: 'Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin; absent otherwise' }
+        mayEdit: { type: boolean, enum: [true], description: 'Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin who did not ask it (who changes its words only, never whom it is for); absent otherwise' }
 
     QuestionToAnswer:
       type: object

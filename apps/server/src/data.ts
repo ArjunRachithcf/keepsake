@@ -659,10 +659,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         return id;
       }),
       // Everyone who reads the answer is told at the next tick (slice 5.6, ADR 0019); a "rather not" only its asker, at
-      // the morning batch. questions.ts hands the id to the notice only.
-      answer: (r: Req, id: string, text: string, to?: AnswerTo) => atomically(() => { answerQuestion(db, me(r), id, text, new Date(), () => tellLater('answer_posted', id), to); }),
+      // the morning batch. questions.ts hands the id to the notice only. `again`: an answer deleted and given anew the
+      // same day is news again (unread, and a push), not the old notice back as it was (5.6 review).
+      answer: (r: Req, id: string, text: string, to?: AnswerTo) => atomically(() => { answerQuestion(db, me(r), id, text, new Date(), () => tellLater('answer_posted', id, { again: true }), to); }),
       decline: (r: Req, id: string) => atomically(() => { declineQuestion(db, me(r), id, new Date(), () => tellLater('answered', id)); }),
-      withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answer_posted', id)))),
+      withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answer_posted', id, { again: true })))),
       // One who answers for its person, or an admin, changes or deletes an answer (slice 5.6); opened to everyone giving,
       // a named answer is news for them as a new answer is.
       editAnswer: (r: Req, id: string, patch: { text?: string; to?: AnswerTo }) => atomically(() => {

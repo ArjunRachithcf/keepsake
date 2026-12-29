@@ -1611,8 +1611,8 @@ const messages = {
   'answers.title': 'Your answers',
   'answers.foot': 'Change or delete an answer at any time. Deleted, its question waits for an answer again.',
   'answers.for': 'For {name}',
-  'question.homeFootNamed': 'Asked with a name: only you learn who asked. You choose who reads each answer: its asker alone, or everyone giving.',
-  'question.homeFootMixed': 'An anonymous question never says who asked, to you or anyone. One asked with a name says it to you alone, and you choose who reads its answer.',
+  'question.homeFootNamed': 'Asked with a name: only whoever answers learns who asked. You choose who reads each answer: its asker alone, or everyone giving.',
+  'question.homeFootMixed': 'An anonymous question never says who asked, to you or anyone. One asked with a name says it only to whoever answers it, and you choose who reads its answer.',
   'question.footNamed': 'A question asked with a name says whose it is to whoever answers it, and to nobody else.',
   // ideas kept for someone (questions.tsx IdeasGroup); "Remove" says the idea ({idea}) to a screen reader only (<sr>)
   'idea.title': 'Ideas',
