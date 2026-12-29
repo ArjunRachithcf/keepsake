@@ -248,16 +248,23 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   next day through the `REVEALED` cache, or by any change), so its person has it from the day after. One bought after its
   day, not said how, or posted, is never given by itself.
 - **"Still giving it?"** (`Gift.mine.ask { kind: still_giving, on }`): after its day, a claim not given, with no day of
-  its giver's, that does not give itself. Answers are the existing writes: `state: given` (today), `giveOn` (from today),
-  `DELETE`. The morning batch tells its giver once (`give_check`, the notice's id holding the day after its day); the
-  notice stands while that ask does. A guest is asked on the guest page only.
+  its giver's, that does not give itself. Answers are the existing writes: `state: given`, `giveOn` (from today),
+  `DELETE`. Marked given once its day has passed (that yes, or "It arrived" on a parcel not marked given yet), a claim is
+  given today for that day (`claimGivenFields`: the occasion kept is its day's, and `countsFrom` reads a gift's occasion
+  from it when it came first): it counts for the day it was for, not its person's next celebration (a year off for an
+  any-time wish, or for a yearly one more than 30 days late), and its person has it the next day, as any late gift. The morning batch tells its giver once (`give_check`, the notice's id holding the day after its day); the
+  notice stands while that ask does. An ask that came more than 120 days ago (`KEEP_DAYS`, when its notice is pruned) is
+  not told again: it stays on the gift. A guest is asked on the guest page only. A giver who does not see the person
+  through circles (a co-celebrant, or one whose circles parted from the person after they claimed: the claim is kept) is
+  not told either, as home's "You're giving" names only people its reader sees (5.2): they find the ask on the gift,
+  wherever they still read the wish.
 - **"Did it arrive?"**: a posted gift reaches its person only once it is marked arrived: `isOver` needs `arrived_at` for
   a posted claim (until it is latched), so it is in no answer of its person's (thanks, unwrap, `say_thanks`) or a kid's,
   and its giver cannot put their name on it yet. It stays on its givers' lists meanwhile (`fullyGiven` counts it as not
   given; `Gift.given` false; home's "You're giving" keeps it), not claimable. A guest's page waits only for the guest's
   own: anyone else's posted gift, given, is gone from it as a brought one is, so a guest learns nothing of how another
   giver's gift goes. Its giver says `arrived: true` (one not
-  marked given yet is given today) or `false` ("Not yet": counted only while asked, asked again 7 days later, at most 3
+  marked given yet is given today, for its day once that has passed) or `false` ("Not yet": counted only while asked, asked again 7 days later, at most 3
   times, then it rests; an arrival marked by mistake is taken back the same way while its person does not have it). A
   keeper of its person (a kid's parent, a kept person's keeper) says so with `PUT /wishes/{id}/arrived`
   (`Gift.canSayArrived`), for every posted claim on the wish that is bought or given (`parcelWaits`: one only claimed is

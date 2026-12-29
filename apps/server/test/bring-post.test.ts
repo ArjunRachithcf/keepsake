@@ -129,8 +129,10 @@ describe('after the day', () => {
     // to nobody else; and Alex's own notices say nothing of it
     for (const who of ['p_alex', 'p_sam', 'p_mia']) expect(await checks(who)).toEqual([]);
     expect(JSON.stringify(await notices('p_alex'))).not.toContain('w_alex_tent');
-    // Yes, given: today, so Alex has it from tomorrow
+    // Yes, given: today, for its day, so Alex has it from tomorrow
     await ok(send('p_robin', 'PATCH', '/wishes/w_alex_tent/claim', { state: 'given' }));
+    expect(row('w_alex_tent')).toMatchObject({ state: 'given', givenOn: '2026-12-26', occasionOn: '2026-12-24' });
+    expect(await thanked('p_alex')).not.toContain('w_alex_tent');
     // It's late: move the day
     await ok(send('p_robin', 'PATCH', `/wishes/${scarf}/claim`, { giveOn: '2026-12-30' }));
     // Not me after all
@@ -172,7 +174,7 @@ describe('did it arrive?', () => {
     // its givers still list it (to say it arrived), given and not claimable
     const w = await wishOf('p_alex', 'p_sam', 'w_sam_book');
     expect(w!.gift).toMatchObject({ given: false, canSayArrived: false });
-    expect(await mine('p_robin', 'p_sam', 'w_sam_book')).toMatchObject({ state: 'given', how: 'post', arrivedAt: null, ask: { kind: 'arrived', on: '2026-12-20' } });
+    expect(await mine('p_robin', 'p_sam', 'w_sam_book')).toMatchObject({ state: 'given', how: 'post', arrivedAt: null, ask: { kind: 'arrived', on: '2026-12-24' } });
     expect(((await get('p_robin', '/home')).giving as { wish: { id: string } }[]).map((x) => x.wish.id)).toContain('w_sam_book');
     // its giver cannot put their name on it yet, nor has its person anything to thank for
     expect((await send('p_robin', 'PUT', '/wishes/w_sam_book/named', { named: true })).json()).toEqual(refusal('thanks_after'));
@@ -216,7 +218,7 @@ describe('did it arrive?', () => {
       morning(next);
       day = next;
       if (i < 3) {
-        expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toEqual({ kind: 'arrived', on: '2026-12-20' });
+        expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toEqual({ kind: 'arrived', on: '2026-12-24' });
         expect((await checks('p_robin')).map((n) => n.on)).toEqual([next]);
       }
     }
@@ -251,9 +253,9 @@ describe('did it arrive?', () => {
     expect((await send('p_leo', 'PUT', '/wishes/w_mia_bike/arrived')).json()).toEqual(refusal('claims_grown_up'));
     vi.setSystemTime(at('2026-12-22'));
     const r = await ok(send('p_sam', 'PUT', '/wishes/w_mia_bike/arrived'));
-    // Robin's, bought: given today, arrived, so Mia has it from the day after; Alex's, only claimed, untouched
+    // Robin's, bought: given today for her day, arrived, so Mia has it from the day after; Alex's, only claimed, untouched
     const of = (giver: string) => db.select().from(t.claim).where(eq(t.claim.giverId, giver)).all().find((c) => c.wishId === 'w_mia_bike')!;
-    expect(of('p_robin')).toMatchObject({ state: 'given', givenOn: '2026-12-22' });
+    expect(of('p_robin')).toMatchObject({ state: 'given', givenOn: '2026-12-22', occasionOn: '2026-12-20' });
     expect(of('p_robin').arrivedAt).not.toBeNull();
     expect(of('p_alex')).toMatchObject({ state: 'claimed', givenOn: null, arrivedAt: null });
     expect(r.json().gift.canSayArrived).toBe(false);
@@ -261,6 +263,90 @@ describe('did it arrive?', () => {
     expect(await thanked('p_mia')).toEqual([]);
     vi.setSystemTime(at('2026-12-23'));
     expect(await thanked('p_mia')).toEqual(['w_mia_bike']);
+  });
+});
+
+// Review of 5.3: a gift marked given after its day counts for that day, not for its person's next celebration (a year
+// off for an any-time wish, or for a yearly one more than 30 days late); its person has it from the next day, as any
+// gift given late.
+describe('marked given after its day', () => {
+  const samPen = async () => (await ok(send('p_sam', 'POST', '/wishes', { personId: 'p_sam', name: 'A fountain pen', celebrationId: null }))).json().id as string;
+  const thanks = async (who: string) => ((await get(who, '/home')).thanks as { wish: { id: string }; celebration: { id: string } | null }[]);
+
+  it('"Yes, given" on an any-time wish: for its day, and its person has it the next day', async () => {
+    const pen = await samPen();
+    await claim('p_robin', pen);
+    vi.setSystemTime(at('2026-12-26'));
+    expect((await mine('p_robin', 'p_sam', pen))!.ask).toEqual({ kind: 'still_giving', on: '2026-12-24' });
+    const r = await ok(send('p_robin', 'PATCH', `/wishes/${pen}/claim`, { state: 'given' }));
+    expect(row(pen)).toMatchObject({ state: 'given', givenOn: '2026-12-26', occasionOn: '2026-12-24' });
+    // its giver reads it as for Christmas, not for Sam's next celebration
+    expect(r.json().gift.mine).toMatchObject({ state: 'given', celebrationId: 'c_xmas', forDate: '2026-12-24', over: false });
+    expect(await thanked('p_sam')).not.toContain(pen);
+    vi.setSystemTime(at('2026-12-27'));
+    expect((await thanks('p_sam')).find((x) => x.wish.id === pen)).toMatchObject({ celebration: { id: 'c_xmas' } });
+  });
+
+  it('a posted any-time gift, bought, that its giver says arrived after its day', async () => {
+    const pen = await samPen();
+    await claim('p_robin', pen, { state: 'bought', how: 'post' });
+    vi.setSystemTime(at('2026-12-27'));
+    await ok(send('p_robin', 'PATCH', `/wishes/${pen}/claim`, { arrived: true }));
+    expect(row(pen)).toMatchObject({ state: 'given', givenOn: '2026-12-27', occasionOn: '2026-12-24' });
+    expect(row(pen).arrivedAt).not.toBeNull();
+    vi.setSystemTime(at('2026-12-28'));
+    expect(await thanked('p_sam')).toContain(pen);
+  });
+
+  it('a yearly wish whose parcel a parent says arrived more than 30 days late: for the day it was for', async () => {
+    db.update(t.celebration).set({ date: '2019-12-20' }).where(eq(t.celebration.id, 'c_mia')).run();
+    await claim('p_robin', 'w_mia_bike', { state: 'bought', how: 'post' });
+    vi.setSystemTime(at('2027-02-05'));
+    await ok(send('p_sam', 'PUT', '/wishes/w_mia_bike/arrived'));
+    expect(row('w_mia_bike')).toMatchObject({ state: 'given', givenOn: '2027-02-05', occasionOn: '2026-12-20' });
+    expect(await thanked('p_mia')).toEqual([]);
+    morning('2027-02-06');
+    expect((await thanks('p_mia')).map((x) => [x.wish.id, x.celebration?.id])).toEqual([['w_mia_bike', 'c_mia']]);
+    // a late arrival is still news, on the day it arrived
+    expect((await notices('p_sam')).filter((n) => n.kind === 'say_thanks').map((n) => n.on)).toEqual(['2027-02-05']);
+  });
+
+  it('a posted gift given late by "Yes, given" is asked about the next day, for the day it was for', async () => {
+    await claim('p_robin', 'w_sam_book', { how: 'post' });
+    vi.setSystemTime(at('2026-12-27'));
+    await ok(send('p_robin', 'PATCH', '/wishes/w_sam_book/claim', { state: 'given' }));
+    expect(row('w_sam_book')).toMatchObject({ givenOn: '2026-12-27', occasionOn: '2026-12-24' });
+    expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toBeNull();
+    vi.setSystemTime(at('2026-12-28'));
+    expect((await mine('p_robin', 'p_sam', 'w_sam_book'))!.ask).toEqual({ kind: 'arrived', on: '2026-12-24' });
+    expect(await thanked('p_sam')).toEqual([]);
+  });
+
+  it('one marked given before its day is given that day, as before', async () => {
+    const pen = await samPen();
+    await claim('p_robin', pen);
+    vi.setSystemTime(at('2026-12-20'));
+    await ok(send('p_robin', 'PATCH', `/wishes/${pen}/claim`, { state: 'given' }));
+    expect(row(pen)).toMatchObject({ givenOn: '2026-12-20', occasionOn: '2026-12-24' });
+    vi.setSystemTime(at('2026-12-24'));
+    expect(await thanked('p_sam')).not.toContain(pen);
+    vi.setSystemTime(at('2026-12-25'));
+    expect(await thanked('p_sam')).toContain(pen);
+  });
+});
+
+describe('an ask left unanswered', () => {
+  it('is told once: not again once its notice is pruned, and still stands on the gift', async () => {
+    await claim('p_robin', 'w_alex_tent', { state: 'bought' });
+    morning('2026-12-26');
+    expect((await checks('p_robin')).map((n) => n.on)).toEqual(['2026-12-26']);
+    // 120 days on, the notice is pruned; the batches after it do not tell the same ask again
+    morning('2027-04-25');
+    morning('2027-04-26');
+    morning('2027-04-27');
+    morning('2027-05-30');
+    expect(await checks('p_robin')).toEqual([]);
+    expect((await mine('p_robin', 'p_alex', 'w_alex_tent'))!.ask).toEqual({ kind: 'still_giving', on: '2026-12-24' });
   });
 });
 
@@ -278,7 +364,8 @@ describe('a guest', () => {
     const page = await g('GET', '');
     expect(page.statusCode, page.body).toBe(200);
     const book = (page.json().wishes as W[]).find((w) => w.id === 'w_sam_book');
-    expect(book!.gift!.mine).toMatchObject({ ask: { kind: 'arrived', on: '2026-12-10' } });
+    // `on`: the day it was posted for, not the day it was marked given (review of 5.3)
+    expect(book!.gift!.mine).toMatchObject({ ask: { kind: 'arrived', on: '2026-12-24' } });
     expect(await thanked('p_sam')).toEqual([]);
     expect((await g('PATCH', '/wishes/w_sam_book/claim', { arrived: true })).statusCode).toBe(200);
     expect(await thanked('p_sam')).toEqual(['w_sam_book']);

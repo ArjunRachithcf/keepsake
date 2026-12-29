@@ -1230,7 +1230,7 @@ export const ml: Catalogue<Messages> = {
     'check.still': 'ഇത് {date}-ന് ആയിരുന്നു. ഇപ്പോഴും നൽകുന്നുണ്ടോ?',
     'check.yesGiven': 'ഉണ്ട്, നൽകി',
     'check.late': 'വൈകി: ദിവസം മാറ്റൂ',
-    'check.arrived': 'നിങ്ങൾ ഇത് {date}-ന് അയച്ചു. {name} എന്നയാൾക്ക് എത്തിയോ?',
+    'check.arrived': 'നിങ്ങൾ ഇത് {date}-ന് വേണ്ടി അയച്ചു. {name} എന്നയാൾക്ക് എത്തിയോ?',
     'check.arrivedYes': 'എത്തി',
     'check.notYet': 'ഇതുവരെ ഇല്ല',
     'check.notYetToast': 'ശരി. എത്തിയാൽ ഇവിടെ “എത്തി” എന്ന് അമർത്തൂ.',

@@ -601,12 +601,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const by = onWish(r, wishId);
         if (p.how !== undefined) setHow(db, by, wishId, p.how, day());
         if (p.giveOn !== undefined) setGiveOn(db, by, wishId, p.giveOn, day());
-        if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day());
-        if (p.arrived !== undefined) setArrived(db, by, wishId, p.arrived, day());
+        if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day(), cfg.timezone);
+        if (p.arrived !== undefined) setArrived(db, by, wishId, p.arrived, day(), cfg.timezone);
         return wishId;
       })),
       /** A keeper of the wish's person says what was posted to them arrived (slice 5.3). */
-      arrived: (r: Req, wishId: string) => changed(markArrived(db, onWish(r, wishId), wishId, day()).id),
+      arrived: (r: Req, wishId: string) => changed(markArrived(db, onWish(r, wishId), wishId, day(), cfg.timezone).id),
       unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
@@ -760,8 +760,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const w = guestGiving(db, g, keyring(cfg), wishId);
         if (p.how !== undefined) setHowFor(db, w, { guestId: g.id }, p.how, day());
         if (p.giveOn !== undefined) setGiveOnFor(db, w, { guestId: g.id }, p.giveOn, day());
-        if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day());
-        if (p.arrived !== undefined) setArrivedFor(db, w, { guestId: g.id }, p.arrived, day());
+        if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day(), cfg.timezone);
+        if (p.arrived !== undefined) setArrivedFor(db, w, { guestId: g.id }, p.arrived, day(), cfg.timezone);
         return w.id;
       })),
       unclaim: (r: Req, wishId: string) => {

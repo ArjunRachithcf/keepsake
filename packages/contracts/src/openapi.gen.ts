@@ -883,7 +883,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A keeper of the wish's person (a kid's parent, a kept person's keeper) says that what was posted to them arrived: every posted claim on it bought or given and not marked arrived (one only claimed is not on its way and stays as it is; one bought is given today). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits */
+        /** A keeper of the wish's person (a kid's parent, a kept person's keeper) says that what was posted to them arrived: every posted claim on it bought or given and not marked arrived (one only claimed is not on its way and stays as it is; one bought is given today, for its day once that has passed). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits */
         put: operations["markArrived"];
         post?: never;
         delete?: never;
@@ -2444,7 +2444,7 @@ export interface components {
             how: components["schemas"]["ClaimHow"] | null;
             /** @description When your posted gift was marked arrived (by you, or a keeper of its person); null otherwise. A posted gift reaches its person only once it has arrived */
             arrivedAt: components["schemas"]["DateTime"] | null;
-            /** @description What you are asked about your claim (slice 5.3, ADR 0019), else null. still_giving: its day (`on`) has passed and it is not given, has no day of yours and was not bought by then and brought (which is given by itself): "Yes, given" (state given), "It's late: move the day" (giveOn), "Not me after all" (DELETE). Nothing is marked given without an answer. arrived: posted, given on `on` and past its day, not marked arrived: "It arrived" (arrived true) or "Not yet" (arrived false: asked again 7 days later, three times at most, then it rests) */
+            /** @description What you are asked about your claim (slice 5.3, ADR 0019), else null. still_giving: its day (`on`) has passed and it is not given, has no day of yours and was not bought by then and brought (which is given by itself): "Yes, given" (state given: today, for that day, so it counts for it and its person has it the next day), "It's late: move the day" (giveOn), "Not me after all" (DELETE). Nothing is marked given without an answer. arrived: posted for `on` (the day it was for, kept when it was given; else the day it was given), given and past its day, not marked arrived: "It arrived" (arrived true) or "Not yet" (arrived false: asked again 7 days later, three times at most, then it rests) */
             ask: {
                 /** @enum {unknown} */
                 kind: "still_giving" | "arrived";
@@ -2648,7 +2648,7 @@ export interface components {
             giveOn?: components["schemas"]["Day"] | null;
             /** @description How it reaches its person (null: not said), not once its person has it. A bought claim that is brought (bring, someone) is given the day after its day when it was bought by then; a posted one reaches its person only once marked arrived */
             how?: components["schemas"]["ClaimHow"] | null;
-            /** @description A posted gift only (else 409 arrived_posted_only). true: it arrived (given today if it was not given yet). false: an arrival marked by mistake is taken back while its person does not have it; otherwise "Not yet" to "Did it arrive?" */
+            /** @description A posted gift only (else 409 arrived_posted_only). true: it arrived (if it was not given yet: given today, for its day once that has passed, so it counts for that day). false: an arrival marked by mistake is taken back while its person does not have it; otherwise "Not yet" to "Did it arrive?" */
             arrived?: boolean;
         };
         NamedInput: {

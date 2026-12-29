@@ -1281,7 +1281,7 @@ export const fr: Catalogue<Messages> = {
     'check.still': 'C’était pour le {date}. Vous l’offrez toujours\u00a0?',
     'check.yesGiven': 'Oui, offert',
     'check.late': 'En retard\u00a0: changer le jour',
-    'check.arrived': 'Vous l’avez envoyé le {date}. Est-il arrivé chez {name}\u00a0?',
+    'check.arrived': 'Vous l’avez envoyé pour le {date}. Est-il arrivé chez {name}\u00a0?',
     'check.arrivedYes': 'Il est arrivé',
     'check.notYet': 'Pas encore',
     'check.notYetToast': 'D’accord. Dites «\u00a0Il est arrivé\u00a0» ici quand ce sera le cas.',

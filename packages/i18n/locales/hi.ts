@@ -1258,7 +1258,7 @@ export const hi: Catalogue<Messages> = {
     'check.still': 'यह {date} के लिए था। क्या आप अब भी इसे दे रहे हैं?',
     'check.yesGiven': 'हाँ, दे दिया',
     'check.late': 'देर हो गई: दिन बदलें',
-    'check.arrived': 'आपने इसे {date} को भेजा था। क्या यह {name} तक पहुँचा?',
+    'check.arrived': 'आपने इसे {date} के लिए भेजा था। क्या यह {name} तक पहुँचा?',
     'check.arrivedYes': 'पहुँच गया',
     'check.notYet': 'अभी नहीं',
     'check.notYetToast': 'ठीक है। पहुँचने पर यहाँ “पहुँच गया” दबाइए।',

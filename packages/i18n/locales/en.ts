@@ -1489,7 +1489,7 @@ const messages = {
   'check.still': 'It was for {date}. Still giving it?',
   'check.yesGiven': 'Yes, given',
   'check.late': 'It’s late: move the day',
-  'check.arrived': 'You posted it on {date}. Did it reach {name}?',
+  'check.arrived': 'You posted it for {date}. Did it reach {name}?',
   'check.arrivedYes': 'It arrived',
   'check.notYet': 'Not yet',
   'check.notYetToast': 'Fine. Say “It arrived” here once it has.',

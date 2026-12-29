@@ -37,7 +37,7 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { callNameOf, callNamesOf, goesBy, kidsWhoCall } from '../household/nicknames';
-import { GIVE_AHEAD_DAYS, NO_GIFTS, askOf, awaitsArrival, calendarOf, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, NO_GIFTS, askOf, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
@@ -421,7 +421,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       } : null,
       mine: mine ? (() => {
         // The day as this viewer knows it: a shared birthday's other person may give here, and have it kept from them.
-        const occ = occasionOf(w, mine.dated.givenOn ?? houseDay, shownCalendar());
+        const occ = occasionOf(w, mine.dated.givenOn ? countsFrom({ ...mine.dated, givenOn: mine.dated.givenOn }) : houseDay, shownCalendar());
         const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== shownCalendar().byId.get(occ.celebrationId)?.movedTo;
         // Given: the reveal never moves earlier than the occasion kept when it was given.
         if (!kept && mine.dated.occasionOn && (!occ.date || mine.dated.occasionOn > occ.date)) occ.date = mine.dated.occasionOn;
@@ -1501,7 +1501,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
       mine: mine ? (() => {
         // The day as the list's person knows it: a day kept from them is not in a link they could open themselves.
         const seen = calendarOf(db, (c) => asSeenBy(db, c, w.personId));
-        const occ = occasionOf(w, mine.givenOn ?? houseDay, seen);
+        const occ = occasionOf(w, mine.givenOn ? countsFrom({ ...mine, givenOn: mine.givenOn }) : houseDay, seen);
         const kept = occ.celebrationId !== null && calendar().byId.get(occ.celebrationId)?.movedTo !== seen.byId.get(occ.celebrationId)?.movedTo;
         if (!kept && mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
         return { state: mine.state, named: false, over: isOver(w, mine, calendar(), houseDay), celebrationId: occ.celebrationId, forDate: occ.date, ...myClaimFields(w, mine, calendar(), houseDay, cfg.timezone) };

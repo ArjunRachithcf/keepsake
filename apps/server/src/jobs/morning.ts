@@ -143,7 +143,9 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
 
     // "Still giving it?" and "Did it arrive?" (slice 5.3, ADR 0019): to a claim's giver, once each time it is asked (the
     // day the ask came is in the notice's id), while they see its wish and its person; nothing while the draw is sealed
-    // for them. A guest's claim is asked on the guest page only.
+    // for them. A guest's claim is asked on the guest page only. An ask that came more than KEEP_DAYS ago is not told
+    // (again): its notice is pruned by then, and telling it would bring the same ask back as news (review of 5.3); it
+    // stands on the gift itself (`Gift.mine.ask`).
     const cal = calendarOf(db);
     const open = db.select().from(t.claim).where(and(isNotNull(t.claim.giverId), or(ne(t.claim.state, 'given'),
       and(eq(t.claim.how, 'post'), isNull(t.claim.arrivedAt), isNull(t.claim.revealedOn))))).all();
@@ -151,7 +153,7 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
       const giver = byId.get(c.giverId!);
       const w = giver ? db.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get() : undefined;
       const a = w ? askOf(w, c, cal, day, cfg.timezone) : null;
-      if (!giver || !w || !a || !canSee(db, giver, w) || !seenOf(giver.id).has(w.personId) || sealedOf(giver.id)(w.personId)) continue;
+      if (!giver || !w || !a || a.came < addDays(day, -KEEP_DAYS) || !canSee(db, giver, w) || !seenOf(giver.id).has(w.personId) || sealedOf(giver.id)(w.personId)) continue;
       add(tell(db, [giver.id], 'give_check', c.id, a.came, { toldOn: day }));
     }
 
