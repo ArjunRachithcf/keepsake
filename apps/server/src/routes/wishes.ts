@@ -49,8 +49,9 @@ export function wishRoutes(api: Router, data: Data) {
     return data.view(r).wish(r.params.wishId);
   });
 
-  // No to a suggestion or a kid's waiting wish (slice 5.1a): it is kept, to bring back; a word for the suggester may come
-  // with it (a request without a body says none, as before).
+  // No to a suggestion or a kid's waiting wish (slice 5.1a): it is kept, to bring back; a word may come with it, for the
+  // suggester or the kid whose waiting wish it was (a request without a body says none, as before). On a wish the caller
+  // already said no to, only the word changes (slice 5.1b).
   api.post('/wishes/:wishId/decline', (r) => {
     const word = r.body === undefined || r.body === null ? undefined : nullablePlainText(object(r.body, ['word']), 'word', DECLINE_WORD);
     data.wishes.decline(r, r.params.wishId, word ?? null);

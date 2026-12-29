@@ -113,7 +113,8 @@ kid may do to their own list, and that a kid can record a gift of their own with
   waiting wish may have been listed and claimed, and deleting waiting ones would get round "Put it back". At most the
   100 most recently removed with no gift on them are kept per person (the oldest go at once), so adding and removing in
   a loop leaves no more rows than the person page lists. Anyone else's removal deletes, as before (a parent removing
-  the kid's wish included).
+  the kid's wish included). (From 5.1b a listed wish someone has a gift on is kept for its givers instead, in nobody's
+  "Removed by", and they are told by `claim_lost`: ADR 0019, "As built in 5.1b".)
 - **A removed wish is never sent with the state `removed`.** Keepers read it in the person page's `removed`
   (`RemovedWish`: id, name, what it was for, who removed it, the day), present only when there is one and the viewer
   keeps the kid (`seesRemoved`: `keeps()`, never the kid). Anyone who sees it as a wish (below) gets it as it read

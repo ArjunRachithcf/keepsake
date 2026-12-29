@@ -16,7 +16,11 @@
 // - `thanked`: someone thanked the caller for a gift the caller gave;
 // - `same_person`: a new account's name matched a kept person's (slice 4.5), to their keepers and the admins;
 // - `kid_did`: a kid of the caller's did something alone, first a wish removed (slice 4.6a, notices/kid-did.ts);
-// - `claim_lost`: a wish the caller has a gift on left its kid's list, at the morning batch (slice 4.6a).
+// - `claim_lost`: a wish the caller has a gift on left its kid's list (slice 4.6a), or, from slice 5.1b, any listed wish
+//   its person or a keeper removed, at the morning batch;
+// - `suggestion_declined`, `suggestion_approved`: a no to a wish the caller suggested, or the yes that listed it, at the
+//   morning batch (slice 5.1b, notices/outcomes.ts);
+// - `wish_declined`, `wish_approved`: a parent's no or yes to the caller's wish that waited for one (slice 5.1b).
 // Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';

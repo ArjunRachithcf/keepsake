@@ -112,10 +112,16 @@ export function webPushTransport(egress: Egress, vapid: () => Vapid | null, subj
  * subscribed device is pushed, news or not (`batch`), so who had news says nothing either.
  */
 // `claim_lost` (slice 4.6a): a giver's phone lighting up half a minute after a kid's removal would show the kid, who
-// watches, that someone had a gift on it.
-export const BATCH_KINDS: readonly NoticeKind[] = ['answered', 'thanked', 'new_admin', 'target_raised', 'claim_lost'];
+// watches, that someone had a gift on it; from slice 5.1b also the owner's, or a parent's, removal of a listed wish.
+// `suggestion_declined` and `suggestion_approved` (slice 5.1b, ADR 0019): the suggester's phone lighting up just after
+// the yes or no would show whoever watches the tap (a kid among them, ADR 0018) who suggested the wish.
+export const BATCH_KINDS: readonly NoticeKind[] = ['answered', 'thanked', 'new_admin', 'target_raised', 'claim_lost', 'suggestion_declined', 'suggestion_approved'];
 
-export interface Telling { kind: NoticeKind; subjectId: string; day: string; people?: string[]; again?: boolean }
+/**
+ * `notBefore`: not made into notices before this instant (a no, while its Undo may still take it back, slice 5.1b); a
+ * batch kind not due yet at a batch waits for the next one.
+ */
+export interface Telling { kind: NoticeKind; subjectId: string; day: string; people?: string[]; again?: boolean; notBefore?: string }
 /** Who a pending change of this kind tells, found at the tick from its subject and day. */
 export type Resolver = (subjectId: string, day: string) => string[];
 
@@ -183,7 +189,7 @@ export class Pusher {
   tell(x: Telling): void {
     this.db.insert(t.pendingNotice).values({
       id: randomUUID(), kind: x.kind, subjectId: x.subjectId, day: x.day, again: x.again ? 1 : 0,
-      people: x.people ? JSON.stringify(x.people) : null, createdAt: new Date().toISOString(),
+      people: x.people ? JSON.stringify(x.people) : null, createdAt: new Date().toISOString(), nextAt: x.notBefore ?? null,
     }).run();
   }
   /** How a kind finds who it tells (data.ts). */

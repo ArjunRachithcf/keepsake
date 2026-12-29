@@ -448,7 +448,7 @@ describe('"Removed by {kid}" and "Put it back"', () => {
     const h = await home();
     h.db.insert(t.wish).values(Array.from({ length: MAX_REMOVED_SHOWN + 5 }, (_, i) => ({
       id: `w_gone_${String(i).padStart(3, '0')}`, personId: 'p_mia', name: `Wish ${i}`, state: 'removed' as const, position: 0, addedBy: 'p_mia',
-      removedBy: 'p_mia', removedAt: new Date(Date.parse(NOW) + i * 60_000).toISOString(), createdAt: NOW, updatedAt: NOW,
+      removedBy: 'p_mia', removedFrom: 'listed' as const, removedAt: new Date(Date.parse(NOW) + i * 60_000).toISOString(), createdAt: NOW, updatedAt: NOW,
     }))).run();
     const removed = (await ok(as(h, 'p_sam').get('/api/people/p_mia'))).json().removed as { id: string }[];
     expect(removed).toHaveLength(MAX_REMOVED_SHOWN);

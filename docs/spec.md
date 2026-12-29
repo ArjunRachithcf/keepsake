@@ -465,6 +465,11 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   for a suggestion said yes to before Keepsake kept where wishes came from, ADR 0018). What
   the suggester wrote is shown as written, so a name or a note (seen after the yes) that says who wrote it gives them
   away.
+- Then (5.1b, 2026-12-29; ADR 0019): a kid's own new wish says "Sent!" and who will look; their waiting wishes are on
+  their home under "Waiting for a yes", at body size; they are told when a parent says yes or no to one (with the
+  word said with a no). Whoever suggested a wish is told of the no (with its word, never who said it) and of the yes
+  that lists it, at the morning batch. A listed wish its person or a parent removes stays for whoever has a gift on
+  it, who is told at the morning batch, so no promise vanishes silently.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.
 - Then (4.6c, 2026-12-29): a kid writes it on the person's page ("Making or buying for {name}"), sees all of theirs

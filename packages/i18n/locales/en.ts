@@ -42,6 +42,10 @@ const messages = {
   'toast.suggested': 'Suggested. {names} says yes or no.',
   // a suggestion for a kid with nobody to name as saying yes (no admin, or only kids chosen as parents)
   'toast.suggestedKidAnyone': 'Suggested. A grown-up who looks after {kid}’s list says yes before it joins it.',
+  // slice 5.1b: a kid's own new wish waits for a yes: who will look ({names}: "Anne or Léo"), or a grown-up when no one
+  // can be named
+  'toast.sent': 'Sent! {names} will have a look.',
+  'toast.sentAnyone': 'Sent! A grown-up who looks after your list will have a look.',
   'toast.profileSaved': 'Sizes and likes saved.',
   'toast.birthdaySaved': 'Birthday saved.',
   'toast.currencySaved': 'Currency saved.',
@@ -665,6 +669,9 @@ const messages = {
   // the tag on a kid's wish waiting for a yes (wish.tsx, slice 1.3): whom it waits for, one of the kid's parents, an
   // admin while the kid has none, or a grown-up when nobody can be named (a household with no admin)
   'wish.waiting': '{who, select, admin {Waiting for an admin} admins {Waiting for an admin} anyone {Waiting for a grown-up} keeper {Waiting for whoever keeps the list} keepers {Waiting for whoever keeps the list} other {Waiting for a parent}}',
+  // slice 5.1b: on a kid's home, their own wishes waiting for a grown-up's yes, each with whom it waits for
+  'waiting.title': 'Waiting for a yes',
+  'waiting.foot': 'Once someone says yes, it joins your list, and you are told.',
   // the list a wish is for, when it is for a celebration this page was not sent (an any-time wish reads person.anyTime)
   'wish.forUnknown': 'A celebration',
 
@@ -687,6 +694,19 @@ const messages = {
   'saidNo.bringBack': 'Bring back',
   'saidNo.bringBackLabel': 'Bring back: {wish}',
   'saidNo.backToast': '{wish} is back, waiting for a yes.',
+  // slice 5.1b: the word that may follow a no, from whoever said it: to the one who suggested the wish, or to the kid
+  // ({name}) whose own wish it was. They read it with the no
+  'saidNo.addWord': 'Add a word',
+  'saidNo.changeWord': 'Change the word',
+  'saidNo.wordFor': 'A word for whoever suggested it',
+  'saidNo.wordForKid': 'A word for {name}',
+  'saidNo.wordHint': 'Optional. They read it with the no, the next morning. It does not say who said no.',
+  'saidNo.wordHint@kid': 'If you like. Whoever suggested it reads it the next morning.',
+  'saidNo.wordHintKid': 'Optional. {name} reads it with the no.',
+  'saidNo.saveWord': 'Save',
+  'saidNo.cancelWord': 'Cancel',
+  'saidNo.yourWord': 'Your word: “{word}”',
+  'saidNo.wordSaved': 'Saved. It goes with the no.',
 
   // asked before the names are drawn (draw.tsx, slice 1.4): {n} is how many draw, guests by link included
   // the hint of the "Draw together" field, after the clock it is typed on ("Your time, Adelaide.")
@@ -1598,6 +1618,24 @@ const messages = {
   // The gift is not lost: they still see the wish, to give it anyway or let it go
   'notice.claimLost': '{name} took {wish} off their list: give it anyway, or let it go',
   'notice.claimLostAny': '{name} took a wish you are giving off their list',
+  // slice 5.1b: someone other than its person ({name}), a parent ({by}), took the wish off the list
+  'notice.claimLostBy': '{by} took {wish} off {name}’s list: give it anyway, or let it go',
+  'notice.claimLostByAny': '{by} took a wish you are giving off {name}’s list',
+  // slice 5.1b: what became of a wish ({wish}) the reader suggested for {name}, told at the morning batch; {word}: what
+  // was said with the no. Never who said no (it may have been {name}, or a parent). "Any" when the wish is not named
+  'notice.suggestionDeclined': '{wish} won’t go on {name}’s list',
+  'notice.suggestionDeclinedWord': '{wish} won’t go on {name}’s list: “{word}”',
+  'notice.suggestionDeclinedAny': 'A wish you suggested won’t go on {name}’s list',
+  'notice.suggestionApproved': '{wish} is on {name}’s list now: will you get it?',
+  'notice.suggestionApproved@kid': '{wish} is on {name}’s list now',
+  'notice.suggestionApprovedAny': 'A wish you suggested is on {name}’s list now',
+  // slice 5.1b: to a kid, a grown-up ({by}, unnamed when the server names nobody) said yes or no to a wish ({wish}) of
+  // theirs that waited for one; {word}: what was said with the no
+  'notice.wishApproved': '{wish} is on your list now',
+  'notice.wishApprovedAny': 'One of your wishes is on your list now',
+  'notice.wishDeclined': '{known, select, yes {{by}} other {A grown-up}} said no to {wish}',
+  'notice.wishDeclinedWord': '{known, select, yes {{by}} other {A grown-up}} said no to {wish}: “{word}”',
+  'notice.wishDeclinedAny': '{known, select, yes {{by}} other {A grown-up}} said no to one of your wishes',
   // slice 4.6b: to a kid's parents, more things the kid ({kid}) did alone. {wish}: a wish's name; {was}: its name before
   // the kid renamed it. "Any" when the wish is not named
   'notice.kidEdited': '{kid} changed {wish} on their list',

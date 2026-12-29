@@ -65,11 +65,16 @@ describe('a kid\'s removal tells the kid\'s parents at the next tick', () => {
     expect((await ours(h, 'sam')).map((n) => n.wish?.id)).toEqual(['w_mia_slime']);
   });
 
-  it('only a kid\'s own removal tells: a parent removing the kid\'s wish deletes it, as before, and tells nobody', async () => {
+  // From slice 5.1b a parent's removal of a listed wish writes a `claim_lost` row for its givers (outcomes.test.ts), and
+  // nothing for the parents: no `kid_did`.
+  it('only a kid\'s own removal tells the parents: a parent removing the kid\'s wish nobody gives deletes it and tells nobody', async () => {
     const h = await home();
     await remove(h, 'sam', 'w_mia_bike');
     for (const who of PEOPLE) expect(await ours(h, who), who).toEqual([]);
-    expect(h.db.select().from(t.pendingNotice).all()).toEqual([]);
+    expect(h.db.select({ kind: t.pendingNotice.kind }).from(t.pendingNotice).all()).toEqual([{ kind: 'claim_lost' }]);
+    await morning(h, BATCH);
+    for (const who of PEOPLE) expect(await ours(h, who), who).toEqual([]);
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()).toBeUndefined();
   });
 
   it('"Put it back" from the notice lists it again and the notice goes; "Fine" marks it seen and leaves it under "Removed by"', async () => {

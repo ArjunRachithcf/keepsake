@@ -37,8 +37,9 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
+import { noStands } from '../notices/outcomes';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -594,11 +595,12 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /**
    * Declined wishes as "Said no" lists them (slice 5.1a), for whoever may bring them back (wishes.ts `declinedFor`):
    * never as a wish, so no answer carries the state 'declined'; never who suggested it (a kid who said no alone must not
-   * learn it, ADR 0018), nor the word said with the no.
+   * learn it, ADR 0018), nor the word said with the no, but to whoever said it (slice 5.1b: they may change it).
    */
   const saidNoOf = (rows: Wish[]): api.DeclinedWish[] => rows.map((w) => ({
     id: w.id, name: w.name, person: ref(w.personId)!, celebration: celebrationRef(w.celebrationId),
     suggestion: w.declinedFrom === 'suggested', declinedBy: ref(w.decidedBy), declinedOn: dayOfInstant(cfg.timezone, w.decidedAt ?? w.updatedAt),
+    word: w.decidedBy === viewer.id ? w.declineWord : null,
   }));
   const celebrationRef = (id: string | null): api.CelebrationRef | null => {
     const name = id ? celebrationNames().get(id) : undefined;
@@ -737,7 +739,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return ids;
   };
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -865,11 +867,33 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       }
       // A wish the viewer has a gift on left its kid's list (slice 4.6a), told at the morning batch: while that removal
       // holds and they still see it as a wish (`sees`: their gift on it, never sealed), so they can give it or let it go.
+      // From slice 5.1b also a listed wish a grown-up removed; `by`: who did, when that was not its person (a parent).
       case 'claim_lost': {
         const a = auditRow(db, n.subjectId);
         const w = a && removalOf(db, a);
-        if (!w || !sees(w)) return [];
-        return [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name } }];
+        if (!a || !w || !sees(w)) return [];
+        return [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: a.actorId !== w.personId ? ref(a.actorId) : null }];
+      }
+      // Suggestion outcomes (slice 5.1b, ADR 0019, notices/outcomes.ts). A no, while it stands (not brought back, not
+      // said again): to whoever suggested it, with its person and the word; to the kid whose waiting wish it was, with
+      // who said no and the word. Never who said no to the suggester: a kid may have said it alone.
+      case 'suggestion_declined': case 'wish_declined': {
+        const a = auditRow(db, n.subjectId);
+        const w = a && noStands(db, a);
+        if (!w) return [];
+        const mine = n.kind === 'suggestion_declined' ? suggestedBy(w) === viewer.id && w.decidedBy !== viewer.id && seesPerson(w.personId) : w.personId === viewer.id;
+        // The word goes to whom it was written for (said-no.tsx labels it so): the suggester, for a no to the suggestion
+        // itself; the kid, for a no to a wish that waited for a parent, even one the kid said yes to after a suggestion.
+        const word = n.kind === 'wish_declined' || w.declinedFrom === 'suggested' ? w.declineWord : null;
+        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: n.kind === 'wish_declined' ? ref(w.decidedBy) : null, word }] : [];
+      }
+      // A yes that listed it, while it is listed and the reader sees it: to whoever suggested it (to give it), and to the
+      // kid whose waiting wish it was.
+      case 'suggestion_approved': case 'wish_approved': {
+        const w = getWish(db, n.subjectId);
+        if (!w || w.state !== 'listed' || !sees(w)) return [];
+        const mine = n.kind === 'suggestion_approved' ? suggestedBy(w) === viewer.id && w.decidedBy !== viewer.id : w.personId === viewer.id;
+        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name } }] : [];
       }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {

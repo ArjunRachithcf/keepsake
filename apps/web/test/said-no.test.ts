@@ -97,9 +97,9 @@ describe('saying no', () => {
 describe('"Said no"', () => {
   const today = new Date().toISOString().slice(0, 10);
   const saidNo: DeclinedWish[] = [
-    { id: 'w_kite', name: 'A red kite', person: { id: 'p_ada', name: 'Ada' }, celebration: { id: 'c_bday', name: 'Ada’s birthday' }, suggestion: false, declinedBy: { id: 'p_anne', name: 'Anne' }, declinedOn: today },
-    { id: 'w_paint', name: 'A paint set', person: { id: 'p_ada', name: 'Ada' }, celebration: null, suggestion: true, declinedBy: { id: 'p_ada', name: 'Ada' }, declinedOn: '2026-11-02' },
-    { id: 'w_bread', name: 'A bread course', person: { id: 'p_anne', name: 'Anne' }, celebration: null, suggestion: true, declinedBy: null, declinedOn: '2026-11-02' },
+    { id: 'w_kite', name: 'A red kite', person: { id: 'p_ada', name: 'Ada' }, celebration: { id: 'c_bday', name: 'Ada’s birthday' }, suggestion: false, declinedBy: { id: 'p_anne', name: 'Anne' }, declinedOn: today, word: null },
+    { id: 'w_paint', name: 'A paint set', person: { id: 'p_ada', name: 'Ada' }, celebration: null, suggestion: true, declinedBy: { id: 'p_ada', name: 'Ada' }, declinedOn: '2026-11-02', word: null },
+    { id: 'w_bread', name: 'A bread course', person: { id: 'p_anne', name: 'Anne' }, celebration: null, suggestion: true, declinedBy: null, declinedOn: '2026-11-02', word: null },
   ];
   const group = () => [...document.querySelectorAll('section')].find((s) => ['Said no', 'Refusés'].includes(text(s.querySelector('h2'))))!;
   const rows = () => [...group().querySelectorAll('li')].map((li) => `${text(li.querySelector('.row-title'))} | ${text(li.querySelector('.row-sub'))}`);
@@ -112,15 +112,49 @@ describe('"Said no"', () => {
       'A bread course | Said no on 2 Nov, for any time.',
     ]);
     expect(text(group().querySelector('.group-foot'))).toBe('Kept for 30 days. Bring one back and it waits for a yes again.');
-    expect([...group().querySelectorAll('button')].map((b) => [text(b), b.getAttribute('aria-label')])).toEqual([
+    expect([...group().querySelectorAll('.row-trail button')].map((b) => [text(b), b.getAttribute('aria-label')])).toEqual([
       ['Bring back', 'Bring back: A red kite'], ['Bring back', 'Bring back: A paint set'], ['Bring back', 'Bring back: A bread course'],
     ]);
+    // only the no the reader said may take a word (slice 5.1b)
+    expect([...group().querySelectorAll('.row-main button')].map((b) => text(b))).toEqual(['Add a word: A red kite']);
+  });
+
+  it('whoever said no adds a word, sent with the no already said, and reads it back; Cancel closes it (slice 5.1b)', async () => {
+    const changed = vi.fn(async () => undefined);
+    render(h(SaidNoGroup, { wishes: saidNo, onChanged: changed }));
+    await press(group().querySelector('.row-main button')!);
+    const box = group().querySelector('textarea')!;
+    // the form takes the button's place, and focus goes to its text box, not to the page (5.1b review)
+    expect(document.activeElement).toBe(box);
+    expect(group().querySelector('.row-main')!.tagName).toBe('DIV');
+    expect(text(group().querySelector('label'))).toBe('A word for Ada');
+    expect(text(group().querySelector('.hint'))).toBe('Optional. Ada reads it with the no.');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, '  We have one at Grandma’s ');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press(group().querySelector('button[type="submit"]')!);
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([{ method: 'POST', url: '/api/wishes/w_kite/decline', body: { word: 'We have one at Grandma’s' } }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(currentToast()?.text).toBe('Saved. It goes with the no.');
+    expect(group().querySelector('textarea')).toBeNull();
+    // closed, focus goes back to the row's button
+    expect(document.activeElement).toBe(group().querySelector('[data-row="w_kite"] .row-main button'));
+    // the reader's own word shows, and can be changed; a suggestion's word goes to whoever suggested it
+    render(h(SaidNoGroup, { wishes: [{ ...saidNo[0]!, word: 'We have one' }, { ...saidNo[2]!, declinedBy: { id: 'p_anne', name: 'Anne' } }], onChanged: changed }));
+    expect(text(group().querySelector('.row-note'))).toBe('Your word: “We have one”');
+    expect([...group().querySelectorAll('.row-main button')].map((b) => text(b))).toEqual(['Change the word: A red kite', 'Add a word: A bread course']);
+    await press(group().querySelectorAll('.row-main button')[1]!);
+    expect(text(group().querySelector('label'))).toBe('A word for whoever suggested it');
+    await press([...group().querySelectorAll('button')].find((b) => text(b) === 'Cancel')!);
+    expect(group().querySelector('textarea')).toBeNull();
+    expect(text(document.activeElement)).toBe('Add a word: A bread course');
   });
 
   it('Bring back brings it back, reloads and says so', async () => {
     const changed = vi.fn(async () => undefined);
     render(h(SaidNoGroup, { wishes: saidNo, onChanged: changed }));
-    await press(group().querySelectorAll('button')[1]!);
+    await press(group().querySelectorAll('.row-trail button')[1]!);
     expect(posts()).toEqual(['POST /api/wishes/w_paint/restore']);
     expect(changed).toHaveBeenCalledTimes(1);
     expect(currentToast()?.text).toBe('A paint set is back, waiting for a yes.');
@@ -129,7 +163,7 @@ describe('"Said no"', () => {
   it('a refusal shows under the list', async () => {
     refuse = '/api/wishes/w_kite/restore';
     render(h(SaidNoGroup, { wishes: saidNo, onChanged: () => undefined }));
-    await press(group().querySelector('button')!);
+    await press(group().querySelector('.row-trail button')!);
     expect(text(group().querySelector('[role="alert"]'))).toBe(LIST_FULL);
   });
 

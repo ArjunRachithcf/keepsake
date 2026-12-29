@@ -145,3 +145,11 @@ server also tells from a kid's own sign-out and "Sign out everywhere", once for 
 to the profile is told once a day and can be undone from the notice (`POST /notices/{id}/undo`). A kid's thank-you is
 told to the same parents at the next tick whoever gave, so it shows nothing of a gift; the givers' `thanked` stays a
 batch kind.
+
+**Amended** (2026-12-29, slice 5.1b, ADR 0019): suggestion outcomes make four more notices. `suggestion_declined` and
+`suggestion_approved`, to whoever suggested a wish, are batch kinds (`BATCH_KINDS`), never at the next tick, so the
+suggester's phone lighting up does not show whoever watches a yes or a no who suggested it; `wish_declined` and
+`wish_approved`, to a kid whose wish waited for a parent, go at the next tick. Neither no is made into a notice before
+it is two minutes old (a pending row may carry `next_at` from the start; a batch kind not due at a batch waits for the
+next one). `claim_lost` now also tells the givers of a listed wish its person or a keeper removed, which is kept for
+them while their gift holds it.

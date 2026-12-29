@@ -338,7 +338,9 @@ export const wish = sqliteTable('wish', {
   /**
    * When a kid removed it, and who (slice 1.13, ADR 0018): set with state 'removed', cleared when a keeper puts it back.
    * A removed wish with no claim and no group gift is purged 30 days after `removed_at` (jobs/morning.ts); one with a
-   * claim or a group gift stays as long as they do. Never sent but in a keeper's "Removed by {kid}" group.
+   * claim or a group gift stays as long as they do. Never sent but in a keeper's "Removed by {kid}" group. From slice
+   * 5.1b a grown-up's removal of a listed wish someone has a gift on sets them too (audit `wish_removed`, not
+   * `wish_kid_removed`): kept for its givers only, never in anyone's "Removed by".
    */
   removedAt: text('removed_at'),
   removedBy: text('removed_by').references(() => person.id, { onDelete: 'set null' }),
@@ -459,6 +461,9 @@ export const AUDIT_ACTIONS = [
   // What a kid did alone, their parents told (slice 4.6b, ADR 0018): `kid_did` points at each; a parent's undo of a
   // change is kept too.
   'wish_kid_edited', 'wish_change_undone', 'birthday_kid_changed', 'profile_kid_changed', 'profile_change_undone', 'kid_thanked', 'kid_signed_out',
+  // A grown-up removed a listed wish (slice 5.1b): kept hidden for its givers while one has a gift on it, else gone at
+  // once; `claim_lost` points at it.
+  'wish_removed',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),
@@ -822,9 +827,11 @@ export const kidGift = sqliteTable('kid_gift', {
  * a kept person's, "the same person?", to their keepers and the admins (slice 4.5, household/kept.ts). `kid_did`
  * (slice 4.6a, ADR 0018): a kid did something alone that their parents are told of (its subject is the audit row; first
  * a removed wish), at the next tick; `claim_lost` (slice 4.6a): a wish the reader has a gift on left its kid's list, at
- * the morning batch.
+ * the morning batch (from 5.1b any listed wish its person or a keeper removed). Suggestion outcomes (slice 5.1b, ADR
+ * 0019): `suggestion_declined` and `suggestion_approved` to whoever suggested it, at the morning batch; `wish_declined`
+ * and `wish_approved` to a kid whose waiting wish a parent said no or yes to, at the next tick.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

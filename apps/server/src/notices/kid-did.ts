@@ -12,7 +12,8 @@
 // one run a day, so a kid who changes their profile ten times tells a parent once, and only the parts nobody else has
 // written since are put back.
 //
-// The givers of a removed wish are told too, by `claim_lost`, but only at the morning batch (a batch kind, push.ts):
+// The givers of a removed wish are told too, by `claim_lost`, but only at the morning batch (a batch kind, push.ts; from
+// slice 5.1b also of a listed wish its person or a keeper removed, wishes.ts `removeWish`):
 // a giver's phone lighting up half a minute after the kid's tap would show the kid, who watches, that someone had a
 // gift on it. Who it tells is found at the batch, from the gifts on the wish then, while that removal still holds: one a
 // parent put back before the morning tells no giver at all, and the pending row is written for every removal alike, so
@@ -161,10 +162,11 @@ export function kidDidTold(db: Db, auditId: string, day: string): string[] {
 /**
  * The wish a kid's removal (audit `wish_kid_removed`) took off their list, while that removal holds: still removed, and
  * by this removal (`removed_at` is the audit row's moment; a wish put back and removed again is a newer one). Else
- * undefined: put back, purged, or gone with its person.
+ * undefined: put back, purged, or gone with its person. Also a grown-up's removal of a listed wish (`wish_removed`,
+ * slice 5.1b), while a gift still holds it.
  */
 export function removalOf(db: Db, a: Audit): Wish | undefined {
-  if (a.action !== 'wish_kid_removed') return undefined;
+  if (a.action !== 'wish_kid_removed' && a.action !== 'wish_removed') return undefined;
   const w = getWish(db, a.subjectId);
   return w && w.state === 'removed' && w.removedAt === a.at ? w : undefined;
 }
@@ -176,12 +178,13 @@ export function removalOf(db: Db, a: Audit): Wish | undefined {
  * parent who gives to their kid hears of it once, with "Put it back". Who that was is read from the notices it made,
  * not worked out again now: a parent's switch, or who the kid's parents are, may have changed since the tick (4.6a
  * review, finding 2). Only while its `kid_did` still waits for a tick (a removal just before the batch) is it worked
- * out, as that tick will.
+ * out, as that tick will. From slice 5.1b a grown-up's removal of a listed wish tells its givers the same way (no
+ * `kid_did` there), never the one who removed it (a parent who gives to their kid and removed the wish themselves).
  */
 export function claimLostTold(db: Db, auditId: string): string[] {
   const a = auditRow(db, auditId);
   const w = a && removalOf(db, a);
-  if (!w || w.removedFrom === 'awaiting_parent') return [];
+  if (!a || !w || w.removedFrom === 'awaiting_parent') return [];
   const givers = new Set([
     ...db.select({ id: t.claim.giverId }).from(t.claim).where(eq(t.claim.wishId, w.id)).all().map((r) => r.id),
     ...db.select({ id: t.share.giverId }).from(t.share).where(eq(t.share.wishId, w.id)).all().map((r) => r.id),
@@ -191,5 +194,5 @@ export function claimLostTold(db: Db, auditId: string): string[] {
     .where(and(eq(t.pendingNotice.kind, 'kid_did'), eq(t.pendingNotice.subjectId, auditId))).get();
   const told = new Set(waiting ? kidDidTold(db, auditId, waiting.day)
     : db.select({ id: t.notice.personId }).from(t.notice).where(and(eq(t.notice.kind, 'kid_did'), eq(t.notice.subjectId, auditId))).all().map((r) => r.id));
-  return [...givers].filter((id) => !told.has(id));
+  return [...givers].filter((id) => !told.has(id) && id !== a.actorId);
 }

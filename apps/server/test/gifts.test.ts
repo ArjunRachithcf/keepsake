@@ -461,11 +461,14 @@ describe('claims', () => {
     expect((await as('quinn').send('PATCH', '/api/wishes/w_sam_book/claim', { state: 'lost' })).statusCode).toBe(400);
   });
 
-  it('a removed wish takes its claims along, and the person\'s answer says nothing of them', async () => {
+  // Until slice 5.1b a removal took the claims along; now a listed wish someone gives is kept for its givers (outcomes.test.ts).
+  it('a removed wish keeps its claims for its giver, and the person\'s answer says nothing of them', async () => {
     await ok(as('quinn').send('PUT', '/api/wishes/w_sam_book/claim', { quantity: 1 }));
     const r = await as('sam').send('DELETE', '/api/wishes/w_sam_book');
     expect([r.statusCode, r.body]).toEqual([204, '']);
-    expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).all()).toEqual([]);
+    expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).all()).toHaveLength(1);
+    expect((await as('sam').get('/api/home')).body).not.toContain('w_sam_book');
+    expect((await as('quinn').get('/api/people/p_sam')).body).toContain('w_sam_book');
   });
 
   it('moving a wish keeps its claims (ADR 0007); the reveal moves later with it, never earlier', async () => {

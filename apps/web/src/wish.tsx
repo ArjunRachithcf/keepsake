@@ -98,7 +98,10 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
   const label = STATE_LABEL[wish.state];
-  const state = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people, household.me) : label && t(label);
+  const waits = wish.state === 'awaiting_parent' ? waitingFor(person(wish.personId), household.people, household.me) : null;
+  // a kid's own wish waiting for a yes says so at body size, as a line under its name, not as a small tag (slice 5.1b)
+  const ownWait = waits !== null && wish.personId === me.id;
+  const state = ownWait ? null : waits ?? (label && t(label));
   const edit = wish.canEdit && onEdit;
   // a wish with nothing for a giver to do on it opens as a whole, and shows that it does
   const opens = Boolean(edit && !wish.gift);
@@ -111,6 +114,7 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
           {edit ? <button type="button" className="ks-wish-name" onClick={() => onEdit(wish)}>{wish.mostWanted && <Star />}{rich('wish.nameChange', { wish: wish.name }, { sr })}</button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
           {state && <span className="badge">{state}</span>}
         </span>
+        {ownWait && <span className="row-waits">{waits}</span>}
         {meta && <span className="row-sub">{meta}</span>}
         {wish.note && <span className="row-note">{wish.note}</span>}
         {wish.gift && <GiftLine wish={wish} onChanged={onChanged} guest={guest} to={who(wish.personId).name} occasion={occasion} />}

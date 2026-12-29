@@ -272,7 +272,7 @@ describe('a kid\'s birthday, age switch, thank-you and signing out', () => {
     };
     const [byRobin, bySam] = [await gave('robin'), await gave('sam')];
     const said = async (h: Home) => (await kidDid(h, 'sam')).map(({ id: _id, ...n }) => n);
-    expect(await said(byRobin)).toEqual([{ kind: 'kid_did', did: 'thanked', person: { id: 'p_mia', name: 'Mia' }, wish: { id: 'w_mia_bike', name: 'A red bike' }, was: null, read: false, on: '2026-12-01', celebration: null, question: null, by: null, guest: null, opensAt: null }]);
+    expect(await said(byRobin)).toEqual([{ kind: 'kid_did', did: 'thanked', person: { id: 'p_mia', name: 'Mia' }, wish: { id: 'w_mia_bike', name: 'A red bike' }, was: null, word: null, read: false, on: '2026-12-01', celebration: null, question: null, by: null, guest: null, opensAt: null }]);
     expect(await said(bySam)).toEqual(await said(byRobin));
     expect(await pushed(bySam, 'sam')).toBe(await pushed(byRobin, 'sam'));
     await onlyTold(byRobin, ['sam']);

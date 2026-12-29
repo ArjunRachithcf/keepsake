@@ -55,6 +55,7 @@ import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
 import { claimLostTold, kidActed, kidDidTold, undoKidDid } from './notices/kid-did';
+import { suggestionApprovedTold, suggestionDeclinedTold, UNDO_GRACE_MS, wishApprovedTold, wishDeclinedTold } from './notices/outcomes';
 import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
@@ -142,7 +143,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   /** Notices (ADR 0010): made in the changing request, pushed from the queue after it. */
   // The request only hands over what to tell; who is told, and the push, are the queue's (PR #12 review, L6).
   // One durable row per change; who is told is found at the tick (PR #12 review, N-M1).
-  const tellLater = (kind: NoticeKind, subjectId: string, o?: { again?: boolean; people?: string[] }) => pusher.tell({ kind, subjectId, day: day(), people: o?.people, again: o?.again });
+  const tellLater = (kind: NoticeKind, subjectId: string, o?: { again?: boolean; people?: string[]; notBefore?: string }) => pusher.tell({ kind, subjectId, day: day(), people: o?.people, again: o?.again, notBefore: o?.notBefore });
   /** Something a kid did alone (its audit row): their parents are told at the next tick (slices 4.6a and 4.6b, ADR 0018). */
   const kidDidLater = (auditId: string | null) => { if (auditId) tellLater('kid_did', auditId); };
   /** A kid signed out, or is about to (slice 4.6b): their parents are told, once for one sign-out (`mayLog`). */
@@ -209,6 +210,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   // A kid acted alone (slice 4.6a, ADR 0018): their parents at the next tick, the wish's givers at the morning batch.
   pusher.resolve('kid_did', (id, d) => kidDidTold(db, id, d));
   pusher.resolve('claim_lost', (id) => claimLostTold(db, id));
+  // Suggestion outcomes (slice 5.1b, ADR 0019): the suggester at the morning batch, a kid at the next tick.
+  pusher.resolve('suggestion_declined', (id) => suggestionDeclinedTold(db, id));
+  pusher.resolve('suggestion_approved', (id) => suggestionApprovedTold(db, id));
+  pusher.resolve('wish_declined', (id) => wishDeclinedTold(db, id));
+  pusher.resolve('wish_approved', (id) => wishApprovedTold(db, id));
   /** A change that may draw names, draw them again or clear them: the draw's people (but whoever did it) are told. */
   // The change and its pending row in one transaction: kept or lost together (PR #12 third review, L3).
   const atomically = <T>(f: () => T): T => db.transaction(() => f());
@@ -544,16 +550,26 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch, day(), kidDidLater); settled(0); },
       // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away. Its
       // parents are told at the next tick and its givers at the morning batch (slice 4.6a), both rows written with it.
-      remove: (r: Req, id: string) => changed(removeWish(db, me(r), id, (a) => { tellLater('kid_did', a); tellLater('claim_lost', a); })),
+      // A grown-up's removal of a listed wish tells its givers at the morning batch too (slice 5.1b), one row written
+      // with every such removal, gift or not.
+      remove: (r: Req, id: string) => changed(removeWish(db, me(r), id, (a, byKid) => { if (byKid) tellLater('kid_did', a); tellLater('claim_lost', a); })),
       /**
        * "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; and "Bring back" (slice 5.1a): a declined
        * one waits for a yes again. Either may come back as any time (`settled`).
        */
       restore: (r: Req, id: string) => { restoreWish(db, me(r), id); settled(0); },
-      approve: (r: Req, id: string) => { approveWish(db, me(r), id); changed(0); },
-      /** No to a suggestion or a kid's waiting wish (slice 5.1a): kept as declined, with an optional word for the suggester. */
-      // A kid's own no tells their parents, who may bring it back (slice 4.6b).
-      decline: (r: Req, id: string, word: string | null) => changed(declineWish(db, me(r), id, word, kidDidLater)),
+      // A yes that lists a wish tells its suggester (at the morning batch) and the kid it waited for (slice 5.1b).
+      approve: (r: Req, id: string) => { approveWish(db, me(r), id, (kind) => tellLater(kind, id)); changed(0); },
+      /**
+       * No to a suggestion or a kid's waiting wish (slice 5.1a): kept as declined, with an optional word; on a wish the
+       * caller already said no to, the word alone changes (slice 5.1b).
+       */
+      // A kid's own no tells their parents, who may bring it back (slice 4.6b); the suggester and the kid whose waiting
+      // wish it was are told once its Undo is long past (slice 5.1b, notices/outcomes.ts).
+      decline: (r: Req, id: string, word: string | null) => changed(declineWish(db, me(r), id, word, (a, to) => {
+        if (to === 'parents') tellLater('kid_did', a);
+        else tellLater(to === 'suggester' ? 'suggestion_declined' : 'wish_declined', a, { notBefore: new Date(Date.now() + UNDO_GRACE_MS).toISOString() });
+      })),
       order: (r: Req, personId: string, ids: string[]) => orderWishes(db, me(r), personId, ids, (id) => viewOf(r).orderable(id)),
     },
     /** "Prices that look like another currency" (slice 3.1, money/odd-prices.ts): admins relabel one, or say the rest are right. */
