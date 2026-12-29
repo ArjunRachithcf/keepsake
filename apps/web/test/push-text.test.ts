@@ -10,7 +10,7 @@ import { setLocale, setPushReader, setReader } from '../src/i18n';
 import { useKeepSubscription } from '../src/notify';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-interface Posted { type: string; path?: string | null; title?: string; body?: string }
+interface Posted { type: string; path?: string | null; title?: string; body?: string; lang?: string; dir?: string }
 let posted: Posted[] = [];
 // one worker container for the whole file, as a browser has one navigator.serviceWorker for the page's life
 const controller = { postMessage: (m: Posted) => { posted.push(m); } };
@@ -33,6 +33,14 @@ describe('the page tells the service worker the push\'s words', () => {
     expect(texts().at(-1)).toEqual({ title: 'Keepsake', body: 'Du nouveau dans Keepsake' });
     await setLocale('de');
     expect(texts().at(-1)).toEqual({ title: 'Keepsake', body: 'Etwas Neues in Keepsake' });
+    // with the language's code and direction, so a screen reader speaks the words in German
+    expect(posted.filter((m) => m.type === 'keep-push-text').map(({ lang, dir }) => ({ lang, dir }))).toEqual([
+      { lang: 'en', dir: 'ltr' }, { lang: 'fr', dir: 'ltr' }, { lang: 'de', dir: 'ltr' },
+    ]);
+    await setLocale('hi');
+    expect(posted.at(-1)).toEqual({ type: 'keep-push-text', title: 'Keepsake', body: 'Keepsake में कुछ नया', lang: 'hi', dir: 'ltr' });
+    await setLocale('ml');
+    expect(posted.at(-1)).toEqual({ type: 'keep-push-text', title: 'Keepsake', body: 'Keepsake-ൽ പുതിയത്', lang: 'ml', dir: 'ltr' });
     // the language chunk is told as before, beside the words
     expect(posted.some((m) => m.type === 'keep-language' && typeof m.path === 'string')).toBe(true);
   });
@@ -54,7 +62,7 @@ describe('the page tells the service worker the push\'s words', () => {
     expect(texts()).toEqual([]);
   });
 
-  it('a worker that takes over (a first install, or a new SHELL that dropped the kept words) is told again', async () => {
+  it('a worker that takes over (a first install, or an update) is told again', async () => {
     await setLocale('fr');
     setPushReader(true);
     posted.length = 0;

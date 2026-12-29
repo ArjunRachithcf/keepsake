@@ -20,22 +20,50 @@ const res = (body: string, o: { status?: number; redirected?: boolean; type?: st
   return r;
 };
 
+type Store = Map<string, FakeRes>;
+/** The origin's caches, by name in the order made, as a browser keeps them; shared by two workers to play an update. */
+const storage = () => new Map<string, Store>(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3', 'keepsake-shell-v4', 'keepsake-shell-v5'].map((n) => [n, new Map()]));
+interface Options {
+  /** The worker's source (another SHELL, to play an update). */
+  src?: string;
+  /** The caches it finds (an older worker's). */
+  caches?: Map<string, Store>;
+  /** How long a put waits before it lands (ms), by path and how many puts that path has had: a slow disk. */
+  slow?: (path: string, n: number) => number;
+}
+
 /** The worker in a stand-in scope; `answer` plays the network (an edge in front of Keepsake). */
-function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
+function worker(answer: (path: string, init?: RequestInit) => FakeRes, o: Options = {}) {
+  const src = o.src ?? SRC;
   const handlers = new Map<string, (e: unknown) => void>();
-  const store = new Map<string, FakeRes>();
+  const stores = o.caches ?? storage();
   const fetched: { path: string; init?: RequestInit }[] = [];
   const shown: (NotificationOptions & { title: string })[] = [];
+  const puts = new Map<string, number>();
   const key = (r: unknown) => new URL(typeof r === 'string' ? r : (r as { url: string }).url, ORIGIN).pathname;
-  const cache = {
-    put: async (r: unknown, v: FakeRes) => { store.set(key(r), v); },
+  const cacheOf = (store: Store) => ({
+    put: async (r: unknown, v: FakeRes) => {
+      const path = key(r);
+      const n = (puts.get(path) ?? 0) + 1;
+      puts.set(path, n);
+      const ms = o.slow?.(path, n) ?? 0;
+      if (ms) await new Promise((done) => setTimeout(done, ms));
+      store.set(path, v);
+    },
     // a real cache answers each match with a fresh copy (a body is read once)
     match: async (r: unknown) => { const v = store.get(key(r)); return v && 'clone' in v ? v.clone() : v; },
     keys: async () => [...store.keys()].map((p) => ({ url: ORIGIN + p })),
     delete: async (r: unknown) => store.delete(key(r)),
+  });
+  const open = (n: string) => { if (!stores.has(n)) stores.set(n, new Map()); return cacheOf(stores.get(n)!); };
+  const shellName = /const SHELL = '([^']+)';/.exec(src)![1]!;
+  if (!stores.has(shellName)) stores.set(shellName, new Map());
+  const store = stores.get(shellName)!;
+  const caches = {
+    open: async (n: string) => open(n), keys: async () => [...stores.keys()], delete: async (n: string) => stores.delete(n),
+    // the first match across caches, in the order they were made
+    match: async (r: unknown) => { for (const s of stores.values()) { const v = await cacheOf(s).match(r); if (v) return v; } return undefined; },
   };
-  const names = new Set(['keepsake-shell-v1', 'keepsake-shell-v2', 'keepsake-shell-v3', 'keepsake-shell-v4', 'keepsake-shell-v5']);
-  const caches = { open: async () => cache, keys: async () => [...names], delete: async (n: string) => names.delete(n), match: cache.match };
   const self = {
     location: { origin: ORIGIN }, addEventListener: (t: string, f: (e: unknown) => void) => handlers.set(t, f),
     skipWaiting: async () => undefined, clients: { claim: async () => undefined },
@@ -51,7 +79,7 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
   };
   // the real Response (the worker writes its note of the kept language with it), whose error() plays a failed page
   const R = class extends Response { static override error() { return res('', { status: 0, type: 'error' }) as unknown as Response; } };
-  new Function('self', 'caches', 'clients', 'fetch', 'Response', SRC)(self, caches, {}, fetch, R);
+  new Function('self', 'caches', 'clients', 'fetch', 'Response', src)(self, caches, {}, fetch, R);
   const run = async (type: string, e: Record<string, unknown>) => {
     const waits: Promise<unknown>[] = [];
     let answered: Promise<unknown> | undefined;
@@ -62,7 +90,9 @@ function worker(answer: (path: string, init?: RequestInit) => FakeRes) {
     return out;
   };
   return {
-    store, fetched, names, shown,
+    store, stores, fetched, shown,
+    /** The caches' names, in the order made. */
+    get names() { return new Set(stores.keys()); },
     install: () => run('install', {}),
     activate: () => run('activate', {}),
     navigate: (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } }),
@@ -222,13 +252,48 @@ describe('a push\'s words are its reader\'s, and nothing from the push itself (A
   const BUILT = INDEX.replace('/src/main.tsx', '/assets/index-abc123.js');
   const FR = '/assets/fr-d4e5f6.js';
   const built = (path: string) => (path === '/' ? res(BUILT) : res(`file ${path}`, { ctype: 'text/javascript' }));
-  const FRENCH = { type: 'keep-push-text', title: 'Keepsake', body: 'Du nouveau dans Keepsake' };
+  const FRENCH = { type: 'keep-push-text', title: 'Keepsake', body: 'Du nouveau dans Keepsake', lang: 'fr', dir: 'ltr' };
   const words = (w: ReturnType<typeof worker>) => w.shown.map(({ title, body }) => ({ title, body }));
 
   it('without words kept, a push is in English, with one tag so a second replaces the first', async () => {
     const w = worker(built);
     await w.push();
-    expect(w.shown).toEqual([{ title: 'Keepsake', body: 'Something new in Keepsake', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true }]);
+    expect(w.shown).toEqual([{ title: 'Keepsake', body: 'Something new in Keepsake', lang: 'en', dir: 'ltr', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true }]);
+  });
+
+  it('the words carry their language and direction, so a screen reader speaks them in it; a code or direction that is not one is left out', async () => {
+    const w = worker(built);
+    await w.post(FRENCH);
+    await w.push();
+    await w.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Keepsake में कुछ नया', lang: 'hi-IN"><x', dir: 'sideways' });
+    await w.push();
+    expect(w.shown.map(({ lang, dir }) => ({ lang, dir }))).toEqual([{ lang: 'fr', dir: 'ltr' }, { lang: undefined, dir: undefined }]);
+    expect(w.shown[1]).not.toHaveProperty('lang');
+    expect(w.shown[1]).not.toHaveProperty('dir');
+    expect(w.shown[1]?.body).toBe('Keepsake में कुछ नया');
+    // the joiners Indic scripts are written with are words, not controls: an older Malayalam spelling keeps its ZWJ
+    await w.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Keepsake-\u0d32\u0d4d\u200d പുതിയത്', lang: 'ml', dir: 'ltr' });
+    await w.push();
+    expect(w.shown[2]).toMatchObject({ body: 'Keepsake-\u0d32\u0d4d\u200d പുതിയത്', lang: 'ml' });
+  });
+
+  it('a new SHELL keeps the words: a worker updated by a push alone, with no page open to tell them again, still speaks French', async () => {
+    const v5 = worker(built);
+    await v5.navigate('/');
+    await v5.post(FRENCH);
+    const v6 = worker(built, { src: SRC.replace("const SHELL = 'keepsake-shell-v5';", "const SHELL = 'keepsake-shell-v6';"), caches: v5.stores });
+    await v6.install();
+    await v6.activate();
+    expect([...v6.names]).toEqual(['keepsake-shell-v6']);
+    await v6.push();
+    expect(v6.shown.map(({ title, body, lang }) => ({ title, body, lang }))).toEqual([{ title: 'Keepsake', body: 'Du nouveau dans Keepsake', lang: 'fr' }]);
+    // words the new worker was already told are not replaced by the older cache's
+    const v7 = worker(built, { src: SRC.replace("const SHELL = 'keepsake-shell-v5';", "const SHELL = 'keepsake-shell-v7';"), caches: v6.stores });
+    await v7.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Etwas Neues in Keepsake', lang: 'de', dir: 'ltr' });
+    await v7.install();
+    await v7.activate();
+    await v7.push();
+    expect(words(v7)).toEqual([{ title: 'Keepsake', body: 'Etwas Neues in Keepsake' }]);
   });
 
   it('the words the page kept are shown; a later language replaces them', async () => {
@@ -263,8 +328,9 @@ describe('a push\'s words are its reader\'s, and nothing from the push itself (A
     expect(words(w)).toEqual([{ title: 'Keepsake', body: 'Du nouveau dans Keepsake' }]);
   });
 
-  it('two messages close together are kept in the order sent', async () => {
-    const w = worker(built);
+  it('two messages close together are kept in the order sent, even when the first one\'s write is the slower', async () => {
+    // every first write of a round (the English) lands late: without the queue the French would land first and be lost
+    const w = worker(built, { slow: (path, n) => (path === '/keepsake-push.json' && n % 2 === 1 ? 15 : 0) });
     for (let i = 0; i < 5; i++) {
       await Promise.all([w.post({ type: 'keep-push-text', title: 'Keepsake', body: 'Something new in Keepsake' }), w.post(FRENCH)]);
       await w.push();
@@ -277,6 +343,9 @@ describe('a push\'s words are its reader\'s, and nothing from the push itself (A
     const bad = [
       { title: 'Keepsake' }, { title: '', body: 'x' }, { title: 'Keepsake', body: '   ' }, { title: 'Keepsake', body: 42 },
       { title: 'Keepsake', body: 'x'.repeat(121) }, { title: 'Keepsake', body: 'two\nlines' }, { title: ['Keepsake'], body: 'x' },
+      // a line or paragraph separator, a C1 control (NEL), a bidi override or isolate: nothing that breaks or reorders a line
+      { title: 'Keepsake', body: 'two\u2028lines' }, { title: 'Keepsake', body: 'two\u2029lines' }, { title: 'Keepsake', body: 'two\u0085lines' },
+      { title: 'Keepsake', body: '\u202eekaspeeK' }, { title: '\u2066Keepsake\u2069', body: 'x' },
     ];
     for (const b of bad) await w.post({ type: 'keep-push-text', ...b });
     await w.post(FRENCH, 'https://elsewhere.example');

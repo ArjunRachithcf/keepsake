@@ -357,6 +357,8 @@ export const ml: Catalogue<Messages> = {
     'account.notifyOff': 'ഈ Keepsake അറിയിപ്പുകൾ അയയ്ക്കില്ല. പുതിയതെല്ലാം “എന്റെ ആഗ്രഹങ്ങൾ” എന്നതിൽ കാണാം.',
     'account.notifyUnsupported': 'ഈ ബ്രൗസറിന് Keepsake അറിയിപ്പുകൾ കാണിക്കാനാകില്ല (iPhone-ൽ: ആദ്യം Keepsake ഹോം സ്ക്രീനിൽ ചേർക്കൂ).',
     'account.notifyBlocked': 'ഈ ബ്രൗസറിന്റെ ക്രമീകരണങ്ങളിൽ Keepsake അറിയിപ്പുകൾ തടഞ്ഞിരിക്കുന്നു.',
+    'push.title': 'Keepsake',
+    'push.body': 'Keepsake-ൽ പുതിയത്',
     'zone.Africa': 'ആഫ്രിക്ക',
     'zone.America': 'അമേരിക്ക',
     'zone.Antarctica': 'അന്റാർട്ടിക്ക',

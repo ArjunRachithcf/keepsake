@@ -379,6 +379,8 @@ export const hi: Catalogue<Messages> = {
     'account.notifyUnsupported': 'यह ब्राउज़र Keepsake की सूचनाएँ नहीं दिखा सकता (iPhone पर: पहले Keepsake को होम स्क्रीन पर जोड़ें)।',
     'account.notifyUnsupported@kid': 'यह ब्राउज़र Keepsake की सूचनाएँ नहीं दिखा सकता (iPhone पर: पहले Keepsake को होम स्क्रीन पर जोड़ो)।',
     'account.notifyBlocked': 'इस ब्राउज़र की सेटिंग्स में Keepsake की सूचनाएँ बंद हैं।',
+    'push.title': 'Keepsake',
+    'push.body': 'Keepsake में कुछ नया',
     'zone.Africa': 'अफ़्रीका',
     'zone.America': 'अमेरिका',
     'zone.Antarctica': 'अंटार्कटिका',

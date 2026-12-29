@@ -74,25 +74,46 @@ async function keepLanguage(path) {
 }
 
 // The push's two strings (ADR 0015, slice 2.7): the page of the person this device's pushes are for tells them in that
-// person's language, at once and whenever it changes (`{ type: 'keep-push-text', title, body }`). They are kept in the
-// shell cache under PUSH_TEXT, beside KEPT and outside /assets/, so keepShell never drops them; a new SHELL drops them
-// with the rest, and the page tells them again when the new worker takes over. A push never carries words of its own:
-// it stays {"v":1}, and without kept words (or with any that are not two short lines) it is in English.
+// person's language, at once and whenever it changes (`{ type: 'keep-push-text', title, body, lang, dir }`). They are
+// kept in the shell cache under PUSH_TEXT, beside KEPT and outside /assets/, so keepShell never drops them. A new
+// SHELL's install copies them from the cache it replaces (`carryPushText`): a person who never opens Keepsake may get
+// the new worker from a push alone, with no page to tell them again. With them come the language's code and direction,
+// so a screen reader speaks the words in their language. A push never carries words of its own: it stays {"v":1}, and
+// without kept words (or with any that are not two short lines) it is in English.
 const PUSH_TEXT = '/keepsake-push.json';
-const ENGLISH = { title: 'Keepsake', body: 'Something new in Keepsake' };
-/** One short line of text: nothing longer, empty, or with a control character reaches a lock screen. */
-const isLine = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 120 && ![...s].some((c) => c < ' ' || c === '\u007f');
+const ENGLISH = { title: 'Keepsake', body: 'Something new in Keepsake', lang: 'en', dir: 'ltr' };
+/**
+ * One short line of plain text: nothing longer or empty reaches a lock screen, and nothing that breaks or reorders it
+ * (C0 and C1 controls, line and paragraph separators, bidirectional embeddings, overrides and isolates).
+ */
+const isLine = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 120
+  && ![...s].some((c) => c < ' ') && !/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(s);
+/** A catalogue's code (`fr`, `hi`) and direction; anything else is left out, and the browser decides. */
+const isLang = (s) => typeof s === 'string' && /^[a-z]{2,3}$/.test(s);
+const isDir = (s) => s === 'ltr' || s === 'rtl';
 async function pushText() {
   try {
     const r = await (await caches.open(SHELL)).match(PUSH_TEXT);
     const k = r ? await r.json() : null;
-    if (k && isLine(k.title) && isLine(k.body)) return { title: k.title, body: k.body };
+    if (k && isLine(k.title) && isLine(k.body)) {
+      return { title: k.title, body: k.body, ...(isLang(k.lang) ? { lang: k.lang } : {}), ...(isDir(k.dir) ? { dir: k.dir } : {}) };
+    }
   } catch { /* unreadable: English */ }
   return ENGLISH;
 }
-async function keepPushText({ title, body }) {
+async function keepPushText({ title, body, lang, dir }) {
   const cache = await caches.open(SHELL);
-  await cache.put(PUSH_TEXT, new Response(JSON.stringify({ title, body }), { headers: { 'content-type': 'application/json' } }));
+  const words = { title, body, ...(isLang(lang) ? { lang } : {}), ...(isDir(dir) ? { dir } : {}) };
+  await cache.put(PUSH_TEXT, new Response(JSON.stringify(words), { headers: { 'content-type': 'application/json' } }));
+}
+/** At install: the words the newest older shell kept, into this one (activate then drops the older one). */
+async function carryPushText(cache) {
+  if (await cache.match(PUSH_TEXT)) return;
+  for (const name of (await caches.keys()).reverse()) {
+    if (name === SHELL || !name.startsWith('keepsake-shell-')) continue;
+    const old = await (await caches.open(name)).match(PUSH_TEXT);
+    if (old) { await cache.put(PUSH_TEXT, old); return; }
+  }
 }
 
 // One after another, in the order the page sent them: two messages close together (English while the page starts,
@@ -115,6 +136,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
     await Promise.all(PRECACHE.map((p) => keep(cache, p)));
+    await carryPushText(cache);
     // A page kept by an earlier version: its build files again (the page itself only ever comes from a navigation).
     const page = await cache.match('/');
     if (page) {
@@ -170,8 +192,8 @@ self.addEventListener('fetch', (event) => {
 // notification, never a stack.
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
-    const { title, body } = await pushText();
-    await self.registration.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true });
+    const { title, ...words } = await pushText();
+    await self.registration.showNotification(title, { ...words, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'keepsake', renotify: true });
   })());
 });
 

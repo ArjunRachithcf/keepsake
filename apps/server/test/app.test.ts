@@ -99,7 +99,7 @@ describe('security headers', () => {
     expect(src).toMatch(/req\.method !== 'GET' \|\| url\.origin !== self\.location\.origin \|\| url\.pathname === '\/api' \|\| url\.pathname\.startsWith\('\/api\/'\)\) return;/);
     const push = src.slice(src.indexOf("addEventListener('push'"), src.indexOf("addEventListener('notificationclick'"));
     // the words are the page's, kept in the shell cache, English without them; the push itself is never read
-    expect(src).toContain("const ENGLISH = { title: 'Keepsake', body: 'Something new in Keepsake' };");
+    expect(src).toContain("const ENGLISH = { title: 'Keepsake', body: 'Something new in Keepsake', lang: 'en', dir: 'ltr' };");
     expect(push).toContain('await pushText()');
     expect(push).not.toMatch(/\.data\b|\.json\(|\.text\(/);
   });

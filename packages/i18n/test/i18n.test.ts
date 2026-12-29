@@ -173,6 +173,15 @@ describe('every catalogue: its language, French typography and register (docs/i1
     for (const l of READY) expect(all[l]!.beta, l).toBe(false);
   });
 
+  it('every catalogue\'s notifications hint quotes the push\'s words exactly as the push shows them (slice 2.7)', () => {
+    for (const [code, c] of Object.entries(all)) {
+      const m = c.messages as Record<string, string | undefined>;
+      expect(m['push.title'], code).toBe('Keepsake');
+      expect(m['push.body'], code).toBeTruthy();
+      expect(m['account.notifyHint'], code).toContain(m['push.body']);
+    }
+  });
+
   // the same keys, placeholders, tags, select options and plural categories as English, and that every message parses:
   // checks.test.ts (slice 2.6a)
 

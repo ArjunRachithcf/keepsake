@@ -169,11 +169,15 @@ let watching = false;
 const worker = () => (typeof navigator === 'undefined' ? undefined : navigator.serviceWorker);
 /** Tells the service worker which language chunk this page uses (null: English, in the main bundle). */
 const tellChunk = () => worker()?.controller?.postMessage({ type: 'keep-language', path: kept });
-/** Tells the service worker the push's two strings in the page's language, when this page is the one pushes are for. */
+/**
+ * Tells the service worker the push's two strings in the page's language, with its code and direction (so a screen
+ * reader speaks them in it), when this page is the one pushes are for.
+ */
 function tellPushText() {
-  if (pushReader) worker()?.controller?.postMessage({ type: 'keep-push-text', title: t('push.title'), body: t('push.body') });
+  if (!pushReader) return;
+  worker()?.controller?.postMessage({ type: 'keep-push-text', title: t('push.title'), body: t('push.body'), lang: current.code, dir: current.dir });
 }
-/** Both again whenever a worker takes over (a first install, an update whose new SHELL dropped what the last one kept). */
+/** Both again whenever a worker takes over (a first install, or an update whose new SHELL dropped the kept chunk). */
 function watchWorker() {
   const sw = worker();
   if (watching || !sw) return;
