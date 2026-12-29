@@ -8,7 +8,9 @@
 //   lighting up just after the tap (ADR 0018). Not while the no is under two minutes old (`UNDO_GRACE_MS`: its Undo may
 //   still take it back; a batch inside those minutes leaves it for the next one) and not once it is brought back.
 // - `suggestion_approved` (subject: the wish): to the suggester, once a yes lists it, leading to the wish where "I'll get
-//   it" is. A batch kind too: the yes that lists a kid's suggestion is a parent's, and the kid may be watching.
+//   it" is. A batch kind too: the yes that lists a kid's suggestion is a parent's, and the kid may be watching. From
+//   slice 5.1c it reads "and you're getting it" while they give it (`Notice.gettingIt`), as when the yes claimed it for
+//   them ("I'll get it myself if it's a yes").
 // - `wish_declined` (subject: the no's audit row): to a kid whose wish waited for a parent and was said no to (their own,
 //   or a suggestion they said yes to), with who said no and the word; at the next tick, but not while the no is under
 //   two minutes old. A kid never learns of a parent's no to a suggestion they had not said yes to (slice 5.1a).

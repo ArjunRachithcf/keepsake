@@ -129,7 +129,12 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
         to: toPerson(n.person),
       };
     }
-    case 'suggestion_approved': return { text: n.wish ? t('notice.suggestionApproved', { name: someone(n.person), wish: n.wish.name }) : t('notice.suggestionApprovedAny', { name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 5.1c: "and you're getting it" once the reader gives it (the yes claimed it for them when they said so)
+    case 'suggestion_approved': return {
+      text: !n.wish ? t('notice.suggestionApprovedAny', { name: someone(n.person) })
+        : t(n.gettingIt ? 'notice.suggestionApprovedYours' : 'notice.suggestionApproved', { name: someone(n.person), wish: n.wish.name }),
+      to: toPerson(n.person),
+    };
     // slice 5.1b: to a kid, a grown-up's yes or no to a wish of theirs that waited for one; their own lists
     case 'wish_approved': return { text: n.wish ? t('notice.wishApproved', { wish: n.wish.name }) : t('notice.wishApprovedAny'), to: '/' };
     case 'wish_declined': return {

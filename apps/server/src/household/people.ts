@@ -11,6 +11,7 @@ import { Refused } from '../errors';
 import type { Identity, Role } from '../identity';
 import { isCurrency } from '../money/currencies';
 import { joinAutoCircles, noKidStewards } from './circles';
+import { claimHolds } from '../gifts/gifts';
 
 export type Person = typeof t.person.$inferSelect;
 
@@ -160,10 +161,13 @@ function applyPerson(db: Db, p: Person, name: string, role: Role): void {
 
 /**
  * A former kid's waiting wishes are theirs to keep now: listed. So is one removed while it waited (slice 1.13): its
- * givers see it again, as they would have had it not been removed, to give or release what they promised.
+ * givers see it again, as they would have had it not been removed, to give or release what they promised. A suggestion
+ * among them that its suggester said they would get themselves is claimed for them as it is listed (slice 5.1c).
  */
 export function settleKidWishes(db: Db, personId: string): void {
+  const waiting = db.select({ id: t.wish.id }).from(t.wish).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'awaiting_parent'))).all().map((w) => w.id);
   db.update(t.wish).set({ state: 'listed' }).where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'awaiting_parent'))).run();
+  claimHolds(db, waiting);
   db.update(t.wish).set({ removedFrom: 'listed' })
     .where(and(eq(t.wish.personId, personId), eq(t.wish.state, 'removed'), eq(t.wish.removedFrom, 'awaiting_parent'))).run();
 }

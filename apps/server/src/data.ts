@@ -65,7 +65,7 @@ import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { oddDone, relabelOdd } from './money/odd-prices';
-import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, type WishInput } from './wishes/wishes';
+import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, setHold, type WishInput } from './wishes/wishes';
 
 export { isBirthday } from './celebrations/birthdays';
 export type { CelebrationInput } from './celebrations/celebrations';
@@ -544,10 +544,18 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       },
     },
     wishes: {
-      add: (r: Req, personId: string, i: WishInput) => changed(addWish(db, me(r), personId, i).id),
+      // `holdForMe`: "I'll get it myself if it's a yes", on a suggestion (slice 5.1c).
+      add: (r: Req, personId: string, i: WishInput, holdForMe = false) => changed(addWish(db, me(r), personId, i, holdForMe).id),
       // A wish moved out of a draw guest's reach takes their only-made claim along (review L-a).
       // A kid's change to a listed wish of theirs tells their parents, once a day per wish, with Undo (slice 4.6b).
-      edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch, day(), kidDidLater); settled(0); },
+      // Its suggester may say, or take back, that they get it themselves if it's a yes (slice 5.1c): all or nothing.
+      edit: (r: Req, id: string, patch: Partial<WishInput>, holdForMe?: boolean) => {
+        atomically(() => {
+          if (holdForMe !== undefined) setHold(db, me(r), id, holdForMe);
+          if (holdForMe === undefined || Object.keys(patch).length) editWish(db, me(r), id, patch, day(), kidDidLater);
+        });
+        settled(0);
+      },
       // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away. Its
       // parents are told at the next tick and its givers at the morning batch (slice 4.6a), both rows written with it.
       // A grown-up's removal of a listed wish tells its givers at the morning batch too (slice 5.1b), one row written
@@ -558,7 +566,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
        * one waits for a yes again. Either may come back as any time (`settled`).
        */
       restore: (r: Req, id: string) => { restoreWish(db, me(r), id); settled(0); },
-      // A yes that lists a wish tells its suggester (at the morning batch) and the kid it waited for (slice 5.1b).
+      // A yes that lists a wish tells its suggester (at the morning batch) and the kid it waited for (slice 5.1b), and
+      // claims it for its suggester when they said they would get it themselves (slice 5.1c, in the same transaction).
       approve: (r: Req, id: string) => { approveWish(db, me(r), id, (kind) => tellLater(kind, id)); changed(0); },
       /**
        * No to a suggestion or a kid's waiting wish (slice 5.1a): kept as declined, with an optional word; on a wish the

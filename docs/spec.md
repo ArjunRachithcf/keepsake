@@ -470,6 +470,10 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
   word said with a no). Whoever suggested a wish is told of the no (with its word, never who said it) and of the yes
   that lists it, at the morning batch. A listed wish its person or a parent removes stays for whoever has a gift on
   it, who is told at the morning batch, so no promise vanishes silently.
+- Then (5.1c, 2026-12-29; ADR 0019): a grown-up suggesting a wish may tick "I'll get it myself if it's a yes" (and
+  change it while it waits). The yes that lists it marks it as theirs to give at that moment ("You're getting this"),
+  and their morning notice says so. The person it is for never sees the tick, nor their parents or a guest: a claim
+  is something only givers see. A kid suggesting does not get the tick (kids make no claims).
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.
 - Then (4.6c, 2026-12-29): a kid writes it on the person's page ("Making or buying for {name}"), sees all of theirs

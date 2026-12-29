@@ -2264,6 +2264,11 @@ export interface components {
             updatedAt: components["schemas"]["DateTime"];
             canEdit: boolean;
             canApprove: boolean;
+            /**
+             * @description "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): true for the suggester who said so, while it waits for a yes; absent, never false, for everyone else (the list's person, their keepers, other givers), whether or not it is held. The yes that lists it claims it for them
+             * @enum {boolean}
+             */
+            holdForMe?: true;
             /** @description Only for a giver (not its person, not a kid): absent, not null, for everyone else, whatever the gifts are */
             gift?: components["schemas"]["Gift"];
             /** @description About what its price is in the reader's currency (ADR 0016, slice 3.3a): a person's own (`Person.currency`), else the household's; a guest's link's, else the household's. Absent, not null, without a price, when the price is already in that currency, when either currency has no exchange rate or rates are off, and when it rounds to nothing. A hint, never a price: nothing stores or decides by it */
@@ -2385,6 +2390,11 @@ export interface components {
             wish: components["schemas"]["WishRef"] | null;
             /** @description suggestion_declined and wish_declined: the word said with the no, as it reads now; else null */
             word: string | null;
+            /**
+             * @description suggestion_approved: true while the reader gives the wish (their claim, their share or the group gift they started), as when they said "I'll get it myself if it's a yes" (slice 5.1c) and the yes claimed it for them; absent, never false, otherwise and for every other kind
+             * @enum {boolean}
+             */
+            gettingIt?: true;
             /**
              * @description kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid's changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid's page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null
              * @enum {string|null}
@@ -2552,6 +2562,8 @@ export interface components {
             mostWanted?: boolean;
             /** @description A celebration the person is part of, or null for any time */
             celebrationId: components["schemas"]["Id"] | null;
+            /** @description "I'll get it myself if it's a yes" (slice 5.1c): the yes that lists it claims it for the caller, in the same transaction; never shown to the list's person. Only on a suggestion (refused 400 `hold_for_suggestion` on a wish that is listed or waits for a parent at once) and only from a grown-up (403 `claims_grown_up`). Default false */
+            holdForMe?: boolean;
         };
         WishPatch: {
             name?: string;
@@ -2563,6 +2575,8 @@ export interface components {
             note?: string | null;
             mostWanted?: boolean;
             celebrationId?: components["schemas"]["Id"] | null;
+            /** @description "I'll get it myself if it's a yes", said or taken back by the suggester while it is still a suggestion (slice 5.1c): 403 `wish_change_not_yours` for anyone else, 400 `hold_for_suggestion` once it is not a suggestion, 403 `claims_grown_up` for a kid. With other fields, all or nothing */
+            holdForMe?: boolean;
         };
         WishOrder: {
             wishIds: components["schemas"]["Id"][];

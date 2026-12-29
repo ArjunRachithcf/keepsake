@@ -460,6 +460,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       addedBy: w.addedBy && w.addedBy !== w.personId && !suggestedToMe(w) ? ref(w.addedBy) : null,
       createdAt: w.createdAt, updatedAt: w.updatedAt,
       canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
+      // "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): its suggester's own, absent for everyone else (the
+      // list's person, their keepers, other givers), so their answers are the same whether or not it is held.
+      ...(w.holdFor !== null && w.holdFor === viewer.id && w.personId !== viewer.id ? { holdForMe: true } : {}),
     };
     // The same fields in the same order, emptied: a kid's answer has the shape anyone's has.
     return kidsSuggestion(w) ? { ...whole, link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null, updatedAt: w.createdAt } : whole;
@@ -887,13 +890,15 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const word = n.kind === 'wish_declined' || w.declinedFrom === 'suggested' ? w.declineWord : null;
         return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: n.kind === 'wish_declined' ? ref(w.decidedBy) : null, word }] : [];
       }
-      // A yes that listed it, while it is listed and the reader sees it: to whoever suggested it (to give it), and to the
-      // kid whose waiting wish it was.
+      // A yes that listed it, while it is listed and the reader sees it: to whoever suggested it (to give it, or that they
+      // give it already, slice 5.1c), and to the kid whose waiting wish it was.
       case 'suggestion_approved': case 'wish_approved': {
         const w = getWish(db, n.subjectId);
         if (!w || w.state !== 'listed' || !sees(w)) return [];
         const mine = n.kind === 'suggestion_approved' ? suggestedBy(w) === viewer.id && w.decidedBy !== viewer.id : w.personId === viewer.id;
-        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name } }] : [];
+        // whether its suggester gives it now, as the yes made them when they said they would get it (slice 5.1c)
+        const getting = n.kind === 'suggestion_approved' && seesGifts(viewer, w) && givesOn(db, viewer.id, w.id);
+        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, ...(getting ? { gettingIt: true as const } : {}) }] : [];
       }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.
       case 'target_raised': {

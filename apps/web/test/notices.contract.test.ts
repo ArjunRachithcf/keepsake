@@ -175,6 +175,11 @@ describe('what became of a suggestion, or of a kid\'s waiting wish (slice 5.1b)'
     expect(noticeText(n('suggestion_declined', { person: anne, wish: kite, word: 'Trop de vent' }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» n’ira pas sur la liste d’Anne\u00a0: «\u00a0Trop de vent\u00a0»');
     expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» est sur la liste de Léo\u00a0: vous l’offrez\u00a0?');
   });
+  it('to a suggester who gives it already (slice 5.1c: "I\'ll get it myself if it\'s a yes"), it says so instead of asking', async () => {
+    expect(noticeText(n('suggestion_approved', { person: kid, wish: kite, gettingIt: true }), isMe)).toEqual({ text: 'A dragon kite is on Léo’s list now, and you’re getting it', to: '/family/p_leo' });
+    await setLocale('fr');
+    expect(noticeText(n('suggestion_approved', { person: anne, wish: kite, gettingIt: true }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» est sur la liste d’Anne, et c’est vous qui l’offrez');
+  });
   it('a kid who suggested it is not asked to get it: kids make no claims', async () => {
     setReader({ kid: true });
     expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)!.text).toBe('A dragon kite is on Léo’s list now');

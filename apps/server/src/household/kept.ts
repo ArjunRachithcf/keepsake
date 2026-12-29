@@ -167,6 +167,8 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   'wish.added_by': 'move',
   'wish.removed_by': 'move',
   'wish.decided_by': 'move',
+  // "I'll get it myself" (slice 5.1c): the account's holds are the kept person's; one on their own list went above
+  'wish.hold_for': 'move',
   'profile.person_id': 'keptFirst',
   'claim.giver_id': 'move',
   'group_gift.organizer_id': 'move',
@@ -351,8 +353,10 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
     // the account's suggestions for the kept person's list are the person's own wishes now: listed (a kid's waits for a
     // parent), not left among the suggestions for them to say yes to; the generic `wish.added_by` move follows
     const at = now.toISOString();
-    tx.update(t.wish).set({ state: a.role === 'kid' ? 'awaiting_parent' : 'listed', decidedAt: at, decidedBy: k.id, updatedAt: at })
+    // (nobody gets their own wish: a hold of theirs on one goes, slice 5.1c)
+    tx.update(t.wish).set({ state: a.role === 'kid' ? 'awaiting_parent' : 'listed', decidedAt: at, decidedBy: k.id, updatedAt: at, holdFor: null })
       .where(and(eq(t.wish.personId, k.id), eq(t.wish.addedBy, a.id), eq(t.wish.state, 'suggested'))).run();
+    tx.update(t.wish).set({ holdFor: null }).where(and(eq(t.wish.personId, k.id), eq(t.wish.holdFor, a.id))).run();
 
     renameNotices(tx, k.id, a.id);
     for (const [key, how] of Object.entries(JOIN_RULES)) {

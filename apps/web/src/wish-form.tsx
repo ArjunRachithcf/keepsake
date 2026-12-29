@@ -134,6 +134,8 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const [quantity, setQuantity] = useState(wish?.quantity ?? 1);
   const [forId, setForId] = useState<string>(wish ? wish.celebrationId ?? '' : initialFor ?? '');
   const [mostWanted, setMostWanted] = useState(wish?.mostWanted ?? false);
+  // "I'll get it myself if it's a yes" (slice 5.1c): the suggester's own, never shown to the list's person
+  const [hold, setHold] = useState(wish?.holdForMe ?? false);
   const [note, setNote] = useState(wish?.note ?? '');
   const [picture, setPicture] = useState<Chosen>(undefined);
   // added already, when only its picture was refused: saving again changes it instead of adding another
@@ -198,6 +200,8 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const mine = personId === me.id;
   // a kid's parent, or a kept grown-up's keeper (slice 4.5): the admins while none is set, as the server's `keepsFor`
   const keeps = mine || (keptOrKid(owner) && me.role !== 'kid' && (owner.managers.length ? owner.managers.includes(me.id) : me.role === 'admin'));
+  // offered on a suggestion a grown-up makes, or changes while it waits for a yes (kids make no claims)
+  const offerHold = me.role !== 'kid' && !mine && (wish ? wish.state === 'suggested' && wish.canEdit : !keeps && !answering);
   const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who, me)
     : !wish && mine && me.role === 'kid' ? t('wishForm.kidFirst') : null;
 
@@ -216,7 +220,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     const priceMinor = typed ? typed.minor : null;
     const fields = {
       name: name.trim(), link: link.trim() || null, quantity, note: note.trim() || null, mostWanted,
-      celebrationId: forId || null, priceMinor, ...(typed ? { priceCurrency: currency } : {}),
+      celebrationId: forId || null, priceMinor, ...(typed ? { priceCurrency: currency } : {}), ...(offerHold ? { holdForMe: hold } : {}),
     } satisfies WishPatch;
     // busy from the first tap: asking about a big price waits on the draw's budget, and a second tap must not save twice
     if (!guard.start()) return; setError(null);
@@ -358,6 +362,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
           </span>
         </StepRow>
         <div className="ks-step-row is-switch"><PopStar on={mostWanted} /><Switch label={t('wish.mostWanted')} hint={t('wishForm.starHint')} checked={mostWanted} onChange={setMostWanted} /></div>
+        {offerHold && <div className="ks-step-row is-switch"><Switch label={t('wishForm.holdForMe')} hint={t('wishForm.holdForMeHint', { name: who(personId).name })} checked={hold} onChange={setHold} /></div>}
         <More label={t('wishForm.addNote')} set={t('wishForm.note')} sub={t('wishForm.noteSub')} value={note}>
           <textarea className="ks-box" id={`${id}-note`} aria-label={t('wishForm.note')} rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </More>

@@ -25,7 +25,7 @@ import { Refused } from '../errors';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { nextDay } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
-import { seeWish, type Wish } from '../wishes/wishes';
+import { canSee, seeWish, type Wish } from '../wishes/wishes';
 
 export type Claim = typeof t.claim.$inferSelect;
 export type ClaimState = Claim['state'];
@@ -288,6 +288,26 @@ export function claimFor(db: Db, w: Wish, who: Giver, quantity: number): Wish {
     }
   });
   return w;
+}
+
+/**
+ * "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): of these wishes, each one listed that its suggester holds
+ * (`hold_for`) is claimed for them, once, in the transaction that lists it (the yes, or a kid growing up with it
+ * waiting), and the hold is cleared either way. Only when they may claim it now, as "I'll get this" checks: they see it
+ * as listed, are not its person (nor asked whether they are, `asThePerson`) and are not a kid; and while nothing else
+ * holds it (nothing does, on a wish just listed). Otherwise it is listed unclaimed, as any suggestion, and their
+ * `suggestion_approved` asks them as before. Its person reads the same either way: claims are never theirs to see.
+ */
+export function claimHolds(db: Db, wishIds: string[]): void {
+  if (!wishIds.length) return;
+  const held = db.select().from(t.wish).where(and(inArray(t.wish.id, wishIds), eq(t.wish.state, 'listed'), isNotNull(t.wish.holdFor))).all();
+  for (const w of held) {
+    db.update(t.wish).set({ holdFor: null }).where(eq(t.wish.id, w.id)).run();
+    const p = getPerson(db, w.holdFor!);
+    if (!p || p.role === 'kid' || asThePerson(p, w.personId) || w.removedAt !== null || !canSee(db, p, w)) continue;
+    if (groupOf(db, w.id) || db.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, w.id)).get()) continue;
+    db.insert(t.claim).values({ id: ulid(), wishId: w.id, giverId: p.id, guestId: null, quantity: 1, state: 'claimed', createdAt: ts(), updatedAt: ts() }).run();
+  }
 }
 
 /** Bought, given (today), or back: a given gift its person has by now stays given. */

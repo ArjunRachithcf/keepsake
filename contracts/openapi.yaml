@@ -2984,6 +2984,10 @@ components:
         updatedAt: { $ref: '#/components/schemas/DateTime' }
         canEdit: { type: boolean }
         canApprove: { type: boolean }
+        holdForMe:
+          description: '"I''ll get it myself if it''s a yes" (slice 5.1c, ADR 0019): true for the suggester who said so, while it waits for a yes; absent, never false, for everyone else (the list''s person, their keepers, other givers), whether or not it is held. The yes that lists it claims it for them'
+          type: boolean
+          enum: [true]
         gift:
           description: 'Only for a giver (not its person, not a kid): absent, not null, for everyone else, whatever the gifts are'
           $ref: '#/components/schemas/Gift'
@@ -3142,6 +3146,10 @@ components:
         guest: { type: [string, 'null'], description: 'link_asked: whom the link is for, as its maker wrote it' }
         wish: { description: 'kid_did (removed, edited, declined, thanked), claim_lost and the suggestion outcomes: the wish, as the reader sees it (or saw it, for a no); else null', anyOf: [{ $ref: '#/components/schemas/WishRef' }, { type: 'null' }] }
         word: { type: [string, 'null'], description: 'suggestion_declined and wish_declined: the word said with the no, as it reads now; else null' }
+        gettingIt:
+          description: 'suggestion_approved: true while the reader gives the wish (their claim, their share or the group gift they started), as when they said "I''ll get it myself if it''s a yes" (slice 5.1c) and the yes claimed it for them; absent, never false, otherwise and for every other kind'
+          type: boolean
+          enum: [true]
         did: { type: [string, 'null'], enum: [removed, edited, declined, birthday, profile, show_age, thanked, signed_out, null], description: 'kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid''s changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid''s page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null' }
         was: { type: [string, 'null'], description: 'kid_did edited: the wish''s name before the kid''s change, when the change renamed it; else null' }
         opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
@@ -3368,6 +3376,7 @@ components:
         celebrationId:
           description: A celebration the person is part of, or null for any time
           anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        holdForMe: { type: boolean, description: '"I''ll get it myself if it''s a yes" (slice 5.1c): the yes that lists it claims it for the caller, in the same transaction; never shown to the list''s person. Only on a suggestion (refused 400 `hold_for_suggestion` on a wish that is listed or waits for a parent at once) and only from a grown-up (403 `claims_grown_up`). Default false' }
 
     WishPatch:
       type: object
@@ -3382,6 +3391,7 @@ components:
         mostWanted: { type: boolean }
         celebrationId:
           anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        holdForMe: { type: boolean, description: '"I''ll get it myself if it''s a yes", said or taken back by the suggester while it is still a suggestion (slice 5.1c): 403 `wish_change_not_yours` for anyone else, 400 `hold_for_suggestion` once it is not a suggestion, 403 `claims_grown_up` for a kid. With other fields, all or nothing' }
 
     WishOrder:
       type: object

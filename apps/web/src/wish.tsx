@@ -87,6 +87,8 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
     grp ? (grp.givers.length ? t('wish.groupGivers', { n: grp.givers.length }) : t('wish.group')) : null,
     wish.addedBy && wish.state !== 'suggested' ? t('wish.addedBy', { name: wish.addedBy.name }) : null,
     wish.addedBy && wish.state === 'suggested' ? suggestedBy(who(wish.addedBy.id), who(wish.personId)) : null,
+    // the reader's own suggestion they said they would get themselves (slice 5.1c)
+    wish.holdForMe ? t('wish.holdForMe') : null,
   ].filter(Boolean).join(' · ');
   const act = async (what: 'approve' | 'decline') => {
     if (!guard.start()) return; setError(null);
