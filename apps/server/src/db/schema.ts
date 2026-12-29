@@ -555,7 +555,9 @@ export const claim = sqliteTable('claim', {
  * marks it bought or given, says its day and how it goes; each may step off; all are thanked. Never on a guest's claim
  * or a group gift (a group gift has shares). `named`: this co-giver puts their name on it, as `claim.named` for its
  * giver. `added_at`: whether a draw keeps their name from its people is read from it, as from a claim's `created_at`.
- * A co-giver who leaves the household goes from it; a giver who leaves passes it to the first co-giver (people.ts).
+ * `added_by`: the giver who added them, whom their `giving_with` names even once the claim has passed on (null once
+ * that giver left the household). A co-giver who leaves the household goes from it; a giver who leaves passes it to
+ * the first co-giver (people.ts).
  */
 export const claimWith = sqliteTable('claim_with', {
   id: text('id').primaryKey(),
@@ -563,6 +565,7 @@ export const claimWith = sqliteTable('claim_with', {
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
   named: integer('named').notNull().default(0),
   addedAt: text('added_at').notNull(),
+  addedBy: text('added_by').references(() => person.id, { onDelete: 'set null' }),
 }, (t) => [
   uniqueIndex('claim_with_claim_person').on(t.claimId, t.personId),
   index('claim_with_person').on(t.personId),

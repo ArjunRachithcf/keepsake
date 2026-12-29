@@ -36,7 +36,8 @@ const send = (who: string, method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE', 
 const ok = async (p: ReturnType<typeof send>) => { const r = await p; expect(r.statusCode, r.body).toBeLessThan(300); return r; };
 const get = async (who: string, url: string) => (await ok(send(who, 'GET', url))).json();
 type Ref = { id: string; name: string };
-type Mine = { state: string; named: boolean; over: boolean; how: string | null; giveOn: string | null; coGiver: boolean; with: Ref[]; canAddWith: boolean; withTells: boolean };
+type Mine = { state: string; named: boolean; over: boolean; how: string | null; giveOn: string | null; coGiver: boolean; with: Ref[]; canAddWith: boolean; withTells: boolean;
+  withShows: Ref[]; canAdd: { id: string; tells: boolean }[]; alsoWith: Ref | null };
 type C = { giver: Ref | null; mine: boolean; with: Ref[]; how: string | null; state: string };
 type W = { id: string; gift?: { mine: Mine | null; claims: C[]; left: number } };
 const wishOf = async (who: string, person: string, wish: string): Promise<W | undefined> =>
@@ -52,6 +53,15 @@ const withRows = () => db.select().from(t.claimWith).all();
 const ANNE = { id: 'p_anne', name: 'Anne' };
 const ROBIN = { id: 'p_robin', name: 'Robin' };
 const LEON = { id: 'p_leon', name: 'Léo' };
+const ALEX = { id: 'p_alex', name: 'Alex' };
+/** Only these circles: each a kin circle of the people given. */
+const circles = (...groups: string[][]) => {
+  db.delete(t.circleMember).run();
+  groups.forEach((people, i) => {
+    db.insert(t.circle).values({ id: `ci_t${i}`, name: `Circle ${i}`, kind: 'kin', autoJoin: 0, createdAt: NOW }).run();
+    db.insert(t.circleMember).values(people.map((personId) => ({ circleId: `ci_t${i}`, personId, steward: 0 }))).run();
+  });
+};
 
 describe('who may give it with its giver', () => {
   it('its giver adds grown-ups who see its person and the wish, up to three; anyone else is refused as someone not there', async () => {
@@ -251,13 +261,14 @@ describe('in a live draw (Q5)', () => {
     // Anne is in no draw: once added she reads Robin's name; the draw's other people read none, nor Alex once he is on it
     await ok(add('p_robin', 'p_anne'));
     expect((await gift('p_anne'))!.claims).toEqual([expect.objectContaining({ giver: ROBIN, mine: true, with: [ANNE] })]);
-    expect((await gift('p_ada'))!.claims).toEqual([expect.objectContaining({ giver: null, mine: false, with: [ANNE], how: null })]);
+    // nor Anne's: "Someone and Anne" would name Anne's partner (review of 5.4, 1)
+    expect((await gift('p_ada'))!.claims).toEqual([expect.objectContaining({ giver: null, mine: false, with: [], how: null })]);
     later();
     await ok(add('p_robin', 'p_alex'));
     expect((await gift('p_alex'))!.claims).toEqual([expect.objectContaining({ giver: ROBIN, mine: true, with: [ANNE, { id: 'p_alex', name: 'Alex' }] })]);
     // Alex is a draw person: his name on it is kept from the draw's others, as Robin's is
-    expect((await gift('p_ada'))!.claims).toEqual([expect.objectContaining({ giver: null, mine: false, with: [ANNE] })]);
-    expect((await gift('p_leon'))!.claims).toEqual([expect.objectContaining({ giver: null, with: [ANNE] })]);
+    expect((await gift('p_ada'))!.claims).toEqual([expect.objectContaining({ giver: null, mine: false, with: [] })]);
+    expect((await gift('p_leon'))!.claims).toEqual([expect.objectContaining({ giver: null, with: [] })]);
     // a co-giver is never told adding names anyone: only its giver adds
     expect((await gift('p_anne'))!.mine).toMatchObject({ withTells: false, canAddWith: false });
     // after the reveal every name comes back
@@ -329,5 +340,114 @@ describe('the surprise holds', () => {
       expect((await off(who, 'p_anne')).json(), who).toEqual(refusal(code));
     }
     expect(db.select().from(t.claimWith).where(and(eq(t.claimWith.personId, 'p_anne'))).all()).toHaveLength(1);
+  });
+});
+
+describe('review of 5.4', () => {
+  /** Christmas's draw is drawn: Alex, Sam, Robin, Mia and Ada are its people; Anne and Léo are in no draw. */
+  const live = async () => {
+    await built.app.close();
+    const d = withDraws(home());
+    d.insert(t.drawParticipant).values({ id: 'dp_ada', drawId: 'd_xmas', kind: 'person', personId: 'p_ada', createdAt: NOW }).run();
+    d.update(t.draw).set({ drawnAt: NOW }).where(eq(t.draw.id, 'd_xmas')).run();
+    await open(d);
+  };
+
+  it('1: while its giver is unnamed, nobody else reads any co-giver on it, and it counts as one giver', async () => {
+    await live();
+    await claim('p_robin');
+    await ok(add('p_robin', 'p_anne'));
+    for (const who of ['p_ada', 'p_leon', 'p_alex']) expect((await gift(who))!.claims, who).toEqual([expect.objectContaining({ giver: null, with: [] })]);
+    // a giver in no draw is named, and a co-giver in no draw with them; one in the draw is left out
+    await built.app.close();
+    await live();
+    await claim('p_anne');
+    await ok(add('p_anne', 'p_leon'));
+    later();
+    await ok(add('p_anne', 'p_alex'));
+    expect((await gift('p_ada'))!.claims).toEqual([expect.objectContaining({ giver: ANNE, with: [LEON] })]);
+  });
+
+  it('2: whom adding someone names to whom in a live draw is said first: a co-giver of the draw to the newcomer, a newcomer of the draw to the co-givers', async () => {
+    await live();
+    await claim('p_anne');
+    let mine = (await gift('p_anne'))!.mine!;
+    expect(mine).toMatchObject({ withTells: false, withShows: [] });
+    // with nobody on it yet, adding Alex names him to nobody but Anne, who adds him
+    expect(mine.canAdd.find((p) => p.id === 'p_alex')).toEqual({ id: 'p_alex', tells: false });
+    await ok(add('p_anne', 'p_alex'));
+    mine = (await gift('p_anne'))!.mine!;
+    // adding anyone now names Alex to them; adding Ada, a draw person, names her to Alex too
+    expect(mine.withShows).toEqual([ALEX]);
+    expect(mine.canAdd.find((p) => p.id === 'p_leon')).toEqual({ id: 'p_leon', tells: false });
+    expect(mine.canAdd.find((p) => p.id === 'p_ada')).toEqual({ id: 'p_ada', tells: true });
+    later();
+    await ok(add('p_anne', 'p_leon'));
+    expect((await gift('p_leon'))!.mine).toMatchObject({ coGiver: true, with: [ANNE, ALEX] });
+    // to a co-giver none of it is said: only its giver adds
+    expect((await gift('p_alex'))!.mine).toMatchObject({ withTells: false, withShows: [], canAdd: [] });
+    // after the reveal nothing is named that is not already
+    const year = db.select().from(t.draw).get()!.year;
+    db.update(t.draw).set({ year: year - 1, revealOn: '2026-12-09' }).where(eq(t.draw.id, 'd_xmas')).run();
+    mine = (await gift('p_anne'))!.mine!;
+    expect(mine.withShows).toEqual([]);
+    expect(mine.canAdd.every((p) => !p.tells)).toBe(true);
+  });
+
+  it('3: co-givers see each other: nobody is added whom the giver or a co-giver does not see both ways, an admin giver too', async () => {
+    // Robin is with Anne and Sam in one circle and with Léo and Sam in another; Anne and Léo share none
+    circles(['p_robin', 'p_anne', 'p_sam'], ['p_robin', 'p_leon', 'p_sam'], ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo']);
+    await claim('p_robin');
+    expect((await gift('p_robin'))!.mine!.canAdd.map((p) => p.id).sort()).toEqual(['p_alex', 'p_anne', 'p_leon']);
+    await ok(add('p_robin', 'p_anne'));
+    // neither Léo nor Alex (an admin, whom Anne in no circle with him does not see) is offered now
+    expect((await gift('p_robin'))!.mine!.canAdd).toEqual([]);
+    expect((await add('p_robin', 'p_leon')).json()).toEqual(refusal('no_such_person'));
+    expect(withRows().map((x) => x.personId)).toEqual(['p_anne']);
+    // Alex, an admin, sees Anne; Anne, in no circle with him, does not see him: refused
+    await built.app.close();
+    await open(home());
+    circles(['p_anne', 'p_sam'], ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo']);
+    await claim('p_alex');
+    expect((await gift('p_alex'))!.mine!.canAdd.map((p) => p.id)).not.toContain('p_anne');
+    expect((await add('p_alex', 'p_anne')).json()).toEqual(refusal('no_such_person'));
+  });
+
+  it('4: someone with a claim of their own steps off the one they give with, which they are shown; their own stays', async () => {
+    db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_sam_book')).run();
+    await claim('p_robin');
+    await claim('p_anne');
+    await ok(add('p_robin', 'p_anne'));
+    expect((await gift('p_anne'))!.mine).toMatchObject({ coGiver: false, alsoWith: ROBIN });
+    expect((await gift('p_robin'))!.mine).toMatchObject({ alsoWith: null });
+    expect((await off('p_anne', 'p_anne')).statusCode).toBe(204);
+    expect(withRows()).toEqual([]);
+    expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_sam_book')).all().map((c) => c.giverId).sort()).toEqual(['p_anne', 'p_robin']);
+    expect((await gift('p_anne'))!.mine).toMatchObject({ alsoWith: null });
+    expect((await off('p_anne', 'p_anne')).json()).toEqual(refusal('not_with'));
+  });
+
+  it('5: the notice names who added them, also once the claim passed to someone else', async () => {
+    await claim('p_robin');
+    await ok(add('p_robin', 'p_anne'));
+    later();
+    await ok(add('p_robin', 'p_leon'));
+    expect(withRows().map((x) => x.addedBy)).toEqual(['p_robin', 'p_robin']);
+    await ok(send('p_robin', 'DELETE', '/wishes/w_sam_book/claim'));
+    expect(claimRow()).toMatchObject({ giverId: 'p_anne' });
+    await built.pusher.idle();
+    const told = ((await get('p_leon', '/notices')).notices as { kind: string; by: Ref | null }[]).filter((n) => n.kind === 'giving_with');
+    expect(told).toEqual([expect.objectContaining({ by: ROBIN })]);
+  });
+
+  it('6: whom the giver may add comes from the server: no kid, nobody kept, not its person, nobody who does not see its person', async () => {
+    db.insert(t.person).values({ id: 'p_kept', name: 'Kim', role: 'adult', kept: 1, createdAt: NOW }).run();
+    await claim('p_robin');
+    const ids = (await gift('p_robin'))!.mine!.canAdd.map((p) => p.id);
+    for (const no of ['p_robin', 'p_sam', 'p_mia', 'p_leo', 'p_kept']) expect(ids, no).not.toContain(no);
+    expect(ids).toEqual(expect.arrayContaining(['p_alex', 'p_anne', 'p_leon', 'p_ada']));
+    // everyone it offers may be added
+    for (const id of ids.slice(0, 3)) { later(); await ok(add('p_robin', id)); }
+    expect((await gift('p_robin'))!.mine).toMatchObject({ canAddWith: false, canAdd: [] });
   });
 });

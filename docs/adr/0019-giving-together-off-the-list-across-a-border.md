@@ -289,16 +289,21 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
 
 ## As built in 5.4
 
-- Migration `claim_with` (0032), its own table: `claim_with(id, claim_id, person_id, named, added_at)`, one row per
-  claim and person, gone with its claim or its person. Not in `claims_more` (0031), which the plan's ledger shared with
+- Migration `claim_with` (0032), its own table: `claim_with(id, claim_id, person_id, named, added_at, added_by)`, one
+  row per claim and person, gone with its claim or its person; `added_by` is the giver who added them (null once they
+  left). Not in `claims_more` (0031), which the plan's ledger shared with
   5.3: that shipped first, and a column comes with the slice that uses it.
 - **Adding** (`POST /wishes/{id}/claim/with { personId }`): only the claim's giver (403 `with_giver_adds` to a
   co-giver), up to three (409 `with_three`), on a listed wish, until its person has it. Whoever may not give it with
   them gets the 404 `no_such_person` of someone not in the household, whatever the reason: someone the giver does not
   see, a kid, someone kept (no account to act with or be thanked), the wish's person or an account still asked whether
-  it is them, anyone who does not see its person (`sees`, ADR 0018) or may not see the wish (`canSee`). Adding oneself
-  is 409 `with_yourself`. Someone with a claim of their own on the wish may be added: a refusal would tell the giver
-  they have one (in a live draw, that they give to its person). They act on their own claim first.
+  it is them, anyone who does not see its person (`sees`, ADR 0018) or may not see the wish (`canSee`), and anyone who
+  does not see and is not seen by the giver and by every co-giver already on it (`mayGiveWith`, both ways, since `sees`
+  is one way for an admin): the givers of a claim read each other by name, so nobody is shown to someone outside their
+  circles who never agreed to it. `Gift.mine.canAdd` lists who may be added, so the sheet offers nobody the server
+  would refuse. Adding oneself is 409 `with_yourself`. Someone with a claim of their own on the wish may be added: a refusal would tell the giver
+  they have one (in a live draw, that they give to its person). They act on their own claim first, and step off the
+  one they give with by `DELETE /wishes/{id}/claim/with/{own id}` (`Gift.mine.alsoWith` names its giver).
 - **Acting**: a co-giver's `PATCH …/claim` (bought, given, the day, how, "It arrived") acts on the claim they give with
   its giver (`claimOf`). Their "Not me after all" (`DELETE …/claim`) steps them off, as
   `DELETE /wishes/{id}/claim/with/{own id}` does; the giver takes anyone off the same way. Not once its person has it
@@ -315,25 +320,29 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   drawn" (a co-giver among its people counts); a join is refused while the account gives with someone on one of the
   kept person's wishes (`join_own_gift`, `JOIN_RULES` merges the column).
 - **`giving_with`**, a new notice kind (subject: the `claim_with` row): to whoever was added, at the next tick, naming
-  who added them, while they still give it with them and see the wish and its person. `give_check` stays its giver's:
+  who added them (`added_by`, still them once the claim passed on), while they still give it with them and see the wish and its person. `give_check` stays its giver's:
   a co-giver finds "Still giving it?" on the gift (`Gift.mine.ask`).
 - **Between a draw's people** (checked: the rule the plan cites in view.ts is now `hidesGiver`, draws.ts, read as
   `unnamed` in view.ts; it depends on who is in which draw and when a gift was made, never on who drew whom). A
-  claim's givers read each other by name whatever a draw would hide (`hidesClaim`, `withShown`), and whatever their
-  circles: the giver showed them this one claim on purpose, after being told, when the claim is unnamed to everyone
-  else (`Gift.mine.withTells`), "This tells {partner} you are giving to {name}.". To anyone else the giver's name, how
-  it goes and whether it arrived follow the rule of 5.3 unchanged, and each co-giver's name the same rule from when
-  they joined (`added_at`), so a draw partner added to a claim is unnamed to the draw's others as their own claim would
-  be. A co-giver someone does not see is left out of `with` for them. Nothing in adding, refusing or showing reads an
+  claim's givers read each other by name whatever a draw would hide (`hidesClaim`, `withShown`); they see each other
+  (above). Adding someone may name a draw's person to someone who would not read them otherwise, so the giver is told
+  first, whom to whom: themselves to whom they add (`Gift.mine.withTells`, "This tells {partner} you are giving to
+  {name}."), the co-givers a draw keeps unnamed to whom they add (`withShows`), and whom they add, a draw's person, to
+  the co-givers already on it (`canAdd[].tells`). Who is in which draw is anyone's to know (ADR 0004), so none of it
+  says more to the giver. To anyone else the giver's name, how it goes and whether it arrived follow the rule of 5.3
+  unchanged; while the giver is unnamed to them no co-giver is named either ("Someone and Anne" would name Anne's
+  partner); else each co-giver's name follows the same rule from when they joined (`added_at`), so a draw partner added
+  to a claim is unnamed to the draw's others as their own claim would be. A co-giver someone does not see is left out
+  of `with` for them. Nothing in adding, refusing or showing reads an
   assignment: `test/giving-together.test.ts` compares the answers under two different pairs.
 - **Never on a guest's claim** (the routes are the household's; a guest's page reads `with: []`) nor on a group gift
   (it has no claim). Its person's, a kid's and the other wishes' persons' answers are byte for byte those of a twin
   household without the co-givers (`test/giving-together.test.ts`).
-- The web: "Give together" on one's own claim opens a sheet of the grown-ups one sees (ticked when they give it with
-  you; kids, someone kept and its person are never offered; with three, the rest cannot be ticked); in a live draw a
-  tick asks first. A co-giver reads "Together with {names}" and "Step off"; everyone else "Anne and Léo are getting
+- The web: "Give together" on one's own claim opens a sheet of those giving it with you (ticked) and whom the server
+  offers (`canAdd`; with three, the rest cannot be ticked); in a live draw a tick asks first, saying whom it names to
+  whom. A co-giver reads "Together with {names}" and "Step off"; everyone else "Anne and Léo are getting
   this".
-- **Still open**: a co-giver taken off by the giver is not told; a co-giver is not told `give_check` at the batch; a
+- **Still open**: a co-giver taken off by the giver is not told, nor one a claim passes to; a co-giver is not told `give_check` at the batch; a
   kept grown-up (no account) cannot be added, so a gift given with one is still the giver's alone.
 
 ## Consequences

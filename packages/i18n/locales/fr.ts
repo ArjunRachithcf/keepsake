@@ -1302,6 +1302,9 @@ export const fr: Catalogue<Messages> = {
     'together.tells': 'Ainsi, {partner} saura que vous offrez un cadeau à {name}.',
     'together.tellsYes': 'Ajouter {partner}',
     'together.tellsNo': 'Pas maintenant',
+    'together.tellsWith': '{n, plural, one {Ainsi, {partner} saura que {names} offre un cadeau à {name} avec vous.} other {Ainsi, {partner} saura que {names} offrent un cadeau à {name} avec vous.}}',
+    'together.tellsThem': '{n, plural, one {Ainsi, {names} saura que {partner} offre un cadeau à {name}.} other {Ainsi, {names} sauront que {partner} offre un cadeau à {name}.}}',
+    'together.also': 'Vous en offrez aussi un avec {name}',
 
     'ask.title': 'Demander à {name}',
     'ask.sub': 'Anonymement\u00a0: personne ne saura que c’était vous.',

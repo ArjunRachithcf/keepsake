@@ -37,7 +37,7 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { callNameOf, callNamesOf, goesBy, kidsWhoCall } from '../household/nicknames';
-import { GIVE_AHEAD_DAYS, MAX_WITH, NO_GIFTS, askOf, hidesClaim, onClaim, withOf, withShown, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, MAX_WITH, NO_GIFTS, askOf, mayGiveWith, hidesClaim, onClaim, withOf, withShown, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
@@ -389,20 +389,33 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /**
    * Giving together (slice 5.4, ADR 0019) on the viewer's own claim: whether they give it with its giver (`coGiver`: they
    * may step off), who else gives it with them, whether they may add someone (its giver, on a listed wish, until its
-   * person has it, while fewer than three do), and whether adding someone names them to whom they add, as nothing else
-   * would while a draw keeps the claim unnamed ("This tells {partner} you are giving to {name}."). Its givers read each
-   * other whatever their circles: they give it together.
+   * person has it, while fewer than three do) and whom (`canAdd`, gifts.ts `mayGiveWith`: nobody the server would
+   * refuse, review of 5.4, 6). Its givers read each other by name: they see each other (`mayGiveWith`) and give it
+   * together. What adding someone names that nothing else would while a draw keeps it unnamed (review of 5.4, 2), so
+   * the giver is told first: the giver to whom they add (`withTells`: "This tells {partner} you are giving to {name}."),
+   * the co-givers a draw keeps unnamed to whom they add (`withShows`), and whom they add, a draw's person, to the
+   * co-givers already on it (`canAdd[].tells`). Draw membership is anyone's to know (ADR 0004); who drew whom is never read.
    */
-  const togetherOf = (w: Wish, c: Claim | undefined, g: Gifts, over: boolean): Pick<api.MyGift, 'coGiver' | 'with' | 'canAddWith' | 'withTells'> => {
-    if (!c) return { coGiver: false, with: [], canAddWith: false, withTells: false };
+  const togetherOf = (w: Wish, c: Claim | undefined, g: Gifts, over: boolean): Pick<api.MyGift, 'coGiver' | 'with' | 'canAddWith' | 'withTells' | 'withShows' | 'canAdd' | 'alsoWith'> => {
+    // Someone with a claim of their own who also gives another with its giver may step off that one (review of 5.4, 4).
+    const also = g.claims.find((x) => x.id !== c?.id && x.giverId !== viewer.id && withOf(g, x.id).some((y) => y.personId === viewer.id));
+    const alsoWith = also ? ref(also.giverId) : null;
+    if (!c) return { coGiver: false, with: [], canAddWith: false, withTells: false, withShows: [], canAdd: [], alsoWith };
     const ws = withOf(g, c.id);
     const giver = c.giverId === viewer.id;
     const others = [...(giver ? [] : [c.giverId]), ...ws.map((x) => x.personId)].filter((id) => id !== viewer.id);
+    const canAddWith = giver && !over && w.state === 'listed' && w.removedAt === null && ws.length < MAX_WITH;
+    const now = instant.toISOString();
     return {
       coGiver: !giver,
       with: others.map(ref).filter((r): r is api.PersonRef => r !== null),
-      canAddWith: giver && !over && w.state === 'listed' && w.removedAt === null && ws.length < MAX_WITH,
+      canAddWith,
       withTells: giver && unnamedToOthers(w.personId, viewer.id, c.createdAt),
+      withShows: giver ? ws.filter((x) => unnamedToOthers(w.personId, x.personId, x.addedAt)).map((x) => ref(x.personId)).filter((r): r is api.PersonRef => r !== null) : [],
+      // ids only (the household's people name them): it is on every gift of theirs, and names nobody new
+      canAdd: canAddWith ? [...people().values()].filter((p) => !ws.some((x) => x.personId === p.id) && mayGiveWith(db, viewer, w, p, ws))
+        .map((p) => ({ id: p.id, tells: ws.length > 0 && unnamedToOthers(w.personId, p.id, now) })) : [],
+      alsoWith,
     };
   };
   /** Whether the viewer keeps the wish's person (a kid's parent, a kept person's keeper): they may say a parcel arrived. */
@@ -1009,13 +1022,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         return a && noticeId(viewer.id, 'give_check', c!.id, a.came) === n.id ? [{ ...base, person: ref(w!.personId), wish: { id: w!.id, name: w!.name }, ask: a.kind }] : [];
       }
       // Giving together (slice 5.4): its giver added the viewer to their claim, while the viewer still gives it with them,
-      // on a wish they see, of someone they see; never sealed. Who added them, whose wish and which.
+      // on a wish they see, of someone they see; never sealed. Who added them (still them once the claim passed on,
+      // review of 5.4, 5), whose wish and which.
       case 'giving_with': {
         const x = db.select().from(t.claimWith).where(eq(t.claimWith.id, n.subjectId)).get();
         const c = x && x.personId === viewer.id ? db.select().from(t.claim).where(eq(t.claim.id, x.claimId)).get() : undefined;
         const w = c && c.giverId !== null ? getWish(db, c.wishId) : undefined;
         return c && w && sees(w) && seesPerson(w.personId) && !sealedFor(w.personId)
-          ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: ref(c.giverId) }] : [];
+          ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: ref(x!.addedBy) }] : [];
       }
       // Suggestion outcomes (slice 5.1b, ADR 0019, notices/outcomes.ts). A no, while it stands (not brought back, not
       // said again): to whoever suggested it, with its person and the word; to the kid whose waiting wish it was, with
@@ -1556,7 +1570,7 @@ export function guestViewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'se
         if (!kept && mine.occasionOn && (!occ.date || mine.occasionOn > occ.date)) occ.date = mine.occasionOn;
         // a guest gives alone (slice 5.4: no co-givers on a guest's claim)
         return { state: mine.state, named: false, over: isOver(w, mine, calendar(), houseDay), celebrationId: occ.celebrationId, forDate: occ.date, ...myClaimFields(w, mine, calendar(), houseDay, cfg.timezone),
-          coGiver: false, with: [], canAddWith: false, withTells: false };
+          coGiver: false, with: [], canAddWith: false, withTells: false, withShows: [], canAdd: [], alsoWith: null };
       })() : null,
       // A guest starts no group gift (ADR 0009), and keeps nobody.
       shareOffered: false, canSayArrived: false,

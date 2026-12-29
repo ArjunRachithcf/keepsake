@@ -1510,6 +1510,9 @@ const messages = {
   'together.tells': 'This tells {partner} you are giving to {name}.',
   'together.tellsYes': 'Add {partner}',
   'together.tellsNo': 'Not now',
+  'together.tellsWith': '{n, plural, one {This tells {partner} that {names} gives to {name} with you.} other {This tells {partner} that {names} give to {name} with you.}}',
+  'together.tellsThem': '{n, plural, one {This tells {names} that {partner} gives to {name}.} other {This tells {names} that {partner} gives to {name}.}}',
+  'together.also': 'You also give one with {name}',
 
   // the Ask sheet (questions.tsx AskSheet), a guest's too: its title and promises, the questions to start from (copy,
   // not data: each a whole question the asker may send as it is), and once sent

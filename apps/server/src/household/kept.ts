@@ -173,6 +173,7 @@ export const JOIN_RULES: Record<string, JoinHow> = {
   'claim.giver_id': 'move',
   // giving a claim with its giver (slice 5.4): someone kept is never added, so the account's rows move
   'claim_with.person_id': 'merge',
+  'claim_with.added_by': 'move',
   'group_gift.organizer_id': 'move',
   'share.giver_id': 'move',
   'share_change.giver_id': 'move',

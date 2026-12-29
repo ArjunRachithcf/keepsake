@@ -618,6 +618,11 @@ describe('migrations', () => {
       expect(() => now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw3','cl2','p1',2,?)").run(at)).toThrow(/claim_with_named/);
       now.prepare("delete from claim where id = 'cl1'").run();
       expect(now.prepare('select count(*) n from claim_with').get()).toEqual({ n: 0 });
+      // who added them stays a link to person, emptied when they go
+      now.prepare("insert into person (id, name, role, created_at) values ('p9','D','adult',?)").run(at);
+      now.prepare("insert into claim_with (id, claim_id, person_id, named, added_at, added_by) values ('cw4','cl2','p1',0,?,'p9')").run(at);
+      now.prepare("delete from person where id = 'p9'").run();
+      expect(now.prepare("select added_by from claim_with where id = 'cw4'").get()).toEqual({ added_by: null });
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       now.close();
@@ -909,9 +914,10 @@ function seedChildren(c: Database.Database) {
   if ((c.prepare("select count(*) n from sqlite_master where name = 'nickname'").get() as { n: number }).n) {
     c.prepare("insert into nickname (viewer_id, person_id, name) values ('k1','p1','Papa')").run();
   }
-  // Someone giving a claim with its giver (claim_with, 0032), where the database has it: links to claim and person.
+  // Someone giving a claim with its giver (claim_with, 0032), where the database has it: links to claim and person, and
+  // who added them.
   if ((c.prepare("select count(*) n from sqlite_master where name = 'claim_with'").get() as { n: number }).n) {
-    c.prepare("insert into claim_with (id, claim_id, person_id, named, added_at) values ('cw1','cl1','p1',0,?)").run(at);
+    c.prepare("insert into claim_with (id, claim_id, person_id, named, added_at, added_by) values ('cw1','cl1','p1',0,?,'p2')").run(at);
   }
 }
 

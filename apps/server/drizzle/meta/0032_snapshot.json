@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c533059f-1c4d-4a80-9a3d-4c3b59a2d2bc",
+  "id": "4a3ee6c6-a74e-4e15-bf34-51d8311b5739",
   "prevId": "8541b92d-b267-4521-886d-73419f0c3139",
   "tables": {
     "audit": {
@@ -845,6 +845,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -889,6 +896,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_with_added_by_person_id_fk": {
+          "name": "claim_with_added_by_person_id_fk",
+          "tableFrom": "claim_with",
+          "tableTo": "person",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

@@ -865,7 +865,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Giving together (slice 5.4, ADR 0019): the giver of a claim adds a grown-up who gives it with them, up to three. Each co-giver marks it bought or given, says its day and how it goes and that it arrived, may step off, and is thanked with its giver. They are told (`giving_with`). Only its giver adds (403 to a co-giver); not on a wish taken off its list, nor once its person has it (409). Whoever may not give it with them (someone the caller does not see, a kid, someone kept, the wish's person, anyone who does not see its person or the wish) gets 404 no_such_person, as for someone not in the household. In a live draw this shows the claim to that person (`MyGift.withTells`). Adding someone already on it changes nothing */
+        /** Giving together (slice 5.4, ADR 0019): the giver of a claim adds a grown-up who gives it with them, up to three. Each co-giver marks it bought or given, says its day and how it goes and that it arrived, may step off, and is thanked with its giver. They are told (`giving_with`). Only its giver adds (403 to a co-giver); not on a wish taken off its list, nor once its person has it (409). Whoever may not give it with them (someone the caller does not see, a kid, someone kept, the wish's person, anyone who does not see its person or the wish, anyone who does not see and is seen by the caller and by everyone already giving it) gets 404 no_such_person, as for someone not in the household; `MyGift.canAdd` lists who may. In a live draw this may name its givers to each other (`MyGift.withTells`, `withShows`, `canAdd[].tells`). Adding someone already on it changes nothing */
         post: operations["addCoGiver"];
         delete?: never;
         options?: never;
@@ -886,7 +886,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** The giver of a claim takes a co-giver off it, or a co-giver steps off (their own id; "Not me after all", DELETE /wishes/{wishId}/claim, does the same for them). Not once its person has it (409 received_stays) */
+        /** The giver of a claim takes a co-giver off it, or a co-giver steps off (their own id; also one with a claim of their own on the wish, which stays theirs; "Not me after all", DELETE /wishes/{wishId}/claim, does the same for them). Not once its person has it (409 received_stays) */
         delete: operations["removeCoGiver"];
         options?: never;
         head?: never;
@@ -2438,7 +2438,7 @@ export interface components {
             shareOffered: boolean;
         };
         Claim: {
-            /** @description Who gives it with its giver (slice 5.4, ADR 0019), in the order they were added: every one to its own givers; to anyone else those they see, leaving out one a draw keeps unnamed to them (a draw's people, until the reveal). Always empty to a guest */
+            /** @description Who gives it with its giver (slice 5.4, ADR 0019), in the order they were added: every one to its own givers; to anyone else those they see, leaving out one a draw keeps unnamed to them (a draw's people, until the reveal), and none at all while its giver is. Always empty to a guest */
             with: components["schemas"]["PersonRef"][];
             /** @description How it reaches its person (null: not said). To a guest, only their own claim's; null on a claim whose giver is unnamed to the caller (a draw's, until the reveal) */
             how: components["schemas"]["ClaimHow"] | null;
@@ -2453,6 +2453,10 @@ export interface components {
             state: components["schemas"]["ClaimState"];
             /** @description The caller gives it: as its giver, or with them (slice 5.4) */
             mine: boolean;
+        };
+        CoGiverOption: {
+            id: components["schemas"]["Id"];
+            tells: boolean;
         };
         CoGiverInput: {
             personId: components["schemas"]["Id"];
@@ -2485,12 +2489,18 @@ export interface components {
         MyGift: {
             /** @description You give this claim with its giver, who added you (slice 5.4): you act on it as they do and may step off. False for your own claim, a share and a guest */
             coGiver: boolean;
-            /** @description Everyone else giving your claim with you (its giver first, for a co-giver), whoever they are and whatever a draw hides from others: you give it together. Empty for a share and a guest */
+            /** @description Everyone else giving your claim with you (its giver first, for a co-giver), whatever a draw hides from others: you give it together, and see each other (nobody is added whom one of you does not see). Empty for a share and a guest */
             with: components["schemas"]["PersonRef"][];
             /** @description You may add someone to give it with you (POST /wishes/{wishId}/claim/with): its giver, on a listed wish, until its person has it, while fewer than three do */
             canAddWith: boolean;
             /** @description Your claim is unnamed to everyone else (a live draw's people, until the reveal), so adding someone names you to them: "This tells {partner} you are giving to {name}." False otherwise, and to a co-giver */
             withTells: boolean;
+            /** @description The co-givers on your claim a draw keeps unnamed to everyone else (a live draw's people, until the reveal): adding someone names them to whom you add. Empty otherwise, and to a co-giver */
+            withShows: components["schemas"]["PersonRef"][];
+            /** @description Who you may add to give it with you while `canAddWith` (nobody POST /wishes/{wishId}/claim/with would refuse), by id: each is among the people of GET /household. `tells`: they are a draw's person whom adding names to the co-givers already on it. Empty otherwise */
+            canAdd: components["schemas"]["CoGiverOption"][];
+            /** @description With a claim of your own on it, the giver of another claim on it you give with (slice 5.4): DELETE /wishes/{wishId}/claim/with/{yourId} steps off that one. Null otherwise */
+            alsoWith: components["schemas"]["PersonRef"] | null;
             /** @enum {unknown} */
             state: "claimed" | "bought" | "given" | "open";
             /** @description How you said it reaches its person (null: not said, or a group gift). Yours and the other givers' to read, never its person's */
@@ -2574,7 +2584,7 @@ export interface components {
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
-             * @description giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
+             * @description giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
              * @enum {string}
              */
             kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved" | "give_check" | "giving_with";

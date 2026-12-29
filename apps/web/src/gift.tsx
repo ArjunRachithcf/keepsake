@@ -8,7 +8,7 @@
 //
 // Giving together (slice 5.4, ADR 0019): whoever claimed it adds up to three grown-ups ("Give together"); each acts on
 // it as its giver does and may step off; a claim reads "Anne and Léo are getting this". In a live draw adding someone
-// says first "This tells {partner} you are giving to {name}."
+// says first whom it names to whom ("This tells {partner} you are giving to {name}.").
 //
 // A group gift shows only "Not enough yet" or "Enough" and your own share: never a bar, never a total (ADR 0003: with
 // two sharers either would give away the other's amount).
@@ -103,6 +103,8 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
     if (my?.how && mine.state !== 'given') lines.push({ text: t('gift.how', { how: my.how }), mine: true });
   }
   if (mine && together.length) lines.push({ text: t('together.line', { names: listOf(together.map((p) => p.name)) }), mine: true });
+  // one's own claim, and another one given with its giver (review of 5.4, 4)
+  if (my?.alsoWith) lines.push({ text: t('together.also', { name: my.alsoWith.name }), mine: true });
   const getting = others.filter((c) => c.state === 'claimed').flatMap(givers);
   const posted = others.filter(onItsWay).flatMap(givers);
   const bought = others.filter((c) => c.state !== 'claimed' && !onItsWay(c)).flatMap(givers);
@@ -156,6 +158,11 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
   const stepOff = async () => {
     if (await call('/claim', 'DELETE')) toast({ text: t('together.steppedOff', { name: together[0]?.name ?? t('person.someone') }) });
   };
+  /** With a claim of one's own, stepping off the other one given with its giver. */
+  const stepOffAlso = async () => {
+    const me = ctx?.household.me.id;
+    if (me && my?.alsoWith && await call(`/claim/with/${me}`, 'DELETE')) toast({ text: t('together.steppedOff', { name: my.alsoWith.name }) });
+  };
   const release = async () => {
     if (await ask({ title: t('gift.releaseTitle'), body: t('gift.releaseBody'), confirm: t('gift.releaseYes'), dismiss: t('gift.releaseNo') })) void call('/imported-claim', 'DELETE');
   };
@@ -200,6 +207,7 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
         {/* Giving together (slice 5.4): its giver chooses who; a co-giver may step off until its person has it */}
         {!guest && my && !my.coGiver && !my.over && (my.canAddWith || together.length > 0) && !check && <Act disabled={busy} label={wish.name} onClick={() => setSheet('together')}>{t('together.add')}</Act>}
         {!guest && my?.coGiver && !my.over && !check && <Act plain disabled={busy} label={wish.name} onClick={() => void stepOff()}>{t('together.stepOff')}</Act>}
+        {!guest && my?.alsoWith && !my.coGiver && !my.over && !check && <Act plain disabled={busy} label={wish.name} onClick={() => void stepOffAlso()}>{t('together.stepOff')}</Act>}
         {!guest && g.canSayArrived && !ownArrival && <Act disabled={busy} label={wish.name} onClick={() => void arrived('/arrived', 'PUT')}>{t('check.arrivedYes')}</Act>}
         {!guest && admin && g.claims.some((c) => c.imported) && <Act disabled={busy} label={wish.name} onClick={() => void release()}>{t('gift.release')}</Act>}
         {shareable && g.shareOffered && <Act disabled={busy} label={wish.name} onClick={() => setSheet('group')}>{t('group.title')}</Act>}
@@ -224,10 +232,10 @@ export function GiftLine({ wish, onChanged, guest, currency, to, occasion, chips
 }
 
 /**
- * "Give together" (slice 5.4, ADR 0019): the grown-ups who could give it with you, ticked when they do, up to three.
- * Kids, someone kept and its person are never offered; someone the server finds cannot (they do not see its person)
- * is refused with its message. In a live draw, ticking someone asks first: "This tells {partner} you are giving to
- * {name}." (`withTells`); nobody else learns of it.
+ * "Give together" (slice 5.4, ADR 0019): who gives it with you, ticked, and whom the server says you may add
+ * (`canAdd`), up to three. In a live draw, ticking someone says first whom it names to whom: you to them
+ * (`withTells`: "This tells {partner} you are giving to {name}."), the co-givers a draw keeps unnamed to them
+ * (`withShows`), and them, a draw's person, to the co-givers already on it (`canAdd[].tells`).
  */
 function TogetherForm({ wish, to, onChanged }: { wish: Wish; to: string; onChanged: () => void }) {
   const ctx = useContext(HouseholdContext);
@@ -235,12 +243,20 @@ function TogetherForm({ wish, to, onChanged }: { wish: Wish; to: string; onChang
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
   const my = wish.gift?.mine;
-  if (!ctx || !my) return null;
+  if (!my) return null;
   const on = new Set(my.with.map((p) => p.id));
-  const people = ctx.household.people.filter((p) => p.id !== ctx.household.me.id && p.id !== wish.personId && p.role !== 'kid' && !p.kept);
-  const set = async (p: { id: string; name: string }, yes: boolean) => {
-    if (yes && my.withTells && !(await ask({
-      title: t('together.tellsTitle', { partner: p.name }), body: t('together.tells', { partner: p.name, name: to }),
+  const named = new Map((ctx?.household.people ?? []).map((p) => [p.id, p.name]));
+  const people = [...my.with.map((p) => ({ ...p, tells: false })),
+    ...my.canAdd.flatMap((p) => { const name = named.get(p.id); return name ? [{ id: p.id, name, tells: p.tells }] : []; })];
+  const set = async (p: { id: string; name: string; tells: boolean }, yes: boolean) => {
+    const names = (xs: { name: string }[]) => ({ names: listOf(xs.map((x) => x.name)), n: xs.length });
+    const tells = !yes ? [] : [
+      ...(my.withTells ? [t('together.tells', { partner: p.name, name: to })] : []),
+      ...(my.withShows.length ? [t('together.tellsWith', { partner: p.name, name: to, ...names(my.withShows) })] : []),
+      ...(p.tells && my.with.length ? [t('together.tellsThem', { partner: p.name, name: to, ...names(my.with) })] : []),
+    ];
+    if (tells.length && !(await ask({
+      title: t('together.tellsTitle', { partner: p.name }), body: tells.join(' '),
       confirm: t('together.tellsYes', { partner: p.name }), dismiss: t('together.tellsNo'),
     }))) return;
     if (!guard.start()) return;

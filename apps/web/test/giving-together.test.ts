@@ -22,7 +22,7 @@ const ada = { ...anne, id: 'p_ada', name: 'Ada' };
 const leo = { ...anne, id: 'p_leo', name: 'Léo' };
 const noor = { ...anne, id: 'p_kid', name: 'Noor', role: 'kid' };
 const kept = { ...anne, id: 'p_kept', name: 'Gran', kept: true };
-const household = { me: anne, people: [anne, ada, leo, noor, kept], currency: 'CHF', addFromLink: true, mode: 'standalone', timeZone: 'UTC', parcels: [] } as unknown as Household;
+const household = { me: anne, people: [anne, ada, leo, noor, kept, { ...anne, id: 'p_ben', name: 'Ben' }], currency: 'CHF', addFromLink: true, mode: 'standalone', timeZone: 'UTC', parcels: [] } as unknown as Household;
 
 let root: Root;
 let calls: { method: string; url: string; body: unknown }[];
@@ -41,7 +41,8 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.un
 const button = (name: RegExp) => [...document.querySelectorAll('button')].find((b) => name.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
 const click = async (b: HTMLButtonElement | undefined) => { expect(b).toBeDefined(); act(() => b!.click()); await wait(10); };
 type Ref = { id: string; name: string };
-type Together = { coGiver?: boolean; with?: Ref[]; canAddWith?: boolean; withTells?: boolean };
+type Together = { coGiver?: boolean; with?: Ref[]; canAddWith?: boolean; withTells?: boolean; withShows?: Ref[]; canAdd?: { id: string; tells: boolean }[]; alsoWith?: Ref | null };
+const ben = { id: 'p_ben', tells: false };
 const claim = (o: { giver?: Ref; mine?: boolean; with?: Ref[]; state?: string } = {}) =>
   ({ giver: o.giver ?? { id: 'p_anne', name: 'Anne' }, guest: null, imported: false, quantity: 1, state: o.state ?? 'claimed', mine: o.mine ?? true, with: o.with ?? [], how: null, arrived: false });
 const wish = (claims: ReturnType<typeof claim>[], mine: Together | null) => ({
@@ -49,7 +50,7 @@ const wish = (claims: ReturnType<typeof claim>[], mine: Together | null) => ({
   picture: null, state: 'listed', addedBy: null, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', canEdit: false, canApprove: false,
   gift: { claimed: claims.length, left: claims.length ? 0 : 1, given: false, claims, group: null, shareOffered: false, canSayArrived: false,
     mine: mine && { state: 'claimed', named: false, over: false, celebrationId: 'c_xmas', forDate: '2026-12-24', giveOn: null, how: null, arrivedAt: null, ask: null,
-      coGiver: false, with: [], canAddWith: true, withTells: false, ...mine } },
+      coGiver: false, with: [], canAddWith: true, withTells: false, withShows: [], canAdd: [], alsoWith: null, ...mine } },
 }) as unknown as Wish;
 const show = async (w: Wish) => {
   act(() => root.render(h(ConfirmHost, null, h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } },
@@ -61,55 +62,64 @@ const boxes = () => [...document.querySelectorAll<HTMLInputElement>('.ks-togethe
   .map((i) => ({ label: document.querySelector(`label[for="${i.id}"]`)?.textContent, checked: i.checked, disabled: i.disabled, el: i }));
 
 describe('whoever claimed it chooses who gives it with them', () => {
-  it('offers the grown-ups but its person, a kid and someone kept; a tick adds, an untick takes off', async () => {
-    await show(wish([claim({ with: [ada] })], { with: [ada] }));
+  it('offers those on it and whom the server offers (canAdd), never anyone else of the household; a tick adds, an untick takes off', async () => {
+    await show(wish([claim({ with: [ada] })], { with: [ada], canAdd: [ben] }));
     expect(document.body.textContent).toContain('Together with Ada');
     await click(button(/^Give together/));
-    expect(boxes().map((b) => [b.label, b.checked])).toEqual([['Ada', true]]);
+    expect(boxes().map((b) => [b.label, b.checked])).toEqual([['Ada', true], ['Ben', false]]);
     act(() => boxes()[0]!.el.click());
     await wait(10);
     expect(calls).toEqual([{ method: 'DELETE', url: '/api/wishes/w_kite/claim/with/p_ada', body: undefined }]);
   });
 
-  it('adds someone with one tick when no draw keeps the claim unnamed', async () => {
-    household.people.push({ ...anne, id: 'p_ben', name: 'Ben' } as never);
-    try {
-      await show(wish([claim()], {}));
-      await click(button(/^Give together/));
-      const ben = boxes().find((b) => b.label === 'Ben')!;
-      act(() => ben.el.click());
-      await wait(10);
-      expect(calls).toEqual([{ method: 'POST', url: '/api/wishes/w_kite/claim/with', body: { personId: 'p_ben' } }]);
-    } finally { household.people.pop(); }
+  it('adds someone with one tick when no draw keeps anyone on it unnamed', async () => {
+    await show(wish([claim()], { canAdd: [ben] }));
+    await click(button(/^Give together/));
+    act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
+    await wait(10);
+    expect(calls).toEqual([{ method: 'POST', url: '/api/wishes/w_kite/claim/with', body: { personId: 'p_ben' } }]);
   });
 
   it('in a live draw asks first, saying what it tells; "Not now" adds nobody', async () => {
-    household.people.push({ ...anne, id: 'p_ben', name: 'Ben' } as never);
-    try {
-      await show(wish([claim()], { withTells: true }));
-      await click(button(/^Give together/));
-      act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
-      await wait(50);
-      expect(document.body.textContent).toContain('This tells Ben you are giving to Léo.');
-      await act(async () => button(/^Not now$/)!.click());
-      await wait(500);
-      expect(calls).toEqual([]);
-      act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
-      await wait(50);
-      await act(async () => button(/^Add Ben$/)!.click());
-      await wait(50);
-      expect(calls).toEqual([{ method: 'POST', url: '/api/wishes/w_kite/claim/with', body: { personId: 'p_ben' } }]);
-    } finally { household.people.pop(); }
+    await show(wish([claim()], { withTells: true, canAdd: [ben] }));
+    await click(button(/^Give together/));
+    act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
+    await wait(50);
+    expect(document.body.textContent).toContain('This tells Ben you are giving to Léo.');
+    await act(async () => button(/^Not now$/)!.click());
+    await wait(500);
+    expect(calls).toEqual([]);
+    act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
+    await wait(50);
+    await act(async () => button(/^Add Ben$/)!.click());
+    await wait(50);
+    expect(calls).toEqual([{ method: 'POST', url: '/api/wishes/w_kite/claim/with', body: { personId: 'p_ben' } }]);
+  });
+
+  it('says whom else it names: a co-giver a draw keeps unnamed to the newcomer, a newcomer of the draw to the co-givers', async () => {
+    await show(wish([claim({ with: [ada] })], { with: [ada], withShows: [ada], canAdd: [{ ...ben, tells: true }] }));
+    await click(button(/^Give together/));
+    act(() => boxes().find((b) => b.label === 'Ben')!.el.click());
+    await wait(50);
+    expect(document.body.textContent).toContain('This tells Ben that Ada gives to Léo with you. This tells Ada that Ben gives to Léo.');
+    expect(document.body.textContent).not.toContain('you are giving');
+    await act(async () => button(/^Not now$/)!.click());
+    await wait(500);
+    expect(calls).toEqual([]);
   });
 
   it('with three on it, the others cannot be ticked, and those on it can still be taken off', async () => {
-    household.people.push({ ...anne, id: 'p_ben', name: 'Ben' } as never, { ...anne, id: 'p_cleo', name: 'Cléo' } as never);
-    try {
-      const three = [ada, { id: 'p_ben', name: 'Ben' }, { id: 'p_cleo', name: 'Cléo' }];
-      await show(wish([claim({ with: three })], { with: three, canAddWith: false }));
-      await click(button(/^Give together/));
-      expect(boxes().map((b) => [b.label, b.checked, b.disabled])).toEqual([['Ada', true, false], ['Ben', true, false], ['Cléo', true, false]]);
-    } finally { household.people.splice(-2); }
+    const three = [ada, { id: 'p_ben', name: 'Ben' }, { id: 'p_cleo', name: 'Cléo' }];
+    await show(wish([claim({ with: three })], { with: three, canAddWith: false }));
+    await click(button(/^Give together/));
+    expect(boxes().map((b) => [b.label, b.checked, b.disabled])).toEqual([['Ada', true, false], ['Ben', true, false], ['Cléo', true, false]]);
+  });
+
+  it('with a claim of one\'s own, reads the one given with someone else and steps off it, keeping their own', async () => {
+    await show(wish([claim(), claim({ giver: { id: 'p_ada', name: 'Ada' }, with: [{ id: 'p_anne', name: 'Anne' }] })], { alsoWith: { id: 'p_ada', name: 'Ada' } }));
+    expect(document.body.textContent).toContain('You also give one with Ada');
+    await click(button(/^Step off/));
+    expect(calls).toEqual([{ method: 'DELETE', url: '/api/wishes/w_kite/claim/with/p_anne', body: undefined }]);
   });
 });
 

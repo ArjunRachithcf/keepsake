@@ -318,8 +318,8 @@ export function sinceSnapshot(snapshot: string): string {
   };
   howWent(all);
   // Slice 5.4: a claim says who gives it with its giver (after `mine`), and the caller's own claim whether they give it
-  // with its giver, with whom, whether they may add someone and whether that names them (last). Nobody in `seeded` gives
-  // a claim with another.
+  // with its giver, with whom, whether they may add someone, whom, what that names to whom, and another claim they give
+  // with (last). Nobody in `seeded` gives a claim with another.
   const together = (v: unknown): void => {
     if (Array.isArray(v)) return v.forEach(together);
     if (!v || typeof v !== 'object') return;
@@ -329,7 +329,7 @@ export function sinceSnapshot(snapshot: string): string {
       for (const k of Object.keys(o)) delete o[k];
       for (const [k, x] of entries) { o[k] = x; if (k === 'mine') o.with = []; }
     }
-    if ('forDate' in o && 'giveOn' in o && !('coGiver' in o)) Object.assign(o, { coGiver: false, with: [], canAddWith: false, withTells: false });
+    if ('forDate' in o && 'giveOn' in o && !('coGiver' in o)) Object.assign(o, { coGiver: false, with: [], canAddWith: false, withTells: false, withShows: [], canAdd: [], alsoWith: null });
     Object.values(o).forEach(together);
   };
   together(all);
