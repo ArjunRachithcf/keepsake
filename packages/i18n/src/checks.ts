@@ -74,7 +74,16 @@ export const SAME_AS_ENGLISH: Readonly<Record<string, Readonly<Record<string, st
     'wish.suggestion': '"Suggestion" is French too',
     'wishForm.note': '"Note" is French too',
   },
-  de: {},
+  de: {
+    'passkey.default': '"Passkey" is the German word too, as the browsers and phones write it',
+    'role.admin': '"Admin" is German too, as a role',
+    'draw.budget': '"Budget" is German too',
+    'celebrationForm.name': '"Name" is German too',
+    'child.name': '"Name" is German too',
+    'circles.name': '"Name" is German too',
+    'wishForm.link': '"Link" is German too',
+    'person.inCircles': '"In" is German too: "In: Zuhause, Großeltern"',
+  },
   hi: {},
   ml: {},
 };

@@ -255,3 +255,65 @@ describe('every catalogue: its language, French typography and register (docs/i1
     expect(visible(fr.messages['calendar.copied']!)).toBe('Copié');
   });
 });
+
+// slice 2.6b: German says "du" to everyone, kids and adults alike, keeps a name plain ("die Liste von {name}"), and
+// has every key English has, so a German page shows no English while the language is still beta in the picker
+describe('German (slice 2.6b, docs/i18n.md)', () => {
+  const visible = (m: string) => m.replace(/<sr>[\s\S]*?<\/sr>/g, '').replace(/<\/?[a-zA-Z]+>/g, '').trim();
+  const de$ = (k: string, params = {}) => text((de.messages as Record<string, string>)[k]!, params, de.locale);
+
+  it('has every key English has, kid variants included, and stays beta and out of READY until a native reader checks it', () => {
+    const english = Object.keys(en.messages), german = new Set(Object.keys(de.messages));
+    expect(english.filter((k) => !german.has(k))).toEqual([]);
+    expect(de.beta).toBe(true);
+    expect(READY).not.toContain('de');
+  });
+
+  // a capital "Sie" or "Ihr" is the formal "you" mid-sentence, and reads as it at a sentence's start too ("Sie führen
+  // die Liste": they, or you?), so German writes neither, nor "Ihnen" or a capital "Euch"
+  it('says "du", never the formal or ambiguous "Sie", "Ihnen", "Ihr" or "Euch"', () => {
+    const formal = /(^|[^\p{L}])(Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres|Euch|Euer|Eure|Euren|Eurem|Eurer)([^\p{L}]|$)/u;
+    expect(Object.entries(de.messages).filter(([, m]) => formal.test(m ?? '')).map(([k]) => k)).toEqual([]);
+    expect(de$('shell.account', { name: 'Ada' })).toBe('Ada, dein Konto');
+  });
+
+  // a name placeholder is not inflected: a genitive "-s" glued to it would read "Maxs"; nor "er oder sie" for a person
+  it('keeps a name plain, writes no gender for a person, and uses German quotation marks', () => {
+    const glued = Object.entries(de.messages).filter(([, m]) => /\}(s|['’]s?)(?![\p{L}])/u.test(m ?? '')).map(([k]) => k);
+    expect(glued).toEqual([]);
+    const both = Object.entries(de.messages).filter(([, m]) => /\b(er oder sie|sie oder er|ihm oder ihr|ihr oder ihm|ihn oder sie)\b/iu.test(m ?? '')).map(([k]) => k);
+    expect(both).toEqual([]);
+    for (const [k, m] of Object.entries(de.messages)) {
+      expect(m, k).not.toMatch(/[”«»]/);
+      expect((m!.match(/„/g) ?? []).length, k).toBe((m!.match(/“/g) ?? []).length);
+    }
+    expect(de$('removed.backToast', { wish: 'Drachen', name: 'Ada' })).toBe('Drachen steht wieder auf der Liste von Ada.');
+    expect(de$('wish.removeTitle', { wish: 'Drachen' })).toBe('„Drachen“ entfernen?');
+  });
+
+  it('starts with a capital where English does, in what a sighted reader sees', () => {
+    // English heads its list with "You" ("You, Ada and Tom received"); German says "Für dich, Ada und Tom angekommen"
+    const inside = new Set(['received.you']);
+    const lower = Object.entries(de.messages).filter(([k, m]) => {
+      if (inside.has(k)) return false;
+      const source = visible((en.messages as Record<string, string>)[k] ?? (en.messages as Record<string, string>)[k.replace(/@kid$/, '')]!);
+      return /\p{Lu}/u.test(source.charAt(0)) && /\p{Ll}/u.test(visible(m!).charAt(0));
+    }).map(([k]) => k);
+    expect(lower).toEqual([]);
+  });
+
+  it('counts, orders and agrees as German does', () => {
+    expect([0, 1, 2].map((n) => de$('person.count', { n }))).toEqual(['Noch\u00a0keine\u00a0Wünsche', '1\u00a0Wunsch', '2\u00a0Wünsche']);
+    // the countdown reads "Weihnachten ist in" / "9 Tagen"
+    expect(`${de$('next.isIn', { name: 'Weihnachten' })} ${de$('countdown.days', { n: 9 })}`).toBe('Weihnachten ist in 9 Tagen');
+    // German ordinals are "25.": one category, no English "th"
+    expect(de$('clock.alreadyThere', { day: 25, place: 'Reykjavík' })).toBe('In Reykjavík ist schon der 25.');
+    expect(de$('days.the', { n: 16 })).toBe('16.');
+    // the verb agrees with the reader at the end of a list of names ("Anne und du könnt"), and with one or several
+    expect(de$('days.saysCan', { form: 'withMe', names: 'Anne und du' })).toBe('Anne und du könnt');
+    expect([1, 3].map((n) => de$('days.can', { n }))).toEqual(['1 kann', '3 können']);
+    // "this" agrees with the device's own gender, not a person's
+    expect(['mac', 'iPhone', 'windows'].map((device) => de$('passkey.nameThis', { device }))).toEqual(['Dieser Mac', 'Dieses iPhone', 'Dieser Windows-PC']);
+    expect(de$('passkey.nameOf', { name: 'Léo', device: 'androidPhone' })).toBe('Android-Handy von Léo');
+  });
+});
