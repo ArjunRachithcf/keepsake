@@ -34,6 +34,12 @@ export function birthdays(db: Db): Map<string, string> {
   return new Map(db.select().from(t.celebration).all().filter((c) => c.birthdayOf).map((c) => [c.birthdayOf!, [bornIn(c), dayOfYear(c)].filter(Boolean).join('-')]));
 }
 
+/** One person's birthday as `birthdays` gives it (YYYY-MM-DD or MM-DD), or null while none is set. */
+export function birthdateOf(db: Db, personId: string): string | null {
+  const c = db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get();
+  return c ? [bornIn(c), dayOfYear(c)].filter(Boolean).join('-') : null;
+}
+
 /** The age they turn on that day, or null without a year (or on the day they were born). */
 export function turns(c: Celebration, on: string): number | null {
   const y = bornIn(c);

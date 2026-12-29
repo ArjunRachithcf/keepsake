@@ -261,8 +261,8 @@ const messages = {
   // asked before a kid signs out (account.tsx, slice 1.12; the kid register only): standalone they come back with
   // their passkey, under HomersLab with {edge}
   'signOut.kidTitle': 'Sign out of Keepsake?',
-  'signOut.kidBody': 'To come back, you need your passkey. A parent can help you sign in again.',
-  'signOut.kidBodyEdge': 'To come back, you sign in with {edge} again. A parent can help you.',
+  'signOut.kidBody': 'To come back, you need your passkey. A parent can help you sign in again. Your parents are told that you signed out.',
+  'signOut.kidBodyEdge': 'To come back, you sign in with {edge} again. A parent can help you. Your parents are told that you signed out.',
   'signOut.kidYes': 'Sign out',
   'signOut.kidNo': 'Stay signed in',
   // "Which list is it for?" on a person's page offers the lists with a wish and their own days; this shows the rest
@@ -351,6 +351,8 @@ const messages = {
   'refusal.join_yourself': 'You cannot join your own account with someone.',
   'refusal.join_admins_keepers': 'Only an admin, or someone who keeps their list, answers this.',
   'refusal.taken': 'Someone is getting it already.',
+  'refusal.undo_gone': 'There is nothing to undo any more: it was undone, or changed again since.',
+  'refusal.no_such_notice': 'That news is no longer there.',
   'refusal.over_target': 'Your share is at most what the gift costs.',
   'refusal.share_changes_today': 'You changed your share 3 times today. You can change it again tomorrow.',
   'refusal.bought_shares_stay': 'It has been bought, so the shares stay as they are.',
@@ -1575,6 +1577,29 @@ const messages = {
   // The gift is not lost: they still see the wish, to give it anyway or let it go
   'notice.claimLost': '{name} took {wish} off their list: give it anyway, or let it go',
   'notice.claimLostAny': '{name} took a wish you are giving off their list',
+  // slice 4.6b: to a kid's parents, more things the kid ({kid}) did alone. {wish}: a wish's name; {was}: its name before
+  // the kid renamed it. "Any" when the wish is not named
+  'notice.kidEdited': '{kid} changed {wish} on their list',
+  'notice.kidRenamed': '{kid} changed {was} to {wish} on their list',
+  'notice.kidEditedAny': '{kid} changed a wish on their list',
+  'notice.kidDeclined': '{kid} said no to {wish}, a suggestion for them',
+  'notice.kidDeclinedAny': '{kid} said no to a suggestion for them',
+  'notice.kidBirthday': '{kid} changed their birthday',
+  'notice.kidProfile': '{kid} changed their sizes, likes or “Please no”',
+  'notice.kidShowAge': '{kid} changed whether others see their age',
+  'notice.kidThanked': '{kid} wrote a thank-you for {wish}',
+  'notice.kidThankedAny': '{kid} wrote a thank-you',
+  'notice.kidSignedOut': '{kid} signed out of Keepsake on a device',
+  // slice 4.6b: the buttons of a change the parent may take back ({kid}, {name}: the kid; {wish}: the wish), and their
+  // toasts. The button's own word is short: it sits beside the notice's words on a phone
+  'notice.undoChange': 'Undo',
+  'notice.undoChangeLabel': 'Undo {kid}’s change to {wish}',
+  'notice.undoProfileLabel': 'Undo {kid}’s change to their sizes, likes and “Please no”',
+  'notice.fineChangeLabel': 'Fine: {kid}’s change to {wish} stays',
+  'notice.fineProfileLabel': 'Fine: {kid}’s change to their profile stays',
+  'notice.fineDeclinedLabel': 'Fine: {wish} stays said no to',
+  'notice.undoneToast': '{wish} reads as before on {kid}’s list.',
+  'notice.undoneProfileToast': '{kid}’s sizes, likes and “Please no” read as before.',
   // the notices' group on My wishes: {n} how many are new; its button; the earlier ones, read or older than a week
   'notice.new': 'New · {n}',
   'notice.markSeen': 'Mark seen',
@@ -1989,6 +2014,7 @@ const messages = {
   'account.everywhere': 'Sign out everywhere',
   'account.everywhereTitle': 'Sign out everywhere?',
   'account.everywhereBody': 'Every device you are signed in on, this one too. Your passkeys stay: sign in again with one.',
+  'account.everywhereBody@kid': 'Every device you are signed in on, this one too. Your passkeys stay: sign in again with one. Your parents are told that you signed out.',
   'account.everywhereNo': 'Stay signed in',
   // circles on screen (slice 4.2, ADR 0018): Family settings › Circles, a circle's sheet, the first-run home, the chip
   // row on Family, a person's circles for admins, and where parcels go. A home is "Home" (FR "foyer"); a circle's

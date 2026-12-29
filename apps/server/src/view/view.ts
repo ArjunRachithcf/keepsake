@@ -37,8 +37,8 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
-import { auditRow, kidDid, removalOf } from '../notices/kid-did';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import {
   canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
@@ -701,7 +701,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     return ids;
   };
   const noticeOf = (n: Notice): api.Notice[] => {
-    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null };
+    const base = { id: n.id, kind: n.kind, on: n.day, read: n.readAt !== null || n.day <= oldest, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null };
     switch (n.kind) {
       case 'question': {
         const q = getQuestion(db, n.subjectId);
@@ -793,17 +793,39 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const kept = a?.joinCandidateOf ? people().get(a.joinCandidateOf) : undefined;
         return a && kept && answersSame(db, viewer, kept) && a.id !== viewer.id ? [{ ...base, person: ref(kept.id), by: { id: a.id, name: nameOf(a) } }] : [];
       }
-      // A kid did something alone (slice 4.6a, ADR 0018), told to their parents: what, by its audit row. A wish they
-      // removed, while that removal holds and the viewer still lists it under "Removed by" (`removedFor`: they keep the
-      // kid); put back by another parent, or gone, it points at nothing and is dropped. A `did` of a later slice's is
-      // added here with its own rule.
+      // A kid did something alone (slices 4.6a and 4.6b, ADR 0018), told to their parents: what, by its audit row, while
+      // it still stands (`stands`) and the viewer may still act on it. A wish they removed, while the viewer lists it
+      // under "Removed by" (`removedFor`: they keep the kid); a wish they said no to, while the viewer lists it under
+      // "Said no" (`seesDeclined`); anything else while the viewer keeps the kid (`managesKid`). Put back, undone,
+      // overtaken by a newer change or gone, it points at nothing and is dropped.
       case 'kid_did': {
         const a = auditRow(db, n.subjectId);
-        if (!a || kidDid(a) !== 'removed') return [];
-        const w = removalOf(db, a);
-        const kid = w ? people().get(w.personId) : undefined;
-        if (!w || !kid || !removedShown(kid.id).has(w.id)) return [];
-        return [{ ...base, did: 'removed' as const, person: ref(kid.id), wish: { id: w.id, name: w.name } }];
+        const did = a && kidDid(a);
+        const kid = a ? people().get(a.actorId) : undefined;
+        if (!a || !did || !kid || kid.role !== 'kid' || !stands(db, a)) return [];
+        const about = { ...base, person: ref(kid.id) };
+        switch (did) {
+          case 'removed': {
+            const w = removalOf(db, a)!;
+            return removedShown(kid.id).has(w.id) ? [{ ...about, did, wish: { id: w.id, name: w.name } }] : [];
+          }
+          case 'declined': {
+            const w = noOf(db, a)!;
+            return seesDeclined(db, viewer, w, instant) ? [{ ...about, did, wish: { id: w.id, name: w.name } }] : [];
+          }
+          case 'edited': {
+            if (!managesKid(db, viewer, kid)) return [];
+            const { wish: w, was } = changeOf(db, a)!;
+            return [{ ...about, did, wish: { id: w.id, name: w.name }, was: was.name !== w.name ? was.name : null }];
+          }
+          case 'thanked': {
+            const x = getThankYou(db, a.subjectId)!;
+            const w = getWish(db, x.wishId);
+            return w && managesKid(db, viewer, kid) ? [{ ...about, did, wish: { id: w.id, name: w.name } }] : [];
+          }
+          case 'birthday': case 'profile': case 'show_age': case 'signed_out': return managesKid(db, viewer, kid) ? [{ ...about, did }] : [];
+        }
+        return [];
       }
       // A wish the viewer has a gift on left its kid's list (slice 4.6a), told at the morning batch: while that removal
       // holds and they still see it as a wish (`sees`: their gift on it, never sealed), so they can give it or let it go.

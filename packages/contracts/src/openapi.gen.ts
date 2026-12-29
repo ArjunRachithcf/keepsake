@@ -1665,6 +1665,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notices/{noticeId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                noticeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Undo the change" on a kid_did notice of the caller's (slice 4.6b): a kid's change to a listed wish (did edited) or to their profile (did profile) is taken back, and the notice is seen
+         * @description The parts of the wish, or of the profile, the kid changed read again as before the kid's first change not yet undone (a celebration the kid has left since comes back as any time); a part anyone else has written since stays as it is. Only while the change still stands and the caller still keeps the kid (a kid's parents, the admins when none is set); else 409 `undo_gone`: undone already, overtaken by the kid's change on a later day (whose notice undoes both), nothing of it left, or a did that has no undo. A notice that is not the caller's, or of another kind, is a 404.
+         */
+        post: operations["undoKidDid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/signing-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A kid is about to sign out (slice 4.6b): their parents are told (kid_did, did signed_out). The page calls it before signing out, under homerslab before leaving for the edge's sign-out; for anyone else it does nothing */
+        post: operations["signingOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push": {
         parameters: {
             query?: never;
@@ -2303,13 +2342,15 @@ export interface components {
         Notice: {
             /** @description link_asked: whom the link is for, as its maker wrote it */
             guest: string | null;
-            /** @description kid_did (removed) and claim_lost: the wish, as the reader sees it; else null */
+            /** @description kid_did (removed, edited, declined, thanked) and claim_lost: the wish, as the reader sees it; else null */
             wish: components["schemas"]["WishRef"] | null;
             /**
-             * @description kid_did: what the kid (`person`) did. removed: took `wish` off their list (the reader may put it back). More values come with later releases: a shell shows nothing for one it does not know. Else null
+             * @description kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid's changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid's page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null
              * @enum {string|null}
              */
-            did: "removed" | null;
+            did: "removed" | "edited" | "declined" | "birthday" | "profile" | "show_age" | "thanked" | "signed_out" | null;
+            /** @description kid_did edited: the wish's name before the kid's change, when the change renamed it; else null */
+            was: string | null;
             /** @description draw: when everyone opens theirs, while that is still to come; else null */
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
@@ -6374,6 +6415,50 @@ export interface operations {
         };
         responses: {
             /** @description Marked read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    undoKidDid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                noticeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    signingOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Noted */
             204: {
                 headers: {
                     [name: string]: unknown;

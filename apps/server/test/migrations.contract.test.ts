@@ -358,7 +358,7 @@ describe('migrations', () => {
       const from = (now.prepare("select value from setting where key = 'prices_own_from'").get() as { value: string }).value;
       // written as a wish's created_at is, so the two compare as text (money/odd-prices.ts)
       expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      expect(everyRow(sansLater(now), { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
+      expect(everyRow(sansLater(now), joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -375,7 +375,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0022 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select count(*) as n from fx_rate').get()).toEqual({ n: 0 });
-      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
+      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
       const rate = now.prepare("insert into fx_rate (code, per_eur, as_of, fetched_at) values ('CHF', ?, '2026-12-24', '2026-12-28T05:00:00.000Z')");
       expect(() => rate.run(0)).toThrow(/CHECK constraint failed: fx_rate_per_eur/);
       expect(() => rate.run(-0.92)).toThrow(/CHECK constraint failed/);
@@ -396,7 +396,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0023 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select id, time_zone from celebration order by id').all()).toEqual([{ id: 'c0', time_zone: null }, { id: 'c1', time_zone: null }]);
-      expect(everyRow(now, { celebration: ['time_zone'], ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
+      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -414,7 +414,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       const empty = { decided_at: null, decided_by: null, decline_word: null, declined_from: null };
       expect(now.prepare('select id, decided_at, decided_by, decline_word, declined_from from wish order by id').all()).toEqual([{ id: 'w1', ...empty }, { id: 'w2', ...empty }]);
-      expect(everyRow(now, { ...SINCE_0024, ...SINCE_0025 })).toEqual(before);
+      expect(everyRow(now, joined(SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       // Who said no is a person; when they go, the declined wish stays, with nobody named.
@@ -448,13 +448,33 @@ describe('migrations', () => {
         { id: 'k1', kept: 1, join_candidate_of: null }, { id: 'k2', kept: 0, join_candidate_of: null }, { id: 'k3', kept: 0, join_candidate_of: null },
         { id: 'k4', kept: 0, join_candidate_of: null }, { id: 'p1', kept: 0, join_candidate_of: null }, { id: 'p2', kept: 0, join_candidate_of: null },
       ]);
-      expect(everyRow(now, SINCE_0025)).toEqual(before);
+      expect(everyRow(now, joined(SINCE_0025, SINCE_0026))).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       now.prepare("update person set join_candidate_of = 'k1' where id = 'p2'").run();
       expect(() => now.prepare("update person set join_candidate_of = 'nobody' where id = 'p2'").run()).toThrow(/FOREIGN KEY/);
       now.prepare("delete from person where id = 'k1'").run();
       expect(now.prepare("select join_candidate_of from person where id = 'p2'").get()).toEqual({ join_candidate_of: null });
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0026 (kid_acts) adds what a wish and a profile read before a kid\'s change, empty on every row, changing no row', () => {
+    const { file, cleanup } = head(25);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      c.prepare("insert into profile (person_id, likes_json) values ('p1', '[\"Kites\"]')").run();
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0026 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select before_json from wish').all().every((r) => (r as { before_json: unknown }).before_json === null)).toBe(true);
+      expect(now.prepare('select person_id, before_json from profile order by person_id').all()).toEqual([{ person_id: 'k1', before_json: null }, { person_id: 'p1', before_json: null }]);
+      expect(everyRow(now, SINCE_0026)).toEqual(before);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
       now.close();
     } finally {
       cleanup();
@@ -645,9 +665,14 @@ const FILLED: Record<string, string[]> = { person: ['last_seen_at'] };
 const SINCE_0024: Record<string, string[]> = { wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from'] };
 /** The columns kept_people (0025) adds: `kept` (filled for the kids who could not sign in) and the question it asks. */
 const SINCE_0025: Record<string, string[]> = { person: ['kept', 'join_candidate_of'] };
+/** The columns kid_acts (0026) adds, empty on every row it finds: what a wish and a profile read before a kid's change. */
+const SINCE_0026: Record<string, string[]> = { wish: ['before_json'], profile: ['before_json'] };
+/** Leave-out lists put together, each table's columns joined. */
+const joined = (...xs: Record<string, string[]>[]): Record<string, string[]> =>
+  xs.reduce<Record<string, string[]>>((all, x) => { for (const [table, cs] of Object.entries(x)) all[table] = [...(all[table] ?? []), ...cs]; return all; }, {});
 /** The setting prices_own_from (0021) is a row, not a column: left out the same way, by taking it away after migrating. */
 const sansLater = (db: Database.Database) => { db.prepare("delete from setting where key = 'prices_own_from'").run(); return db; };
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!], person: ['seen_week_before', ...FILLED.person!, ...SINCE_0025.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'] };
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!, ...SINCE_0026.wish!], person: ['seen_week_before', ...FILLED.person!, ...SINCE_0025.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], profile: SINCE_0026.profile! };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,

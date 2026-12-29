@@ -588,6 +588,75 @@ kid may do to their own list, and that a kid can record a gift of their own with
   profile, thanking, signing out, and `show_age_kid_changed`, whose audit row 4.3 already writes) become further `did`
   values of the same kind.
 
+## As built in 4.6b
+
+- **More `did` values of the same `kid_did`**, each by its audit action (`KID_DID`): `edited` (`wish_kid_edited`),
+  `declined` (`wish_said_no` by the wish's own person), `birthday` (`birthday_kid_changed`), `profile`
+  (`profile_kid_changed`), `show_age` (`show_age_kid_changed`, which 4.3 already wrote), `thanked` (`kid_thanked`,
+  subject the thank-you) and `signed_out` (`kid_signed_out`). Each is handed to the queue in the act's own transaction
+  and goes at the next tick to the kid's parents (the admins when none is set) whose `kid_notices` is on, within the
+  same cap of 10 things one kid did a day per parent. A grown-up's, or a parent's, same act tells nobody.
+- **Told and listed only while it stands** (`stands`, at the tick and when read): a change not undone and not
+  overtaken; a no not taken back; the latest change of the birthday or of the age switch (an older one is dropped); a
+  thank-you still there; a sign-out always. A notice about a wish names it as the reader sees it, and is listed only
+  while the reader may still act on it: a no while they list it under "Said no" (`seesDeclined`), anything else while
+  they keep the kid (`managesKid`).
+- **A change to a listed wish** keeps it listed (1.13) and keeps what it read before (`wish.before_json`, migration
+  0026 `kid_acts`: `{ audit, day, was, now }`, never sent; `notices/before.ts`). `was` is what the parents last
+  accepted: it goes back to before the kid's first change not yet undone, across days, so a parent who missed Monday's
+  rename still gets it back from Tuesday's notice (4.6b review, finding 1). One run a household day: the first change
+  of the day starts it, with the audit row the notice points at (an earlier day's notice is overtaken and goes); the
+  kid's further changes that day keep it, so a parent is told at most once a day per wish. `now` is what the kid left:
+  anything else that writes a wish (an admin relabelling a price, a birthday moving its wishes, a celebration settled)
+  leaves `before_json` alone, Undo puts back only the parts (a price with its currency, a celebration with "was for")
+  that still read as the kid left them, and a part someone else wrote since counts as accepted at the kid's next change
+  (4.6b review, finding 2). A notice stands only while some part of the kid's change is left. A keeper's own edit
+  clears it, so an undo never overwrites anyone else's change. A kid's change to a waiting wish tells nobody (a parent
+  sees it before anyone else anyway), and neither does one that changes nothing or changes it back to what the parents
+  accepted; a run started that day then stays as a marker standing for nothing (`keptAfter`), so a kid changing a wish
+  back and forth leaves one audit row a day and never more than one queued notice (bounded, as finding 4 asks); when
+  the change stands again after its tick dropped the notice, the run is queued again (`toTell`). A save that changes
+  nothing, a keeper's too, leaves `before_json` as it is, and "was for" goes only when the wish is moved. A yes to a
+  wish clears it: a kid's change kept while a new picture sent the wish back to waiting was then decided on as it reads,
+  so its notice does not come back once the wish is listed again (4.6b final review). The notice gives the earlier name
+  (`Notice.was`) when Undo would bring it back.
+- **A change to the profile** (sizes, likes, "Please no") works the same way, with `profile.before_json`: at most one
+  notice a day per kid, with Undo of every change not yet undone, each part with its date, cleared by a keeper's change.
+  A part the kid changes back to what the parents accepted takes that date back too, so a change and its revert tell
+  nobody. A kid's parents could already edit a signed-in kid's
+  profile (`keeps`); that is unchanged and now said in `setProfile`.
+- **Undo** is `POST /notices/{id}/undo`, keyed by the notice (so a page left open never undoes a newer change than the
+  one it shows): the caller's own `kid_did` notice only (else 404), while the change stands and the caller still keeps
+  the kid (else 409 `undo_gone`). It restores the fields (a celebration the kid has left since comes back as any time)
+  or the profile parts with their dates, clears `before_json`, marks the notice seen and is audited
+  (`wish_change_undone`, `profile_change_undone`).
+- **A no** keeps 5.1a's row; the parents' "Bring back" on the notice is 5.1a's `POST /wishes/{id}/restore`.
+- **The birthday**: a kid's change of a birthday that was set tells the parents (who correct it on the kid's page, as
+  since 1.13); setting it the first time, or the same day again, tells nobody. Nothing more to undo: the notice leads
+  to the page where it is corrected.
+- **The age switch** is told as "changed whether others see their age", not as where it stands: a parent's later change
+  of it is not audited, so where the kid left it cannot be told afterwards. Only the latest change is listed.
+- **A thank-you** by the kid tells the same parents at the next tick whoever gave (`test/kid-did-b.test.ts`, twin
+  households); the givers' `thanked` stays a batch kind. A parent's thank-you written for the kid tells nobody.
+- **Signing out**: the page asks the kid first (1.12), now says that their parents are told, and on a yes calls
+  `POST /me/signing-out` (waiting at most 3 seconds) before the sign-out, standalone or the edge's. The route ends no
+  session; for a grown-up it does nothing. Standalone, the server also tells from what it sees: a kid's
+  `POST /auth/sign-out` and "Sign out everywhere" (`POST /me/sessions/end`) tell the parents too (4.6b review,
+  finding 3), and a sign-out within 10 minutes of the last one is the same one, told once.
+- **Bounded rows**: an act a kid can repeat without end (signing out, the birthday, the age switch) leaves at most 10
+  audit rows, and so `kid_did` rows, in 24 hours, and a sign-out none within 10 minutes of the last (`mayLog`, 4.6b
+  review, finding 4). The act itself is done either way; the parents were told of one like it. The others are bounded
+  already: one change run a day per wish or profile, one thank-you a gift, one no a suggestion.
+- **Known gap, left for 3.6**: a kid picking their own time zone (`PATCH /me/settings`, `timeZone`, possible since
+  0.2) is neither audited nor told yet, though the decision above lists it. Slice 3.6 brings the rule zone a kid cannot
+  set themselves; its acceptance checks include a `kid_did` for a kid's own zone change.
+- **Web** (My wishes): while new, `edited` and `profile` rows have "Undo" (the plan's "Undo the change", shortened so the
+  row's words keep their width on a phone; its label for screen readers names the kid and the wish) and "Fine", `declined` rows "Bring
+  back" and "Fine", as 4.6a's "Put it back"; the others are links to the kid's page. EN and FR.
+- Choices made here, not in the plan: one run a day for a wish's changes too (the plan said it only for the profile),
+  so that a kid fixing a typo three times tells a parent once; a first birthday tells nobody; the age switch is told
+  neutrally (above).
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

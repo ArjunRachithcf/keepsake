@@ -11,6 +11,12 @@ export function noticeRoutes(api: Router, data: Data) {
   // "Mark seen" sends nothing (or `{}`): all of them; following one sends its id.
   api.post('/notices/read', (r) => data.notices.read(r, r.body === undefined || r.body === null ? undefined : id(object(r.body, ['id']), 'id')));
 
+  // "Undo" on a kid's `kid_did` notice (slice 4.6b): a change to a listed wish or to their profile.
+  api.post('/notices/:noticeId/undo', (r) => data.notices.undo(r, r.params.noticeId));
+
+  // A kid is about to sign out (slice 4.6b): their parents are told. Anyone else's call does nothing.
+  api.post('/me/signing-out', (r) => data.people.signingOut(r));
+
   api.get('/push', (r) => data.view(r).push());
 
   api.put('/push/subscription', (r) => data.push.subscribe(r, pushSubscription(r.body)));

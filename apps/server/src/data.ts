@@ -12,9 +12,9 @@ import type { Db } from './db/open';
 import { callerOf } from './auth/hook';
 import { cancelInvites, createInvite, findInvite } from './auth/invites';
 import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openReset, enrol, findPasskey, invitePersonOf, removePasskey, resetPasskeys, RESET_FRESH_MINUTES, usedPasskey } from './auth/passkeys';
-import { createSession, endAllSessions, endSession, isFresh, SESSION_COOKIE } from './auth/sessions';
+import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
-import { birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
+import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
 import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
@@ -53,7 +53,7 @@ import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from '
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
-import { claimLostTold, kidDidTold } from './notices/kid-did';
+import { claimLostTold, kidActed, kidDidTold, undoKidDid } from './notices/kid-did';
 import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
@@ -142,6 +142,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
   // The request only hands over what to tell; who is told, and the push, are the queue's (PR #12 review, L6).
   // One durable row per change; who is told is found at the tick (PR #12 review, N-M1).
   const tellLater = (kind: NoticeKind, subjectId: string, o?: { again?: boolean; people?: string[] }) => pusher.tell({ kind, subjectId, day: day(), people: o?.people, again: o?.again });
+  /** Something a kid did alone (its audit row): their parents are told at the next tick (slices 4.6a and 4.6b, ADR 0018). */
+  const kidDidLater = (auditId: string | null) => { if (auditId) tellLater('kid_did', auditId); };
+  /** A kid signed out, or is about to (slice 4.6b): their parents are told, once for one sign-out (`mayLog`). */
+  const kidSignedOut = (kid: Pick<Person, 'id'>) => kidDidLater(kidActed(db, kid, 'kid_signed_out', kid.id));
   /** Someone became an admin (Gate re-attack 2, C1): everyone else in the household is told, at the morning batch. */
   const tellNewAdmin = (id: string, by: string) =>
     tellLater('new_admin', id, { people: household(db).map((p) => p.id).filter((p) => p !== id && p !== by) });
@@ -317,10 +321,23 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         endDeviceSessions(db, fastifyRequestOf(r).cookies?.[GUEST_COOKIE]);
         return createSession(db, personId, passkeyId).token;
       },
-      endThisSession: (r: Req) => endSession(db, cookie(r)),
+      // A kid's sign-out tells their parents (slice 4.6b; 4.6b review, finding 3), from the server where it sees it,
+      // standalone: a page that did not call `/me/signing-out` first (an older one) still tells, and one that did tells
+      // once (`mayLog`).
+      endThisSession: (r: Req) => atomically(() => {
+        const s = cfg.mode === 'standalone' ? liveSession(db, cookie(r)) : null;
+        const kid = s ? getPerson(db, s.personId) : undefined;
+        if (kid?.role === 'kid') kidSignedOut(kid);
+        endSession(db, cookie(r));
+      }),
       // One's own sign-out everywhere, or a passkey removed: the devices' subscriptions go too, those another's
-      // sign-out had kept (Gate re-attack 2, C2).
-      endMySessions: (r: Req) => atomically(() => { const id = me(r).id; endAllSessions(db, id); if (cfg.mode === 'standalone') dropKeptSubscriptions(db, id); }),
+      // sign-out had kept (Gate re-attack 2, C2). A kid's sign-out everywhere tells their parents (4.6b review, finding 3).
+      endMySessions: (r: Req) => atomically(() => {
+        const by = me(r);
+        if (by.role === 'kid') kidSignedOut(by);
+        endAllSessions(db, by.id);
+        if (cfg.mode === 'standalone') dropKeptSubscriptions(db, by.id);
+      }),
       removeMyPasskey: (r: Req, id: string) => atomically(() => { const p = me(r).id; removePasskey(db, p, id); if (cfg.mode === 'standalone') dropKeptSubscriptions(db, p); }),
       /** A kid's parent or an admin ends someone's sessions. */
       endSessionsOf: (r: Req, personId: string) => {
@@ -359,7 +376,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** A person's own settings (household/settings.ts): their own, or a person they keep. Returns the person's id. */
     settings: {
-      set: (r: Req, personId: string, patch: SettingsPatch) => setSettings(db, me(r), personId, patch),
+      // A kid's own change to whether others read their age tells their parents (slice 4.6b).
+      set: (r: Req, personId: string, patch: SettingsPatch) => setSettings(db, me(r), personId, patch, kidDidLater),
     },
     people: {
       /** A name like a guest's the admin sees is refused until confirmed (review L-b). */
@@ -493,7 +511,11 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           const on = birthday.slice(-5);
           const c = birthdayCelebration(db, p, on);
           const moved = c && c.date.slice(5) !== on ? drawsMoved(db, c, { date: `2000-${on}` }, day()) : [];
+          // A kid who changes their own birthday tells their parents (slice 4.6b), who may correct it; setting it the
+          // first time tells nobody.
+          const was = by.role === 'kid' && by.id === p.id ? birthdateOf(db, p.id) : null;
           setBirthday(db, by, p.id, birthday, day());
+          if (was !== null && was !== birthdateOf(db, p.id)) kidDidLater(kidActed(db, by, 'birthday_kid_changed', p.id));
           auditMoves(db, by, moved);
           settled(0);
         });
@@ -503,12 +525,22 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       hasPasskey: (id: string) => hasPasskey(db, mustGetPerson(db, id).id),
       /** Whether the request's person manages this kid (as a set manager, or as an admin when none is set). */
       managesKid: (r: Req, kidId: string) => managesKid(db, me(r), mustGetPerson(db, kidId)),
-      setProfile: (r: Req, personId: string, i: ProfileInput) => { setProfile(db, me(r), personId, i); },
+      // A kid's own change tells their parents, once a day, with Undo (slice 4.6b).
+      setProfile: (r: Req, personId: string, i: ProfileInput) => { setProfile(db, me(r), personId, i, day(), kidDidLater); },
+      /**
+       * Before a kid signs out (slice 4.6b): their parents are told. Under homerslab the edge ends the session, where
+       * Keepsake does not see it, so the page calls this first; for anyone else it does nothing.
+       */
+      signingOut: (r: Req) => {
+        const by = me(r);
+        if (by.role === 'kid') atomically(() => kidSignedOut(by));
+      },
     },
     wishes: {
       add: (r: Req, personId: string, i: WishInput) => changed(addWish(db, me(r), personId, i).id),
       // A wish moved out of a draw guest's reach takes their only-made claim along (review L-a).
-      edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch); settled(0); },
+      // A kid's change to a listed wish of theirs tells their parents, once a day per wish, with Undo (slice 4.6b).
+      edit: (r: Req, id: string, patch: Partial<WishInput>) => { editWish(db, me(r), id, patch, day(), kidDidLater); settled(0); },
       // A kid's removal keeps the wish and its gifts (slice 1.13): nothing of a guest's claim is settled away. Its
       // parents are told at the next tick and its givers at the morning batch (slice 4.6a), both rows written with it.
       remove: (r: Req, id: string) => changed(removeWish(db, me(r), id, (a) => { tellLater('kid_did', a); tellLater('claim_lost', a); })),
@@ -519,7 +551,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       restore: (r: Req, id: string) => { restoreWish(db, me(r), id); settled(0); },
       approve: (r: Req, id: string) => { approveWish(db, me(r), id); changed(0); },
       /** No to a suggestion or a kid's waiting wish (slice 5.1a): kept as declined, with an optional word for the suggester. */
-      decline: (r: Req, id: string, word: string | null) => changed(declineWish(db, me(r), id, word)),
+      // A kid's own no tells their parents, who may bring it back (slice 4.6b).
+      decline: (r: Req, id: string, word: string | null) => changed(declineWish(db, me(r), id, word, kidDidLater)),
       order: (r: Req, personId: string, ids: string[]) => orderWishes(db, me(r), personId, ids, (id) => viewOf(r).orderable(id)),
     },
     /** "Prices that look like another currency" (slice 3.1, money/odd-prices.ts): admins relabel one, or say the rest are right. */
@@ -692,13 +725,30 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** Thank-yous (thanks/thanks.ts): the givers are told; who they are never comes back. Returns the wish's id. */
     thanks: {
       say: (r: Req, wishId: string, text: string) => {
-        atomically(() => tellLater('thanked', writeThanks(db, me(r), wishId, text, day())));
+        const by = me(r);
+        atomically(() => {
+          const id = writeThanks(db, by, wishId, text, day());
+          tellLater('thanked', id);
+          // A kid's own thank-you tells their parents (slice 4.6b), the same whoever gave.
+          if (by.role === 'kid') kidDidLater(kidActed(db, by, 'kid_thanked', id));
+        });
         return wishId;
       },
     },
     /** Notices and "Remind me" (ADR 0010): the caller's own only. */
     notices: {
       read: (r: Req, id?: string) => markRead(db, me(r).id, new Date(), id),
+      /**
+       * "Undo" on a `kid_did` notice of the caller's (slice 4.6b): a kid's change to a listed wish or to their
+       * profile is taken back, and the notice is seen. Another's notice, or one of another kind, is a 404.
+       */
+      undo: (r: Req, id: string) => {
+        const by = me(r);
+        const n = db.select().from(t.notice).where(and(eq(t.notice.id, id), eq(t.notice.personId, by.id))).get();
+        if (!n || n.kind !== 'kid_did') throw new Refused(404, 'no_such_notice');
+        atomically(() => { undoKidDid(db, by, n.subjectId); markRead(db, by.id, new Date(), n.id); });
+        settled(0);
+      },
       /** Reminded `days` before each of this person's celebrations, or not (null). Never about oneself. */
       remind: (r: Req, personId: string, days: number | null) => {
         const by = about(r, personId);

@@ -215,12 +215,45 @@ describe('a kid is asked before signing out', () => {
     expect(out).toHaveBeenCalledTimes(1);
   });
 
+  it('on a kid\'s yes their parents are told first (slice 4.6b), and only then they sign out; Stay signed in tells nobody', async () => {
+    const posts: string[] = [];
+    const out = vi.fn(() => { posts.push('signed out'); });
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') posts.push(url);
+      return { status: 200, ok: true, type: 'basic', json: async () => (url.endsWith('/me/passkeys') ? { passkeys: [] } : {}) };
+    });
+    await show(household(ada, [anne, ada], { mode: 'standalone' }), h(You, { onSignOut: out }));
+    await press('Sign out');
+    expect(dialog()).toContain('Your parents are told that you signed out.');
+    await press('Stay signed in');
+    expect(posts).toEqual([]);
+    await press('Sign out');
+    const yes = [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Sign out') as HTMLElement;
+    await act(async () => { yes.click(); });
+    await wait(5);
+    expect(posts).toEqual(['/api/me/signing-out', 'signed out']);
+  });
+
+  it('Sign out everywhere tells a kid their parents are told (the server tells them, 4.6b review, finding 3), and not a grown-up', async () => {
+    await show(household(ada, [anne, ada], { mode: 'standalone' }), h(You, { onSignOut: () => undefined }));
+    await press('Sign out everywhere');
+    expect(dialog()).toContain('Every device you are signed in on, this one too. Your passkeys stay: sign in again with one. Your parents are told that you signed out.');
+    await press('Stay signed in');
+    await show(household(robin, [anne, robin], { mode: 'standalone' }), h(You, { onSignOut: () => undefined }));
+    await press('Sign out everywhere');
+    expect(dialog()).toContain('Your passkeys stay: sign in again with one.');
+    expect(dialog()).not.toContain('Your parents are told');
+  });
+
   it('a grown-up signs out at once', async () => {
     const out = vi.fn();
     await show(household(robin, [anne, robin], { mode: 'standalone' }), h(You, { onSignOut: out }));
+    const posts: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => { if (init.method === 'POST') posts.push(url); return { status: 200, ok: true, type: 'basic', json: async () => (url.endsWith('/me/passkeys') ? { passkeys: [] } : {}) }; });
     await press('Sign out');
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(out).toHaveBeenCalledTimes(1);
+    expect(posts).toEqual([]);
   });
 
   it('under HomersLab: coming back is with the edge; Stay signed in stays', async () => {
