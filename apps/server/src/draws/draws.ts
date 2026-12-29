@@ -814,6 +814,22 @@ export function sealedMates(db: Db, p: { id: string; drawsSealedAt: string | nul
 }
 /** The household's day a moment fell on (for comparing a gift's time with a draw's day, second review L7). */
 export const dayOfInstant = (timeZone: string, iso: string) => dayIn(timeZone, new Date(iso));
+/**
+ * Review H1: whether a gift by `key` (a person's id, or `g:<link id>` for a guest: gifts/gifts.ts giverKey) to
+ * `personId`, made at `at`, is unnamed to `viewer`: both are people of an unrevealed draw and it was made up to its day,
+ * and the viewer is not its giver (or is, but reset and not confirmed yet: `sealedMates`). Whatever such a gift says of
+ * its giver (who, how it goes, whether it arrived) stays theirs. This depends on who is in which draw, never on who drew
+ * whom. `live`: the draws, when the caller already reads them.
+ */
+export function hidesGiver(db: Db, viewer: { id: string; drawsSealedAt: string | null }, today: string, zone: string,
+  live?: () => { people: Set<string>; on: string }[]): (personId: string, key: string | null, at: string) => boolean {
+  let read: { people: Set<string>; on: string }[] | undefined;
+  live ??= () => (read ??= unrevealedDraws(db, today));
+  const sealed = (personId: string) => viewer.drawsSealedAt !== null && personId !== viewer.id
+    && live().some((d) => d.people.has(viewer.id) && d.people.has(personId));
+  return (personId, key, at) => key !== null && (key !== viewer.id || sealed(personId))
+    && live().some((d) => d.people.has(key) && d.people.has(personId) && dayOfInstant(zone, at) <= d.on);
+}
 
 /** Days until the draw's occasion (for the view). */
 export const daysUntil = (c: Celebration, d: Draw, today: string) => daysBetween(today, occasionOf(c, d));

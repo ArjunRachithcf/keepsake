@@ -11,6 +11,7 @@ import { buildApp, type BuiltApp } from '../src/app';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { refusal } from '../src/errors';
+import { refreshRevealed } from '../src/gifts/gifts';
 import { startGuestSession } from '../src/guests/guests';
 import { GUEST_TOKEN, ORIGIN, household, sessionCookie, standalone, withM4 } from './helpers';
 
@@ -102,6 +103,19 @@ describe('after the day', () => {
     vi.setSystemTime(at('2027-01-20'));
     expect([row('w_alex_tent').state, row(scarf).state, row(gloves).state]).toEqual(['bought', 'claimed', 'bought']);
     for (const w of [scarf, gloves, 'w_alex_tent']) expect(await thanked('p_alex')).not.toContain(w);
+  });
+
+  it('a brought claim whose day has not passed opens no write when what is received is rebuilt (review of 5.3)', async () => {
+    await claim('p_robin', 'w_sam_book', { state: 'bought', how: 'bring' });
+    const tx = vi.spyOn(db, 'transaction');
+    try {
+      refreshRevealed(db, '2026-12-24', 'UTC');
+      expect(tx).not.toHaveBeenCalled();
+      expect(row('w_sam_book').state).toBe('bought');
+      refreshRevealed(db, '2026-12-25', 'UTC');
+      expect(tx).toHaveBeenCalledTimes(1);
+      expect(row('w_sam_book')).toMatchObject({ state: 'given', givenOn: '2026-12-24' });
+    } finally { tx.mockRestore(); }
   });
 
   it('one bought after its day, though brought, is asked about', async () => {

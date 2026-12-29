@@ -37,12 +37,12 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { callNameOf, callNamesOf, goesBy, kidsWhoCall } from '../household/nicknames';
-import { GIVE_AHEAD_DAYS, NO_GIFTS, askOf, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, NO_GIFTS, askOf, awaitsArrival, calendarOf, countsFrom, parcelWaits, fullyGiven, gaveBy, giftsOf, giverKey, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Claim, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
 import {
-  canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
+  canRedraw, dayHasCome, dayOfInstant, exclusionsOf, hidesGiver, hostRoleOf, latestDraw, latestDraws, managesDraw, occasionOf as drawDay, openAll, openOwn, opensNow, participantsOf,
   revealedNow, unrevealedDraws, type Participant,
 } from '../draws/draws';
 import { keyring } from '../draws/sealed';
@@ -378,8 +378,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const sealedFor = (personId: string) => viewer.drawsSealedAt !== null && personId !== viewer.id
     && live().some((d) => d.people.has(viewer.id) && d.people.has(personId));
   /** `key`: a person's id, or `g:<link id>` for a guest (gifts/gifts.ts giverKey). The same rule holds for ideas. */
-  const unnamed = (personId: string, key: string | null, at: string) => key !== null && (key !== viewer.id || sealedFor(personId))
-    && live().some((d) => d.people.has(key) && d.people.has(personId) && dayOfInstant(cfg.timezone, at) <= d.on);
+  const unnamed = hidesGiver(db, viewer, houseDay, cfg.timezone, live);
   const giverRef = (w: Wish, giverId: string | null, at: string) => (unnamed(w.personId, giverId, at) ? null : ref(giverId));
   const guestNames = lazy(() => guestNamesOf(db));
   const guestRefs = lazy(() => new Map(guestRefsOf(db).map((g) => [g.id, { name: g.name, label: g.label }])));
@@ -389,6 +388,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const keepsWish = (w: Wish) => { const p = people().get(w.personId); return p !== undefined && keepsFor(db, viewer, p); };
   /** What the viewer may see of a wish's gifts: everything for a giver (others' shares as names only), else nothing. */
   const gift = (w: Wish, g: Gifts): api.Gift => {
+    // A claim whose giver is unnamed to the viewer tells nothing more of them either (review of 5.3): no "how", no
+    // arrival, and its parcel is given as a brought gift is, so "Someone posted this" or a wish still listed does not say
+    // that the one far away drew its person. Its own giver reads it as ever (`mine`, and their own list).
+    const hidden = (c: Claim) => unnamed(w.personId, giverKey(c), c.createdAt);
+    const waits = (c: Claim) => awaitsArrival(c) && !hidden(c);
     const byTime = <T extends { createdAt: string; id: string }>(xs: T[]) => [...xs].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     const claimed = g.claims.reduce((n, c) => n + c.quantity, 0);
     const me = sealedFor(w.personId) ? null : viewer.id;
@@ -401,10 +405,10 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // None left on a wish taken off the list that its giver still sees (`asBefore`): it takes no new claim
       // (gifts.ts `listed`), so no list counts it free (review of 5.2, 2); its givers are told it left (claim_lost).
       left: g.group || w.removedAt !== null ? 0 : Math.max(0, w.quantity - claimed),
-      given: fullyGiven(w, g),
+      given: fullyGiven(w, g, waits),
       claims: byTime(g.claims).map((c) => ({
         giver: giverRef(w, c.giverId, c.createdAt), guest: guestRef(w, c.guestId, c.createdAt), imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: me !== null && c.giverId === me,
-        how: c.how, arrived: c.arrivedAt !== null,
+        ...(hidden(c) ? { how: null, arrived: false } : { how: c.how, arrived: c.arrivedAt !== null }),
       })),
       group: g.group ? {
         organizer: giverRef(w, g.group.organizerId, g.group.createdAt), targetMinor: g.group.targetMinor, currency: g.group.currency, state: g.group.state,
@@ -436,7 +440,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       shareOffered: w.state === 'listed' && w.removedAt === null && !g.group && g.claims.length === 0
         && worthSharing(rates(), w.priceMinor, w.priceCurrency, readsIn(), instant),
       // "It arrived" for a keeper of its person (a kid's parent, slice 5.3): something posted to them waits to arrive.
-      canSayArrived: g.claims.some(parcelWaits) && keepsWish(w),
+      // Not for a parcel whose giver is unnamed to them (`markArrived` leaves it to its giver too).
+      canSayArrived: g.claims.some((c) => parcelWaits(c) && !hidden(c)) && keepsWish(w),
     };
   };
   type Seen = { w: Wish; gift?: api.Gift };

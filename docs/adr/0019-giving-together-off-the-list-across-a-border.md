@@ -252,7 +252,8 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   `DELETE`. Marked given once its day has passed (that yes, or "It arrived" on a parcel not marked given yet), a claim is
   given today for that day (`claimGivenFields`: the occasion kept is its day's, and `countsFrom` reads a gift's occasion
   from it when it came first): it counts for the day it was for, not its person's next celebration (a year off for an
-  any-time wish, or for a yearly one more than 30 days late), and its person has it the next day, as any late gift. The morning batch tells its giver once (`give_check`, the notice's id holding the day after its day); the
+  any-time wish, or for a yearly one more than 30 days late), and its person has it the next day, as any late gift. So a
+  giver who means a later celebration answers "It's late: move the day", not "Yes, given". The morning batch tells its giver once (`give_check`, the notice's id holding the day after its day); the
   notice stands while that ask does. An ask that came more than 120 days ago (`KEEP_DAYS`, when its notice is pruned) is
   not told again: it stays on the gift. A guest is asked on the guest page only. A giver who does not see the person
   through circles (a co-celebrant, or one whose circles parted from the person after they claimed: the claim is kept) is
@@ -271,6 +272,14 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   not on its way, and stays as it is); with two such parcels on a wish for two, one "It arrived" marks both, the cost
   of not asking a parent which giver's it was; anyone else gets 403 `arrived_keepers`, after the person's
   and a kid's own refusals. A co-giver (5.4) will say so as its giver does.
+- **Between a draw's people** (ADR 0004; "Every other claim stays unnamed between the draw's people"): a claim whose
+  giver is unnamed to the viewer (`hidesGiver`, the rule of review H1, for a person or a guest) says nothing of how it
+  goes either: `Claim.how` null and `arrived` false, and its posted parcel, given, counts as given in `Gift.given` (the
+  `waits` of `fullyGiven` skips it, as a guest's page skips anyone else's), so the wish leaves the others' lists as a
+  brought gift would. Otherwise "Someone posted this" or a wish still listed would tell a draw partner that the one far
+  away drew its person. Its giver reads their own as ever. A keeper of its person who is unnamed to it is not offered
+  "It arrived" for it (`Gift.canSayArrived`) and `PUT /wishes/{id}/arrived` leaves it alone (409 `nothing_posted` when
+  it is the only one): its giver says it arrived, when asked.
 - **A late arrival is still news**: `Over.arrivedAt` makes the arrival day (when it is after the gift's day) the day of
   its `say_thanks` notice, told by the next morning batch (the day after it arrived, for an arrival after the batch's
   hour), though the gift shows as received on its own day.

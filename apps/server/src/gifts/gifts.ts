@@ -31,6 +31,7 @@ import { allCelebrations, peopleByCelebration, type Celebration } from '../celeb
 import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { canSee, seeWish, type Wish } from '../wishes/wishes';
+import { hidesGiver } from '../draws/draws';
 
 export type Claim = typeof t.claim.$inferSelect;
 export type ClaimState = Claim['state'];
@@ -248,11 +249,16 @@ function settleBrought(db: Db, today: string, zone: string): void {
     or(eq(t.claim.how, 'bring'), eq(t.claim.how, 'someone')))).all();
   if (!bought.length) return;
   const cal = calendarOf(db);
+  const wishes = new Map(db.select().from(t.wish).where(inArray(t.wish.id, [...new Set(bought.map((c) => c.wishId))])).all().map((w) => [w.id, w]));
+  // Only those whose day has passed: most days none is, and no write is opened for nothing (review of 5.3).
+  const due = bought.flatMap((c) => {
+    const w = wishes.get(c.wishId)!;
+    const day = dueDay(w, claimedOn(c, today, zone), cal);
+    return day === null || day >= today || !givesItself(c, day, zone) ? [] : [{ c, w, day }];
+  });
+  if (!due.length) return;
   db.transaction((tx) => {
-    for (const c of bought) {
-      const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
-      const day = dueDay(w, claimedOn(c, today, zone), cal);
-      if (day === null || day >= today || !givesItself(c, day, zone)) continue;
+    for (const { c, w, day } of due) {
       tx.update(t.claim).set({ state: 'given', givenOn: day, occasionOn: occasionOf(w, day, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
   });
@@ -511,13 +517,16 @@ function arrive(db: Db, w: Wish, c: Claim, today: string, zone: string): void {
 /**
  * A keeper of a wish's person (a kid's parent, a kept person's keeper; slice 5.3) says that what was posted to them
  * arrived: every posted claim on the wish bought or given and not marked arrived (`parcelWaits`; one only claimed is not
- * sent yet). Refused as any giving is first (the person, a kid), then to anyone else (409 when nothing posted waits).
+ * sent yet), but one whose giver is unnamed to the keeper (a draw's: `hidesGiver`), which its giver says arrived: that
+ * one waiting would tell the keeper who drew their kid. Refused as any giving is first (the person, a kid), then to
+ * anyone else (409 when nothing posted waits, the same when only such a parcel does).
  */
 export function markArrived(db: Db, me: Person, wishId: string, today: string, zone: string): Wish {
   const w = giving(db, me, wishId, today);
   const owner = getPerson(db, w.personId);
   if (!owner || !keepsFor(db, me, owner)) throw new Refused(403, 'arrived_keepers');
-  const posted = db.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all().filter(parcelWaits);
+  const hidden = hidesGiver(db, me, today, zone);
+  const posted = db.select().from(t.claim).where(eq(t.claim.wishId, w.id)).all().filter((c) => parcelWaits(c) && !hidden(w.personId, giverKey(c), c.createdAt));
   if (!posted.length) throw new Refused(409, 'nothing_posted');
   db.transaction((tx) => { for (const c of posted) arrive(asDb(tx), w, c, today, zone); });
   return w;

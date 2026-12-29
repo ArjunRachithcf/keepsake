@@ -671,6 +671,65 @@ describe('gifts between the people of a draw (review H1)', () => {
     db.update(t.draw).set({ year: year - 1, revealOn: inDays(-1) }).where(eq(t.draw.id, 'd_xmas')).run();
     expect((await seen('alex')).claims[0].giver).toEqual({ id: 'p_quinn', name: 'Quinn' });
   });
+
+  // Review of 5.3: "Someone posted this: on its way", or a wish still listed while a parcel waits, would tell the others
+  // that the one far away drew its person. A posted gift by a draw partner reads as a brought one until the reveal.
+  it('say nothing of how an unnamed gift goes: posted and given, it reads as brought and given; its giver alone sees the parcel', async () => {
+    const db = home();
+    fiveInDraw(db);
+    db.update(t.draw).set({ drawnAt: NOW }).where(eq(t.draw.id, 'd_xmas')).run();
+    sealAssignments(db, KEY, 'd_xmas', new Map(IN.map((p, i) => [pid(p), pid(IN[(i + 1) % IN.length]!)])));
+    const as = await start(db);
+    const add = async (personId: string, name: string, celebrationId: string) =>
+      (await as(personId === 'p_mia' ? 'sam' : 'robin').send('POST', '/api/wishes', { personId, name, celebrationId })).json().id as string;
+    const posted = await add('p_robin', 'A puzzle', 'c_xmas');
+    const brought = await add('p_robin', 'A scarf', 'c_xmas');
+    for (const [wish, how] of [[posted, 'post'], [brought, 'bring']] as const) {
+      expect((await as('quinn').send('PUT', `/api/wishes/${wish}/claim`, { quantity: 1 })).statusCode).toBe(200);
+      for (const patch of [{ how }, { state: 'given' }]) {
+        expect((await as('quinn').send('PATCH', `/api/wishes/${wish}/claim`, patch)).statusCode, JSON.stringify(patch)).toBe(200);
+      }
+    }
+    const wishes = async (who: Who) => (await as(who).get('/api/people/p_robin')).json().wishes as { id: string; gift?: { claims: { how: string | null }[] } }[];
+    const giving = async (who: Who) => ((await as(who).get('/api/home')).json().giving as { wish: { id: string } }[]).map((x) => x.wish.id);
+    // the others: neither is on their lists any more, and nothing tells the two apart
+    for (const who of ['alex', 'sam', 'uma'] as const) {
+      expect((await wishes(who)).map((w) => w.id), who).not.toContain(posted);
+      expect((await wishes(who)).map((w) => w.id), who).not.toContain(brought);
+    }
+    // the giver: their own parcel stays on their list until it arrives, as theirs
+    expect((await wishes('quinn')).find((w) => w.id === posted)?.gift?.claims).toEqual([expect.objectContaining({ how: 'post', mine: true })]);
+    expect(await giving('quinn')).toContain(posted);
+    // the household's gift on a wish still listed (one of two given): the same for a posted and a brought claim
+    const two = async (how: string) => {
+      const wish = await add('p_robin', `Two ${how}`, 'c_xmas');
+      db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, wish)).run();
+      await as('quinn').send('PUT', `/api/wishes/${wish}/claim`, { quantity: 1 });
+      await as('quinn').send('PATCH', `/api/wishes/${wish}/claim`, { how });
+      await as('quinn').send('PATCH', `/api/wishes/${wish}/claim`, { state: 'given' });
+      return wish;
+    };
+    const [p2, b2] = [await two('post'), await two('bring')];
+    for (const who of ['alex', 'sam', 'uma'] as const) {
+      const ws = await wishes(who);
+      expect(ws.find((w) => w.id === p2)?.gift, who).toEqual(ws.find((w) => w.id === b2)?.gift);
+      expect(ws.find((w) => w.id === p2)?.gift?.claims, who).toEqual([expect.objectContaining({ giver: null, how: null, arrived: false })]);
+    }
+    // a keeper in the draw (Sam, Mia's parent) is not offered "It arrived" for it, and cannot say so either
+    const bike = await add('p_mia', 'A bike', 'c_mia');
+    await as('quinn').send('PUT', `/api/wishes/${bike}/claim`, { quantity: 1 });
+    await as('quinn').send('PATCH', `/api/wishes/${bike}/claim`, { how: 'post' });
+    await as('quinn').send('PATCH', `/api/wishes/${bike}/claim`, { state: 'bought' });
+    const mias = (await as('sam').get('/api/people/p_mia')).json().wishes as { id: string; gift: { canSayArrived: boolean; claims: { how: string | null }[] } }[];
+    expect(mias.find((w) => w.id === bike)!.gift).toMatchObject({ canSayArrived: false, claims: [{ giver: null, how: null, arrived: false }] });
+    expect((await as('sam').send('PUT', `/api/wishes/${bike}/arrived`)).json()).toEqual(refusal('nothing_posted'));
+    expect(db.select().from(t.claim).where(eq(t.claim.wishId, bike)).get()).toMatchObject({ state: 'bought', arrivedAt: null });
+    // after the reveal: the parcel is named, and how it goes with it
+    const year = db.select().from(t.draw).get()!.year;
+    db.update(t.draw).set({ year: year - 1, revealOn: inDays(-1) }).where(eq(t.draw.id, 'd_xmas')).run();
+    expect((await wishes('alex')).find((w) => w.id === p2)?.gift?.claims).toEqual([expect.objectContaining({ giver: { id: 'p_quinn', name: 'Quinn' }, how: 'post', arrived: false })]);
+    expect((await wishes('alex')).map((w) => w.id)).toContain(posted);
+  });
 });
 
 describe('the draw\'s day only moves later, and a reveal stays (review H2)', () => {

@@ -1104,7 +1104,7 @@ paths:
     put:
       tags: [gifts]
       operationId: markArrived
-      summary: 'A keeper of the wish''s person (a kid''s parent, a kept person''s keeper) says that what was posted to them arrived: every posted claim on it bought or given and not marked arrived (one only claimed is not on its way and stays as it is; one bought is given today, for its day once that has passed). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits'
+      summary: 'A keeper of the wish''s person (a kid''s parent, a kept person''s keeper) says that what was posted to them arrived: every posted claim on it bought or given and not marked arrived (one only claimed is not on its way and stays as it is; one bought is given today, for its day once that has passed; one whose giver is unnamed to the keeper, a draw''s until the reveal, is left to its giver). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits'
       responses:
         '200': { $ref: '#/components/responses/GiverWish' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3124,8 +3124,8 @@ components:
       properties:
         claimed: { type: integer, minimum: 0, description: 'How many are claimed' }
         left: { type: integer, minimum: 0, description: 'How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees)' }
-        given: { type: boolean, description: 'All given, and every posted one marked arrived (slice 5.3): gone from every list for givers. To a guest, only their own posted gift waits to arrive: anyone else''s, given, counts as given' }
-        canSayArrived: { type: boolean, description: 'The caller keeps the wish''s person (a kid''s parent, a kept person''s keeper) and something posted to them, bought or given, waits to arrive: "It arrived" (PUT /wishes/{id}/arrived). Always false to a guest' }
+        given: { type: boolean, description: 'All given, and every posted one marked arrived (slice 5.3): gone from every list for givers. To a guest, only their own posted gift waits to arrive: anyone else''s, given, counts as given. So does a posted gift, given, whose giver is unnamed to the caller (a draw''s, until the reveal)' }
+        canSayArrived: { type: boolean, description: 'The caller keeps the wish''s person (a kid''s parent, a kept person''s keeper) and something posted to them, bought or given, waits to arrive, by a giver they may see named (not a draw partner''s, until the reveal): "It arrived" (PUT /wishes/{id}/arrived). Always false to a guest' }
         claims: { type: array, items: { $ref: '#/components/schemas/Claim' } }
         group:
           anyOf: [{ $ref: '#/components/schemas/GroupGift' }, { type: 'null' }]
@@ -3141,8 +3141,8 @@ components:
       additionalProperties: false
       required: [giver, guest, imported, quantity, state, mine, how, arrived]
       properties:
-        how: { description: 'How it reaches its person (null: not said). To a guest, only their own claim''s', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
-        arrived: { type: boolean, description: 'A posted gift marked arrived. To a guest, only their own claim''s' }
+        how: { description: 'How it reaches its person (null: not said). To a guest, only their own claim''s; null on a claim whose giver is unnamed to the caller (a draw''s, until the reveal)', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
+        arrived: { type: boolean, description: 'A posted gift marked arrived. To a guest, only their own claim''s; false on a claim whose giver is unnamed to the caller' }
         giver: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         guest: { description: 'A guest''s claim: the guest, marked as one (null like `giver` while a draw keeps givers unnamed, and always to a guest)', anyOf: [{ $ref: '#/components/schemas/GuestRef' }, { type: 'null' }] }
         imported: { type: boolean, description: 'An imported reservation: a Reserved row of the sheet whose buyer is nobody here (nobody''s claim; an admin releases it)' }
@@ -3193,7 +3193,7 @@ components:
         how: { description: 'How you said it reaches its person (null: not said, or a group gift). Yours and the other givers'' to read, never its person''s', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
         arrivedAt: { description: 'When your posted gift was marked arrived (by you, or a keeper of its person); null otherwise. A posted gift reaches its person only once it has arrived', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         ask:
-          description: 'What you are asked about your claim (slice 5.3, ADR 0019), else null. still_giving: its day (`on`) has passed and it is not given, has no day of yours and was not bought by then and brought (which is given by itself): "Yes, given" (state given: today, for that day, so it counts for it and its person has it the next day), "It''s late: move the day" (giveOn), "Not me after all" (DELETE). Nothing is marked given without an answer. arrived: posted for `on` (the day it was for, kept when it was given; else the day it was given), given and past its day, not marked arrived: "It arrived" (arrived true) or "Not yet" (arrived false: asked again 7 days later, three times at most, then it rests)'
+          description: 'What you are asked about your claim (slice 5.3, ADR 0019), else null. still_giving: its day (`on`) has passed and it is not given, has no day of yours and was not bought by then and brought (which is given by itself): "Yes, given" (state given: today, for that day, so it counts for it and its person has it the next day; a giver who means a later celebration moves the day instead), "It''s late: move the day" (giveOn), "Not me after all" (DELETE). Nothing is marked given without an answer. arrived: posted for `on` (the day it was for, kept when it was given; else the day it was given), given and past its day, not marked arrived: "It arrived" (arrived true) or "Not yet" (arrived false: asked again 7 days later, three times at most, then it rests)'
           anyOf:
             - type: object
               additionalProperties: false
