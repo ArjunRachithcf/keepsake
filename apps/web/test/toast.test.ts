@@ -401,7 +401,7 @@ describe('where a save says what it did', () => {
   };
 
   it('sizes and likes, a birthday, the household\'s currency', () => {
-    after('pages/Person.tsx', '/profile`, { method: \'PUT\'', 'toast.profileSaved');
+    after('profile.tsx', '/profile`, { method: \'PUT\'', 'toast.profileSaved');
     after('birthday.tsx', '/birthday`, { method: \'PUT\'', 'toast.birthdaySaved');
     after('pages/HouseholdPage.tsx', 'api(\'/household\', { method: \'PATCH\'', 'toast.currencySaved');
   });

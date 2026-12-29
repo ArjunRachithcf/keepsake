@@ -106,14 +106,17 @@ function Rolling({ n }: { n: number }) {
   return <span ref={ref} className="ks-rolling">{n}</span>;
 }
 
-export function Block({ to, tone, title, large, sub, children, orbs = true, max = 92, wide = 136, className = '' }: {
-  to: string; tone: Tone; title?: ReactNode; large: string | number; sub?: ReactNode; children?: ReactNode; orbs?: boolean; max?: number; wide?: number; className?: string;
+/** `pills`: short things said apart from the line, what waits for the reader first (a Family block, slice 4.8); read
+ *  out as sentences after it. */
+export function Block({ to, tone, title, large, sub, pills = [], children, orbs = true, max = 92, wide = 136, className = '' }: {
+  to: string; tone: Tone; title?: ReactNode; large: string | number; sub?: ReactNode; pills?: string[]; children?: ReactNode; orbs?: boolean; max?: number; wide?: number; className?: string;
 }) {
   return (
     <Link to={to} className={`ks-block tone-${tone}${orbs && tone !== 'soft' ? ' has-orbs' : ''} ${className}`}>
       {title && <span className="ks-block-title">{title}</span>}
       <Large max={max} wide={wide}>{large}</Large>
       {sub && <span className="ks-block-sub">{sub}</span>}
+      {pills.length > 0 && <span className="ks-block-pills">{pills.map((x) => <span key={x} className="ks-block-pill"><span className="sr-only">. </span>{x}</span>)}</span>}
       {children}
     </Link>
   );

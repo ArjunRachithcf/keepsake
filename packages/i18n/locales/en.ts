@@ -154,37 +154,25 @@ const messages = {
   'person.chipAll': 'All',
   'person.anyTime': 'Any time',
   'person.chipsLabel': 'Show {name}’s wishes for',
-  'person.chipsLabelSelf': 'Show your wishes for',
   'person.list': '{name}’s wishes',
   'person.listFor': '{name}’s list for {list}',
   'person.listAnyTime': '{name}’s wishes for any time',
-  // the same on one's own page, where the list is the reader's
-  'person.listSelf': 'Your wishes',
-  'person.listForSelf': 'Your list for {list}',
-  'person.listForYours': 'Your list for your birthday',
-  'person.listAnyTimeSelf': 'Your wishes for any time',
   // the header's count, and the Family block's; the header leaves out a count of none, which the list right below it says
   'person.count': '{n, plural, =0 {No\u00a0wishes\u00a0yet} one {#\u00a0wish} other {#\u00a0wishes}}',
   // under a celebration's chip: "2 for Christmas", and with any-time wishes shown beside them "2 for Christmas · 1 any time"
   'person.countFor': '{n} for {list}',
   'person.countForAnyTime': '{n} for {list} · {any} any time',
   'person.countAnyTime': '{n} any time',
-  // under the chip of one's own birthday, on one's own page, where the chip reads "Your birthday"
-  'person.countForYours': '{n} for your birthday',
-  'person.countForYoursAnyTime': '{n} for your birthday · {any} any time',
   'person.noWishes': 'No wishes yet.',
   // the add row under "No wishes yet." on someone else's page: together they read "No wishes yet. Suggest one for Anne."
   'person.suggestOne': 'Suggest one for {name}',
   'person.addOne': 'Add one for {name}',
-  // the add row on one's own page: it opens the new wish's form there, on the chosen chip's list
-  'person.addOwn': 'Add a wish',
   'person.changeBirthday': 'Change birthday',
   'person.addYourBirthday': 'Add your birthday',
   'person.addBirthday': 'Add {name}’s birthday',
   // the line above the list: to a giver, to a kid (who claims nothing), and on one's own page
   'person.privacy': 'Only givers see who’s getting what. {name} never does, and a wish given once is gone from every list.',
   'person.privacy@kid': 'This is what {name} would like. Making or buying something? Note it below, so the grown-ups who look after you know. {name} never sees it.',
-  'person.privacySelf': 'You never see who’s getting what, so every gift stays a surprise.',
   // a kid's parents, read-only on the kid's page and block (slice 1.8); {kid} is the kid's name, {names} the parents'
   // ("You and Robin" on the page, "you and Robin" on the block); {who} is parent or parents, or, with none chosen,
   // admin or admins (who then say yes)
@@ -427,6 +415,19 @@ const messages = {
   // the account sheet (account.tsx): what is yours to set, then this device's appearance and notifications
   'account.aboutYou': 'About you',
   'account.aboutYouSub': 'Sizes, likes and birthday',
+  // ---- pages/You.tsx: "About you" (/you, slice 4.8), the one home of what is about oneself and not a wish
+  'you.sub': 'What givers read about you before they choose something.',
+  // its status on the Family tab's "You" row, joined with " · ": one size as written ("Shoes EU 38"), or how many
+  'you.oneSize': '{label} {value}',
+  'you.sizes': '{n, plural, one {# size} other {# sizes}}',
+  'you.likes': '{n, plural, one {# like} other {# likes}}',
+  // how many "Please no"s
+  'you.pleaseNo': '{n, plural, one {# to avoid} other {# to avoid}}',
+  'you.nothingYet': 'Nothing yet, so givers are guessing',
+  'you.noBirthday': 'No birthday yet',
+  // the group that leads to one's own list, which is on the Wishes tab only
+  'you.wishes': 'Your wishes',
+  'you.wishesRow': 'Your list is on Wishes',
   'account.language': 'Language',
   // a language not ready yet (not in READY: its screens are not all in it, or no native reader has checked them;
   // French too until the extraction sweep); {name} is the language's own name
@@ -1974,13 +1975,18 @@ const messages = {
   'family.allTaken': 'All taken',
   // how many of those the reader is getting themselves
   'family.mine': 'You’re getting {n}',
-  // their birthday asks to be celebrated together with the reader's (or the reader's kid's), waiting for a yes
+  // their birthday asks to be celebrated together with the reader's (or the reader's kid's), waiting for a yes: a pill
+  // on their block (slice 4.8), as "{n} waiting for your yes" is
   'family.asksTogether': 'Asks to celebrate together',
   'family.blocks': 'The family',
+  // a birthday celebrated together, marked on each of its people's blocks (slice 4.8, Family answer 7): {names} the
+  // others whose birthday it is, as the reader calls them; "you" when it is the reader's too
+  'family.together': 'Together with {names}',
+  'family.togetherYou': 'Together with you',
+  'family.togetherYouAnd': 'Together with you and {names}',
   // ---- pages/Person.tsx
-  // a person's page (pages/Person.tsx): their name, which closes it, and the line under it ("You. Turning 42 in 9 days. 3 wishes" on one's own)
+  // a person's page (pages/Person.tsx): their name, which closes it
   'person.heroName': '<big>{name}</big><sr>, back to the family</sr>',
-  'person.heroSelf': 'You. {line}',
   // a kid signed out by whoever keeps them, and someone removed by an admin
   'person.signOut': 'Sign {name} out on every device',
   'person.signOutTitle': 'Sign {name} out on every device?',

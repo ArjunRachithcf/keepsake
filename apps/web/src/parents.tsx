@@ -1,13 +1,15 @@
 // A kid's parents, chosen by admins (spec, Family answer 4; slice 4.4): one tick at a time, each asked first, since a
 // parent says yes to the kid's wishes and answers for them (and the one made a parent is told), then "Saved." Family
 // settings has the ticks under each kid's row; a kid's page, which everyone who sees the kid reads its parents on, has
-// them in a sheet for an admin. The server lets admins only (`PUT /people/{id}/managers`).
+// them in a sheet for an admin. The server lets admins only (`PUT /people/{id}/managers`). The kid's page and the kid's
+// own "About you" (/you, slice 4.8) read who they are (ParentsGroup).
 import { useId, useState } from 'react';
-import { api, message, type Person } from './api';
-import { useHousehold } from './household';
+import { api, message, type Person, type PersonPage } from './api';
+import { listOf } from './format';
+import { decidersOf, parentNames, useHousehold } from './household';
 import { t } from './i18n';
 import { toast } from './toast';
-import { Check, Notice, Sheet, useBusy, useConfirm } from './ui';
+import { Check, Group, Notice, Sheet, useBusy, useConfirm } from './ui';
 
 /**
  * Ticks or unticks `g` as a parent of `kid`, once the admin says yes: true when it was saved, false when they said no.
@@ -60,5 +62,40 @@ export function ParentsSheet({ kid, open, onClose, onChanged }: { kid: Pick<Pers
       </fieldset>
       {error && <Notice kind="error">{error}</Notice>}
     </Sheet>
+  );
+}
+
+/**
+ * A kid's parents, for everyone who sees the kid's page (slice 1.8): who keeps the kid's list and says yes to what
+ * others suggest, or, with none chosen, that the admins do; said as "you" to the reader who keeps the list, and to the
+ * kid on their own page about "your list". Admins choose them right here, in a sheet (slice 4.4, Family answer 4), as
+ * under the kid's row in Family settings; to everyone else it is read-only.
+ */
+export function ParentsGroup({ kid, onChanged }: { kid: PersonPage['person']; onChanged: () => Promise<unknown> }) {
+  const { me, household, who, reload } = useHousehold();
+  const [open, setOpen] = useState(false);
+  const d = decidersOf(kid, household.people);
+  // parents chosen, whether or not any of them is still a grown-up (`who` is `anyone` when none is)
+  const chosen = kid.managers.length > 0;
+  const admin = me.role === 'admin';
+  const change = admin ? <button type="button" className="btn btn-plain" aria-label={t(chosen ? 'parents.changeLabel' : 'parents.chooseLabel', { kid: kid.name })} onClick={() => setOpen(true)}>{t(chosen ? 'parents.change' : 'parents.choose')}</button> : undefined;
+  const names = chosen && d.ids.length ? parentNames(d.ids, me.id, household, t('person.you')) : null;
+  // on the kid's own page it is said to the kid, about their list; to a reader who keeps it, it says "you"
+  const own = kid.id === me.id;
+  const keeper = !own && d.ids.includes(me.id);
+  const others = d.ids.filter((x) => x !== me.id).map((x) => who(x).name);
+  const keepers = { kid: kid.name, others: others.length ? 'some' : 'none', names: listOf(others) };
+  // chosen, but none of them a grown-up any more (a role changed since): nobody keeps the list, admins included
+  const left = chosen && !d.ids.length;
+  const foot = left ? t('parents.footNoneLeft')
+    : names ? (own ? t('parents.footOwn', { who: d.who, names }) : keeper ? t('parents.footKeeper', keepers) : t('parents.foot', { kid: kid.name, who: d.who }))
+    : own ? t('parents.footNoneOwn', { who: d.who }) : keeper ? t('parents.footNoneKeeper', keepers) : t('parents.footNone', { kid: kid.name, who: d.who });
+  return (
+    <>
+      <Group title={t('parents.title')} head={change} footer={foot}>
+        <li className="row"><span className="row-main"><span className="row-label">{names ?? (left ? t('parents.noneLeft') : own ? t('parents.none') : t('parents.noneFor', { kid: kid.name }))}</span></span></li>
+      </Group>
+      {admin && <ParentsSheet kid={kid} open={open} onClose={() => setOpen(false)} onChanged={() => Promise.all([reload(), onChanged()])} />}
+    </>
   );
 }

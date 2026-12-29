@@ -68,9 +68,9 @@ export function AddingProvider({ children }: { children: ReactNode }) {
   const someone = useCallback((run: (() => void) | null) => { someoneRun.current = run; setOffersSomeone(run !== null); }, []);
   const landed = useCallback(() => setMade(null), []);
   const kid = me.role === 'kid';
-  // a new wish lands where one's list is shown: Wishes, a list of it, or one's own page on Family (which reloads on
-  // `added`); from anywhere else the reader is taken to Wishes to see it
-  const shows = (path: string) => /^\/(wishes\/.*)?$/.test(path) || path === `/family/${me.id}`;
+  // a new wish lands where one's list is shown: Wishes or a list of it (one's own list is on Wishes only, slice 4.8);
+  // from anywhere else the reader is taken to Wishes to see it
+  const shows = (path: string) => /^\/(wishes\/.*)?$/.test(path);
   // `forId`: the list it starts on (null: any time); not given, the next celebration's
   const add = useCallback((forId?: string | null) => {
     void api<{ upcoming: Celebration[] }>('/celebrations').then((c) => c.upcoming, () => []).then((all) => {
