@@ -29,7 +29,7 @@ import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, 
 import { seesCelebration } from './celebrations/seen';
 import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
-import { addWith, chipIn, claimWish, editGroup, givingWithTold, removeWith, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
+import { addWith, bringOffList, chipIn, claimWish, editGroup, givingWithTold, removeWith, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState, type OffListInput } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import { setSettings, type SettingsPatch } from './household/settings';
 import { callNamesOf, setNickname } from './household/nicknames';
@@ -71,7 +71,7 @@ import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, remo
 export { isBirthday } from './celebrations/birthdays';
 export type { CelebrationInput } from './celebrations/celebrations';
 export type { WishInput } from './wishes/wishes';
-export type { ClaimState, GroupState } from './gifts/gifts';
+export type { ClaimState, GroupState, OffListInput } from './gifts/gifts';
 export type { DrawInput } from './draws/draws';
 export { MAX_EXCLUSIONS } from './draws/draws';
 export { MAX_WISHES } from './wishes/wishes';
@@ -183,6 +183,14 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     const w = getWish(db, wishId);
     if (w && sealedMate(p, w.personId)) throw new Refused(404, 'no_such_wish');
     return p;
+  };
+  /**
+   * An off-list gift (slice 5.5) is a gift of its adder's: changing, removing or picturing one on a draw-mate's list is
+   * refused while their draws are sealed, as `onWish` refuses their gifts' writes. Any other wish is as it was.
+   */
+  const onOffList = (r: Req, wishId: string): Person => {
+    const w = getWish(db, wishId);
+    return w?.state === 'offlist' ? onWish(r, wishId) : me(r);
   };
   /**
    * Asking, an idea, "Remind me" about someone: refused before anything is written (review of 4.1b, 3) when the caller
@@ -560,8 +568,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       // Its suggester may say, or take back, that they get it themselves if it's a yes (slice 5.1c): all or nothing.
       edit: (r: Req, id: string, patch: Partial<WishInput>, holdForMe?: boolean) => {
         atomically(() => {
-          if (holdForMe !== undefined) setHold(db, me(r), id, holdForMe);
-          if (holdForMe === undefined || Object.keys(patch).length) editWish(db, me(r), id, patch, day(), kidDidLater);
+          const by = onOffList(r, id);
+          if (holdForMe !== undefined) setHold(db, by, id, holdForMe);
+          if (holdForMe === undefined || Object.keys(patch).length) editWish(db, by, id, patch, day(), kidDidLater);
         });
         settled(0);
       },
@@ -569,7 +578,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       // parents are told at the next tick and its givers at the morning batch (slice 4.6a), both rows written with it.
       // A grown-up's removal of a listed wish tells its givers at the morning batch too (slice 5.1b), one row written
       // with every such removal, gift or not.
-      remove: (r: Req, id: string) => changed(removeWish(db, me(r), id, (a, byKid) => { if (byKid) tellLater('kid_did', a); tellLater('claim_lost', a); })),
+      remove: (r: Req, id: string) => changed(removeWish(db, onOffList(r, id), id, (a, byKid) => { if (byKid) tellLater('kid_did', a); tellLater('claim_lost', a); })),
       /**
        * "Put it back" (slice 1.13): a keeper lists a wish a kid removed again; and "Bring back" (slice 5.1a): a declined
        * one waits for a yes again. Either may come back as any time (`settled`).
@@ -598,6 +607,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
       claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity, day()).id),
+      /** "I'm bringing something else" (slice 5.5): refused as asking or an idea is for someone unseen or sealed (`about`). */
+      bringOffList: (r: Req, personId: string, i: OffListInput) => changed(bringOffList(db, about(r, personId), personId, i, day())),
       /** Bought, given or back, when it is given, how it goes and whether it arrived: all or none. */
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const by = onWish(r, wishId);
@@ -869,10 +880,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         try { return viewOf(r).shopPicture(await fetchPicture(egress, shopRules(cfg), pictures.take(me(r).id, ticket))); } finally { previews.pictures--; }
       },
       set: (r: Req, wishId: string, image: string, ticket: string | null) => {
-        setPicture(db, me(r), wishId, image, ticket !== null && pictures.was(me(r).id, ticket));
+        setPicture(db, onOffList(r, wishId), wishId, image, ticket !== null && pictures.was(me(r).id, ticket));
         changed(0);
       },
-      drop: (r: Req, wishId: string) => { dropPicture(db, me(r), wishId); changed(0); },
+      drop: (r: Req, wishId: string) => { dropPicture(db, onOffList(r, wishId), wishId); changed(0); },
       letKid: (r: Req, personId: string, allowed: boolean) => letPhotos(db, me(r), personId, allowed),
     },
     celebrations: {

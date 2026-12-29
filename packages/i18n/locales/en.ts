@@ -362,6 +362,7 @@ const messages = {
   // a price relabelled to a currency that cannot write its figure: CHF 12.50 in yen, which has no cents (review of 3.1)
   'refusal.price_not_in_currency': 'That currency can’t write this price as it is: it has a fraction that currency doesn’t use, or it is too big.',
   'refusal.listed_only': 'Only a wish on the list can be given.',
+  'refusal.offlist_full': 'You are bringing 30 things off this list already.',
   // and those a guest can meet (slice 2.1), so a refusal on the guest page is in the page's language; a field's problem
   // keeps the server's English for now (on the guest page only a pasted control character in a name or question meets one)
   'refusal.something_wrong': 'Something went wrong.',
@@ -1571,6 +1572,17 @@ const messages = {
   'making.placeholder': 'What is it?',
   'making.keep': 'Note it',
   'making.noted': 'Noted. {name} won’t see it.',
+  // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
+  'offList.title': 'Off the list',
+  'offList.foot': 'Something you’re bringing that isn’t on the list. The other grown-ups see it, so nobody brings the same; {name} only sees it after the day.',
+  'offList.add': 'I’m bringing something else',
+  'offList.label': 'What are you bringing for {name}?',
+  'offList.placeholder': 'Flowers, a book, a day out…',
+  'offList.for': 'Which day it is for',
+  'offList.save': 'Add',
+  'offList.added': 'Added. {name} won’t see it before the day.',
+  'offList.change': 'Change what you bring',
+  'offList.saveChange': 'Save',
   'making.on': 'Noted {when}',
   'making.remove': 'Remove<sr> {text}</sr>',
   'making.titleSelf': 'What you’re making or buying',
@@ -1866,6 +1878,8 @@ const messages = {
   // ---- wish.tsx
   // a wish as a row (wish.tsx): its tag, then the line under its name, parts joined by " · "
   'wish.suggestion': 'Suggestion',
+  // slice 5.5: an off-list gift's tag on its row
+  'wish.offList': 'Not on the list',
   'wish.quantity': '{n} wanted',
   'wish.group': 'a group gift',
   'wish.groupGivers': 'a group gift · {n} chipping in',

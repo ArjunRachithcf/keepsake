@@ -41,6 +41,7 @@ import { ParcelGroup, PersonCircles, WhatTheySee } from '../circles';
 import { ParentsGroup } from '../parents';
 import { KeepersGroup, SamePerson } from '../kept';
 import { MakingFor, MakingGroup } from '../making';
+import { isOffList, OffListGroup } from '../off-list';
 import { NamesGroup } from '../names';
 import { ProfileForm, ProfileGroup } from '../profile';
 import { RemovedGroup } from '../removed';
@@ -236,6 +237,8 @@ function Someone({ id }: { id: string }) {
             {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} onOpen={me.role === 'kid' ? (x) => setSheet({ detail: x }) : undefined} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
             <AddRow label={addLabel} onClick={suggest} />
           </Group>
+          {/* "I'm bringing something else" (slice 5.5): what grown-ups bring them off the list, never shown to them or a kid */}
+          {me.role !== 'kid' && p.id !== me.id && <OffListGroup personId={p.id} name={name} wishes={page.wishes.filter(isOffList)} celebrations={page.celebrations} all={all} onChanged={load} />}
           {/* a kid's "I'm making or buying something" (slice 4.6c): their own for this person, and the box to write one */}
           {me.role === 'kid' && <MakingFor start={making ?? undefined} personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={name} self={false} removed={page.removed} onChanged={load} />}

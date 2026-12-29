@@ -32,6 +32,8 @@ const SWEPT: Record<string, string[]> = {
   '4.2': ['circles.tsx'],
   // a kid's "I'm making or buying something"
   '4.6c': ['making.tsx'],
+  // "I'm bringing something else"
+  '5.5': ['off-list.tsx'],
 };
 
 /** Literals that are not copy: the file, the literal, and why. */

@@ -13,11 +13,15 @@ import { useBusy } from './ui';
 import { toast } from './toast';
 import { rich, t, type MessageKey } from './i18n';
 
-// a kid's wish waiting for a yes says whom it waits for (`waitingFor`)
-const STATE_LABEL: Record<Wish['state'], MessageKey | null> = { listed: null, awaiting_parent: null, suggested: 'wish.suggestion' };
-/** A state this release knows. A newer server's state (declined, removed, off the list) renders nothing here rather
- * than as a wish one could claim (slice 0.8); the Record above keeps the known ones exhaustive for the type checker. */
-export const knownState = (state: string): state is Wish['state'] => Object.hasOwn(STATE_LABEL, state);
+// a kid's wish waiting for a yes says whom it waits for (`waitingFor`); an off-list gift (slice 5.5) is tagged so
+const STATE_LABEL: Record<Wish['state'], MessageKey | null> = { listed: null, awaiting_parent: null, suggested: 'wish.suggestion', offlist: 'wish.offList' };
+/**
+ * A state of a wish on a list, that this release knows. A newer server's state renders nothing here rather than as a
+ * wish one could claim (slice 0.8); the Record above keeps the known ones exhaustive for the type checker. An off-list
+ * gift (slice 5.5) is known but on no list: a person's page draws it in its own group (off-list.tsx), and nothing counts
+ * it among their wishes.
+ */
+export const knownState = (state: string): state is Wish['state'] => Object.hasOwn(STATE_LABEL, state) && state !== 'offlist';
 /** Only the wishes of a known state, for whatever counts, names or lists them (a list's blocks, a person's count). */
 export const knownWishes = <W extends Pick<Wish, 'state'>>(wishes: W[]): W[] => wishes.filter((w) => knownState(w.state));
 
@@ -58,7 +62,7 @@ type RowProps = {
 };
 
 export function WishRow(props: RowProps) {
-  return knownState(props.wish.state) ? <Row {...props} /> : null;
+  return knownState(props.wish.state) || props.wish.state === 'offlist' ? <Row {...props} /> : null;
 }
 
 function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, move, guest }: RowProps) {
@@ -87,7 +91,8 @@ function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, mo
     wish.quantity > 1 ? t('wish.quantity', { n: wish.quantity }) : null,
     showFor && !mine ? forName : null,
     grp ? (grp.givers.length ? t('wish.groupGivers', { n: grp.givers.length }) : t('wish.group')) : null,
-    wish.addedBy && wish.state !== 'suggested' ? t('wish.addedBy', { name: wish.addedBy.name }) : null,
+    // an off-list gift names its giver on its gift line, never as who added it (slice 5.5)
+    wish.addedBy && wish.state !== 'suggested' && wish.state !== 'offlist' ? t('wish.addedBy', { name: wish.addedBy.name }) : null,
     wish.addedBy && wish.state === 'suggested' ? suggestedBy(who(wish.addedBy.id), who(wish.personId)) : null,
     // the reader's own suggestion they said they would get themselves (slice 5.1c)
     wish.holdForMe ? t('wish.holdForMe') : null,

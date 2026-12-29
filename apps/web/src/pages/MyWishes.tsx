@@ -15,6 +15,7 @@ import { TogetherAsks } from '../same-day';
 import { Group, Link, Notice, Sheet, Switch, TopLine, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
 import { knownWishes, WishRow } from '../wish';
+import { isOffList } from '../off-list';
 import { SaidNoGroup } from '../said-no';
 import { WishForm } from '../wish-form';
 import { HomeQuestions } from '../questions';
@@ -300,7 +301,8 @@ function Peek({ wish }: { wish: Wish }) {
  * slice 5.3, with what they are asked after its day); each opens its person's page, where they answer.
  */
 function GivingGroup({ giving }: { giving: Home['giving'] }) {
-  const shown = giving.filter((g) => knownWishes([g.wish]).length > 0);
+  // an off-list gift one brings is one of them (slice 5.5)
+  const shown = giving.filter((g) => knownWishes([g.wish]).length > 0 || isOffList(g.wish));
   if (!shown.length) return null;
   return (
     <Group title={t('giving.title')} footer={t('giving.foot')}>

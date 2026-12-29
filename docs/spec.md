@@ -43,6 +43,7 @@ admin. Lessons kept in §10.
 | **Suggestion** | A wish someone else adds for you: you approve or decline it (a no is kept 30 days under "Said no", to bring back, since 2026-12-28) |
 | **Idea** | A gift idea an adult keeps **for** a person, shared with the other givers, never shown to that person |
 | **Claim** | "I'll get this": who, how many, then *bought*, then *given*; how it gets there (I bring it, I post it, someone brings it) and, posted, whether it arrived (since 2026-12-29, ADR 0019); up to three grown-ups its giver gives it with, each thanked (giving together, since 2026-12-29). Seen by everyone except the person it is for |
+| **Off-list gift** | "I'm bringing something else": something a grown-up brings that is not on the person's list, with their own claim on it (since 2026-12-29, ADR 0019). Seen before the day by the grown-ups who may give to the person, so nobody brings the same; never by the person, a kid or a guest. After the day the person has it and thanks for it like any gift. Only its giver changes it |
 | **Group gift** | A wish several people chip into: target, each one's share. Like claims, never shown to the person it is for |
 | **Profile** | Sizes, likes and a "please no" list, kept by the person, dated ("sizes from October") |
 | **Question** | An anonymous question to a person about their wishes: one question, one answer, no chat (ADR 0008) |

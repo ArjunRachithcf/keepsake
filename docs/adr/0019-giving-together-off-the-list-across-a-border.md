@@ -352,6 +352,57 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
 - **Still open**: a co-giver taken off by the giver is not told, nor one a claim passes to; a co-giver is not told `give_check` at the batch; a
   kept grown-up (no account) cannot be added, so a gift given with one is still the giver's alone.
 
+## As built in 5.5
+
+- **No migration.** The state `offlist` has been allowed since `enum_rebuild` (0017, slice 0.3c); an off-list gift is a
+  `wish` row in that state (its person, what it is as its name, the celebration it is for or none, `added_by` its
+  giver, quantity one, no price) and a `claim` of one by its giver, written in one transaction by
+  `POST /people/{id}/offlist { text, celebrationId?, giveOn? }` (`bringOffList`, gifts.ts). It keeps no place on the
+  list (a tombstone's rule: outside the cap of 300 and positions) and no count reads it (`GiftCounts`, the Family tab,
+  a list's "N of M free" count listed wishes only).
+- **Who may add one** is who may say "I'll get this": refused as `giving` refuses, before anything is written. Someone
+  the caller does not see, or whose draw is sealed to them (`about`, data.ts), is the 404 of no one; the person and an
+  account still asked whether it is them 403 `own_wish_give`; a kid 403 `claims_grown_up`. The celebration must be one
+  of the person's (400 `wish_celebration`), the day within a year (409 `give_on_range`). At most 30 not had yet per
+  giver and person (409 `offlist_full`), the cap a suggester has. Nobody is told: the person's answers are the same.
+- **Who sees it** (`canSee`, wishes.ts `offListSeen`): whoever has a gift on it (its giver), and every grown-up who may
+  give to its person (`seesWhose` first, then not its person, not an account asked whether it is them, not a kid; a
+  kid's parents are grown-ups who give to the kid and see it, as they see claims). Never a guest: a guest's page
+  reaches listed wishes only. "Grown-ups giving to that person", in the plan's words, is read as the grown-ups who may
+  give to them, not only those holding a claim already: off-list gifts exist so that nobody brings the same thing,
+  which needs them seen before anyone claims anything. Answers carry it with the state `offlist` (`WishState` gains
+  it): the tolerant web of slice 0.8 has been live for many releases, and a shell that does not know the state draws
+  nothing for it. Its `addedBy` names its giver to its giver alone (and not while their draws are sealed): to anyone
+  else its giver is in `gift.claims`, named or unnamed as a live draw's rule says (`hidesGiver`), so a draw partner
+  learns nothing from it that a claim would not tell. A person's page lists it among `wishes` for its readers; the web
+  draws it in its own group, "Off the list", never among the list's wishes.
+- **A claim like any other.** Its giver marks it bought or given, says the day and how, and it reveals, latches, is
+  asked about after its day (`give_check`), waits for "It arrived" when posted, and is thanked through the same code as
+  every claim (`computeRevealed`, `thanksFor`, `gaveBy`). Nobody else claims it, starts a group gift on it or chips in
+  (`listed`: 409 `listed_only`), and nobody gives it with its giver: `addWith` refuses it the same way and
+  `Gift.mine.canAddWith` is false. Its giver letting go of the claim ("Not me after all") removes the wish with it
+  (`dropBareOffList`), and so does their leaving while it is only claimed (`removePerson`); one they bought or gave
+  stays without a giver, as any bought gift does. A join is refused while the account brings the kept person something
+  (the claim is a gift on one of their wishes, `join_own_gift`).
+- **Only its adder edits it** (`canEdit`): its name, note, link, price, celebration and picture (the web offers its name
+  and day), never its quantity (400
+  `field_whole_number`), and removes it; never its person or their keepers (a kid's parent included), and nobody once
+  its person has it (409 `received_stays`, `offListOpen`: a claim on it is latched). These writes are refused while the
+  adder's draws are sealed and the wish is a draw partner's (`onOffList`, data.ts), as their gifts' writes are.
+- **After the day.** Once its person has it (`received`), they and their keepers read it as the view layer reads a
+  received gift (`mayRead` → `hadOffList`): on their thank-yous, its picture and their unwrap (`seeOne`), never on a
+  list (`present` takes received wishes off). It names its givers only as they chose to be named (`Over.givers`); its
+  `addedBy` stays null to them. A kid recipient reads it among their thank-yous as for any gift; a kid never reads
+  anyone else's.
+- **The property test** (`test/offlist.test.ts`): twin households, one with an off-list gift, for a grown-up, a kid
+  with a parent and a kid with none, brought by a grown-up who keeps nobody, the kid's parent and an admin: every
+  reading answer of its person, of every kid and of every guest is byte for byte the other twin's, the moment it is
+  added and on its day; some grown-up other than its person reads it, so the comparison is not empty by accident. The
+  leak sweep (`test/leak-sweep.ts`) holds two off-list gifts in the other circle, which nobody of the first reads.
+- **Still open**: giving an off-list gift together (5.4's `claim_with`) is refused, so a couple bringing something
+  off the list is one giver's claim; a celebration's page lists off-list gifts in its answer but the web shows them on
+  the person's page only.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

@@ -142,6 +142,8 @@ export const REFUSALS = {
   own_wish_give: 'your own wishes are for others to give',
   claims_grown_up: 'grown-ups claim gifts and chip in',
   listed_only: 'only a wish on the list can be given',
+  // off-list gifts (slice 5.5)
+  offlist_full: 'you are bringing 30 things off this list already',
   not_group_gift: 'it is not a group gift',
   group_gift_chip_in: 'it is a group gift: chip in instead',
   given_already: 'you have given it already',

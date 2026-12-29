@@ -21,7 +21,11 @@
 //   the kid whose own wish it was, is told (slice 5.1b, notices/outcomes.ts), and so are they of a yes that lists it.
 // - A grown-up suggesting a wish may say they will get it themselves if it's a yes (`hold_for`, slice 5.1c): the yes
 //   that lists it claims it for them in the same transaction (gifts.ts `claimHolds`). Only they ever read the hold.
-import { and, asc, count, eq, gt, inArray, max, notExists } from 'drizzle-orm';
+// - A grown-up bringing something that is not on the list adds it as state 'offlist' with their own claim on it (slice
+//   5.5, ADR 0019, gifts.ts `bringOffList`): before the day it is seen by the grown-ups who may give to its person, never
+//   by the person, a kid or a guest; once its person has it, they read it as any gift received. Only its adder changes
+//   or removes it, until its person has it.
+import { and, asc, count, eq, gt, inArray, isNotNull, max, notExists } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
@@ -29,25 +33,30 @@ import { Refused } from '../errors';
 import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
-import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
+import { asThePerson, stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
 import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
 import { claimHolds, letGoOf } from '../gifts/gifts';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
-/** The states an answer may carry today (ADR 0021): every state but the tombstones. */
-export type ShownState = Exclude<WishState, Tombstone>;
+/**
+ * The states an answer may carry today (ADR 0021): every state but the tombstones that are never sent, declined and
+ * removed. An off-list gift (slice 5.5) is sent as 'offlist' to whoever may see it: the tolerant web of slice 0.8 has
+ * been live for many releases, and a shell older than this one draws a state it does not know as nothing.
+ */
+export type ShownState = Exclude<WishState, Unsent>;
 type Tombstone = (typeof t.WISH_TOMBSTONES)[number];
+type Unsent = Exclude<Tombstone, 'offlist'>;
 
 export const isTombstone = (s: WishState): s is Tombstone => (t.WISH_TOMBSTONES as readonly WishState[]).includes(s);
 
 /**
- * A seen wish's state, for an answer. A tombstone never gets this far (`canSee`, the guest's `reaches`; a removed wish
- * a giver still sees comes as it read before, `asBefore`): one here is a bug that would send a state a cached web shell
- * may not know (ADR 0021), so it stops the answer instead.
+ * A seen wish's state, for an answer. A declined or removed wish never gets this far (`canSee`, the guest's `reaches`;
+ * a removed wish a giver still sees comes as it read before, `asBefore`): one here is a bug that would send a state no
+ * answer carries (ADR 0021), so it stops the answer instead.
  */
 export function shownState(w: Wish): ShownState {
-  if (isTombstone(w.state)) throw new Error(`wish ${w.id} is a tombstone (${w.state}) and may not be shown`);
+  if (w.state === 'declined' || w.state === 'removed') throw new Error(`wish ${w.id} is a tombstone (${w.state}) and may not be shown`);
   return w.state;
 }
 
@@ -72,14 +81,18 @@ export interface WishInput {
  * so no answer can carry one before then. A removed wish (1.13) is seen only by whoever has a gift on it (`giverSees`),
  * and then as it read before (`asBefore`, which `seeWish` and the view apply): its keepers read it as a `RemovedWish`
  * (`removedFor`), and no answer carries the state 'removed'. A declined wish (5.1a) is seen by nobody as a wish: whoever
- * could have said yes or no to it reads it as a `DeclinedWish` under "Said no" (`declinedFor`).
+ * could have said yes or no to it reads it as a `DeclinedWish` under "Said no" (`declinedFor`). An off-list gift (5.5)
+ * is seen by whoever has a gift on it (its adder, `givesOn`) and by every grown-up who may give to its person
+ * (`offListSeen`); never by its person, a kid or an account still asked whether it is its person. Once its person has it,
+ * they read it among what they received (view.ts `mayRead`), never here: before the day no answer of theirs can hold it.
  */
 export function canSee(db: Db, me: Person, w: Wish, o: SeeOptions = {}): boolean {
   if (!seesWhose(db, me, w, o)) return false;
   switch (w.state) {
     case 'listed': return true;
     case 'removed': return giverSees(db, me, w);
-    case 'declined': case 'offlist': return false;
+    case 'declined': return false;
+    case 'offlist': return offListSeen(db, me, w);
     case 'awaiting_parent': case 'suggested': {
       const owner = getPerson(db, w.personId);
       if (!owner) return false;
@@ -88,6 +101,16 @@ export function canSee(db: Db, me: Person, w: Wish, o: SeeOptions = {}): boolean
     }
     default: return unknownState(w.state);
   }
+}
+
+/**
+ * Who sees an off-list gift before the day (slice 5.5, ADR 0019): whoever has a gift on it (its adder), and the grown-ups
+ * who may give to its person (`seesGifts` in gifts.ts: not its person, nor an account asked whether it is them, and no
+ * kid), so nobody brings the same thing twice. Whose it is was checked first (`seesWhose`). Never a guest: a guest's page
+ * reaches listed wishes only (guests.ts).
+ */
+function offListSeen(db: Db, me: Person, w: Wish): boolean {
+  return givesOn(db, me.id, w.id) || (me.role !== 'kid' && !asThePerson(me, w.personId));
 }
 
 /** What `canSee` may be told: the ids the viewer sees, and the household's day (for the co-celebrant grant). */
@@ -145,11 +168,13 @@ export function givesOn(db: Db, personId: string, wishId: string): boolean {
 export const asBefore = (w: Wish): Wish => (w.state === 'removed' ? { ...w, state: w.removedFrom ?? 'listed' } : w);
 
 /**
- * May change or remove it: whoever keeps the person's list; the one who suggested it, while it is a suggestion. Nobody,
- * while a kid's removal holds it (`removedAt`): it comes back only with "Put it back".
+ * May change or remove it: whoever keeps the person's list; the one who suggested it, while it is a suggestion; an
+ * off-list gift's adder alone (slice 5.5), never its person nor their keepers. Nobody, while a kid's removal holds it
+ * (`removedAt`): it comes back only with "Put it back".
  */
 export function canEdit(db: Db, me: Person, w: Wish): boolean {
   if (w.removedAt !== null) return false;
+  if (w.state === 'offlist') return w.addedBy !== null && w.addedBy === me.id && me.role !== 'kid';
   const owner = getPerson(db, w.personId);
   if (!owner) return false;
   if (w.state === 'suggested') return w.addedBy === me.id;
@@ -325,6 +350,11 @@ export const WISH_PARTS: Parts<WishFields> = [['name'], ['link'], ['priceMinor',
 export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>, today = '', told: (auditId: string) => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
+  if (w.state === 'offlist') {
+    offListOpen(db, w);
+    // one thing, with its adder's one claim on it (slice 5.5): never more of it
+    if (patch.quantity !== undefined && patch.quantity !== 1) throw Refused.field('quantity', 'whole_number', 1, 1);
+  }
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
   if (patch.celebrationId !== undefined) checkFor(db, w.personId, celebrationId);
   // A currency sent alone relabels the price there is: the figure as written stays, its minor units follow the new
@@ -439,7 +469,18 @@ export function removeWish(db: Db, me: Person, id: string, told: (auditId: strin
     });
     return;
   }
+  // an off-list gift goes with its adder's claim (slice 5.5), until its person has it
+  if (w.state === 'offlist') offListOpen(db, w);
   db.delete(t.wish).where(eq(t.wish.id, id)).run();
+}
+
+/**
+ * An off-list gift its person has (a claim on it latched as theirs, gifts.ts `computeRevealed`, which every request runs
+ * first) stays as it is: they read it among what they received, and its thank-you points at it (409 `received_stays`).
+ */
+export function offListOpen(db: Db, w: Pick<Wish, 'id'>): void {
+  const had = db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, w.id), isNotNull(t.claim.revealedOn))).get();
+  if (had) throw new Refused(409, 'received_stays');
 }
 
 /** The wishes among these that someone is getting: a claim (a guest's too) or a group gift on them. */

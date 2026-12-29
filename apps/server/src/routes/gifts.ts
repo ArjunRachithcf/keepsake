@@ -5,7 +5,7 @@ import { GROUP_STATES } from '@keepsake/contracts';
 import type { Data } from '../data';
 import { Refused, type Field } from '../errors';
 import type { Router } from '../router';
-import { MONEY_MAX as MONEY, bool, claimPatch, id, int, object, oneOf } from '../validate';
+import { MONEY_MAX as MONEY, bool, claimPatch, id, int, nullableDay, nullableId, object, oneOf, plainText } from '../validate';
 
 const required = <T>(v: T | undefined, field: Field): T => {
   if (v === undefined) throw Refused.field(field, 'required');
@@ -24,6 +24,16 @@ export function giftRoutes(api: Router, data: Data) {
   });
 
   api.delete('/wishes/:wishId/claim', (r) => data.gifts.unclaim(r, r.params.wishId));
+
+  // "I'm bringing something else" (slice 5.5): something not on the person's list, with the caller's claim on it.
+  api.post('/people/:personId/offlist', (r, res) => {
+    const b = object(r.body, ['text', 'celebrationId', 'giveOn']);
+    const wishId = data.gifts.bringOffList(r, r.params.personId, {
+      text: plainText(b, 'text', 120, { required: true })!, celebrationId: nullableId(b, 'celebrationId') ?? null, giveOn: nullableDay(b, 'giveOn') ?? null,
+    });
+    res.created();
+    return data.view(r).wish(wishId);
+  });
 
   // Giving together (slice 5.4): the claim's giver adds a grown-up; its giver takes one off, or a co-giver steps off.
   api.post('/wishes/:wishId/claim/with', (r) => {
