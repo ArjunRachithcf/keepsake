@@ -1098,6 +1098,20 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /wishes/{wishId}/arrived:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    put:
+      tags: [gifts]
+      operationId: markArrived
+      summary: 'A keeper of the wish''s person (a kid''s parent, a kept person''s keeper) says that what was posted to them arrived: every posted claim on it not marked arrived (one not given yet is given today). Its person has it from the day after its day, or at once when that has passed (slice 5.3). 403 to anyone else; 409 when nothing posted waits'
+      responses:
+        '200': { $ref: '#/components/responses/GiverWish' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /wishes/{wishId}/named:
     parameters:
       - { $ref: '#/components/parameters/wishId' }
@@ -3099,17 +3113,19 @@ components:
           anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }]
 
     ClaimState: { enum: [claimed, bought, given] }
+    ClaimHow: { enum: [bring, post, someone], description: 'How a gift reaches its person (slice 5.3): I bring it, I post it, someone brings it' }
     GroupState: { enum: [open, bought, given] }
 
     Gift:
       description: 'A wish''s gifts, only ever for a giver: never its person, never a kid (ADR 0003). Others'' shares are names, not amounts.'
       type: object
       additionalProperties: false
-      required: [claimed, left, given, claims, group, mine, shareOffered]
+      required: [claimed, left, given, claims, group, mine, shareOffered, canSayArrived]
       properties:
         claimed: { type: integer, minimum: 0, description: 'How many are claimed' }
         left: { type: integer, minimum: 0, description: 'How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees)' }
-        given: { type: boolean, description: 'All given: gone from every list for givers' }
+        given: { type: boolean, description: 'All given, and every posted one marked arrived (slice 5.3): gone from every list for givers' }
+        canSayArrived: { type: boolean, description: 'The caller keeps the wish''s person (a kid''s parent, a kept person''s keeper) and something posted to them waits to arrive: "It arrived" (PUT /wishes/{id}/arrived). Always false to a guest' }
         claims: { type: array, items: { $ref: '#/components/schemas/Claim' } }
         group:
           anyOf: [{ $ref: '#/components/schemas/GroupGift' }, { type: 'null' }]
@@ -3123,8 +3139,10 @@ components:
     Claim:
       type: object
       additionalProperties: false
-      required: [giver, guest, imported, quantity, state, mine]
+      required: [giver, guest, imported, quantity, state, mine, how, arrived]
       properties:
+        how: { description: 'How it reaches its person (null: not said). To a guest, only their own claim''s', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
+        arrived: { type: boolean, description: 'A posted gift marked arrived. To a guest, only their own claim''s' }
         giver: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         guest: { description: 'A guest''s claim: the guest, marked as one (null like `giver` while a draw keeps givers unnamed, and always to a guest)', anyOf: [{ $ref: '#/components/schemas/GuestRef' }, { type: 'null' }] }
         imported: { type: boolean, description: 'An imported reservation: a Reserved row of the sheet whose buyer is nobody here (nobody''s claim; an admin releases it)' }
@@ -3169,9 +3187,21 @@ components:
     MyGift:
       type: object
       additionalProperties: false
-      required: [state, named, over, celebrationId, forDate, giveOn]
+      required: [state, named, over, celebrationId, forDate, giveOn, how, arrivedAt, ask]
       properties:
         state: { enum: [claimed, bought, given, open] }
+        how: { description: 'How you said it reaches its person (null: not said, or a group gift). Yours and the other givers'' to read, never its person''s', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
+        arrivedAt: { description: 'When your posted gift was marked arrived (by you, or a keeper of its person); null otherwise. A posted gift reaches its person only once it has arrived', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        ask:
+          description: 'What you are asked about your claim (slice 5.3, ADR 0019), else null. still_giving: its day (`on`) has passed and it is not given, has no day of yours and was not bought by then and brought (which is given by itself): "Yes, given" (state given), "It''s late: move the day" (giveOn), "Not me after all" (DELETE). Nothing is marked given without an answer. arrived: posted, given on `on` and past its day, not marked arrived: "It arrived" (arrived true) or "Not yet" (arrived false: asked again 7 days later, three times at most, then it rests)'
+          anyOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, on]
+              properties:
+                kind: { enum: [still_giving, arrived] }
+                on: { $ref: '#/components/schemas/Day' }
+            - { type: 'null' }
         named: { type: boolean, description: 'Your name is on it for the person (after the celebration)' }
         over: { type: boolean, description: 'Given, and its celebration is over: you may put your name on it' }
         celebrationId: { description: 'The occasion it counts for, as the wish is now (computed when read)', anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
@@ -3241,11 +3271,14 @@ components:
           description: 'suggestion_approved: true while the reader gives the wish (their claim, their share or the group gift they started), as when they said "I''ll get it myself if it''s a yes" (slice 5.1c) and the yes claimed it for them; absent, never false, otherwise and for every other kind'
           type: boolean
           enum: [true]
+        ask:
+          description: 'give_check: what the caller is asked about their claim on `wish` (for `person`): still_giving ("Still giving it?") or arrived ("Did it arrive?"), while that very ask stands; absent for every other kind'
+          enum: [still_giving, arrived]
         did: { type: [string, 'null'], enum: [removed, edited, declined, birthday, profile, show_age, thanked, signed_out, null], description: 'kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid''s changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid''s page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null' }
         was: { type: [string, 'null'], description: 'kid_did edited: the wish''s name before the kid''s change, when the change renamed it; else null' }
         opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         id: { type: string }
-        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved], description: 'same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
+        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved, give_check], description: 'give_check: the caller''s claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
         on: { $ref: '#/components/schemas/Day', description: 'The day it came; remind: the day the celebration comes' }
         read: { type: boolean, description: 'Marked seen, followed, or told 7 days ago or more' }
         celebration: { anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
@@ -3420,6 +3453,8 @@ components:
       properties:
         state: { $ref: '#/components/schemas/ClaimState' }
         giveOn: { description: 'The day you give it (from today to a year ahead; null: not said). Yours alone to see. From the day after, the gift is given and its person has it, before the celebration or not; up to and on that day you may change or clear it', anyOf: [{ $ref: '#/components/schemas/Day' }, { type: 'null' }] }
+        how: { description: 'How it reaches its person (null: not said), not once its person has it. A bought claim that is brought (bring, someone) is given the day after its day when it was bought by then; a posted one reaches its person only once marked arrived', anyOf: [{ $ref: '#/components/schemas/ClaimHow' }, { type: 'null' }] }
+        arrived: { type: boolean, description: 'A posted gift only (else 409 arrived_posted_only). true: it arrived (given today if it was not given yet). false: an arrival marked by mistake is taken back while its person does not have it; otherwise "Not yet" to "Did it arrive?"' }
 
     NamedInput:
       type: object

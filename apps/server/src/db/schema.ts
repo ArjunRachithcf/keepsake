@@ -490,6 +490,10 @@ export const audit = sqliteTable('audit', {
 // the wish's current occasion and the day it was given (gifts/gifts.ts), so the reveal only ever moves later; once its
 // person has it, `revealed_on` keeps it theirs.
 
+/** How a claim reaches its person (slice 5.3): I bring it, I post it, someone brings it. */
+export const CLAIM_HOWS = ['bring', 'post', 'someone'] as const;
+export type ClaimHow = (typeof CLAIM_HOWS)[number];
+
 /**
  * "I'll get this": one giver's claim on a wish, for `quantity` of it; then bought, then given (`given_on`). A removed
  * giver's bought or given claim stays, without a giver and never named, so neither the wish nor a thank-you changes
@@ -521,6 +525,21 @@ export const claim = sqliteTable('claim', {
    * that day; from the day after, the gift is given and its person has it (gifts/gifts.ts settleDue, ADR 0003).
    */
   giveOn: text('give_on'),
+  /**
+   * How it reaches its person (slice 5.3, ADR 0019): `bring` (I bring it), `post` (I post it), `someone` (someone brings
+   * it); null: not said. Read by givers only. Checked in TypeScript (CLAIM_HOWS), as the columns added by ALTER TABLE
+   * are, so no rebuild. A bought claim that is brought is given the day after its day; a posted one reaches its person
+   * only once it is marked arrived (`arrived_at`).
+   */
+  how: text('how', { enum: CLAIM_HOWS }),
+  /** The day it was marked bought (household day; null: not bought, or bought before 5.3 and not backfilled). */
+  boughtOn: text('bought_on'),
+  /** When someone marked a posted gift arrived (its giver, or a keeper of its person): its person has it from then. */
+  arrivedAt: text('arrived_at'),
+  /** The last day its giver answered "Not yet" to "Did it arrive?" (asked again 7 days on, `asks` times at most). */
+  askedOn: text('asked_on'),
+  /** How many times "Not yet" was answered: at ARRIVAL_ASKS it rests. */
+  asks: integer('asks').notNull().default(0),
 }, (t) => [
   uniqueIndex('claim_wish_giver').on(t.wishId, t.giverId),
   uniqueIndex('claim_wish_guest').on(t.wishId, t.guestId),
@@ -853,7 +872,7 @@ export const nickname = sqliteTable('nickname', {
  * 0019): `suggestion_declined` and `suggestion_approved` to whoever suggested it, at the morning batch; `wish_declined`
  * and `wish_approved` to a kid whose waiting wish a parent said no or yes to, at the next tick.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

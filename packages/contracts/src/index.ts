@@ -58,6 +58,7 @@ export type Gift = S['Gift'];
 export type Claim = S['Claim'];
 export type GroupGift = S['GroupGift'];
 export type MyGift = S['MyGift'];
+export type ClaimHow = S['ClaimHow'];
 export type CelebrationRef = S['CelebrationRef'];
 export type Thanks = S['Thanks'];
 export type Gave = S['Gave'];
@@ -78,6 +79,8 @@ export const LANGUAGES = ['en', 'fr', 'de', 'hi', 'ml'] as const satisfies reado
 const everyLanguage: Exclude<Language, (typeof LANGUAGES)[number]> extends never ? true : false = true;
 void everyLanguage;
 export const CLAIM_STATES = ['claimed', 'bought', 'given'] as const satisfies readonly ClaimState[];
+/** How a claim reaches its person (slice 5.3, ADR 0019): I bring it, I post it, someone brings it. */
+export const CLAIM_HOWS = ['bring', 'post', 'someone'] as const satisfies readonly ClaimHow[];
 export const GROUP_STATES = ['open', 'bought', 'given'] as const satisfies readonly GroupState[];
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const satisfies readonly Poster[];
 export const DAY_ANSWERS = ['yes', 'maybe', 'no'] as const satisfies readonly S['AnswerDaysInput']['answers'][number]['answer'][];

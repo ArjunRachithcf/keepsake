@@ -156,7 +156,11 @@ export const REFUSALS = {
   group_gift_already: 'it is a group gift already',
   give_on_range: 'the day you give it is from today to a year ahead',
   received_stays: 'they have it since the day you chose: it stays given',
-  state_or_give_on: 'state or giveOn: one of them',
+  state_or_give_on: 'state, giveOn, how or arrived: one of them',
+  // bring or post (slice 5.3)
+  arrived_posted_only: 'only a gift you post is marked arrived',
+  arrived_keepers: 'whoever gives it, or keeps them, says it arrived',
+  nothing_posted: 'nothing posted to them waits to arrive',
   group_gift_starter: 'whoever started the group gift changes it',
   bought_target_stays: 'it is bought: the target stays',
   shares_back_first: 'others have chipped in: they take their share back first',
@@ -276,7 +280,7 @@ export type Code = keyof typeof REFUSALS;
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor', 'priceCurrency',
   'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'holdForMe', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
-  'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named',
+  'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named', 'how', 'arrived',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',
   'endpoint', 'days', 'url', 'id',

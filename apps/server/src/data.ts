@@ -29,7 +29,7 @@ import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, 
 import { seesCelebration } from './celebrations/seen';
 import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
-import { chipIn, claimWish, editGroup, endGroup, refreshRevealed, releaseImported, setClaimState, setGiveOn, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
+import { chipIn, claimWish, editGroup, endGroup, markArrived, refreshRevealed, releaseImported, setArrived, setClaimState, setGiveOn, setHow, setNamed, startGroup, unclaimWish, withdrawShare, type GroupState } from './gifts/gifts';
 import { setProfile, type ProfileInput } from './household/profile';
 import { setSettings, type SettingsPatch } from './household/settings';
 import { callNamesOf, setNickname } from './household/nicknames';
@@ -51,7 +51,7 @@ import {
   LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
 } from './guests/guests';
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, sealedMates, unrevealedDraws } from './draws/draws';
-import { claimFor, revealed, setClaimStateFor, setGiveOnFor, unclaimFor } from './gifts/gifts';
+import { claimFor, revealed, setArrivedFor, setClaimStateFor, setGiveOnFor, setHowFor, unclaimFor } from './gifts/gifts';
 import { applyImport, dryRun, type ImportInput } from './import/import';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
@@ -596,13 +596,17 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     /** What givers do (gifts/gifts.ts), as the request's person: each returns the wish's id for the view layer. */
     gifts: {
       claim: (r: Req, wishId: string, quantity: number) => changed(claimWish(db, onWish(r, wishId), wishId, quantity, day()).id),
-      /** Bought, given or back, and when it is given: both or neither. */
+      /** Bought, given or back, when it is given, how it goes and whether it arrived: all or none. */
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const by = onWish(r, wishId);
+        if (p.how !== undefined) setHow(db, by, wishId, p.how, day());
         if (p.giveOn !== undefined) setGiveOn(db, by, wishId, p.giveOn, day());
         if (p.state !== undefined) setClaimState(db, by, wishId, p.state, day());
+        if (p.arrived !== undefined) setArrived(db, by, wishId, p.arrived, day());
         return wishId;
       })),
+      /** A keeper of the wish's person says what was posted to them arrived (slice 5.3). */
+      arrived: (r: Req, wishId: string) => changed(markArrived(db, onWish(r, wishId), wishId, day()).id),
       unclaim: (r: Req, wishId: string) => changed(unclaimWish(db, onWish(r, wishId), wishId)),
       releaseImported: (r: Req, wishId: string) => { releaseImported(db, onWish(r, wishId), wishId); changed(0); },
       setNamed: (r: Req, wishId: string, named: boolean) => changed(setNamed(db, onWish(r, wishId), wishId, named, day()).id),
@@ -754,8 +758,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       editClaim: (r: Req, wishId: string, p: ClaimPatch) => changed(atomically(() => {
         const g = guestOf(r);
         const w = guestGiving(db, g, keyring(cfg), wishId);
+        if (p.how !== undefined) setHowFor(db, w, { guestId: g.id }, p.how, day());
         if (p.giveOn !== undefined) setGiveOnFor(db, w, { guestId: g.id }, p.giveOn, day());
         if (p.state !== undefined) setClaimStateFor(db, w, { guestId: g.id }, p.state, day());
+        if (p.arrived !== undefined) setArrivedFor(db, w, { guestId: g.id }, p.arrived, day());
         return w.id;
       })),
       unclaim: (r: Req, wishId: string) => {

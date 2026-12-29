@@ -5,8 +5,13 @@
 // A member's "I'll get it" opens the calendar at the occasion's day, with "I don't know the day yet" as a button as large
 // as "Give it on …"; a guest's takes the gift on the tap and then offers the day as a few chips (slice 1.10): one job per
 // screen, and never a button that is there but does nothing.
-import { useEffect, useId, useState } from 'react';
-import { api, message, type GuestOccasion, type Wish } from './api';
+//
+// How it gets there (slice 5.3, ADR 0019): I bring it, I post it, someone brings it, seen by givers only. With "I post
+// it", where parcels for its person go (the home's note, sent only to grown-ups who may read it) shows with Copy.
+import { useContext, useEffect, useId, useState } from 'react';
+import { api, message, type ClaimHow, type GuestOccasion, type Wish } from './api';
+import { parcelFor } from './circles';
+import { HouseholdContext } from './household';
 import { addDays, dayEnd, longDay, longWeekday, monthDays, monthName, houseToday, weekHeads } from './format';
 import { rich, t } from './i18n';
 import { Icon } from './icons';
@@ -38,6 +43,8 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
   const id = useId();
   const mine = held || wish.gift?.claims.some((c) => c.mine);
   const said = wish.gift?.mine?.giveOn ?? null;
+  const saidHow = wish.gift?.mine?.how ?? null;
+  const [how, setHow] = useState<ClaimHow | null>(saidHow);
   const now = houseToday();
   const last = addDays(now, AHEAD);
   const [day, setDay] = useState<string | null>(() => startDay(said, occasion, now));
@@ -55,7 +62,8 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
     try {
       // taking it first: a day is only ever said about a gift that is yours
       if (!mine) await api(url, { method: 'PUT', body: { quantity: 1 } });
-      if (giveOn !== said) await api(url, { method: 'PATCH', body: { giveOn } });
+      const patch = { ...(giveOn !== said ? { giveOn } : {}), ...(how !== saidHow ? { how } : {}) };
+      if (Object.keys(patch).length) await api(url, { method: 'PATCH', body: patch });
       onDone();
     } catch (e) { setError(message(e)); } finally { guard.end(); }
   };
@@ -85,6 +93,7 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
         <p className="ks-step-hint ks-cal-foot">{day
           ? rich('when.footDay', { weekday: longWeekday(addDays(day, 1)), date: longDay(addDays(day, 1)), name: to, day: longDay(day) }, { b: (c) => <b key="b">{c}</b> })
           : t('when.footNone', { name: to })}{ends && <> {ends}</>}</p>
+        <HowPick how={how} onPick={setHow} personId={wish.personId} to={to} />
       </div>
       {/* Two equal ways on: the day chosen, or none yet. Until a day is tapped there is only the second, never a button that waits. */}
       <Level error={error ? <Notice kind="error">{error}</Notice> : undefined}>
@@ -92,6 +101,44 @@ function When({ wish, to, occasion, guest, onDone, onShare, held }: WhenProps) {
         <button type="button" className="ks-cta is-second" disabled={busy} onClick={() => void save(null)}><span>{t('when.unknown')}</span></button>
         {onShare && <button type="button" className="ks-level-text" disabled={busy} onClick={onShare}>{t('group.title')}</button>}
       </Level>
+    </div>
+  );
+}
+
+/** The ways a gift gets there, in the order offered, and what a guest's tap on one says (slice 5.3). */
+const WAYS = { bring: 'how.bring', post: 'how.post', someone: 'how.someone' } as const;
+const TOLD = { bring: 'how.bringToast', post: 'how.postToast', someone: 'how.someoneToast' } as const;
+
+/**
+ * "How will it get there?" (slice 5.3): three chips, the one said pressed (a tap on it again unsays it); with "I post
+ * it", where parcels for its person go, when the household sends the reader that note (never to a guest or a kid).
+ */
+export function HowPick({ how, onPick, personId, to, disabled }: { how: ClaimHow | null; onPick: (h: ClaimHow | null) => void; personId: string; to: string; disabled?: boolean }) {
+  const id = useId();
+  const ctx = useContext(HouseholdContext);
+  const parcel = how === 'post' && ctx && ctx.household.me.role !== 'kid' ? parcelFor(personId, ctx.household) : undefined;
+  const [copied, setCopied] = useState(false);
+  const canCopy = typeof navigator !== 'undefined' && 'clipboard' in navigator;
+  return (
+    <div className="ks-how">
+      <p className="ks-how-lead" id={`${id}-how`}>{t('how.title')}</p>
+      <div className="ks-give-days ks-how-picks" role="group" aria-labelledby={`${id}-how`}>
+        {(Object.keys(WAYS) as ClaimHow[]).map((h) => (
+          <button key={h} type="button" disabled={disabled} aria-pressed={how === h} onClick={() => onPick(how === h ? null : h)}><b>{t(WAYS[h])}</b></button>
+        ))}
+      </div>
+      {how === 'post' && (parcel ? (
+        <div className="ks-post-note">
+          <p className="ks-how-lead">{t('how.parcels', { name: to })}</p>
+          {parcel.place && <p className="ks-step-sub">{parcel.place}</p>}
+          <p className="ks-parcel-note">{parcel.note}</p>
+          {canCopy && (
+            <button type="button" className={`btn btn-sm ks-copy${copied ? ' is-copied' : ''}`} onClick={() => void navigator.clipboard.writeText(parcel.note).then(() => setCopied(true), () => undefined)}>
+              <Icon name={copied ? 'check' : 'copy'} />{rich(copied ? 'made.copied' : 'made.copy', {}, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}
+            </button>
+          )}
+        </div>
+      ) : <p className="ks-step-sub">{t('how.postFoot', { name: to })}</p>)}
     </div>
   );
 }
@@ -142,6 +189,14 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
     void run(() => api(url, { method: 'PATCH', body: { giveOn } }), done);
   };
   const other = said !== null && !chips.some((c) => c.date === said);
+  // How it gets there, said at once and kept here until the list is read again (when the sheet closes).
+  const [how, setHow] = useState<ClaimHow | null>(wish.gift?.mine?.how ?? null);
+  useEffect(() => { if (open) setHow(wish.gift?.mine?.how ?? null); }, [open, wish]);
+  const sayHow = async (h: ClaimHow | null) => {
+    if (!guard.start()) return;
+    setError(null);
+    try { await api(url, { method: 'PATCH', body: { how: h } }); setHow(h); toast({ text: t(h ? TOLD[h] : 'how.unsaidToast') }); } catch (e) { setError(message(e)); } finally { guard.end(); }
+  };
   return (
     <Sheet title={t('claim.when')} open={open} onClose={onClose} describedBy={ask}>
       {/* The dialog's description, not a live region: one inserted already filled in is often not announced. */}
@@ -156,6 +211,8 @@ export function GiveDaySheet({ open, taken, wish, to, chips, onClose, onOther, o
         {/* Opens the calendar: no toggle, so no pressed state; a day said there shows under it, in its name too. */}
         <button type="button" className={other ? 'is-said' : undefined} disabled={busy} onClick={onOther}><b>{t('claim.other')}</b>{other && <small>{longDay(said!)}</small>}</button>
       </div>
+      {/* how it gets there, said at once (slice 5.3); never a parcel note on a guest's page */}
+      {!taken && <HowPick how={how} personId={wish.personId} to={to} disabled={busy} onPick={(h) => void sayHow(h)} />}
       {error && <Notice kind="error">{error}</Notice>}
       <p className="ks-step-sub">{t('claim.foot', { name: to })}</p>
       {taken && <p><button type="button" className="ks-text" disabled={busy} onClick={() => void run(() => api(url, { method: 'DELETE' }), t('claim.letGoToast'), false)}>{t('claim.notMe')}</button></p>}

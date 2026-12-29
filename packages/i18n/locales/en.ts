@@ -58,6 +58,8 @@ const messages = {
   'toast.pricesInFamily': 'Saved: prices in the family’s currency.',
   'toast.groupStarted': 'Group gift started.',
   'toast.groupStartedShare': 'Group gift started, with your share of {amount}.',
+  'toast.bought': 'Bought ✓',
+  'toast.arrived': 'Noted: it reached {name}.',
 
   // what a kid removed from their list, on the kid's page for whoever keeps the kid (pages/Person.tsx, slice 1.13);
   // {name} is the kid's name, {wish} the wish's, {list} a celebration's name, {when} "today", "yesterday" or "on 26 Nov"
@@ -379,6 +381,9 @@ const messages = {
   'refusal.given_unmark_first': 'It is given: mark it not given first.',
   'refusal.give_on_range': 'The day you give it is from today to a year ahead.',
   'refusal.received_stays': 'They have had it since the day you chose: it stays given.',
+  'refusal.arrived_posted_only': 'Only a gift you post is marked as arrived.',
+  'refusal.arrived_keepers': 'Whoever gives it, or looks after them, says it arrived.',
+  'refusal.nothing_posted': 'Nothing posted to them is waiting to arrive.',
   'refusal.link_ended': 'This link has ended.',
   'refusal.link_two_devices': 'This link was opened on two devices. Ask whoever sent it for a new address.',
   'refusal.guests_off': 'Guest links are off until guests can reach Keepsake.',
@@ -1468,6 +1473,26 @@ const messages = {
   'gift.shareBack': 'Take my share back',
   'gift.openAgain': 'Open again',
   'gift.notGroup': 'Not a group gift',
+  'gift.how': '{how, select, bring {You’ll bring it} post {You’ll post it} other {Someone will bring it}}',
+  'gift.onItsWay': 'Posted: on its way to {name}',
+  'gift.postedBy': '{n, plural, one {{names} posted this: on its way} other {{names} posted this: on its way}}',
+  'how.title': 'How will it get there?',
+  'how.bring': 'I bring it',
+  'how.post': 'I post it',
+  'how.someone': 'Someone brings it',
+  'how.parcels': 'Where parcels for {name} go',
+  'how.postFoot': 'Once it has arrived, say so here: only then does {name} see it as received.',
+  'how.bringToast': 'Saved: you bring it.',
+  'how.postToast': 'Saved: you post it.',
+  'how.someoneToast': 'Saved: someone brings it.',
+  'how.unsaidToast': 'Saved: how it gets there is not said.',
+  'check.still': 'It was for {date}. Still giving it?',
+  'check.yesGiven': 'Yes, given',
+  'check.late': 'It’s late: move the day',
+  'check.arrived': 'You posted it on {date}. Did it reach {name}?',
+  'check.arrivedYes': 'It arrived',
+  'check.notYet': 'Not yet',
+  'check.notYetToast': 'Fine. Say “It arrived” here once it has.',
 
   // the Ask sheet (questions.tsx AskSheet), a guest's too: its title and promises, the questions to start from (copy,
   // not data: each a whole question the asker may send as it is), and once sent
@@ -1644,6 +1669,10 @@ const messages = {
   'notice.wishDeclined': '{known, select, yes {{by}} other {A grown-up}} said no to {wish}',
   'notice.wishDeclinedWord': '{known, select, yes {{by}} other {A grown-up}} said no to {wish}: “{word}”',
   'notice.wishDeclinedAny': '{known, select, yes {{by}} other {A grown-up}} said no to one of your wishes',
+  'notice.giveCheckStill': 'Still giving {name} “{wish}”? Its day has passed',
+  'notice.giveCheckStillAny': 'Still giving {name} what you said you’d get? Its day has passed',
+  'notice.giveCheckArrived': 'Did “{wish}” reach {name}?',
+  'notice.giveCheckArrivedAny': 'Did what you posted reach {name}?',
   // slice 4.6b: to a kid's parents, more things the kid ({kid}) did alone. {wish}: a wish's name; {was}: its name before
   // the kid renamed it. "Any" when the wish is not named
   'notice.kidEdited': '{kid} changed {wish} on their list',
@@ -1929,6 +1958,8 @@ const messages = {
   'giving.title': 'You’re giving',
   'giving.foot': 'What you said you’d get, until it’s given.',
   'giving.for': 'For {name}',
+  'giving.ask': '{kind, select, arrived {Did it arrive?} other {Still giving it?}}',
+  'giving.onItsWay': 'On its way',
   // home: the next three celebrations of others in the next 60 days, each with what is free on its lists
   'comingUp.title': 'Coming up',
   'comingUp.foot': 'Other people’s celebrations in the next 60 days.',

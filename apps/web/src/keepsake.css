@@ -469,6 +469,15 @@ button.ks-step-row > .icon { width: 22px; height: 22px; stroke-width: 1.8; color
 .ks-give-days button:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
 .ks-give-days button[disabled] { cursor: default; }
 
+/* how it gets there (when.tsx HowPick, slice 5.3): its question, the three ways as the same chips, and with "I post it"
+   where parcels for its person go, as typed, with Copy */
+.ks-how { margin-top: 20px; }
+.ks-how-lead { font-size: 1.0625rem; line-height: 1.2942; font-weight: 600; overflow-wrap: break-word; }
+.ks-how .ks-give-days { margin: 10px 0 12px; }
+.ks-post-note { display: grid; gap: 6px; justify-items: start; padding: 14px 16px; border-radius: 18px; background: var(--k-key); }
+.ks-post-note .ks-step-sub { margin-top: 0; }
+.ks-post-note .ks-parcel-note { overflow-wrap: break-word; white-space: pre-line; }
+
 /* when will you give it? the day is teal, every day after it is theirs */
 .ks-day { margin-inline-start: -0.04em; font-size: min(4.5rem, 17.5vw); line-height: 1.12; font-weight: 700; letter-spacing: -0.055em; }
 .ks-day + .ks-step-sub { margin: 2px 0 12px; }
@@ -1614,6 +1623,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-cur,
   .ks-curs-list button,
   .ks-give-ask,
+  .ks-how-lead,
   .ks-give-days button,
   .ks-give-days small,
   .ks-cta,

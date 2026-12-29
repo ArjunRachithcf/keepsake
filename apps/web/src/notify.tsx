@@ -141,6 +141,15 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
       text: !n.wish ? t('notice.wishDeclinedAny', by) : n.word ? t('notice.wishDeclinedWord', { ...by, wish: n.wish.name, word: n.word }) : t('notice.wishDeclined', { ...by, wish: n.wish.name }),
       to: '/',
     };
+    // slice 5.3: the reader's own claim, asked about after its day; its person's page, where the answer is
+    case 'give_check': {
+      const name = someone(n.person);
+      const arrived = n.ask === 'arrived';
+      return {
+        text: n.wish ? t(arrived ? 'notice.giveCheckArrived' : 'notice.giveCheckStill', { name, wish: n.wish.name }) : t(arrived ? 'notice.giveCheckArrivedAny' : 'notice.giveCheckStillAny', { name }),
+        to: toPerson(n.person),
+      };
+    }
     default: return unknownKind(n.kind);
   }
 }

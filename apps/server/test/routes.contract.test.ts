@@ -42,6 +42,9 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
         now: { name: 'A box kite', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null, mostWanted: 0, celebrationId: null, wasFor: null } }) }).run();
     db.insert(t.audit).values({ id: 'a_leo_edit', at: '2026-11-02T10:00:00.000Z', actorId: 'p_leo', action: 'wish_kid_edited', subjectId: 'w_leo_changed' }).run();
     db.insert(t.notice).values({ id: 'n_leo_edit', personId: 'p_alex', kind: 'kid_did', subjectId: 'a_leo_edit', day: '2026-11-02' }).run();
+    // A gift Sam posted to Leo (slice 5.3), for Alex, who keeps Leo, to say it arrived.
+    db.insert(t.wish).values({ id: 'w_leo_parcel', personId: 'p_leo', name: 'A puzzle', state: 'listed', position: 5, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
+    db.insert(t.claim).values({ id: 'cl_leo_parcel', wishId: 'w_leo_parcel', giverId: 'p_sam', quantity: 1, state: 'bought', how: 'post', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
     // A note Mia keeps of what she makes for Alex (slice 4.6c), for her to remove: only a kid makes one.
     db.insert(t.kidGift).values({ id: 'kg_mia', kidId: 'p_mia', forId: 'p_alex', text: 'A clay bowl', createdAt: '2026-11-02T10:00:00.000Z' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');

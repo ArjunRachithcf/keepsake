@@ -229,6 +229,42 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   takes it with the row. A join (slice 4.5) moves an account's holds to the kept person (`JOIN_RULES`), but not onto
   their own list: the account's holds on the kept person's wishes go.
 
+## As built in 5.3
+
+- Migration `claims_more` (0031) adds to `claim`: `how` (`bring`, `post`, `someone`; null: not said; checked in
+  TypeScript, as columns added by ALTER TABLE are), `bought_on` (the household day it was marked bought; backfilled from
+  `updated_at` for a claim already bought), `arrived_at`, `asked_on` and `asks`. `claim_with` is not in it: it comes
+  with 5.4, the slice that uses it.
+- **How it goes** is the giver's: `PATCH /wishes/{id}/claim { how }`, the same under `/guest`, not once its person has
+  it. Givers read it (`Claim.how`, `Gift.mine.how`); its person and kids never get a gift at all, as before; a guest reads
+  only their own claim's. The claim sheet asks it ("How will it get there?"), and with "I post it" shows the home's
+  parcel note with Copy, from `Household.parcels`, which reaches only grown-ups who may read it (4.2).
+- **The day a claim is for** (`dueDay`): its celebration's next day on or after the day it was claimed (a one-off: its
+  day); for an any-time wish, the occasion `occasionOf` gives for that day (its person's next celebration, or the
+  one-off it was for, a little late). A claim made after its day is late, and is asked about at once.
+- **Given by itself**: a claim bought by its day (`bought_on`), brought (`bring`, `someone`) and with no day of its
+  giver's is given on that day once it has passed (`settleBrought`, beside `settleDue`, run by the first request of the
+  next day through the `REVEALED` cache, or by any change), so its person has it from the day after. One bought after its
+  day, not said how, or posted, is never given by itself.
+- **"Still giving it?"** (`Gift.mine.ask { kind: still_giving, on }`): after its day, a claim not given, with no day of
+  its giver's, that does not give itself. Answers are the existing writes: `state: given` (today), `giveOn` (from today),
+  `DELETE`. The morning batch tells its giver once (`give_check`, the notice's id holding the day after its day); the
+  notice stands while that ask does. A guest is asked on the guest page only.
+- **"Did it arrive?"**: a posted gift reaches its person only once it is marked arrived: `isOver` needs `arrived_at` for
+  a posted claim (until it is latched), so it is in no answer of its person's (thanks, unwrap, `say_thanks`) or a kid's,
+  and its giver cannot put their name on it yet. It stays on its givers' lists meanwhile (`fullyGiven` counts it as not
+  given; `Gift.given` false; home's "You're giving" keeps it), not claimable. Its giver says `arrived: true` (one not
+  marked given yet is given today) or `false` ("Not yet": counted only while asked, asked again 7 days later, at most 3
+  times, then it rests; an arrival marked by mistake is taken back the same way while its person does not have it). A
+  keeper of its person (a kid's parent, a kept person's keeper) says so with `PUT /wishes/{id}/arrived`
+  (`Gift.canSayArrived`), for every posted claim on the wish; anyone else gets 403 `arrived_keepers`, after the person's
+  and a kid's own refusals. A co-giver (5.4) will say so as its giver does.
+- **A late arrival is still news**: `Over.arrivedAt` lets the batch tell `say_thanks` on the day after it arrived when that
+  is after the gift's day, as that day's notice, though the gift shows as received on its own day.
+- "Bought ✓" with Undo on the web; `give_check` is a new notice kind (the web from 0.8 shows nothing for a kind it does
+  not know). Tests: `test/bring-post.test.ts`, and the bring-or-post states of `test/gifts.test.ts`'s matrix, whose
+  person's and kids' answers are byte for byte a twin household's without the gifts until the gift reaches them.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in
