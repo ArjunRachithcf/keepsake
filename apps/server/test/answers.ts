@@ -284,13 +284,13 @@ export function sinceSnapshot(snapshot: string): string {
   };
   for (const [k, v] of Object.entries(all)) offers(v, k.startsWith('guest '));
   // Slice 4.6d: a kid reads a suggestion someone made for them as its name and picture only (the same keys, emptied):
-  // no link, price, note or suggester, never "most wanted". In `seeded`, Robin's paint set for Mia.
+  // no link, price, note or suggester, never "most wanted", and changed when it was made. In `seeded`, Robin's paint set for Mia.
   const bare = (v: unknown, kid: string): void => {
     if (Array.isArray(v)) return v.forEach((x) => bare(x, kid));
     if (!v || typeof v !== 'object') return;
     const o = v as Record<string, unknown>;
     if ('mostWanted' in o && 'canApprove' in o && o.state === 'suggested' && o.personId === kid && (o.addedBy as { id?: string } | null)?.id !== kid) {
-      Object.assign(o, { link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null });
+      Object.assign(o, { link: null, priceMinor: null, priceCurrency: null, note: null, mostWanted: false, addedBy: null, updatedAt: o.createdAt });
       delete o.approx;
     }
     Object.values(o).forEach((x) => bare(x, kid));

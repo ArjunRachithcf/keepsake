@@ -695,19 +695,26 @@ kid may do to their own list, and that a kid can record a gift of their own with
 
 - **What a kid sees of a suggestion** is cut in the view layer, where every wish is built (`view.ts` `wishOf`,
   `kidsSuggestion`): a suggestion someone else made for the kid reading it keeps its id, name, picture, list, how many,
-  state, dates and Yes/No, and reads `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` as null, `mostWanted`
-  as false, with no `approx`. The same keys in the same order, emptied, so the kid's every answer (home, Bring back, the
-  picture, every page) is byte for byte the same whoever suggested it and whatever they wrote
-  (`test/kid-suggestion.test.ts`, twin households). The link goes too, because the shop's page shows the price; "most
+  state, created date and Yes/No, and reads `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` as null,
+  `mostWanted` as false, with no `approx`, and `updatedAt` as `createdAt` (else a change the suggester makes to what the
+  kid does not read would still show as a new time). The same keys in the same order, emptied, so the kid's every
+  answer (home, Bring back, the picture, every page) is byte for byte the same whoever suggested it and whatever they
+  wrote or changed since (`test/kid-suggestion.test.ts`, twin households and a change a day later). The link goes too, because the shop's page shows the price; "most
   wanted" because it was the suggester's word, not the kid's. The picture is the kid's to see.
 - Everyone else who sees it reads it whole: the kid's parents (the admins when none is set), who decide after the kid,
   and the suggester. A kid's own suggestion for someone else reads whole to them, as does a grown-up's suggestion for
   a grown-up. No route answers anything new; `Wish` says it in the contract.
 - **After the kid's yes** the wish waits for a parent as one of the kid's own (state `awaiting_parent`), which the kid
-  may change (`canEdit`) and whose form sends every field, so it reads whole to them from then on, who added it
-  included, as a wish a parent added does. Hiding the fields there would let the kid's first save blank them. A kid
-  cannot change a suggestion, so nothing of theirs sends the emptied fields back. The kid's no names nobody either
-  ("Said no", 5.1a).
+  may change (`canEdit`) and whose form sends every field, so from the answer to the yes on it reads to them with its
+  link, price, note and star, as a wish a parent added does: hiding those there would let the kid's first save blank
+  them, or a price the kid typed vanish from their own wish. **Who suggested it stays hidden for good** (`suggestedToMe`):
+  a wish for the kid reading it whose adder does not keep the kid's list came from a suggestion (a keeper's is listed
+  at once), so it reads `addedBy` null to the kid, waiting, listed, or waiting again after a parent's no is brought
+  back; the kid's parents still read who it was. `addedBy` is no form field, so this blanks nothing on a save, and the
+  kid's yes and every answer after it are the same whoever suggested it (twin households). A wish a parent added still
+  names the parent. A kid cannot change a suggestion, so nothing of theirs sends the emptied fields back. The kid's no
+  names nobody either ("Said no", 5.1a). Whether the price, link, note and star should stay hidden after the yes too
+  is the owner's call: it needs the form to leave those fields out for such a wish (and a field saying so).
 
 ## Consequences
 

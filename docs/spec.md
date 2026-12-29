@@ -460,7 +460,8 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - Then (4.6d, 2026-12-29): a suggestion someone made for a kid shows the kid its name, picture, list and how many,
   never who suggested it, its price, the shop's link or the note, nor "most wanted"; their parents and the suggester
-  still see all of it. Once the kid says yes it is a wish of theirs, waiting for a parent, and they see it whole.
+  still see all of it. Once the kid says yes it is a wish of theirs, waiting for a parent, and they see it whole but
+  for who suggested it, which they never see.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.
 - Then (4.6c, 2026-12-29): a kid writes it on the person's page ("Making or buying for {name}"), sees all of theirs

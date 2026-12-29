@@ -2,8 +2,9 @@
 // name and picture (with its list and how many) only: never who suggested it, its price, a link (whose page shows a
 // price), what it is about in their currency, its note, or "most wanted". The same keys, emptied, so the kid's every
 // answer is byte for byte the same whoever suggested it and whatever they wrote. Everyone else who sees it (the kid's
-// parent, the suggester) reads it whole, as does the kid a suggestion of their own for someone else. Once the kid says
-// yes it waits for a parent as a wish of the kid's, which they may change, and reads whole to them.
+// parent, the suggester) reads it whole, as does the kid a suggestion of their own for someone else. When it last
+// changed reads as when it was made, so a change the kid does not read shows nothing. Once the kid says yes it waits for
+// a parent as a wish of the kid's, which they may change, and reads whole to them but for who suggested it, for good.
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -128,12 +129,54 @@ describe('everyone else reads it whole', () => {
 });
 
 describe('once the kid says yes, it is a wish of theirs', () => {
-  it('waiting for a parent, then listed: whole to the kid, who may change it', async () => {
+  it('waiting for a parent, then listed: whole to the kid, who may change it, but for who suggested it', async () => {
     const h = await home(EVERYTHING);
     const yes = (await ok(as(h, 'p_mia').send('POST', `/api/wishes/${SUG}/approve`))).json();
-    expect(yes).toMatchObject({ state: 'awaiting_parent', priceMinor: 5000, note: EVERYTHING.note, link: EVERYTHING.link, canEdit: true });
+    expect(yes).toMatchObject({ state: 'awaiting_parent', priceMinor: 5000, note: EVERYTHING.note, link: EVERYTHING.link, canEdit: true, addedBy: null });
+    expect(((await ok(as(h, 'p_sam').get('/api/home'))).json().toApprove as W[]).find((w) => w.id === SUG)).toMatchObject({ addedBy: { id: 'p_robin', name: 'Robin' } });
     await ok(as(h, 'p_sam').send('POST', `/api/wishes/${SUG}/approve`));
     const listed = ((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === SUG);
-    expect(listed).toMatchObject({ state: 'listed', priceMinor: 5000, note: EVERYTHING.note });
+    expect(listed).toMatchObject({ state: 'listed', priceMinor: 5000, note: EVERYTHING.note, addedBy: null });
+    // the kid's own save of it, as the form sends it, leaves the suggester in place for everyone else
+    await ok(as(h, 'p_mia').send('PATCH', `/api/wishes/${SUG}`, { name: 'Paints', link: listed!.link, priceMinor: 5000, priceCurrency: 'EUR', quantity: 2, note: listed!.note, mostWanted: true, celebrationId: 'c_mia' }));
+    expect((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes.find((w: W) => w.id === SUG)).toMatchObject({ name: 'Paints', addedBy: null });
+    expect(((await ok(as(h, 'p_sam').get(`/api/people/p_mia`))).json().wishes as W[]).find((w) => w.id === SUG)).toMatchObject({ addedBy: { id: 'p_robin', name: 'Robin' } });
+  });
+
+  it('the kid\'s yes and every answer after it are the same whoever suggested it, waiting and listed', async () => {
+    const robins = await home(EVERYTHING);
+    const alexs = await home({ ...EVERYTHING, addedBy: 'p_alex' });
+    const yes = async (h: Home) => (await ok(as(h, 'p_mia').send('POST', `/api/wishes/${SUG}/approve`))).body;
+    expect(await yes(robins)).toEqual(await yes(alexs));
+    expect(await reads(robins, 'p_mia')).toEqual(await reads(alexs, 'p_mia'));
+    for (const h of [robins, alexs]) await ok(as(h, 'p_sam').send('POST', `/api/wishes/${SUG}/approve`));
+    expect(await reads(robins, 'p_mia')).toEqual(await reads(alexs, 'p_mia'));
+  });
+
+  it('brought back after a parent\'s no to the waiting wish, it still does not name the suggester to the kid', async () => {
+    const h = await home(EVERYTHING);
+    await ok(as(h, 'p_mia').send('POST', `/api/wishes/${SUG}/approve`));
+    await ok(as(h, 'p_sam').send('POST', `/api/wishes/${SUG}/decline`));
+    expect((await ok(as(h, 'p_sam').send('POST', `/api/wishes/${SUG}/restore`))).json()).toMatchObject({ state: 'awaiting_parent', addedBy: { id: 'p_robin' } });
+    expect(((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === SUG)).toMatchObject({ state: 'awaiting_parent', addedBy: null });
+  });
+
+  it('a wish a parent added for the kid still names the parent to the kid', async () => {
+    const h = await home();
+    const made = (await ok(as(h, 'p_sam').send('POST', '/api/wishes', { personId: 'p_mia', name: 'A scooter', celebrationId: null }))).json();
+    expect(made).toMatchObject({ state: 'listed' });
+    expect(((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === made.id)).toMatchObject({ addedBy: { id: 'p_sam', name: 'Sam' } });
+  });
+});
+
+describe('a change the kid does not read changes nothing the kid reads', () => {
+  it('the suggester changing its note, price or link a day later leaves every answer of the kid as it was', async () => {
+    const h = await home(EVERYTHING);
+    // read on the day of the change, so only the change can tell
+    vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'));
+    const before = await reads(h, 'p_mia');
+    await ok(as(h, 'p_robin').send('PATCH', `/api/wishes/${SUG}`, { note: 'Or the one with 24', priceMinor: 3000, link: 'https://shop.example/paints-24', mostWanted: false }));
+    expect(((await ok(as(h, 'p_robin').get('/api/home'))).json().suggested as W[]).find((w) => w.id === SUG)).toMatchObject({ note: 'Or the one with 24', updatedAt: '2026-12-11T09:00:00.000Z' });
+    expect(await reads(h, 'p_mia')).toEqual(before);
   });
 });
