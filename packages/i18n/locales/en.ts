@@ -460,6 +460,10 @@ const messages = {
   'account.notifyOff': 'This Keepsake does not send notifications. What is new shows on My wishes.',
   'account.notifyUnsupported': 'This browser cannot show notifications from Keepsake (on an iPhone: add Keepsake to the Home Screen first).',
   'account.notifyBlocked': 'Notifications are blocked for Keepsake in this browser’s settings.',
+  // a push on the lock screen (public/sw.js), stored by the page in the language of the person the device's pushes are
+  // for: the same two strings for every push, never what it is about (ADR 0010, ADR 0015)
+  'push.title': 'Keepsake',
+  'push.body': 'Something new in Keepsake',
   // the regions the time zones are grouped under (the IANA name's first part)
   'zone.Africa': 'Africa',
   'zone.America': 'America',

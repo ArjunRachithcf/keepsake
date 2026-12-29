@@ -26,7 +26,7 @@ let kid = false;
 let tr = translator(en, en, { kid });
 let version = 0;
 const listeners = new Set<() => void>();
-const changed = () => { tr = translator(current, en, { kid }); version++; for (const l of listeners) l(); };
+const changed = () => { tr = translator(current, en, { kid }); version++; for (const l of listeners) l(); tellPushText(); };
 
 /** A message in the page's language, for its reader (a kid reads the `@kid` variant where there is one). */
 export const t = (key: MessageKey, params?: Params): string => tr.text(key, params);
@@ -162,17 +162,47 @@ export async function signedOutLanguage(loc: Pick<Location, 'pathname' | 'search
   if (want !== language()) await setLocale(want);
 }
 
-// ---------- the service worker keeps the loaded chunk ----------
+// ---------- the service worker keeps the loaded chunk, and the push's words ----------
 let kept: string | null = null;
-let told = false;
-/** Tells the service worker which language chunk this page uses (null: English, in the main bundle), now and whenever it takes over. */
+let pushReader = false;
+let watching = false;
+const worker = () => (typeof navigator === 'undefined' ? undefined : navigator.serviceWorker);
+/** Tells the service worker which language chunk this page uses (null: English, in the main bundle). */
+const tellChunk = () => worker()?.controller?.postMessage({ type: 'keep-language', path: kept });
+/**
+ * Tells the service worker the push's two strings in the page's language, with its code and direction (so a screen
+ * reader speaks them in it), when this page is the one pushes are for.
+ */
+function tellPushText() {
+  if (!pushReader) return;
+  worker()?.controller?.postMessage({ type: 'keep-push-text', title: t('push.title'), body: t('push.body'), lang: current.code, dir: current.dir });
+}
+/** Both again whenever a worker takes over (a first install, or an update whose new SHELL dropped the kept chunk). */
+function watchWorker() {
+  const sw = worker();
+  if (watching || !sw) return;
+  watching = true;
+  sw.addEventListener('controllerchange', () => { tellChunk(); tellPushText(); });
+}
+/** The language chunk this page uses, told now and whenever a worker takes over. */
 function keepChunk(url: string | null) {
   kept = url ? new URL(url, location.href).pathname : null;
-  const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
-  if (!sw) return;
-  const tell = () => sw.controller?.postMessage({ type: 'keep-language', path: kept });
-  if (!told) { told = true; sw.addEventListener('controllerchange', tell); }
-  tell();
+  watchWorker();
+  tellChunk();
+}
+
+/**
+ * Whether this page speaks for the person this device's pushes are for (ADR 0015, slice 2.7): signed in, on their own
+ * pages, and the one who turned notifications on in this browser. Only then does the page tell the service worker the
+ * push's words, now and at every change of language, so a push reads "Du nouveau dans Keepsake" for Robin, who reads
+ * French. A guest page or the welcome in another language, or someone else signed in on a family computer, leaves them
+ * as their person's page last told them.
+ */
+export function setPushReader(on: boolean) {
+  if (on === pushReader) return;
+  pushReader = on;
+  watchWorker();
+  tellPushText();
 }
 
 // ---------- React ----------

@@ -133,8 +133,13 @@ screens Keepsake does not draw.
     kit's own `.switch` outside `.ks-full`. `test/layout.test.ts` catches `left`/`right`, side margins and paddings,
     `text-align` and corner radii, not four-value shorthands, `border-left`/`-right`, transform origins or `translateX`.
 - **Push text** (amends ADR 0010). The push stays `{"v":1}`. The page stores the two strings the service worker shows
-  ("Something new in Keepsake" and its body) in the shell cache, in the person's language, whenever the language
-  changes; `sw.js` reads them and falls back to English. The web manifest loses its English description.
+  (the title "Keepsake" and the body "Something new in Keepsake") in the shell cache, in the person's language, whenever
+  the language changes, with the language's code and direction so the notification is read aloud in it; `sw.js` reads
+  them and falls back to English. "The person" is the one this browser's pushes are for: only a page signed in as
+  whoever turned notifications on here tells them (slice 2.7), so a guest page, the welcome or another person on a
+  family computer never changes the words of someone else's pushes. A new `SHELL` copies the kept words from the cache
+  it replaces when it installs, since a worker can be updated by a push with no page open to tell them again. The web
+  manifest loses its English description.
 - **The service worker keeps the language.** The loaded catalogue chunk is kept through `keepShell` like the page's
   other files, and `SHELL` is bumped, so a French guest page opens offline after one visit.
 

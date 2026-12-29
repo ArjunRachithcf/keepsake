@@ -12,7 +12,7 @@ import { useHousehold } from './household';
 import { Avatar, Group, Link, Notice, Switch, useBusy } from './ui';
 import { Icon } from './icons';
 import { play } from './motion';
-import { rich, t, useLocale } from './i18n';
+import { rich, setPushReader, t, useLocale } from './i18n';
 
 /** A kind this release does not know yet renders nothing (slice 0.8): a newer server may send one to a shell the service
  * worker kept, or to a tab left open across a release. The `never` keeps the switch exhaustive for the type checker. */
@@ -314,6 +314,8 @@ export async function keepSubscription(me: string): Promise<void> {
 
 /** Keeps it at the app's start and whenever it is shown (PR #12 review, M2, L7). */
 export function useKeepSubscription(me: string | null): void {
+  // the push's words follow this person's language when this browser's pushes are theirs (ADR 0015, slice 2.7)
+  useEffect(() => { setPushReader(me !== null && browserOwner.get() === me); }, [me]);
   useEffect(() => {
     if (!me) return;
     const shown = () => { if (document.visibilityState === 'visible') void keepSubscription(me); };
@@ -332,6 +334,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 
 /** Ends this device's subscription here and at the server (sign-out does this too). */
 export async function unsubscribeThisDevice(): Promise<void> {
+  setPushReader(false);
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return;
   await api('/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => undefined);
@@ -361,6 +364,8 @@ export function PushSwitch() {
       const sub = await freshSubscription(reg.pushManager, b64uToBytes(info.publicKey!), server);
       await server.put(sub.toJSON());
       browserOwner.set(me.id);
+      // their pushes now: the service worker learns the words in their language
+      setPushReader(true);
       setOn(true);
     } catch (e) { setError(message(e)); }
   };
