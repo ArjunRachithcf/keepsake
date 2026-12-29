@@ -37,7 +37,7 @@ import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
 import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
-import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
+import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
 import {
@@ -881,15 +881,18 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const a = auditRow(db, n.subjectId);
         const w = a && noStands(db, a);
         if (!w) return [];
-        const mine = n.kind === 'suggestion_declined' ? w.addedBy === viewer.id && w.personId !== viewer.id && seesPerson(w.personId) : w.personId === viewer.id;
-        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: n.kind === 'wish_declined' ? ref(w.decidedBy) : null, word: w.declineWord }] : [];
+        const mine = n.kind === 'suggestion_declined' ? suggestedBy(w) === viewer.id && w.decidedBy !== viewer.id && seesPerson(w.personId) : w.personId === viewer.id;
+        // The word goes to whom it was written for (said-no.tsx labels it so): the suggester, for a no to the suggestion
+        // itself; the kid, for a no to a wish that waited for a parent, even one the kid said yes to after a suggestion.
+        const word = n.kind === 'wish_declined' || w.declinedFrom === 'suggested' ? w.declineWord : null;
+        return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name }, by: n.kind === 'wish_declined' ? ref(w.decidedBy) : null, word }] : [];
       }
       // A yes that listed it, while it is listed and the reader sees it: to whoever suggested it (to give it), and to the
       // kid whose waiting wish it was.
       case 'suggestion_approved': case 'wish_approved': {
         const w = getWish(db, n.subjectId);
         if (!w || w.state !== 'listed' || !sees(w)) return [];
-        const mine = n.kind === 'suggestion_approved' ? w.addedBy === viewer.id && w.personId !== viewer.id : w.personId === viewer.id;
+        const mine = n.kind === 'suggestion_approved' ? suggestedBy(w) === viewer.id && w.decidedBy !== viewer.id : w.personId === viewer.id;
         return mine ? [{ ...base, person: ref(w.personId), wish: { id: w.id, name: w.name } }] : [];
       }
       // The target of a group gift the viewer chipped in to went up (Q3): only while they still give to it.

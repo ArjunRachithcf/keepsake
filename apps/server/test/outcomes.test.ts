@@ -8,8 +8,8 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as t from '../src/db/schema';
-import { PEOPLE, as, makeHome, ok, pin, reads, setNow, type Home, type Who } from './m4';
-import { sessionCookie } from './helpers';
+import { GUESTS, PEOPLE, as, makeHome, ok, pin, reads, setNow, type Guest, type Home, type Who } from './m4';
+import { asImage, jpeg, sessionCookie } from './helpers';
 
 const T0 = new Date('2026-12-01T10:00:00.000Z');
 const BATCH = new Date('2026-12-02T08:00:00.000Z');
@@ -241,6 +241,99 @@ describe('a listed wish its person or a keeper removes is kept for its givers, w
   });
 });
 
+describe('only whoever suggested a wish hears of its yes or no, and never of their own (5.1b review)', () => {
+  // Sam adds a drum to Mia's list himself (listed at once: no suggestion), then Mia's new picture sends it back to wait
+  // for a parent (pictures.ts).
+  const drumSentBack = async (h: Home) => {
+    await ok(as(h, 'sam').send('PUT', '/api/people/p_mia/own-photos', { allowed: true }));
+    const id = (await ok(as(h, 'sam').send('POST', '/api/wishes', { personId: 'p_mia', name: 'A drum', celebrationId: null }))).json().id as string;
+    await ok(as(h, 'mia').send('PUT', `/api/wishes/${id}/picture`, { image: asImage(jpeg()) }));
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, id)).get()?.state).toBe('awaiting_parent');
+    return id;
+  };
+
+  it('a parent\'s own addition, sent back by a picture: his yes tells him nothing, only Mia', async () => {
+    const h = await home();
+    const drum = await drumSentBack(h);
+    await approve(h, 'sam', drum);
+    await morning(h, BATCH);
+    expect(await kinds(h, 'mia')).toEqual(['wish_approved']);
+    for (const who of PEOPLE.filter((p) => p !== 'mia')) expect(await notices(h, who), who).toEqual([]);
+  });
+
+  it('a second parent\'s no to it does not reach Sam as a suggestion he never made', async () => {
+    const h = await home();
+    h.db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_alex' }).run();
+    const drum = await drumSentBack(h);
+    await decline(h, 'alex', drum, 'Too loud');
+    await morning(h, BATCH);
+    expect(await notices(h, 'mia')).toEqual([expect.objectContaining({ kind: 'wish_declined', by: ALEX, word: 'Too loud' })]);
+    for (const who of PEOPLE.filter((p) => p !== 'mia')) expect(await notices(h, who), who).toEqual([]);
+  });
+
+  it('a suggester who has since become a parent of the kid is not told of their own yes or no', async () => {
+    for (const say of ['yes', 'no'] as const) {
+      const h = await home();
+      at(h, T0);
+      await approve(h, 'mia', 'w_sug_for_mia');
+      h.db.insert(t.manager).values({ kidId: 'p_mia', managerId: 'p_robin' }).run();
+      if (say === 'yes') await approve(h, 'robin', 'w_sug_for_mia'); else await decline(h, 'robin', 'w_sug_for_mia', 'Maybe later');
+      await morning(h, BATCH);
+      expect(await notices(h, 'robin'), say).toEqual([]);
+      expect(await kinds(h, 'mia'), say).toEqual([say === 'yes' ? 'wish_approved' : 'wish_declined']);
+    }
+  });
+
+  it('a parent\'s word for the kid, on a suggestion the kid said yes to, reaches the kid and not the suggester', async () => {
+    const h = await home();
+    await approve(h, 'mia', 'w_sug_for_mia');
+    await decline(h, 'sam', 'w_sug_for_mia', 'We have paints at home');
+    await morning(h, BATCH);
+    expect(await notices(h, 'mia')).toEqual([expect.objectContaining({ kind: 'wish_declined', by: SAM, word: 'We have paints at home' })]);
+    expect(await notices(h, 'robin')).toEqual([expect.objectContaining({ kind: 'suggestion_declined', person: MIA, by: null, word: null })]);
+  });
+});
+
+describe('whoever removes a wish they have a gift on lets go of it (5.1b review)', () => {
+  it('Sam\'s claim on Mia\'s bike: removed, it is gone for him and from the database, and he is told nothing', async () => {
+    const h = await home();
+    await claim(h, 'sam', 'w_mia_bike');
+    await remove(h, 'sam', 'w_mia_bike');
+    expect(JSON.stringify((await ok(as(h, 'sam').get('/api/people/p_mia'))).json())).not.toContain('w_mia_bike');
+    expect(JSON.stringify((await ok(as(h, 'sam').get('/api/home'))).json())).not.toContain('w_mia_bike');
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()).toBeUndefined();
+    expect((await as(h, 'sam').send('DELETE', '/api/wishes/w_mia_bike')).statusCode).toBe(404);
+  });
+
+  it('with Robin\'s claim on it too: kept for Robin only; Sam\'s claim is gone and he no longer reads it', async () => {
+    const h = await home();
+    h.db.update(t.wish).set({ quantity: 2 }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await claim(h, 'robin', 'w_mia_bike');
+    await claim(h, 'sam', 'w_mia_bike');
+    await remove(h, 'sam', 'w_mia_bike');
+    expect(JSON.stringify((await ok(as(h, 'sam').get('/api/people/p_mia'))).json())).not.toContain('w_mia_bike');
+    expect(JSON.stringify((await ok(as(h, 'robin').get('/api/people/p_mia'))).json())).toContain('w_mia_bike');
+    expect(h.db.select().from(t.claim).where(eq(t.claim.wishId, 'w_mia_bike')).all().map((c) => c.giverId)).toEqual(['p_robin']);
+    await morning(h, BATCH);
+    expect(await kinds(h, 'robin')).toEqual(['claim_lost']);
+    expect(await notices(h, 'sam')).toEqual([]);
+  });
+
+  it('a group gift Sam started that nobody chipped in to goes with it; one others chipped in to stays, with their shares', async () => {
+    const h = await home();
+    await ok(as(h, 'sam').send('POST', '/api/wishes/w_mia_bike/group', { targetMinor: 5000 }));
+    await remove(h, 'sam', 'w_mia_bike');
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, 'w_mia_bike')).get()).toBeUndefined();
+    const k = await home();
+    await ok(as(k, 'sam').send('POST', '/api/wishes/w_mia_bike/group', { targetMinor: 5000 }));
+    await ok(as(k, 'sam').send('PUT', '/api/wishes/w_mia_bike/group/share', { amountMinor: 1000 }));
+    await ok(as(k, 'robin').send('PUT', '/api/wishes/w_mia_bike/group/share', { amountMinor: 1000 }));
+    await remove(k, 'sam', 'w_mia_bike');
+    expect(k.db.select().from(t.share).where(eq(t.share.wishId, 'w_mia_bike')).all().map((x) => x.giverId)).toEqual(['p_robin']);
+    expect(k.db.select().from(t.groupGift).where(eq(t.groupGift.wishId, 'w_mia_bike')).get()?.organizerId).toBe('p_sam');
+  });
+});
+
 describe('the person and their keepers read the same whether or not anyone gave a wish they removed', () => {
   it('twin households, Robin\'s claim in one: every answer of everyone but Robin is byte-identical after Sam\'s removal and the batch', async () => {
     const [a, b] = [await home(), await home()];
@@ -252,4 +345,27 @@ describe('the person and their keepers read the same whether or not anyone gave 
     expect(a.db.select().from(t.wish).where(and(eq(t.wish.id, 'w_sam_book'), eq(t.wish.state, 'removed'))).get()).toBeDefined();
     expect(b.db.select().from(t.wish).where(eq(t.wish.id, 'w_sam_book')).get()).toBeUndefined();
   });
+  it('twin households, Robin\'s claim on Mia\'s bike in one: after Sam removes it, everyone but Robin reads the same, guests too', async () => {
+    const [a, b] = [await home(), await home()];
+    await claim(a, 'robin', 'w_mia_bike');
+    await remove(a, 'sam', 'w_mia_bike');
+    await remove(b, 'sam', 'w_mia_bike');
+    at(a, BATCH); at(b, BATCH);
+    for (const who of [...PEOPLE.filter((p) => p !== 'robin'), ...Object.keys(GUESTS) as Guest[]]) expect(await reads(a, who), who).toEqual(await reads(b, who));
+  }, 60_000);
+
+  it('twin households, a guest\'s claim on Mia\'s bike in one: after Sam removes it, the other guests and everyone read the same', async () => {
+    const [a, b] = [await home(), await home()];
+    await ok(as(a, 'gM').send('PUT', '/api/guest/wishes/w_mia_bike/claim', { quantity: 1 }));
+    await remove(a, 'sam', 'w_mia_bike');
+    await remove(b, 'sam', 'w_mia_bike');
+    at(a, BATCH); at(b, BATCH);
+    for (const who of [...PEOPLE, 'gR', 'gR2'] as const) {
+      const [x, y] = [await reads(a, who), await reads(b, who)];
+      // a link's maker (Sam) and the admin (Alex) read on /api/links how many wishes its guests hold, before the removal
+      // as after it (5.1b review: nothing new): only that line may differ, and only for them
+      if (who === 'sam' || who === 'alex') for (const k of ['/api/links', '/api/links headers']) { delete x[k]; delete y[k]; }
+      expect(x, who).toEqual(y);
+    }
+  }, 60_000);
 });

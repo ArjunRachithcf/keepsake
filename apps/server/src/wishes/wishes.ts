@@ -158,6 +158,13 @@ export function canApprove(db: Db, me: Person, w: Wish): boolean {
   return false;
 }
 
+/**
+ * Who suggested a wish: whoever added it as a suggestion for its person (`wasSuggestion`, kept whatever its state
+ * since), else nobody. Not whoever merely added it: a keeper's own addition to a kid's list is listed at once, and a
+ * kid's new picture can send it back to wait for a parent (pictures.ts), which makes it no suggestion (5.1b review).
+ */
+export const suggestedBy = (w: Wish): string | null => (w.wasSuggestion === 1 && w.addedBy !== w.personId ? w.addedBy : null);
+
 export function getWish(db: Db, id: string): Wish | undefined {
   return db.select().from(t.wish).where(eq(t.wish.id, id)).get();
 }
@@ -343,7 +350,8 @@ export function undoWishChange(db: Db, me: Person, w: Wish, b: Before<WishFields
  * ones would get round "Put it back". At most `MAX_REMOVED_SHOWN` with no gift on them are kept per person (the oldest
  * go), so adding and removing in a loop leaves no more than a keeper's page lists. Anyone else's removal deletes it,
  * except a listed wish someone has a gift on (slice 5.1b): that one stays as 'removed', `removed_from` left null (nobody
- * puts it back, and it is in nobody's "Removed by"), for its givers only, who still see it as it read (`giverSees`). The
+ * puts it back, and it is in nobody's "Removed by"), for its givers only, who still see it as it read (`giverSees`);
+ * the remover's own claim and share go first (a group gift of theirs too, when nobody else chipped in to it). The
  * same statements run either way (the delete only finds no row when a gift holds it), so the request does the same work
  * whether or not anyone gives it. `told`: called with the removal's audit row inside its transaction, for the notices
  * that point at it, handed over whether or not anyone has a gift on it: a kid's (`byKid`: `kid_did` to the parents and
@@ -371,6 +379,14 @@ export function removeWish(db: Db, me: Person, id: string, told: (auditId: strin
       tx.update(t.wish).set({ state: 'removed', removedAt: now, removedBy: me.id, removedFrom: null, updatedAt: now }).where(eq(t.wish.id, id)).run();
       const auditId = ulid();
       tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_removed', subjectId: id }).run();
+      // Whoever takes it off lets go of their own gift on it, as every such removal did before 5.1b: their claim, their
+      // share, and a group gift they started that nobody else has chipped in to. It holds nothing for them, so they do not
+      // go on reading it as listed, unable to remove it again (5.1b review). A group gift of theirs that others chipped in
+      // to stays, with those shares, and they keep reading the wish as its organizer, to finish or end it.
+      tx.delete(t.claim).where(and(eq(t.claim.wishId, id), eq(t.claim.giverId, me.id))).run();
+      tx.delete(t.share).where(and(eq(t.share.wishId, id), eq(t.share.giverId, me.id))).run();
+      tx.delete(t.groupGift).where(and(eq(t.groupGift.wishId, id), eq(t.groupGift.organizerId, me.id),
+        notExists(tx.select({ id: t.share.id }).from(t.share).where(eq(t.share.wishId, id))))).run();
       // gone at once, unless a claim (a guest's too), a share or a group gift holds it
       tx.delete(t.wish).where(and(eq(t.wish.id, id),
         notExists(tx.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, id))),
@@ -497,7 +513,7 @@ export function purgeRemoved(db: Db, now: Date): number {
 /**
  * Yes to a suggestion or a kid's waiting wish. When it lists the wish, `told` gets, inside the change's transaction,
  * whom to tell (slice 5.1b, ADR 0019): its suggester (`suggestion_approved`, at the morning batch) for a wish someone
- * else added, and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
+ * suggested (`suggestedBy`; never whoever says the yes, outcomes.ts), and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
  * suggestion lists nothing (it waits for a parent) and tells nobody.
  */
 export function approveWish(db: Db, me: Person, id: string, told: (kind: 'suggestion_approved' | 'wish_approved') => void = () => undefined): Wish {
@@ -513,7 +529,7 @@ export function approveWish(db: Db, me: Person, id: string, told: (kind: 'sugges
   db.transaction((tx) => {
     tx.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
     if (state !== 'listed') return;
-    if (w.addedBy !== null && w.addedBy !== owner.id) told('suggestion_approved');
+    if (suggestedBy(w) !== null) told('suggestion_approved');
     if (w.state === 'awaiting_parent') told('wish_approved');
   });
   return getWish(db, id)!;
@@ -523,8 +539,9 @@ export function approveWish(db: Db, me: Person, id: string, told: (kind: 'sugges
  * No to a suggestion or a kid's waiting wish (slice 5.1a, ADR 0019): it keeps its row as state 'declined', with when, by
  * whom, from which state and the optional word, and an audit row. `told` gets it inside the transaction with whom it
  * concerns: a kid's parents when the kid said no alone (slice 4.6b's `kid_did`); the one who suggested it, for a
- * suggestion (`suggester`, slice 5.1b); the kid, for a wish that waited for a parent (`kid`). The word goes to whoever
- * is told it. It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
+ * suggestion (`suggester`, `suggestedBy`, slice 5.1b); the kid, for a wish that waited for a parent (`kid`). The word
+ * goes to whoever the one who said no wrote it for: the suggester for a no to the suggestion itself, the kid for a no to
+ * a wish that waited for a parent (the suggester of one the kid said yes to is told of that no without it). It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
  * "Said no" and may bring it back. At most `MAX_DECLINED_SHOWN` are kept per person (the oldest go), so saying no in a
  * loop leaves no more rows than "Said no" lists; the rest go 30 days after the no (`purgeDeclined`).
  * On a wish already declined, only the one who said no may change the word, while it is under their "Said no" (slice
@@ -553,7 +570,7 @@ export function declineWish(db: Db, me: Person, id: string, word: string | null 
     if (me.role === 'kid' && me.id === w.personId) told(auditId, 'parents');
     // Whoever suggested it (a kid's waiting wish may be a suggestion the kid said yes to), and the kid whose waiting
     // wish it was (slice 5.1b).
-    if (w.addedBy !== null && w.addedBy !== w.personId) told(auditId, 'suggester');
+    if (suggestedBy(w) !== null) told(auditId, 'suggester');
     if (declinedFrom === 'awaiting_parent') told(auditId, 'kid');
   });
 }

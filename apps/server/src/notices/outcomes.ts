@@ -1,8 +1,9 @@
 // Suggestion outcomes (slice 5.1b, ADR 0019): whoever suggested a wish learns whether it became listed or was said no
 // to, and a kid learns the same of a wish of theirs that waited for a parent. Nothing happens silently any more.
 //
-// - `suggestion_declined` (subject: the no's audit row, `wish_said_no`): to the suggester, with the word said with the
-//   no. A batch kind (push.ts `BATCH_KINDS`): it reaches them with their morning batch and its cover push, never at the
+// - `suggestion_declined` (subject: the no's audit row, `wish_said_no`): to the suggester (`suggestedBy`: a wish added
+//   as a suggestion, never a keeper's own addition sent back by a kid's new picture), with the word said with the no
+//   when the no was to the suggestion itself; not with a word written for the kid, for a wish that waited for a parent. A batch kind (push.ts `BATCH_KINDS`): it reaches them with their morning batch and its cover push, never at the
 //   next tick, whoever said no, since a kid may say no alone and must not learn who suggested the wish from a phone
 //   lighting up just after the tap (ADR 0018). Not while the no is under two minutes old (`UNDO_GRACE_MS`: its Undo may
 //   still take it back; a batch inside those minutes leaves it for the next one) and not once it is brought back.
@@ -18,7 +19,7 @@
 import type { Db } from '../db/open';
 import { getPerson, type Person } from '../household/people';
 import { sees } from '../household/circles';
-import { canSee, getWish, type Wish } from '../wishes/wishes';
+import { canSee, getWish, suggestedBy, type Wish } from '../wishes/wishes';
 import { auditRow } from './kid-did';
 
 type Audit = NonNullable<ReturnType<typeof auditRow>>;
@@ -33,9 +34,10 @@ export function noStands(db: Db, a: Audit): Wish | undefined {
   return w && w.state === 'declined' && w.decidedAt === a.at ? w : undefined;
 }
 
-/** Who suggested a wish: whoever added it when that was not its person, while they are still here. */
+/** Who suggested a wish (`suggestedBy`: added as a suggestion, not merely by someone else), while they are still here. */
 export function suggesterOf(db: Db, w: Wish): Person | undefined {
-  return w.addedBy !== null && w.addedBy !== w.personId ? getPerson(db, w.addedBy) : undefined;
+  const id = suggestedBy(w);
+  return id !== null ? getPerson(db, id) : undefined;
 }
 
 /** `suggestion_declined`: the suggester, while the no stands, unless they said it, and while they still see its person. */
@@ -55,11 +57,14 @@ export function wishDeclinedTold(db: Db, auditId: string): string[] {
   return w && owner && w.declinedFrom === 'awaiting_parent' && owner.role === 'kid' && w.decidedBy !== owner.id ? [owner.id] : [];
 }
 
-/** `suggestion_approved`: the suggester, while the wish is listed and they see it. */
+/**
+ * `suggestion_approved`: the suggester, while the wish is listed and they see it, unless they said the yes themselves
+ * (a suggester who has since become one of the kid's parents, saying yes to it once it waited for one).
+ */
 export function suggestionApprovedTold(db: Db, wishId: string): string[] {
   const w = getWish(db, wishId);
   const s = w && suggesterOf(db, w);
-  return w && s && w.state === 'listed' && canSee(db, s, w) ? [s.id] : [];
+  return w && s && w.state === 'listed' && s.id !== w.decidedBy && canSee(db, s, w) ? [s.id] : [];
 }
 
 /** `wish_approved`: the kid, while the wish is listed. */

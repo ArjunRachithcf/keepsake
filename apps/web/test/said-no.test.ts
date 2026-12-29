@@ -124,6 +124,9 @@ describe('"Said no"', () => {
     render(h(SaidNoGroup, { wishes: saidNo, onChanged: changed }));
     await press(group().querySelector('.row-main button')!);
     const box = group().querySelector('textarea')!;
+    // the form takes the button's place, and focus goes to its text box, not to the page (5.1b review)
+    expect(document.activeElement).toBe(box);
+    expect(group().querySelector('.row-main')!.tagName).toBe('DIV');
     expect(text(group().querySelector('label'))).toBe('A word for Ada');
     expect(text(group().querySelector('.hint'))).toBe('Optional. Ada reads it with the no.');
     await act(async () => {
@@ -135,6 +138,8 @@ describe('"Said no"', () => {
     expect(changed).toHaveBeenCalledTimes(1);
     expect(currentToast()?.text).toBe('Saved. It goes with the no.');
     expect(group().querySelector('textarea')).toBeNull();
+    // closed, focus goes back to the row's button
+    expect(document.activeElement).toBe(group().querySelector('[data-row="w_kite"] .row-main button'));
     // the reader's own word shows, and can be changed; a suggestion's word goes to whoever suggested it
     render(h(SaidNoGroup, { wishes: [{ ...saidNo[0]!, word: 'We have one' }, { ...saidNo[2]!, declinedBy: { id: 'p_anne', name: 'Anne' } }], onChanged: changed }));
     expect(text(group().querySelector('.row-note'))).toBe('Your word: “We have one”');
@@ -143,6 +148,7 @@ describe('"Said no"', () => {
     expect(text(group().querySelector('label'))).toBe('A word for whoever suggested it');
     await press([...group().querySelectorAll('button')].find((b) => text(b) === 'Cancel')!);
     expect(group().querySelector('textarea')).toBeNull();
+    expect(text(document.activeElement)).toBe('Add a word: A bread course');
   });
 
   it('Bring back brings it back, reloads and says so', async () => {

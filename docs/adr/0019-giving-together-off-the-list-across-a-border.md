@@ -152,8 +152,12 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   acted, and nothing in them depends on a gift. Neither no is told before it is two minutes old (`UNDO_GRACE_MS`; the
   pending row's `next_at`): its Undo may still take it back, and a batch inside those minutes leaves it for the next
   one. Who is told is found when the row is made, never in the request: a suggester who no longer sees the wish's
-  person is told nothing, and nobody is told of a no they said themselves.
-- **Who.** A suggestion said no to tells its suggester whoever said no (the kid alone, a parent, the grown-up whose
+  person is told nothing, and nobody is told of a yes or a no they said themselves (a suggester who has since become
+  one of the kid's parents, deciding on it once it waited for one).
+- **Who.** A suggester is whoever added the wish as a suggestion (`was_suggestion`, 0028), not whoever merely added
+  it: a parent's own addition to their kid's list is listed at once, and a kid's new picture may send it back to wait
+  for a parent, where a yes or a no to it tells its adder nothing (5.1b review). A suggestion said no to tells its
+  suggester whoever said no (the kid alone, a parent, the grown-up whose
   list it was). A kid's no alone also tells the parents (`kid_did`, 4.6b); a parent who suggested it hears both, one as
   the kid's parent (with "Bring back") and one as the suggester (with the word). A parent's no to a suggestion the kid
   never said yes to tells the kid nothing, as 5.1a decided. A kid's waiting wish that was a suggestion the kid said yes
@@ -164,7 +168,9 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   `POST /wishes/{id}/decline { word }` on the wish already declined (anyone else, as before, gets the 404 of a missing
   wish); it writes no second audit row and makes no new time. Since a notice is a pointer, it reads the word as it is
   when read. `DeclinedWish.word` carries it to whoever said it, and to nobody else (a kid's other parent, the kid for a
-  parent's no). The word goes to whoever the no tells: the suggester, or the kid whose own wish it was.
+  parent's no). The word goes to whom it was written for, as the form labels it: the suggester, for a no to the
+  suggestion itself; the kid, for a no to a wish that waited for a parent. The suggester of a wish the kid had said yes
+  to is told of that no without the word, which the parent wrote for their kid (5.1b review).
 - **A kid's waiting wish, on screen.** A kid's own new wish says "Sent! {names} will have a look." (their parents, or
   "a grown-up who looks after your list" when none can be named to them). Their waiting wishes are on their home under
   "Waiting for a yes", and each says whom it waits for at body size, under its name, not as a 12 px tag (parents keep
@@ -174,7 +180,12 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   removes (a parent removing their kid's wish included) is kept as `removed`, with `removed_from` left null, while a
   claim (a guest's too), a share or a group gift holds it, and goes at once otherwise: the same statements run either
   way (an update, its audit row `wish_removed`, the pending `claim_lost`, and a delete that finds no row only when a
-  gift holds it), so the request's work does not depend on a gift. Whoever has a gift on it keeps seeing it as it read,
+  gift holds it), so the request's work does not depend on a gift. Whoever removes it lets go of their own gift on it
+  first, as every such removal did before (their claim, their share, a group gift they started that nobody else chipped
+  in to; the same statements whoever gave it): otherwise a parent with a claim on their kid's wish would go on reading
+  it as listed, unable to remove it again (5.1b review). A group gift of theirs that others chipped in to stays, with
+  those shares, and they keep reading the wish as its organizer, to finish or end it. Whoever has a gift on it keeps
+  seeing it as it read,
   to give it anyway or release it (ADR 0018's "a promise never vanishes", `giverSees`); nobody may claim it anew,
   change it or put it back, and it is in nobody's "Removed by" (`seesRemoved` requires `removed_from`). Its givers are
   told at the morning batch, never at the next tick, so the owner cannot learn from a phone lighting up that someone had
