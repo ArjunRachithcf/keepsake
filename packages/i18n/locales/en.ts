@@ -1827,6 +1827,9 @@ const messages = {
   'wish.holdForMe': 'You’ll get it if it’s a yes',
   // the wish's name opens it to change it; a screen reader hears what the button does
   'wish.nameChange': '{wish}<sr>, change it</sr>',
+  'wish.nameOpen': '{wish}<sr>, open it</sr>',
+  'wish.making': 'I’m making or buying this',
+  'wish.detailKid': 'Grown-ups mark what they’re getting. Making or buying this? Note it under {name}’s list, so the grown-ups who look after you know. {name} never sees it.',
   'wish.openAt': '<sr>Open {wish} at </sr>{host}',
   'wish.approve': 'Approve<sr> {wish}</sr>',
   'wish.decline': 'Decline<sr> {wish}</sr>',
@@ -1998,6 +2001,12 @@ const messages = {
   'person.removeBody': '{name} and all their wishes leave the family, and their devices are signed out. This cannot be undone.',
   'person.removeYes': 'Remove {name}',
   'person.removeNo': 'Keep them',
+  'person.more': 'More for givers',
+  'person.manage': 'Manage {name}',
+  'person.birthday': 'Birthday',
+  'person.noBirthday': 'No birthday yet',
+  'person.removeHead': 'Remove from the family',
+  'person.removeFoot': '{name} and all their wishes leave the family for good. You’re asked once more first.',
   // sizes and likes, and the sheets the page opens
   'person.profileChange': 'Change',
   'person.profileAdd': 'Add sizes and likes',

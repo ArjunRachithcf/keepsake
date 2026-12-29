@@ -62,9 +62,14 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
 - **New wish**: name, link, price, **For** (a celebration or any time), most wanted, note.
 - **Family**: grown-ups, kids (with wishes to approve), guests' links. Each block says what a giver can do (slice 5.2):
   "2 of 3 free" for the person's next day (the soonest they are in, their own on a tie) and their any-time wishes, how many you are getting, how many wait for your yes; never to a kid, who reads how many wishes
-  there are, and never about one's own list. A person's page as a giver sees it: what waits for your yes
-  first (Approve, Decline), your draw for them, their sizes and likes, celebration chips, claim / chip in / mark bought,
-  their answers, ideas for them, "Ask" and "Remind me".
+  there are, and never about one's own list. A person's page as a giver sees it (slice 4.9), in order: their name and
+  next day (pressing it goes back to Family, and so does the back button, which says "Family" on a phone too); what
+  waits for your yes first (Approve, Decline); who sees what is getting given; celebration chips and their list (claim /
+  chip in / mark bought); their sizes and likes; "More for givers" (their answers and "Ask", ideas for them, "Remind
+  me", links that share the list, where parcels go; shut on a phone until opened); and, for whoever keeps them and the
+  admins, "Manage {name}" (parents, birthday, photos, language, sign-in, circles, "What {name} sees", and "Remove from
+  the family" last under its own heading). A group that would be empty and offers nothing to do is left out. A kid
+  opens a wish to read it (its picture, list, price, note and link) and can start a note "I'm making or buying this".
 - **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day
   (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Tap to see who
   you drew", "Hidden again"), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,

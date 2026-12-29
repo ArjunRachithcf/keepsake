@@ -8,24 +8,26 @@
 // (slice 4.7, names.tsx): the name someone goes by, and what the reader (or a kid they decide for) calls them; running
 // copy says the reader's word for them or their first name, the header their whole name. Their birthday asking to be one
 // with the reader's (or the reader's kid's) is first on the page, with Yes and Not this time (slice 4.8). One's own page
-// is "About you" (pages/You.tsx, slice 4.8): sizes, likes, birthday and name, the own list being on Wishes. On a
-// desktop: the list on the left, the rest beside it.
+// is "About you" (pages/You.tsx, slice 4.8): sizes, likes, birthday and name, the own list being on Wishes. In order
+// (slice 4.9): the list, sizes and likes, "More for givers" (asking, ideas, Remind me, links, parcels; shut on a phone)
+// and "Manage {name}" (parents, birthday, photos, sign-in, circles, removing them); a kid opens a wish to read it. On a
+// desktop: the list on the left, the rest beside it. The back button says "Family" on a phone too.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Wish } from '../api';
 import { BirthdayForm } from '../birthday';
 import { KidSignIn } from '../child';
 import { comingLine, Large, nameFor, type Tone } from '../blocks';
-import { eitherOf } from '../format';
+import { birthdayText, eitherOf } from '../format';
 import { decidersOf, keptOrKid, useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
 import { familySeen, nextOf, toneOf } from './Family';
 import { rise } from '../fold';
 import { useGo } from '../router';
-import { AddRow, Chips, Group, Notice, PageHead, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
+import { AddRow, Chips, Group, Notice, PageHead, Part, Sheet, Switch, TopLine, useBusy, useConfirm, usePageTitle, Balls } from '../ui';
 import { Loading } from '../logo';
-import { knownWishes, WishRow } from '../wish';
+import { knownWishes, WishDetail, WishRow } from '../wish';
 import { SaidNoGroup } from '../said-no';
 import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, knownQuestions, QuestionsGroup } from '../questions';
@@ -59,7 +61,11 @@ function Someone({ id }: { id: string }) {
   const [page, setPage] = useRows<PersonPage>();
   const [all, setAll] = useState<Celebration[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | 'profile' | 'birthday' | null>(null);
+  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | { detail: Wish } | 'profile' | 'birthday' | null>(null);
+  // a kid's note begun from a wish's detail (slice 4.9): its words, and a count that draws the box anew for each
+  const [making, setMaking] = useState<{ text: string; n: number } | null>(null);
+  // what runs once the sheet has gone: the note's box takes the focus only then, as the sheet gives it back first
+  const afterSheet = useRef<(() => void) | null>(null);
   const [asking, setAsking] = useState(false);
   const { added } = useAdding();
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -90,7 +96,7 @@ function Someone({ id }: { id: string }) {
     page?.keeps ? t('plus.wish') : t('plus.suggest'));
 
   const back = { to: '/family', label: t('tab.family') };
-  if (error && !page) return <><TopLine back={back} /><div className="ks-plain"><PageHead title={t('tab.family')} /><Notice kind="error">{error}</Notice></div></>;
+  if (error && !page) return <><TopLine back={back} labelled /><div className="ks-plain"><PageHead title={t('tab.family')} /><Notice kind="error">{error}</Notice></div></>;
   // Opened from the family's page, who they are is known already: their header is there while the list still loads.
   const early = familySeen(me.id);
   const known = person(id);
@@ -98,9 +104,9 @@ function Someone({ id }: { id: string }) {
     // their next day only: how many wishes the page lists comes with it (the Family tab counts what is free, slice 5.2)
     const next = nextOf(id, early.upcoming);
     const line = next ? comingLine(next, id) : '';
-    return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={line} /><div className="ks-body"><Loading /></div></>;
+    return <><TopLine back={back} labelled /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={line} /><div className="ks-body"><Loading /></div></>;
   }
-  if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
+  if (!page) return <><TopLine back={back} labelled /><div className="ks-plain"><Loading /></div></>;
   const p = page.person;
   // the word for them in a sentence (slice 4.7): what the reader calls them, else their first name; the header keeps
   // their whole name, and so do Remove and Sign out (review of 4.7, 4): a reader may call two people "Granny", and a
@@ -158,21 +164,56 @@ function Someone({ id }: { id: string }) {
   const own = all.find((c) => c.birthdays.some((b) => b.personId === p.id));
   const asks = own ? own.sameDay.filter((s) => s.id === own.id && s.ask === 'received' && !s.both) : [];
 
+  // The page's order (slice 4.9, Family review "Person page"): the header with their next day; what waits for the
+  // reader first; the line on who sees what, their wishes with the chips; sizes and likes and names; "More for givers"
+  // (shut on a phone); "Manage {name}" for whoever keeps them and the admins, removing them last under its own heading.
+  // On a desktop the list is on the left and the rest beside it. A group that would be empty and offers the reader
+  // nothing to do is not drawn, and a part with no group in it is not either.
+  const admin = me.role === 'admin';
+  const manages = page.keeps || admin;
+  // a kid's parents are read by everyone who sees the kid (slice 1.8) and changed by admins (4.4): among what is
+  // managed for those who manage the kid, on their own beside sizes and likes for everyone else; a kept grown-up's
+  // keepers the same (4.5)
+  const parents = p.role === 'kid' && !deciders?.unnamed ? <ParentsGroup key="parents" kid={p} onChanged={load} /> : null;
+  const keepers = p.role !== 'kid' && p.kept ? <KeepersGroup key="keepers" person={p} onChanged={load} /> : null;
+  const share = me.role !== 'kid' && (p.role !== 'kid' || page.keeps);
+  const signsOut = page.keeps && p.role === 'kid' && p.signsIn;
+  const manage = [
+    manages && parents, manages && keepers,
+    p.setsBirthday && (
+      <Group key="birthday" title={t('person.birthday')}>
+        <li className="row">
+          <span className="row-main"><span className="row-label">{p.birthday ? birthdayText(p.birthday) : t('person.noBirthday')}</span></span>
+          <span className="row-trail"><button type="button" className="btn btn-sm" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : 'person.addBirthday', { name })}</button></span>
+        </li>
+      </Group>
+    ),
+    p.letsPhotos && <KidPhotos key="photos" kid={p} onChanged={load} />,
+    page.keeps && p.role === 'kid' && <KidLanguage key="language" kid={p} onChanged={load} />,
+    page.keeps && p.canInvite && <KidSignIn key="signin" kid={p} onChanged={load} />,
+    signsOut && <div key="signout" className="ks-buttons"><button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name: p.name })}</button></div>,
+    admin && household.circles && <PersonCircles key="circles" person={p} />,
+    admin && <WhatTheySee key="sees" person={p} />,
+    canRemove && (
+      <Group key="remove" title={t('person.removeHead')} footer={t('person.removeFoot', { name: p.name })}>
+        <li className="row ks-remove-row">
+          <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name: p.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>
+        </li>
+      </Group>
+    ),
+  ].filter(Boolean);
+  const sheetTitle = sheet === 'birthday' ? t('person.birthdayOf', { name }) : sheet === 'profile' ? t('profile.title')
+    : sheet && 'detail' in sheet ? sheet.detail.name : sheet?.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name }) : t('plus.suggestFor', { name });
+
   return (
     <>
-      <TopLine back={back} />
+      <TopLine back={back} labelled />
       <Hero h1={h1} name={p.name} tone={toneOf(p.id, me.id, household.people, all)} line={line} />
       <div className="ks-body" ref={body}>
       {error && <Notice kind="error">{error}</Notice>}
       {asks.map((s) => <SameDayCard key={s.mine} s={s} onChanged={load} go={(to) => go(`/celebrations/${to}`)} other={otherDay(s, own!.id, me.id, (x) => all.find((c) => c.id === x)?.name)} />)}
-      {/* Asking is in the Questions group and sizes and likes have their own, so the one button left here is the birthday's (slice 1.8). */}
-      {p.setsBirthday && (
-        <div className="ks-quick">
-          <button type="button" className="btn" onClick={() => setSheet('birthday')}>{t(p.birthday ? 'person.changeBirthday' : 'person.addBirthday', { name })}</button>
-        </div>
-      )}
       {/* "the same person?" (slice 4.5): for a kept person's keepers and the admins, above everything else on the page */}
-      {p.kept && (page.samePerson || me.role === 'admin') && <SamePerson person={p} asked={page.samePerson ?? []} onChanged={load} />}
+      {p.kept && (page.samePerson || admin) && <SamePerson person={p} asked={page.samePerson ?? []} onChanged={load} />}
       {/* their wishes and suggestions waiting for the reader's yes, first and whatever the chip (slice 5.2): "3 waiting"
           on their Family block leads to the three, each with Approve and Decline */}
       {asked.length > 0 && (
@@ -187,48 +228,42 @@ function Someone({ id }: { id: string }) {
           {chips.length > 2 && <Chips label={t('person.chipsLabel', { name })} value={chosen} options={chips} onChange={setChip} />}
           <Group label={current ? t('person.listFor', { name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name }) : t('person.list', { name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
-            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
+            {/* a kid gives nothing here and sees no gifts (spec §8): each of their rows opens the wish to read (slice 4.9) */}
+            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} onOpen={me.role === 'kid' ? (x) => setSheet({ detail: x }) : undefined} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
             <AddRow label={addLabel} onClick={suggest} />
           </Group>
           {/* a kid's "I'm making or buying something" (slice 4.6c): their own for this person, and the box to write one */}
-          {me.role === 'kid' && <MakingFor personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
+          {me.role === 'kid' && <MakingFor key={making?.n ?? 0} start={making?.text} personId={p.id} name={name} notes={page.making ?? []} onChanged={load} />}
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={name} self={false} removed={page.removed} onChanged={load} />}
           {page.saidNo && page.saidNo.length > 0 && <SaidNoGroup wishes={page.saidNo} onChanged={load} />}
           {/* a kid's notes for others, on the kid's page, for whoever keeps them (one's own are on "About you") */}
           {me.role !== 'kid' && page.making && page.making.length > 0 && <MakingGroup kid={name} self={false} notes={page.making} onChanged={load} />}
-          {showQuestions && page.questions && <QuestionsGroup name={name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>
-          {p.role === 'kid' && !deciders?.unnamed && <ParentsGroup kid={p} onChanged={load} />}
-          {p.role !== 'kid' && p.kept && <KeepersGroup person={p} onChanged={load} />}
-          {me.role === 'admin' && household.circles && <PersonCircles person={p} />}
-          {me.role === 'admin' && <WhatTheySee person={p} />}
           <ProfileGroup profile={pr} keeps={page.keeps} onChange={() => setSheet('profile')} />
           {/* the name they go by, what the reader calls them, and what a kid the reader decides for calls them (slice 4.7) */}
           <NamesGroup page={page} onChanged={load} />
-          {page.ideas && <IdeasGroup personId={p.id} name={name} ideas={page.ideas} onChanged={load} />}
-          <RemindMe personId={p.id} name={name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />
-          <ParcelGroup person={p} />
-          {/* Another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person. */}
-          {me.role !== 'kid' && (p.role !== 'kid' || page.keeps) ? <ShareLinks personId={p.id} name={name} usual={page.shareUntil} /> : null}
-          {p.letsPhotos && <KidPhotos kid={p} onChanged={load} />}
-          {page.keeps && p.role === 'kid' && <KidLanguage kid={p} onChanged={load} />}
-          {page.keeps && p.canInvite && <KidSignIn kid={p} onChanged={load} />}
-          {((page.keeps && p.role === 'kid' && p.signsIn) || canRemove) && (
-            <div className="ks-buttons">
-              {page.keeps && p.role === 'kid' && p.signsIn && <button type="button" className="btn btn-block" onClick={() => void signOutKid()}>{t('person.signOut', { name: p.name })}</button>}
-              {canRemove && <button type="button" className="btn btn-destructive btn-block" onClick={() => void remove()}>{rich('person.remove', { name: p.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>}
-            </div>
-          )}
+          {!manages && parents}
+          {!manages && keepers}
+          <Part title={t('person.more')} fold className="ks-more">
+            {showQuestions && page.questions && <QuestionsGroup name={name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
+            {page.ideas && <IdeasGroup personId={p.id} name={name} ideas={page.ideas} onChanged={load} />}
+            <RemindMe personId={p.id} name={name} days={page.reminder} celebrations={page.celebrations} onChanged={load} />
+            {/* another grown-up shares someone's wishes (a kid's: a parent, who keeps the kid's list); never the person */}
+            {share && <ShareLinks personId={p.id} name={name} usual={page.shareUntil} />}
+            <ParcelGroup person={p} />
+          </Part>
+          {manage.length > 0 && <Part title={t('person.manage', { name })} className="ks-manage">{manage}</Part>}
         </div>
       </div>
 
       </div>
       {canAsk && <AskSheet name={name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet full={typeof sheet === 'object'} title={sheet === 'birthday' ? t('person.birthdayOf', { name }) : sheet === 'profile' ? t('profile.title') : sheet && typeof sheet === 'object' && sheet.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name }) : t('plus.suggestFor', { name })} open={sheet !== null} onClose={() => setSheet(null)}>
+      <Sheet full={typeof sheet === 'object' && sheet !== null && !('detail' in sheet)} title={sheetTitle} open={sheet !== null} onClose={() => setSheet(null)} onGone={() => { afterSheet.current?.(); afterSheet.current = null; }}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
-        {sheet && typeof sheet === 'object' && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
+        {sheet && typeof sheet === 'object' && 'detail' in sheet && <WishDetail wish={sheet.detail} celebrations={all} name={name} onMaking={() => { const text = sheet.detail.name; afterSheet.current = () => setMaking((m) => ({ text, n: (m?.n ?? 0) + 1 })); setSheet(null); }} />}
+        {sheet && typeof sheet === 'object' && !('detail' in sheet) && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
   );

@@ -7,7 +7,7 @@ import { aboutMoney, host, shortMoney } from './format';
 import { GiftLine, isBought } from './gift';
 import { decidersOf, useHousehold, type Who } from './household';
 import { Icon, Star } from './icons';
-import { WishPicture } from './picture';
+import { WishPicture, WishPictureLarge } from './picture';
 import type { Grip } from './reorder';
 import { useBusy } from './ui';
 import { toast } from './toast';
@@ -50,6 +50,8 @@ function suggestedBy(by: Who, to: Who): string {
 
 type RowProps = {
   wish: Wish; celebrations: Celebration[]; onEdit?: (w: Wish) => void; onChanged: () => void; showFor?: boolean;
+  /** A wish the reader can neither change nor give (a kid on someone's page, slice 4.9) opens its read-only detail. */
+  onOpen?: (w: Wish) => void;
   move?: { up?: () => void; down?: () => void; grip: Grip };
   /** On the guest page: a guest's claims go to /guest/wishes/…, and there are no group gifts to start. */
   guest?: boolean;
@@ -59,7 +61,7 @@ export function WishRow(props: RowProps) {
   return knownState(props.wish.state) ? <Row {...props} /> : null;
 }
 
-function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, guest }: RowProps) {
+function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, move, guest }: RowProps) {
   const { household, me, who, person } = useHousehold();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
@@ -105,15 +107,18 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
   const ownWait = waits !== null && wish.personId === me.id;
   const state = ownWait ? null : waits ?? (label && t(label));
   const edit = wish.canEdit && onEdit;
+  // one the reader cannot change and has no gift to give opens to be read (slice 4.9), as a whole row like a change
+  const read = !edit && !wish.gift && onOpen ? onOpen : undefined;
+  const press = edit ? onEdit : read;
   // a wish with nothing for a giver to do on it opens as a whole, and shows that it does
-  const opens = Boolean(edit && !wish.gift);
+  const opens = Boolean(press && !wish.gift);
   const own = Boolean(wish.link || wish.canApprove || move);
   return (
     <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}${opens ? ' is-opening' : ''}`} data-row={wish.id}>
       <WishPicture wish={wish} guest={guest} />
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>
-          {edit ? <button type="button" className="ks-wish-name" onClick={() => onEdit(wish)}>{wish.mostWanted && <Star />}{rich('wish.nameChange', { wish: wish.name }, { sr })}</button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
+          {press ? <button type="button" className="ks-wish-name" onClick={() => press(wish)}>{wish.mostWanted && <Star />}{rich(edit ? 'wish.nameChange' : 'wish.nameOpen', { wish: wish.name }, { sr })}</button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
           {state && <span className="badge">{state}</span>}
         </span>
         {ownWait && <span className="row-waits">{waits}</span>}
@@ -138,5 +143,40 @@ function Row({ wish, celebrations, onEdit, onChanged, showFor = true, move, gues
       {!wish.gift && (price || opens) && <span className="ks-wish-price">{price}{opens && <Icon name="chevronRight" />}</span>}
       {move && <button type="button" className="ks-grip" {...move.grip} aria-label={t('wish.grip', { wish: wish.name })} />}
     </li>
+  );
+}
+
+/**
+ * A wish as a kid reads it on someone's page (slice 4.9, Family review E): its picture large, what it is for, its price
+ * and note, the shop's link, and that the grown-ups who look after them hear of what they make or buy. Kids give no
+ * gifts here and see none (spec §8), so nothing in it can be pressed but the link and "I'm making or buying this",
+ * which starts their note under the list with the wish's name.
+ */
+export function WishDetail({ wish, celebrations, name, onMaking }: { wish: Wish; celebrations: Celebration[]; name: string; onMaking?: () => void }) {
+  const { household, me } = useHousehold();
+  const forList = wish.celebrationId ? celebrations.find((c) => c.id === wish.celebrationId) : undefined;
+  const forName = wish.celebrationId ? (forList ? nameFor(forList, me.id) : t('wish.forUnknown')) : t('person.anyTime');
+  const priceIn = wish.priceCurrency ?? household.currency;
+  const price = wish.priceMinor !== null && priceIn ? shortMoney(wish.priceMinor, priceIn) : null;
+  const meta = [
+    wish.mostWanted ? t('wish.mostWanted') : null,
+    forName,
+    price,
+    price && wish.approx ? aboutMoney(wish.approx) : null,
+    wish.quantity > 1 ? t('wish.quantity', { n: wish.quantity }) : null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <div className="ks-wish-detail">
+      <WishPictureLarge wish={wish} />
+      <p className="ks-wish-detail-meta">{meta}</p>
+      {wish.note && <p className="ks-wish-detail-note">{wish.note}</p>}
+      {(wish.link || onMaking) && (
+        <div className="ks-buttons">
+          {wish.link && <a className="btn btn-block" href={wish.link} target="_blank" rel="noopener noreferrer">{rich('wish.openAt', { wish: wish.name, host: host(wish.link) }, { sr })}</a>}
+          {onMaking && <button type="button" className="btn btn-primary btn-block" onClick={onMaking}>{t('wish.making')}</button>}
+        </div>
+      )}
+      <p className="hint">{t('wish.detailKid', { name })}</p>
+    </div>
   );
 }
