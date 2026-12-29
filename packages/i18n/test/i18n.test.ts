@@ -1,5 +1,6 @@
 // The catalogues' ICU subset, the lookup (kid variant, English for what a language lacks), the pseudo-locale, which
-// language a page uses (ADR 0015), and the parity every catalogue keeps with English.
+// language a page uses (ADR 0015), and the French typography and register every catalogue keeps (the parity with
+// English is checks.test.ts).
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '@keepsake/contracts';
 import { en, languageOfTag, MessageError, parse, placeholders, pseudo, READY, LANGUAGE_NAMES, render, renderText, resolveLanguage, tagsOf, translator, type Catalogue } from '../src/index';
@@ -150,7 +151,7 @@ describe('which language a page uses (ADR 0015)', () => {
   });
 });
 
-describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)', () => {
+describe('every catalogue: its language, French typography and register (docs/i18n.md)', () => {
   const all = { en, fr, de, hi, ml } as Record<string, Catalogue>;
   it('there is one catalogue per language, each saying its code, its direction and its own name', () => {
     expect(Object.keys(all)).toEqual([...LANGUAGES]);
@@ -171,24 +172,8 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
     for (const l of READY) expect(all[l]!.beta, l).toBe(false);
   });
 
-  it('every English message parses', () => {
-    for (const [k, m] of Object.entries(en.messages)) expect(() => parse(m!), k).not.toThrow();
-  });
-
-  it('French has every key; every catalogue has only English\'s keys (or their kid variants), with the same placeholders and tags', () => {
-    const keys = Object.keys(en.messages);
-    expect(keys.filter((k) => !(k in fr.messages))).toEqual([]);
-    for (const c of Object.values(all)) {
-      for (const [k, m] of Object.entries(c.messages)) {
-        const base = k.replace(/@kid$/, '');
-        expect(keys, `${c.code}: ${k}`).toContain(base);
-        const source = parse(en.messages[k as keyof typeof en.messages] ?? en.messages[base as keyof typeof en.messages]!);
-        const nodes = parse(m!);
-        expect([...placeholders(nodes)].sort(), `${c.code}: ${k}`).toEqual([...placeholders(source)].sort());
-        expect([...tagsOf(nodes)].sort(), `${c.code}: ${k}`).toEqual([...tagsOf(source)].sort());
-      }
-    }
-  });
+  // the same keys, placeholders, tags, select options and plural categories as English, and that every message parses:
+  // checks.test.ts (slice 2.6a)
 
   // docs/i18n.md: a narrow screen never leaves "?" alone on a line. The keys written since the rule; the sweep (2.1–2.4)
   // adds the rest of the catalogue's prefixes as it touches them (2.1: the guest journey's; 2.2: the pages before an
@@ -230,10 +215,16 @@ describe('every catalogue keeps English\'s keys and placeholders (docs/i18n.md)'
   // slice 4.6b final review: Keepsake stores no gender, so a sentence about a person is written around agreement
   // (docs/i18n.md), never with an inclusive ending ("déconnecté·e", "ami(e)") or "lui ou elle"; the middle dot as a
   // separator between spaces ("{name} · {amount}") stays
-  it('no catalogue agrees with a person\'s gender through an inclusive ending, and French never says "lui ou elle"', () => {
+  it('no catalogue agrees with a person\'s gender through an inclusive ending or both forms with a slash, and French never says "lui ou elle"', () => {
     const inclusive = /\p{L}·\p{L}|\p{L}\((e|es|ne|le)\)|\b(il|elle|lui) ou (elle|il|lui)\b/iu;
     const found = [fr, de, hi, ml].flatMap((c) => Object.entries(c.messages).filter(([, m]) => inclusive.test(m ?? '')).map(([k]) => `${c.code} ${k}`));
     expect(found).toEqual([]);
+    // slice 2.6a review: nor with both forms side by side ("लाऊँगा / लाऊँगी", "Freund/in"); no message has a slash
+    // between letters, so any slash between two words is refused
+    const slashed = /\p{L}\p{M}*\s?\/\s?\p{L}/u;
+    expect(slashed.test('लाऊँगा / लाऊँगी') && slashed.test('Freund/in') && !slashed.test('{name} / {amount}')).toBe(true);
+    const both = [en, fr, de, hi, ml].flatMap((c) => Object.entries(c.messages).filter(([, m]) => slashed.test(m ?? '')).map(([k]) => `${c.code} ${k}`));
+    expect(both).toEqual([]);
     expect(text(fr.messages['notice.kidSignedOut']!, { kid: 'Léo' }, 'fr')).toBe('Léo a fermé sa session Keepsake sur un appareil');
     expect(fr.messages['signOut.kidBody']).toMatch(/On prévient tes parents de ta déconnexion\.$/);
   });

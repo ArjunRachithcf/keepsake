@@ -152,7 +152,7 @@ screens Keepsake does not draw.
 ## Consequences
 
 - Every slice that shows text touches a catalogue; DE, HI and ML keys can follow later (2.6), EN and FR cannot.
-- German runs about 30% longer and Malayalam is long too: the pseudo-locale, length budgets in the parity check and
-  screenshots catch overflow.
+- German runs about 30% longer and Malayalam is long too: the pseudo-locale, length budgets (`BUDGETS` in
+  `packages/i18n/src/checks.ts`) and screenshots catch overflow.
 - A language with too few native readers stays "beta"; a wrong word in it is a catalogue fix, not a release of code.
 - Data stays in English codes (wish states, notice kinds); free text people type is never translated.
