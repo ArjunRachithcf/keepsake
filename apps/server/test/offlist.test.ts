@@ -149,6 +149,10 @@ describe('it is its adder\'s', () => {
     const w = await bring(h, 'robin', 'p_alex');
     const x = (await ok(as(h, 'robin').send('PATCH', `/api/wishes/${w.id}`, { name: 'Two jars of honey', celebrationId: 'c_xmas', note: 'From the market' }))).json() as W;
     expect(x).toMatchObject({ state: 'offlist', name: 'Two jars of honey', celebrationId: 'c_xmas' });
+    // "most wanted" says nothing off the list: it stays off (review of 5.5)
+    const star = (await ok(as(h, 'robin').send('PATCH', `/api/wishes/${w.id}`, { mostWanted: true }))).json() as W & { mostWanted: boolean };
+    expect(star.mostWanted).toBe(false);
+    expect(h.db.select({ mostWanted: t.wish.mostWanted }).from(t.wish).where(eq(t.wish.id, w.id)).get()).toEqual({ mostWanted: 0 });
     const r = await as(h, 'robin').send('PATCH', `/api/wishes/${w.id}`, { quantity: 2 });
     expect([r.statusCode, r.json().code]).toEqual([400, 'field_whole_number']);
     const y = (await ok(as(h, 'robin').send('PATCH', `/api/wishes/${w.id}/claim`, { state: 'bought', how: 'bring' }))).json() as W;
@@ -273,6 +277,37 @@ describe('while its adder\'s draws are sealed (reset, not confirmed yet)', () =>
     expect(rowsOf(h, w.id)).toEqual({ wish: { state: 'offlist', name: 'A jar of honey', addedBy: 'p_robin' }, claims: [{ giverId: 'p_robin', quantity: 1, state: 'claimed' }] });
     // Quinn is in no draw of hers: she brings him something as before
     await bring(h, 'robin', 'p_quinn');
+  });
+});
+
+describe('in a live draw, a claim like any other', () => {
+  it('once Robin marks an off-list gift for Sam bought, the host can no longer draw again or remove the draw (review of 5.5)', async () => {
+    const h = await home();
+    withDraws(h.db);
+    const DRAW = '/api/celebrations/c_xmas/draw';
+    expect((await as(h, 'alex').send('POST', `${DRAW}/run`)).statusCode).toBe(200);
+    expect((await as(h, 'sam').send('POST', `${DRAW}/open`)).statusCode).toBe(200);
+    const w = await bring(h, 'robin', 'p_sam', { celebrationId: 'c_xmas' });
+    const canRedraw = async () => (await ok(as(h, 'alex').get(DRAW))).json().canRedraw as boolean;
+    // claimed only: nothing bought yet
+    expect(await canRedraw()).toBe(true);
+    await ok(as(h, 'robin').send('PATCH', `/api/wishes/${w.id}/claim`, { state: 'bought' }));
+    expect(await canRedraw()).toBe(false);
+    for (const [method, url] of [['POST', `${DRAW}/run`], ['DELETE', DRAW]] as const) {
+      const r = await as(h, 'alex').send(method, url);
+      expect([r.statusCode, r.json().code], `${method} ${url}`).toEqual([409, 'draw_gift_bought']);
+    }
+  });
+
+  it('an off-list gift bought for the host is not the host\'s to learn: their own are left out', async () => {
+    const h = await home();
+    withDraws(h.db);
+    const DRAW = '/api/celebrations/c_xmas/draw';
+    await ok(as(h, 'alex').send('POST', `${DRAW}/run`));
+    await ok(as(h, 'sam').send('POST', `${DRAW}/open`));
+    const w = await bring(h, 'robin', 'p_alex', { celebrationId: 'c_xmas' });
+    await ok(as(h, 'robin').send('PATCH', `/api/wishes/${w.id}/claim`, { state: 'bought' }));
+    expect((await ok(as(h, 'alex').get(DRAW))).json().canRedraw).toBe(true);
   });
 });
 

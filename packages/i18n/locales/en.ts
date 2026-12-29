@@ -1575,7 +1575,7 @@ const messages = {
   'making.noted': 'Noted. {name} won’t see it.',
   // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
   'offList.title': 'Off the list',
-  'offList.foot': 'Something you’re bringing that isn’t on the list. The other grown-ups see it, so nobody brings the same; {name} only sees it after the day.',
+  'offList.foot': 'What the grown-ups are bringing that isn’t on the list. They all see it, so nobody brings the same; {name} only sees it after the day.',
   'offList.add': 'I’m bringing something else',
   'offList.label': 'What are you bringing for {name}?',
   'offList.placeholder': 'Flowers, a book, a day out…',

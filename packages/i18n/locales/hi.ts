@@ -1336,7 +1336,7 @@ export const hi: Catalogue<Messages> = {
     'making.noted': 'नोट हो गया। {name} को यह नहीं दिखेगा।',
     // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
     'offList.title': 'सूची से बाहर',
-    'offList.foot': 'कुछ ऐसा जो आप ला रहे हैं और सूची में नहीं है। बाकी बड़े इसे देखते हैं, ताकि कोई वही चीज़ न लाए; {name} इसे दिन के बाद ही देखेंगे।',
+    'offList.foot': 'बड़े जो ला रहे हैं और सूची में नहीं है। सभी बड़े इसे देखते हैं, ताकि कोई वही चीज़ न लाए; {name} इसे दिन के बाद ही देखेंगे।',
     'offList.add': 'कुछ और लाएँ',
     'offList.label': 'आप {name} के लिए क्या ला रहे हैं?',
     'offList.placeholder': 'फूल, कोई किताब, कहीं घूमने जाना…',

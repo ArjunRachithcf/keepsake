@@ -369,7 +369,8 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
     ...price,
     quantity: patch.quantity ?? w.quantity,
     note: patch.note === undefined ? w.note : patch.note?.trim() || null,
-    mostWanted: patch.mostWanted === undefined ? w.mostWanted : patch.mostWanted ? 1 : 0,
+    // "most wanted" says nothing of a gift that is not on its person's list: an off-list one keeps it off (review of 5.5)
+    mostWanted: w.state === 'offlist' ? 0 : patch.mostWanted === undefined ? w.mostWanted : patch.mostWanted ? 1 : 0,
     // "was for" goes only when the wish is moved: the form sends the celebration it has with every save (4.6b review)
     celebrationId, wasFor: celebrationId === w.celebrationId ? w.wasFor : null,
   };

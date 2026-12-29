@@ -1238,7 +1238,7 @@ export const de: Catalogue<Messages> = {
     'making.noted': 'Notiert. {name} sieht es nicht.',
     // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
     'offList.title': 'Nicht von der Liste',
-    'offList.foot': 'Etwas, das du mitbringst und das nicht auf der Liste steht. Die anderen Erwachsenen sehen es, damit niemand dasselbe bringt; {name} sieht es erst nach dem Tag.',
+    'offList.foot': 'Was die Erwachsenen mitbringen und nicht auf der Liste steht. Alle sehen es, damit niemand dasselbe bringt; {name} sieht es erst nach dem Tag.',
     'offList.add': 'Ich bringe etwas anderes mit',
     'offList.label': 'Was bringst du {name} mit?',
     'offList.placeholder': 'Blumen, ein Buch, ein Ausflug …',

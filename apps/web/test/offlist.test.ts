@@ -65,7 +65,7 @@ describe('"I\'m bringing something else"', () => {
   it('says what it is for and that Léo only sees it after the day', async () => {
     const text = await show([]);
     expect(text).toContain('Off the list');
-    expect(text).toContain('The other grown-ups see it, so nobody brings the same; Léo only sees it after the day.');
+    expect(text).toContain('What the grown-ups are bringing that isn’t on the list. They all see it, so nobody brings the same; Léo only sees it after the day.');
     expect(button(/^I’m bringing something else$/)).toBeDefined();
   });
 

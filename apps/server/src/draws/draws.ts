@@ -314,7 +314,8 @@ function giftBought(db: Db, c: Celebration, d: Draw, caller: string): boolean {
   const guests = ps.filter((p) => p.kind === 'guest').map((p) => p.guestId!);
   const others = persons.filter((p) => p !== caller);
   if (!others.length) return false;
-  const wishes = db.select({ id: t.wish.id }).from(t.wish).where(and(inArray(t.wish.personId, others), eq(t.wish.state, 'listed'),
+  // an off-list gift brought to a participant is a claim like any other (slice 5.5, ADR 0019)
+  const wishes = db.select({ id: t.wish.id }).from(t.wish).where(and(inArray(t.wish.personId, others), inArray(t.wish.state, ['listed', 'offlist']),
     or(eq(t.wish.celebrationId, c.id), isNull(t.wish.celebrationId)))).all().map((w) => w.id);
   if (!wishes.length) return false;
   const since = d.drawnAt!;

@@ -1361,7 +1361,7 @@ export const fr: Catalogue<Messages> = {
     'making.noted': 'C’est noté. {name} ne le verra pas.',
     // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
     'offList.title': 'Hors de la liste',
-    'offList.foot': 'Un cadeau que vous apportez et qui n’est pas sur la liste. Les autres adultes le voient, pour que personne n’apporte la même chose\u00a0; {name} ne le voit qu’après le jour J.',
+    'offList.foot': 'Ce que les adultes apportent et qui n’est pas sur la liste. Ils le voient tous, pour que personne n’apporte la même chose\u00a0; {name} ne le voit qu’après le jour J.',
     'offList.add': 'J’apporte autre chose',
     'offList.label': 'Qu’apportez-vous à {name}\u00a0?',
     'offList.placeholder': 'Des fleurs, un livre, une sortie…',

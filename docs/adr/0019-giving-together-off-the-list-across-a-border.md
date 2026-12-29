@@ -386,10 +386,13 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   its adder it would read to the other grown-ups as something someone brings for as long as nobody gives it, and
   nobody could take it away (review of 5.5, 2). One they gave stays without a giver, as any given gift does: its person
   has it, or will on its day, and thanks for it. A join is refused while the account brings the kept person something
-  (the claim is a gift on one of their wishes, `join_own_gift`).
+  (the claim is a gift on one of their wishes, `join_own_gift`). In a live draw, one bought or given for another
+  participant since the names were drawn locks the draw as any bought gift does (`giftBought`, draws.ts: 409
+  `draw_gift_bought`, `canRedraw` false); one brought to the caller stays left out (review of 5.5).
 - **Only its adder edits it** (`canEdit`): its name, note, link, price, celebration and picture (the web offers its name
   and day), never its quantity (400
-  `field_whole_number`), and removes it; never its person or their keepers (a kid's parent included), and nobody once
+  `field_whole_number`) nor "most wanted" (`mostWanted` stays false whatever is sent: it says nothing of a gift not
+  on its person's list), and removes it; never its person or their keepers (a kid's parent included), and nobody once
   its person has it (409 `offlist_had`, `offListOpen`: a claim on it is latched; `PATCH` and `DELETE /wishes/{id}`
   and its picture's `PUT` and `DELETE` declare the 409). These writes are refused while the
   adder's draws are sealed and the wish is a draw partner's (`onOffList`, data.ts), as their gifts' writes are; to

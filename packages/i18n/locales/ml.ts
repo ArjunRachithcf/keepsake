@@ -1308,7 +1308,7 @@ export const ml: Catalogue<Messages> = {
     'making.noted': 'കുറിച്ചു. {name} ഇത് കാണില്ല.',
     // slice 5.5: "I’m bringing something else", on someone's page, for the grown-ups who give to them ({name})
     'offList.title': 'ലിസ്റ്റിന് പുറത്ത്',
-    'offList.foot': 'ലിസ്റ്റിലില്ലാത്ത, നിങ്ങൾ കൊണ്ടുവരുന്ന ഒന്ന്. ആരും ഒരേ സാധനം കൊണ്ടുവരാതിരിക്കാൻ മറ്റ് മുതിർന്നവർ ഇത് കാണും; {name} ഇത് ദിവസം കഴിഞ്ഞേ കാണൂ.',
+    'offList.foot': 'മുതിർന്നവർ കൊണ്ടുവരുന്ന, ലിസ്റ്റിലില്ലാത്ത സമ്മാനങ്ങൾ. ആരും ഒരേ സാധനം കൊണ്ടുവരാതിരിക്കാൻ എല്ലാ മുതിർന്നവരും ഇത് കാണും; {name} ഇത് ദിവസം കഴിഞ്ഞേ കാണൂ.',
     'offList.add': 'മറ്റെന്തെങ്കിലും കൊണ്ടുവരുന്നു',
     'offList.label': '{name} എന്നയാൾക്ക് നിങ്ങൾ എന്താണ് കൊണ്ടുവരുന്നത്?',
     'offList.placeholder': 'പൂക്കൾ, ഒരു പുസ്തകം, ഒരു യാത്ര…',
