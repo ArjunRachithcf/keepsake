@@ -374,7 +374,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       : myClaim ? { state: myClaim.state, named: myClaim.named === 1, dated: myClaim } : null;
     return {
       claimed,
-      left: g.group ? 0 : Math.max(0, w.quantity - claimed),
+      // None left on a wish taken off the list that its giver still sees (`asBefore`): it takes no new claim
+      // (gifts.ts `listed`), so no list counts it free (review of 5.2, 2); its givers are told it left (claim_lost).
+      left: g.group || w.removedAt !== null ? 0 : Math.max(0, w.quantity - claimed),
       given: fullyGiven(w, g),
       claims: byTime(g.claims).map((c) => ({
         giver: giverRef(w, c.giverId, c.createdAt), guest: guestRef(w, c.guestId, c.createdAt), imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: me !== null && c.giverId === me,
@@ -1117,7 +1119,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     },
     /**
      * The Family tab's block lines (slice 5.2, Family RC1): for each person the viewer sees but themselves, their next
-     * day (as the web's `nextOf`), what is free on their page with that day chosen (`pageWishes`, answer 8: that day's
+     * day (the soonest they are in, their own on a tie), what is free on their page with that day chosen (`pageWishes`, answer 8: that day's
      * wishes and the any-time ones), what waits for the viewer's yes, an ask to be one birthday waiting for it, and
      * whom their birthday is one with.
      */
@@ -1129,11 +1131,17 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       return answer({
         people: [...people().values()].filter((p) => p.id !== viewer.id).map((p) => {
           const theirs = coming.filter((c) => c.people.includes(p.id));
-          const next = theirs.find((c) => ownDayOf(c, p.id)) ?? theirs[0] ?? null;
+          // The soonest day they are in, their own on a tie: what a giver can do now, so a birthday weeks away never
+          // hides the Christmas before it (review of 5.2, 1).
+          const next = theirs.find((c) => ownDayOf(c, p.id) && c.nextDate === theirs[0]!.nextDate) ?? theirs[0] ?? null;
+          const shown = lazy(() => pageWishes(p, next ? { celebration: next.id } : 'any'));
           const joined = all.find((c) => c.birthdays.length > 1 && c.birthdays.some((b) => b.personId === p.id));
           return {
             personId: p.id, next: next?.id ?? null,
-            counts: countsOf(p.id, () => pageWishes(p, next ? { celebration: next.id } : 'any')),
+            counts: countsOf(p.id, shown),
+            // How many of those are listed, gifts aside: a kid's block says "3 wishes" (review of 5.2, 4); the same with
+            // or without gifts, as the page it counts is.
+            wishes: shown().filter((w) => w.state === 'listed').length,
             waiting: approvals.filter(({ w }) => w.personId === p.id).length,
             together: asking.has(p.id),
             joinedWith: joined ? joined.birthdays.map((b) => b.personId).filter((id) => id !== p.id) : [],

@@ -24,7 +24,7 @@ afterEach(async () => { await built.app.close(); });
 
 type Counts = { total: number; free: number; mine: number } | null;
 type W = { id: string; name: string; personId: string; state: string; gift?: { left: number; mine: unknown } };
-type Line = { personId: string; next: string | null; counts: Counts; waiting: number; together: boolean; joinedWith: string[] };
+type Line = { personId: string; next: string | null; counts: Counts; wishes: number; waiting: number; together: boolean; joinedWith: string[] };
 const send = (who: string, method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
   built.app.inject({ method, url: `/api${url}`, payload, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
 const get = async (who: string, url: string) => {
@@ -54,26 +54,66 @@ describe('GET /family', () => {
       for (const l of lines) {
         const page = await get(who, `/people/${l.personId}?for=${l.next ?? 'any'}`);
         expect(l.counts, `${who} on ${l.personId}`).toEqual(counted(page.wishes));
+        expect(l.wishes, `${who} on ${l.personId}`).toBe(page.wishes.filter((w: W) => w.state === 'listed').length);
         // what waits for the viewer's yes is what the page shows first
         expect(l.waiting, `${who} on ${l.personId}`).toBe((page.toApprove ?? []).length);
       }
     }
     // Robin on Sam, next at Christmas: the cookbook (Robin's) and the pan (a group gift Robin chips in to), any time
-    expect((await family('p_robin')).find((l) => l.personId === 'p_sam')).toEqual({ personId: 'p_sam', next: 'c_xmas', counts: { total: 2, free: 0, mine: 2 }, waiting: 0, together: false, joinedWith: [] });
-    // Alex on Mia, whose own day comes first: her birthday's red bike, not Christmas's slime
-    expect((await family('p_alex')).find((l) => l.personId === 'p_mia')).toMatchObject({ next: 'c_mia', counts: { total: 1, free: 1, mine: 0 } });
+    expect((await family('p_robin')).find((l) => l.personId === 'p_sam')).toEqual({ personId: 'p_sam', next: 'c_xmas', counts: { total: 2, free: 0, mine: 2 }, wishes: 2, waiting: 0, together: false, joinedWith: [] });
+    // Alex on Mia, whose birthday (14 March) is months away: Christmas, which comes first, and nothing listed for it
+    // (the slime still waits for a yes); her birthday's red bike waits for her birthday (review of 5.2, 1)
+    expect((await family('p_alex')).find((l) => l.personId === 'p_mia')).toMatchObject({ next: 'c_xmas', counts: { total: 0, free: 0, mine: 0 }, wishes: 0 });
     // Sam, Mia's parent, says yes or no to Robin's paint set and to Mia's slime; Alex, who keeps Leo, to Leo's kite
     expect((await family('p_sam')).find((l) => l.personId === 'p_mia')!.waiting).toBe(2);
     expect((await family('p_alex')).find((l) => l.personId === 'p_leo')!.waiting).toBe(1);
   });
 
-  it('gives a kid no counts, and nobody their own line', async () => {
+  it('takes the soonest day someone is in, their own on a tie', async () => {
+    const mia = async () => (await family('p_alex')).find((l) => l.personId === 'p_mia')!;
+    // Mia's birthday on 20 December, before Christmas: hers, with the red bike
+    db.update(t.celebration).set({ date: '2019-12-20' }).where(eq(t.celebration.id, 'c_mia')).run();
+    expect(await mia()).toMatchObject({ next: 'c_mia', counts: { total: 1, free: 1, mine: 0 }, wishes: 1 });
+    // on 26 December, two days after it, Christmas comes first, though her own day is near
+    db.update(t.celebration).set({ date: '2019-12-26' }).where(eq(t.celebration.id, 'c_mia')).run();
+    expect((await mia()).next).toBe('c_xmas');
+    // on Christmas Eve itself, hers: two days on one date, the person's own wins
+    db.update(t.celebration).set({ date: '2019-12-24' }).where(eq(t.celebration.id, 'c_mia')).run();
+    expect((await mia()).next).toBe('c_mia');
+  });
+
+  it('never counts free a wish taken off the list that a giver still sees, which nobody can claim (review of 5.2, 2)', async () => {
+    db.update(t.wish).set({ quantity: 2, celebrationId: 'c_xmas' }).where(eq(t.wish.id, 'w_mia_bike')).run();
+    await claim('p_robin', 'w_mia_bike');
+    expect((await family('p_robin')).find((l) => l.personId === 'p_mia')!.counts).toEqual({ total: 1, free: 1, mine: 1 });
+    await ok(send('p_mia', 'DELETE', '/wishes/w_mia_bike'));
+    // Robin still sees it as theirs to give, with none left: neither Robin nor Alex can claim it any more
+    const page = await get('p_robin', '/people/p_mia?for=c_xmas');
+    expect(page.wishes.find((w: W) => w.id === 'w_mia_bike').gift).toMatchObject({ left: 0 });
+    expect((await family('p_robin')).find((l) => l.personId === 'p_mia')!.counts).toEqual({ total: 1, free: 0, mine: 1 });
+    expect((await get('p_robin', '/home')).comingUp.find((c: { celebration: { id: string } }) => c.celebration.id === 'c_xmas').counts.free)
+      .toBe((((await get('p_robin', '/celebrations/c_xmas')).lists) as { counts: Counts }[]).reduce((n, l) => n + (l.counts?.free ?? 0), 0));
+    expect(((await get('p_robin', '/celebrations/c_xmas')).lists as { person: { id: string }; counts: Counts }[]).find((l) => l.person.id === 'p_mia')!.counts)
+      .toEqual({ total: 1, free: 0, mine: 1 });
+    expect((await send('p_robin', 'PUT', '/wishes/w_mia_bike/claim', { quantity: 2 })).statusCode).toBe(409);
+    expect((await send('p_alex', 'PUT', '/wishes/w_mia_bike/claim', { quantity: 1 })).statusCode).toBe(404);
+    expect((await family('p_alex')).find((l) => l.personId === 'p_mia')!.counts).toEqual({ total: 0, free: 0, mine: 0 });
+  });
+
+  it('gives a kid no counts, only how many wishes are listed, and nobody their own line', async () => {
     await claim('p_robin', 'w_sam_book');
     for (const kid of ['p_mia', 'p_leo']) {
       const lines = await family(kid);
       expect(lines.map((l) => l.personId)).not.toContain(kid);
       for (const l of lines) expect([l.counts, l.waiting], `${kid} on ${l.personId}`).toEqual([null, 0]);
+      // how many wishes, as the page with that day chosen lists them, the same whatever the gifts (test/gifts.test.ts)
+      for (const l of lines) {
+        const page = await get(kid, `/people/${l.personId}?for=${l.next ?? 'any'}`);
+        expect(l.wishes, `${kid} on ${l.personId}`).toBe(page.wishes.filter((w: W) => w.state === 'listed').length);
+      }
     }
+    // Sam's cookbook for Christmas and the pan any time, claimed or not
+    expect((await family('p_leo')).find((l) => l.personId === 'p_sam')!.wishes).toBe(2);
     for (const who of ['p_alex', 'p_sam', 'p_robin']) expect((await family(who)).map((l) => l.personId)).not.toContain(who);
   });
 

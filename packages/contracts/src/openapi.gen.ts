@@ -2308,7 +2308,7 @@ export interface components {
         Gift: {
             /** @description How many are claimed */
             claimed: number;
-            /** @description How many are left to claim (0 for a group gift) */
+            /** @description How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees) */
             left: number;
             /** @description All given: gone from every list for givers */
             given: boolean;
@@ -3235,10 +3235,12 @@ export interface components {
         };
         FamilyPerson: {
             personId: components["schemas"]["Id"];
-            /** @description Their next day: their own (a birthday, or a celebration of them alone) if one is coming, else the next celebration they are in; null when none is coming */
+            /** @description Their next day: the soonest celebration they are in, their own (a birthday, or a celebration of them alone) when two fall on that day; null when none is coming */
             next: components["schemas"]["Id"] | null;
             /** @description Their list for that day plus their any-time wishes, as their page reads it with that day chosen (`for`); for any time only when no day is coming. Null to a kid */
             counts: components["schemas"]["GiftCounts"] | null;
+            /** @description How many listed wishes that list has, gifts aside (what a kid reads in place of counts) */
+            wishes: number;
             /** @description Their wishes and suggestions waiting for the caller's yes (a kid's, to their parent); 0 for anyone else */
             waiting: number;
             /** @description Their birthday asks to be one with the caller's or the caller's kid's, waiting for the caller's yes */

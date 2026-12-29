@@ -115,13 +115,15 @@ describe('the family page', () => {
   // Its counts are the server's (slice 5.2, `GET /family`), counted from the wishes the server shows, so no state this
   // release does not know reaches them; the page no longer reads anyone's list or home to count.
   it('says what GET /family counts, and nothing it does not', async () => {
-    routes['/family'] = { people: [{ personId: 'p_robin', next: null, counts: { total: 0, free: 0, mine: 0 }, waiting: 2, together: false, joinedWith: [] }] };
+    routes['/family'] = { people: [{ personId: 'p_robin', next: null, counts: { total: 0, free: 0, mine: 0 }, wishes: 0, waiting: 2, together: false, joinedWith: [] }] };
     routes['/home'] = home({ toApprove: [wish('a1', 'x', 'Gone'), wish('a2', 'awaiting_parent', 'A drum'), wish('a3', 'awaiting_parent', 'A kite')] });
     routes['/people/p_robin'] = personPage({ wishes: [wish('w1', 'x', 'Gone')] });
     const text = await show(h(Family));
     expect(text).toContain('2 waiting');
     expect(text).not.toContain('3 waiting');
-    expect(text).toContain('No wishes for it yet');
+    // no day coming: none for "it" (review of 5.2, 5)
+    expect(text).toContain('No\u00a0wishes\u00a0yet');
+    expect(text).not.toContain('for it yet');
     expect(errors).toEqual([]);
   });
 

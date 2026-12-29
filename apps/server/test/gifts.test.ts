@@ -86,6 +86,8 @@ async function reads(who: Who): Promise<Snap> {
 // What only givers may learn: the givers' ids and names, each share, the total and the target.
 const GIVERS = ['p_quinn', 'Quinn', 'p_uma', 'Uma'];
 const AMOUNTS = { quinn: '4321', uma: '1357', total: '5678', target: '9753' };
+/** What /family (a line per person, by id) never carries, though the "never anywhere" checks leave it out for its ids. */
+const FAMILY_NEVER = ['Quinn', 'Uma', ...Object.values(AMOUNTS)];
 
 // Two wishes: an adult's (Sam's cookbook, for Christmas) and a kid's (Mia's bike, for her birthday).
 const TARGETS = {
@@ -242,6 +244,7 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
     for (const who of PEOPLE) {
       const b = (await reads(who)).body;
       for (const g of [...GIVERS, ...Object.values(AMOUNTS)]) expect(without(b, '/api/auth/session', '/api/household', '/api/family').includes(g), `${who}: ${g}`).toBe(false);
+      for (const g of FAMILY_NEVER) expect(b['/api/family']!.includes(g), `${who}'s /family: ${g}`).toBe(false);
     }
   });
 
@@ -256,6 +259,8 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
       const snap = await reads(who);
       const body = snap.body;
       const all = without(body, '/api/household', '/api/family', '/api/auth/session');
+      // /family lists Quinn's and Uma's ids, as /household does; never a name, an amount, nor the wish (review of 5.2, 6)
+      for (const x of [...FAMILY_NEVER, target]) expect(body['/api/family']!.includes(x), `${who}'s /family: ${x}`).toBe(false);
       if (!giver) {
         // The person and kids: until the gift reaches its person, exactly the twin's answers, headers included.
         if (twinSnap) expect(snap).toEqual(twinSnap);

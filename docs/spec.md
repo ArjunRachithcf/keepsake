@@ -61,8 +61,8 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
   free").
 - **New wish**: name, link, price, **For** (a celebration or any time), most wanted, note.
 - **Family**: grown-ups, kids (with wishes to approve), guests' links. Each block says what a giver can do (slice 5.2):
-  "2 of 3 free" for the person's next day and their any-time wishes, how many you are getting, how many wait for your
-  yes; never to a kid, and never about one's own list. A person's page as a giver sees it: what waits for your yes
+  "2 of 3 free" for the person's next day (the soonest they are in, their own on a tie) and their any-time wishes, how many you are getting, how many wait for your yes; never to a kid, who reads how many wishes
+  there are, and never about one's own list. A person's page as a giver sees it: what waits for your yes
   first (Approve, Decline), your draw for them, their sizes and likes, celebration chips, claim / chip in / mark bought,
   their answers, ideas for them, "Ask" and "Remind me".
 - **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day

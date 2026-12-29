@@ -70,11 +70,12 @@ export function comingLine(c: Celebration, personId: string, self = false): stri
 }
 /**
  * What a giver reads of a list (slice 5.2): "2 of 3 free", "All taken", or "No wishes for it yet" (counted for one day
- * and the any-time wishes: the person may have wishes for another); null with no counts (a kid).
+ * and the any-time wishes: the person may have wishes for another; "No wishes yet" when no day is coming, `day` false,
+ * and there is no "it"); null with no counts (a kid).
  */
-export function freeText(c: GiftCounts | null): string | null {
+export function freeText(c: GiftCounts | null, day = true): string | null {
   if (!c) return null;
-  return c.total === 0 ? t('year.noWishes') : c.free === 0 ? t('family.allTaken') : t('family.free', { free: c.free, total: c.total });
+  return c.total === 0 ? t(day ? 'year.noWishes' : 'person.count', { n: 0 }) : c.free === 0 ? t('family.allTaken') : t('family.free', { free: c.free, total: c.total });
 }
 /** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
 export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]): Map<string, Tone> {

@@ -3031,7 +3031,7 @@ components:
       required: [claimed, left, given, claims, group, mine, shareOffered]
       properties:
         claimed: { type: integer, minimum: 0, description: 'How many are claimed' }
-        left: { type: integer, minimum: 0, description: 'How many are left to claim (0 for a group gift)' }
+        left: { type: integer, minimum: 0, description: 'How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees)' }
         given: { type: boolean, description: 'All given: gone from every list for givers' }
         claims: { type: array, items: { $ref: '#/components/schemas/Claim' } }
         group:
@@ -4187,11 +4187,12 @@ components:
     FamilyPerson:
       type: object
       additionalProperties: false
-      required: [personId, next, counts, waiting, together, joinedWith]
+      required: [personId, next, counts, wishes, waiting, together, joinedWith]
       properties:
         personId: { $ref: '#/components/schemas/Id' }
-        next: { description: 'Their next day: their own (a birthday, or a celebration of them alone) if one is coming, else the next celebration they are in; null when none is coming', anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        next: { description: 'Their next day: the soonest celebration they are in, their own (a birthday, or a celebration of them alone) when two fall on that day; null when none is coming', anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
         counts: { description: 'Their list for that day plus their any-time wishes, as their page reads it with that day chosen (`for`); for any time only when no day is coming. Null to a kid', anyOf: [{ $ref: '#/components/schemas/GiftCounts' }, { type: 'null' }] }
+        wishes: { type: integer, minimum: 0, description: 'How many listed wishes that list has, gifts aside (what a kid reads in place of counts)' }
         waiting: { type: integer, minimum: 0, description: 'Their wishes and suggestions waiting for the caller''s yes (a kid''s, to their parent); 0 for anyone else' }
         together: { type: boolean, description: 'Their birthday asks to be one with the caller''s or the caller''s kid''s, waiting for the caller''s yes' }
         joinedWith: { type: array, description: 'Whom their birthday is one with (birthdays celebrated together), the people the caller sees only', items: { $ref: '#/components/schemas/Id' } }

@@ -91,8 +91,8 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
     return [
       c ? comingLine(c, p.id) : null,
       // "2 of 3 free" for that day and the any-time wishes, as the page it opens counts them with that day chosen; a
-      // kid reads no counts (slice 5.2)
-      l ? freeText(l.counts) : null,
+      // kid reads no counts (slice 5.2), only how many wishes there are
+      l ? (l.counts ? freeText(l.counts, Boolean(l.next)) : t(l.wishes === 0 && l.next ? 'year.noWishes' : 'person.count', { n: l.wishes })) : null,
       l?.counts?.mine ? t('family.mine', { n: l.counts.mine }) : null,
       l?.waiting ? t('family.waiting', { n: l.waiting }) : null,
       l?.together ? t('family.asksTogether') : null,
