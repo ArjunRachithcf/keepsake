@@ -73,7 +73,8 @@ for each new action.
   run-time default: a kind written by a newer server is left out of `/api/notices` and of `unread`, and the answer is
   still 200. A pending notice of an unknown kind has no resolver and tells nobody (`push.ts`).
 - **Left for the slices that write tombstones (1.13, 5.1, 5.5).** Each opens its own branch in `canSee`, and, until
-  0.8 has been live for a release, `shownState` keeps refusing tombstones in answers. A tombstone's position is not
+  0.8 has been live for a release, `shownState` keeps refusing tombstones in answers. Since 5.5, `shownState` lets
+  `offlist` through (ADR 0019, "As built in 5.5"); `declined` and `removed` still stop an answer. A tombstone's position is not
   kept: a new wish takes the place after the last live one, and saving a list's order renumbers the wishes it orders from
   0, so a tombstone may share its old position with a live wish; whoever restores one ("Put it back", 1.13) gives it a
   new position rather than trusting the old. Some reads do not go through `canSee` and find a wish in any state:

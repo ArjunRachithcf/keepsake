@@ -1,9 +1,11 @@
 // Every wish state, one by one (slice 0.3c, ADR 0019, 0021): who may see it (`canSee`), whether it counts toward the
 // 300-wish cap and a new wish's position, and what the owner's, a kid's, a keeper's, another grown-up's and a guest's
-// answers carry. The tombstones (declined, removed, offlist) are allowed by the database from `enum_rebuild` on: none
-// is seen as a wish, no route that takes a wish reaches one, and they take no room and no place. 'removed' (a kid's
-// removal, slice 1.13) reaches one answer only: the kid's page, for whoever keeps the kid, as a `RemovedWish`;
-// 'declined' (slice 5.1a) only "Said no", for whoever could have said yes or no to it, as a `DeclinedWish`.
+// answers carry. The tombstones (declined, removed, offlist) are allowed by the database from `enum_rebuild` on: they
+// take no room and no place. 'removed' (a kid's removal, slice 1.13) reaches one answer only: the kid's page, for
+// whoever keeps the kid, as a `RemovedWish`; 'declined' (slice 5.1a) only "Said no", for whoever could have said yes or
+// no to it, as a `DeclinedWish`; neither is seen as a wish, and no route that takes a wish reaches one. 'offlist' (an
+// off-list gift, slice 5.5) is seen, with its state, by the grown-ups who may give to its person, never by the person,
+// a kid or a guest (offlist.test.ts follows one from its adding to its thank-you).
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -56,15 +58,16 @@ describe('canSee, state by state', () => {
   beforeEach(fresh);
 
   // For each state: who sees a wish on Alex's (an admin's) list and on Mia's (a kid's, kept by Sam alone: an admin keeps
-  // only a kid nobody was set for), added by its person or suggested by Robin. A tombstone is seen by nobody, its
-  // person, her keeper and the suggester included.
+  // only a kid nobody was set for), added by its person or suggested by Robin. A declined or removed one is seen by
+  // nobody, its person, her keeper and the suggester included; an off-list gift by every grown-up but its person (here
+  // without its adder's claim, which offlist.test.ts adds), never by a kid.
   const EXPECTED: Record<t.WishState, (viewer: string, owner: string, addedBy: string) => boolean> = {
     listed: () => true,
     awaiting_parent: (v, o) => v === o || (o === 'p_mia' && v === 'p_sam'),
     suggested: (v, o, by) => v === by || v === o || (o === 'p_mia' && v === 'p_sam'),
     declined: () => false,
     removed: () => false,
-    offlist: () => false,
+    offlist: (v, o) => v !== o && v !== 'p_mia' && v !== 'p_leo',
   };
 
   it.each(t.WISH_STATES)('%s', (state) => {
@@ -76,7 +79,7 @@ describe('canSee, state by state', () => {
         expect(canSee(db, getPerson(db, viewer)!, w), `${viewer} on ${owner}'s, added by ${addedBy}`).toBe(EXPECTED[state](viewer, owner, addedBy));
       }
       // Only a state an answer may carry gets through to one.
-      if (isTombstone(state)) expect(() => shownState(w)).toThrow(/tombstone/);
+      if (state === 'declined' || state === 'removed') expect(() => shownState(w)).toThrow(/tombstone/);
       else expect(shownState(w)).toBe(state);
     }
   });
@@ -176,6 +179,14 @@ describe('the answers, state by state', () => {
       };
       for (const id of ids) expect(Object.entries(bodies).filter(([, body]) => body.includes(id)).map(([k]) => k).sort(), id).toEqual(expected[id]!.sort());
       for (const body of Object.values(bodies)) expect(body).not.toContain('"state":"declined"');
+    } else if (state === 'offlist') {
+      // In the answers of the grown-ups but its person (Alex, Sam, Robin), with its state; never its person's, a kid's
+      // or the guest's. Sam is Mia's parent: he sees what others bring her, as he sees their claims.
+      for (const id of ids) {
+        const owner = id.split('_').slice(2, 4).join('_');
+        expect([...new Set(seenBy(id))].sort(), id).toEqual(['p_alex', 'p_robin', 'p_sam'].filter((p) => p !== owner));
+      }
+      for (const [k, body] of Object.entries(bodies)) if (body.includes('"state":"offlist"')) expect(['p_alex', 'p_sam', 'p_robin'], k).toContain(k.split(' ')[0]);
     } else if (isTombstone(state)) {
       // In no answer, the owner's, a kid's, a keeper's and the guest's included.
       for (const id of ids) expect(seenBy(id), id).toEqual([]);
@@ -202,7 +213,7 @@ describe('the answers, state by state', () => {
     expect(where('w_no_p_leo')).toEqual([...home('p_alex'), ...page('p_alex', 'p_leo')].sort());
   });
 
-  it.each(t.WISH_TOMBSTONES)('a %s wish is no wish to any route: one answer whether it exists or not', async (state) => {
+  it.each(['declined', 'removed'] as const)('a %s wish is no wish to any route: one answer whether it exists or not', async (state) => {
     put('w_tomb', 'p_alex', state, { addedBy: 'p_robin', priceMinor: 500, priceCurrency: 'CHF' });
     for (const who of ['p_alex', 'p_robin', 'p_sam']) {
       const me = as(who);

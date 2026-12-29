@@ -3,7 +3,8 @@
 // viewer is byte for byte what the release before gave: release 0.3b, run on this same household, wrote exactly the
 // bytes of __answers__/money-columns.json (written by the release before 0.3b), so that file is the snapshot here too,
 // read and never rewritten (`vitest -u` cannot move it). A tombstone the new CHECK lets in (declined, removed, offlist), in every person's
-// list, changes no answer either: until its slice, nobody sees one (removed's came with 1.13 and left this test).
+// list, changes no answer either: until its slice, nobody sees one (removed's came with 1.13 and left this test, and
+// offlist's with 5.5: an off-list gift is seen by the grown-ups who may give to its person, test/offlist.test.ts).
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb, type Db } from '../src/db/open';
@@ -53,12 +54,13 @@ describe('enum_rebuild', () => {
   });
 
   // 'removed' left this test with its slice (1.13): a kid's removal shows to whoever keeps the kid, under "Removed by
-  // {kid}" (test/kid-removal.test.ts, wish-states.test.ts); the other tombstones still change no answer.
-  it('a tombstone in every state but removed, on every person\'s list and suggested by everyone, changes no answer', async () => {
+  // {kid}" (test/kid-removal.test.ts, wish-states.test.ts); 'offlist' with 5.5: the grown-ups who may give to its person
+  // see an off-list gift (test/offlist.test.ts). 'declined' still changes no answer.
+  it('a tombstone in every state but removed and offlist, on every person\'s list and suggested by everyone, changes no answer', async () => {
     const { db, done } = migrated();
     try {
       const at = '2026-11-01T10:00:00.000Z';
-      const rows = t.WISH_TOMBSTONES.filter((s) => s !== 'removed').flatMap((state) => PEOPLE.flatMap((personId, i) => [
+      const rows = t.WISH_TOMBSTONES.filter((s) => s !== 'removed' && s !== 'offlist').flatMap((state) => PEOPLE.flatMap((personId, i) => [
         // On the person's own list, first and last, for Christmas and for any time, with a price.
         { id: `w_${state}_${personId}_own`, personId, name: `A ${state} wish`, state, position: 0, addedBy: personId, celebrationId: 'c_xmas', priceMinor: 100, priceCurrency: 'CHF', createdAt: at, updatedAt: at },
         { id: `w_${state}_${personId}_end`, personId, name: `A ${state} wish`, state, position: 999, addedBy: personId, celebrationId: null, createdAt: at, updatedAt: at },

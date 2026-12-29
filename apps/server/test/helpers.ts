@@ -116,6 +116,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
   // routes.contract.test.ts adds it: Alex claimed a wish of Robin's (slice 5.4), and gives it with Sam, then not
   addCoGiver: { wishId: 'w_robin_together' }, removeCoGiver: { wishId: 'w_robin_together', personId: 'p_sam' },
+  bringOffList: { personId: 'p_robin' }, // slice 5.5: Alex brings Robin something not on her list
   markArrived: { wishId: 'w_leo_parcel' }, // routes.contract.test.ts adds it: Sam posted Leo a gift (slice 5.3); Alex keeps Leo
   // circles (slice 4.1c): the one everyone is in is renamed; routes.contract.test.ts adds two more, one to remove
   editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
@@ -149,6 +150,7 @@ const BODIES: Record<string, unknown> = {
   editMySettings: { language: 'fr', timeZone: 'Asia/Tokyo', timeZoneAuto: false, currency: 'JPY', nightPush: true }, editPersonSettings: { language: 'ml', kidNotices: false },
   claimWish: { quantity: 1 },
   addCoGiver: { personId: 'p_sam' },
+  bringOffList: { text: 'A wool scarf', celebrationId: null },
   editClaim: { state: 'bought', giveOn: null },
   nameOnGift: { named: true },
   startGroupGift: { targetMinor: 12000 },

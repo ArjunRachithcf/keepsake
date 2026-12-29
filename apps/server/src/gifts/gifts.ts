@@ -28,16 +28,21 @@
 //   names its givers to each other in a live draw too; to everyone else a draw's rule stays (`hidesClaim`, `withShown`:
 //   no co-giver is named while its giver is unnamed). Nothing here
 //   reads who drew whom. Never on a guest's claim (a guest has no person to add) or a group gift (it has no claim).
-import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+// - Off-list gifts (slice 5.5, ADR 0019): "I'm bringing something else" adds a wish in state 'offlist' and its adder's
+//   claim on it in one transaction (`bringOffList`). From then on it is a claim like any other (bought, given, the day,
+//   how, "It arrived", its thank-you), on a wish nobody else may claim, chip in to or give with (`listed`), and it goes
+//   when its adder lets go of it (`dropBareOffList`), or leaves before giving it (`dropOffListOf`): an off-list gift is
+//   never without its giver's claim, and only a given one outlives its giver.
+import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, or } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
+import { allCelebrations, isIn, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { sees } from '../household/circles';
-import { canSee, seeWish, type Wish } from '../wishes/wishes';
+import { canSee, nextPosition, seeWish, type Wish } from '../wishes/wishes';
 import { hidesGiver } from '../draws/draws';
 
 export type Claim = typeof t.claim.$inferSelect;
@@ -645,7 +650,67 @@ export function unclaimFor(db: Db, w: Wish, who: Giver, today?: string): void {
     return;
   }
   if (c.state === 'given') throw new Refused(409, c.giveOn && c.revealedOn ? RECEIVED : 'given_unmark_first');
-  db.transaction((tx) => { if (!passOn(asDb(tx), c)) tx.delete(t.claim).where(eq(t.claim.id, c.id)).run(); });
+  db.transaction((tx) => {
+    if (!passOn(asDb(tx), c)) tx.delete(t.claim).where(eq(t.claim.id, c.id)).run();
+    // an off-list gift nobody gives any more goes with its claim (slice 5.5)
+    dropBareOffList(asDb(tx), [w.id]);
+  });
+}
+
+/**
+ * Off-list gifts with no claim left (slice 5.5): deleted, among `ids`. Its adder letting go ("Not me after all")
+ * leaves nothing to give: kept, it would read to the others as something someone brings that nobody does. Their leaving
+ * takes the ones not given yet with them (`dropOffListOf`).
+ */
+export function dropBareOffList(db: Db, ids: string[]): void {
+  db.delete(t.wish).where(and(eq(t.wish.state, 'offlist'), inArray(t.wish.id, ids),
+    notExists(db.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, t.wish.id))))).run();
+}
+
+/**
+ * A leaver's off-list gifts not given yet (slice 5.5 review): deleted with their claims as they leave (people.ts
+ * `removePerson`). Only its adder may change or remove one (wishes.ts `canEdit`), and its person and their keepers never
+ * see it before they have it: kept without its adder, one bought for any time would read to the other grown-ups as
+ * something someone brings, and nobody could take it away. One given stays, without a giver, as any given gift does: its
+ * person has it, or will on its day, and thanks for it.
+ */
+export function dropOffListOf(db: Db, giverId: string): void {
+  db.delete(t.wish).where(and(eq(t.wish.state, 'offlist'), eq(t.wish.addedBy, giverId),
+    notExists(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, t.wish.id), eq(t.claim.state, 'given')))))).run();
+}
+
+/** "I'm bringing something else" (slice 5.5): what it is, the celebration it is for (null: any time) and the day, if said. */
+export interface OffListInput { text: string; celebrationId: string | null; giveOn: string | null }
+/** At most this many off-list gifts of one grown-up's for one person, not had yet: a suggester's cap (wishes.ts). */
+export const MAX_OFF_LIST = 30;
+
+/**
+ * "I'm bringing something else" (slice 5.5, ADR 0019): a grown-up says they bring something not on someone's list. One
+ * transaction adds a wish in state 'offlist' (what it is, the celebration of theirs it is for, if any) and the caller's
+ * claim of one on it, with the day they give it when said (`give_on`, as `setGiveOnFor` checks it). Refused as "I'll get
+ * this" refuses (`giving`): someone the caller does not see is someone not in the household (404), their own list and an
+ * account asked whether it is the person are 403 `own_wish_give`, a kid 403 `claims_grown_up`. Whom it is seen by is
+ * wishes.ts `canSee`'s; nothing is told to anyone, so the person's answers are the same as without it.
+ */
+export function bringOffList(db: Db, me: Person, personId: string, i: OffListInput, today: string): string {
+  const owner = getPerson(db, personId);
+  if (!owner || !sees(db, me, owner)) throw new Refused(404, 'no_such_person');
+  if (asThePerson(me, owner.id)) throw new Refused(403, 'own_wish_give');
+  if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
+  if (i.celebrationId !== null && !isIn(db, i.celebrationId, owner.id)) throw new Refused(400, 'wish_celebration');
+  if (i.giveOn !== null && (i.giveOn < today || i.giveOn > minusDays(today, -GIVE_AHEAD_DAYS))) throw new Refused(409, 'give_on_range');
+  const open = db.select({ id: t.wish.id }).from(t.wish).where(and(eq(t.wish.personId, owner.id), eq(t.wish.addedBy, me.id), eq(t.wish.state, 'offlist'),
+    notExists(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, t.wish.id), isNotNull(t.claim.revealedOn)))))).all().length;
+  if (open >= MAX_OFF_LIST) throw new Refused(409, 'offlist_full');
+  const id = ulid(), now = ts();
+  db.transaction((tx) => {
+    tx.insert(t.wish).values({
+      id, personId: owner.id, celebrationId: i.celebrationId, name: i.text.trim(), quantity: 1, position: nextPosition(asDb(tx), owner.id),
+      state: 'offlist', addedBy: me.id, createdAt: now, updatedAt: now,
+    }).run();
+    tx.insert(t.claim).values({ id: ulid(), wishId: id, giverId: me.id, quantity: 1, state: 'claimed', giveOn: i.giveOn, createdAt: now, updatedAt: now }).run();
+  });
+  return id;
 }
 
 /**

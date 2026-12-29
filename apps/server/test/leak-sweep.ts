@@ -111,6 +111,16 @@ export function twoCircles(only?: 'A'): Db {
   db.insert(t.wishPicture).values({ wishId: 'w_quinn_drum', jpeg: jpeg() }).run();
   db.update(t.wish).set({ pictureId: 'pic_w_quinn_drum' }).where(eq(t.wish.id, 'w_quinn_drum')).run();
   db.insert(t.claim).values({ id: 'cl_drum', wishId: 'w_quinn_drum', giverId: 'p_uma', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW }).run();
+  // Off-list gifts (slice 5.5): Uma brings Quinn something not on his list, and Kai another; seen by circle B's grown-ups
+  // but its person, and by nobody of circle A
+  db.insert(t.wish).values([
+    { id: 'w_off_quinn', personId: 'p_quinn', name: 'A drum bag', state: 'offlist', position: 3, addedBy: 'p_uma', createdAt: NOW, updatedAt: NOW, celebrationId: LANTERN },
+    { id: 'w_off_kai', personId: 'p_kai', name: 'A kite', state: 'offlist', position: 1, addedBy: 'p_uma', createdAt: NOW, updatedAt: NOW, celebrationId: 'c_qhouse' },
+  ]).run();
+  db.insert(t.claim).values([
+    { id: 'cl_off_quinn', wishId: 'w_off_quinn', giverId: 'p_uma', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW },
+    { id: 'cl_off_kai', wishId: 'w_off_kai', giverId: 'p_uma', quantity: 1, state: 'bought', createdAt: NOW, updatedAt: NOW },
+  ]).run();
   db.insert(t.guestLink).values({ id: 'l_quinn', kind: 'share', personId: 'p_quinn', label: 'Neighbour', guestName: 'Ines', tokenHash: hashToken(GUESTS.gB.token), createdBy: 'p_uma', approvedAt: NOW, createdAt: NOW }).run();
   db.insert(t.question).values({ id: 'q_uma', personId: 'p_quinn', askerId: 'p_uma', text: 'Which drum skin?', askedAt: PAST, deliverAt: PAST, state: 'open' }).run();
   db.insert(t.idea).values({ id: 'i_uma', personId: 'p_quinn', authorId: 'p_uma', text: 'Drum sticks', createdAt: NOW }).run();

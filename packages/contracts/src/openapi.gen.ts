@@ -737,7 +737,7 @@ export interface paths {
         post?: never;
         /**
          * Removes a wish (same people as changing it)
-         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch (`claim_lost`); its person and its keepers read the same either way.
+         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch (`claim_lost`); its person and its keepers read the same either way. An off-list gift (slice 5.5) is removed by its adder alone, with their claim, until its person has it (409 `offlist_had`).
          */
         delete: operations["removeWish"];
         options?: never;
@@ -757,10 +757,16 @@ export interface paths {
         };
         /** The picture of a wish the caller sees, as a data address */
         get: operations["getPicture"];
-        /** A small JPEG the caller's device drew: from the shop's picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid's waits for a parent again */
+        /**
+         * A small JPEG the caller's device drew: from the shop's picture (with its ticket), or a photo of their own (a kid: when a parent lets them). Whoever may change the wish; a kid's waits for a parent again
+         * @description An off-list gift's picture (slice 5.5) stays as it is once its person has it (409 `offlist_had`).
+         */
         put: operations["setPicture"];
         post?: never;
-        /** Takes a wish's picture off */
+        /**
+         * Takes a wish's picture off
+         * @description Not an off-list gift's once its person has it (409 `offlist_had`, slice 5.5).
+         */
         delete: operations["removePicture"];
         options?: never;
         head?: never;
@@ -852,6 +858,28 @@ export interface paths {
         head?: never;
         /** Your claim bought, given, or back, and the day you give it (a gift its person has stays given) */
         patch: operations["editClaim"];
+        trace?: never;
+    };
+    "/people/{personId}/offlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "I'm bringing something else" (slice 5.5, ADR 0019): something not on the person's list, added as a wish in state `offlist` with the caller's claim of one on it, in one write
+         * @description A giver only, as for "I'll get this": someone the caller does not see (ADR 0018), or whose draw is sealed to them, is a 404 like nobody; the person themselves (or an account still asked whether it is them) 403 `own_wish_give`; a kid 403 `claims_grown_up`. `celebrationId` is one of the person's celebrations (null: any time); `giveOn`, the day the caller gives it (as `PATCH /wishes/{wishId}/claim` takes it). Before the day it is seen by the grown-ups who may give to the person, never by the person, a kid or a guest, and nobody is told: the person's answers are the same as without it. Once the person has it, they read it among what they received and thank for it as for any gift. Its claim is the caller's like any other; nobody else claims it, chips in to it or gives it with them. Only its adder changes or removes it (`PATCH`, `DELETE /wishes/{wishId}`, its picture), until the person has it (409 `offlist_had`); letting go of the claim removes it, and so does its adder leaving the household before giving it. At most 30 not had yet per giver and person (409 `offlist_full`).
+         */
+        post: operations["bringOffList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/wishes/{wishId}/claim/with": {
@@ -2366,10 +2394,10 @@ export interface components {
             pleaseNo?: string[];
         };
         /**
-         * @description listed: the household sees it; awaiting_parent: a kid's, until a manager approves; suggested: someone else's idea, until the person approves
+         * @description listed: the household sees it; awaiting_parent: a kid's, until a manager approves; suggested: someone else's idea, until the person approves; offlist (slice 5.5): something a grown-up brings that is not on the list, seen before the day by the grown-ups who may give to its person and by nobody else, then by its person among what they received. A page that does not know a state draws nothing for it (slice 0.8)
          * @enum {unknown}
          */
-        WishState: "listed" | "awaiting_parent" | "suggested";
+        WishState: "listed" | "awaiting_parent" | "suggested" | "offlist";
         /** @description A wish as its reader may see it. A suggestion for a kid, read by that kid (slice 4.6d, ADR 0018), is its name and picture (with its list and how many) only: `link`, `priceMinor`, `priceCurrency`, `note` and `addedBy` are null, `mostWanted` is false, `approx` is absent and `updatedAt` is `createdAt`, whatever the suggester wrote or changed. After the kid's yes, a wish for the kid that was added as a suggestion, or that someone who does not keep their list added, reads `addedBy` null to the kid in every state, also once the suggester keeps the kid */
         Wish: {
             id: components["schemas"]["Id"];
@@ -2389,10 +2417,11 @@ export interface components {
             /** @description Its picture's name, another with each picture (GET /wishes/{wishId}/picture has it); null without one */
             picture: string | null;
             state: components["schemas"]["WishState"];
-            /** @description Who added it, when someone other than the person did (a suggestion, a parent) */
+            /** @description Who added it, when someone other than the person did (a suggestion, a parent). An off-list gift (slice 5.5) names its adder to its adder only, and not while their draws are sealed: to anyone else it is null, and its giver is in `gift.claims` as a draw allows */
             addedBy: components["schemas"]["PersonRef"] | null;
             createdAt: components["schemas"]["DateTime"];
             updatedAt: components["schemas"]["DateTime"];
+            /** @description Whether the reader may change or remove it; an off-list gift, its adder only, until its person has it */
             canEdit: boolean;
             canApprove: boolean;
             /**
@@ -2826,6 +2855,12 @@ export interface components {
             mine: boolean;
             /** @description The day it was written (household time): never the moment */
             on: components["schemas"]["Day"];
+        };
+        /** @description "I'm bringing something else" (slice 5.5): what it is, the celebration of the person's it is for (null or absent: any time), and the day the caller gives it (null or absent: not said) */
+        OffListInput: {
+            text: string;
+            celebrationId?: components["schemas"]["Id"] | null;
+            giveOn?: components["schemas"]["Day"] | null;
         };
         KidGiftInput: {
             text: string;
@@ -4923,6 +4958,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     editWish: {
@@ -5009,6 +5045,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     removePicture: {
@@ -5032,6 +5069,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     restoreWish: {
@@ -5177,6 +5215,29 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["GiverWish"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    bringOffList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffListInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["GiverWish"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

@@ -16,7 +16,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { managesKid, mustGetPerson, type Person } from '../household/people';
 import { EgressError, type Egress, type Rules } from '../net/egress';
-import { canEdit, seeWish } from './wishes';
+import { canEdit, offListOpen, seeWish } from './wishes';
 
 /** A stored picture: at most this large, and this many pixels a side. */
 export const PICTURE_BYTES = 100_000;
@@ -74,6 +74,8 @@ export function letPhotos(db: Db, me: Person, kidId: string, allowed: boolean): 
 function changeable(db: Db, me: Person, wishId: string) {
   const w = seeWish(db, me, wishId);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
+  // an off-list gift's picture is its adder's to change until its person has it (slice 5.5)
+  if (w.state === 'offlist') offListOpen(db, w);
   return w;
 }
 const changedBy = (me: Person, w: ReturnType<typeof changeable>) => ({ state: w.state === 'listed' && me.role === 'kid' && me.id === w.personId ? 'awaiting_parent' as const : w.state, updatedAt: new Date().toISOString() });

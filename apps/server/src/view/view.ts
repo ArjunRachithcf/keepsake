@@ -522,7 +522,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    * `canSee` for this viewer, today: the co-celebrant grant reaches a wish its celebration's page lists (and so that
    * wish's own answer, its picture and a claim on it), never a list of its person's (`mustSee` keeps their pages shut).
    */
-  const mayRead = (w: Wish) => canSee(db, viewer, w, { seen: seenIds(), today: houseDay });
+  const mayRead = (w: Wish) => canSee(db, viewer, w, { seen: seenIds(), today: houseDay }) || hadOffList(w);
+  /**
+   * An off-list gift (slice 5.5) its person has: theirs and their keepers' to read among what they received, as any
+   * gift (`thanksFor`). Never before (`canSee`): until the day no answer of the person's or a kid's can hold it, and
+   * once received it is gone from their lists as every received wish is (`present`).
+   */
+  const hadOffList = (w: Wish) => w.state === 'offlist' && received().has(w.id) && (w.personId === viewer.id || keepsWish(w));
   const sees = (w: Wish) => mayRead(w) && !(w.state === 'removed' && sealedFor(w.personId));
   const seen = (rows: Wish[]): Seen[] => {
     const shown = rows.filter((w) => sees(w)).map(asBefore);
@@ -556,13 +562,20 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const myKeepers = lazy(() => new Set(viewer.role === 'kid' ? keepersOf(db, viewer) : []));
   const suggestedToMe = (w: Wish) => viewer.role === 'kid' && w.personId === viewer.id && w.addedBy !== null && w.addedBy !== viewer.id
     && (w.wasSuggestion === 1 || !myKeepers().has(w.addedBy));
+  /**
+   * An off-list gift (slice 5.5) names its adder to its adder alone, and not to them either while their draws are sealed
+   * (their own gifts read as anyone's): its giver is in `gift.claims`, named as a live draw allows, and its person learns
+   * who gave it only if they put their name on it (`thanksFor`), as for any gift.
+   */
+  const ownOffList = (w: Wish) => w.state === 'offlist' && w.addedBy === viewer.id && !sealedFor(w.personId);
   const wishOf = (w: Wish): api.Wish => {
     const whole: api.Wish = {
       id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,
       quantity: w.quantity, note: w.note, mostWanted: w.mostWanted === 1, picture: w.pictureId, state: shownState(w),
-      addedBy: w.addedBy && w.addedBy !== w.personId && !suggestedToMe(w) ? ref(w.addedBy) : null,
+      addedBy: w.state === 'offlist' ? (ownOffList(w) ? ref(w.addedBy) : null)
+        : w.addedBy && w.addedBy !== w.personId && !suggestedToMe(w) ? ref(w.addedBy) : null,
       createdAt: w.createdAt, updatedAt: w.updatedAt,
-      canEdit: canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
+      canEdit: w.state === 'offlist' ? ownOffList(w) && canEdit(db, viewer, w) && !received().has(w.id) : canEdit(db, viewer, w), canApprove: canApprove(db, viewer, w),
       // "I'll get it myself if it's a yes" (slice 5.1c, ADR 0019): its suggester's own, absent for everyone else (the
       // list's person, their keepers, other givers), so their answers are the same whether or not it is held. Only
       // while it still waits for a yes, and never to a kid, who makes no claims: a hold left anywhere else is no promise.
@@ -848,6 +861,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const reader = row.personId === viewer.id || (owner !== undefined && keepsFor(db, viewer, owner)) || givesOn(db, viewer.id, row.id);
       if (reader && revealed(db, houseDay, cfg.timezone).over.some((o) => o.wishId === row.id) && mayRead(asBefore(row))) return asBefore(row);
     }
+    // an off-list gift its person has, to them and their keepers (slice 5.5): what their thank-you and unwrap point at
+    if (row && hadOffList(row) && !sealedFor(row.personId)) return row;
     return seeWish(db, viewer, id, houseDay);
   };
   const thanksList = (): api.Thanks[] => {
