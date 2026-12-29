@@ -358,7 +358,7 @@ describe('migrations', () => {
       const from = (now.prepare("select value from setting where key = 'prices_own_from'").get() as { value: string }).value;
       // written as a wish's created_at is, so the two compare as text (money/odd-prices.ts)
       expect(from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      expect(everyRow(sansLater(now), joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
+      expect(everyRow(sansLater(now), joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026, SINCE_0028))).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -375,7 +375,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0022 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select count(*) as n from fx_rate').get()).toEqual({ n: 0 });
-      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
+      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026, SINCE_0028))).toEqual(before);
       const rate = now.prepare("insert into fx_rate (code, per_eur, as_of, fetched_at) values ('CHF', ?, '2026-12-24', '2026-12-28T05:00:00.000Z')");
       expect(() => rate.run(0)).toThrow(/CHECK constraint failed: fx_rate_per_eur/);
       expect(() => rate.run(-0.92)).toThrow(/CHECK constraint failed/);
@@ -396,7 +396,7 @@ describe('migrations', () => {
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0023 comes next
       const now = openDb(file).$client;
       expect(now.prepare('select id, time_zone from celebration order by id').all()).toEqual([{ id: 'c0', time_zone: null }, { id: 'c1', time_zone: null }]);
-      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
+      expect(everyRow(now, joined({ celebration: ['time_zone'] }, SINCE_0024, SINCE_0025, SINCE_0026, SINCE_0028))).toEqual(before);
       now.close();
     } finally {
       cleanup();
@@ -414,7 +414,7 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       const empty = { decided_at: null, decided_by: null, decline_word: null, declined_from: null };
       expect(now.prepare('select id, decided_at, decided_by, decline_word, declined_from from wish order by id').all()).toEqual([{ id: 'w1', ...empty }, { id: 'w2', ...empty }]);
-      expect(everyRow(now, joined(SINCE_0024, SINCE_0025, SINCE_0026))).toEqual(before);
+      expect(everyRow(now, joined(SINCE_0024, SINCE_0025, SINCE_0026, SINCE_0028))).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       // Who said no is a person; when they go, the declined wish stays, with nobody named.
@@ -448,7 +448,7 @@ describe('migrations', () => {
         { id: 'k1', kept: 1, join_candidate_of: null }, { id: 'k2', kept: 0, join_candidate_of: null }, { id: 'k3', kept: 0, join_candidate_of: null },
         { id: 'k4', kept: 0, join_candidate_of: null }, { id: 'p1', kept: 0, join_candidate_of: null }, { id: 'p2', kept: 0, join_candidate_of: null },
       ]);
-      expect(everyRow(now, joined(SINCE_0025, SINCE_0026))).toEqual(before);
+      expect(everyRow(now, joined(SINCE_0025, SINCE_0026, SINCE_0028))).toEqual(before);
       expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       now.prepare("update person set join_candidate_of = 'k1' where id = 'p2'").run();
@@ -473,7 +473,47 @@ describe('migrations', () => {
       const now = openDb(file).$client;
       expect(now.prepare('select before_json from wish').all().every((r) => (r as { before_json: unknown }).before_json === null)).toBe(true);
       expect(now.prepare('select person_id, before_json from profile order by person_id').all()).toEqual([{ person_id: 'k1', before_json: null }, { person_id: 'p1', before_json: null }]);
-      expect(everyRow(now, SINCE_0026)).toEqual(before);
+      expect(everyRow(now, joined(SINCE_0026, SINCE_0028))).toEqual(before);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0028 (was_suggestion) marks the wishes that came from a suggestion, as far as the rows tell, changing no other column', () => {
+    const { file, cleanup } = head(27);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const at = '2026-11-01T10:00:00.000Z';
+      const wish = c.prepare("insert into wish (id, person_id, name, position, state, added_by, created_at, updated_at, decided_at, declined_from, removed_at, removed_from) values (?,'k1',?,?,?,?,?,?,?,?,?,?)");
+      // came from a suggestion: one still; said yes to by the kid, waiting; listed after a yes; declined from either
+      // state; removed by the kid while waiting; brought back after a parent's no (its decision cleared, the audit kept)
+      wish.run('s_open', 'Open', 10, 'suggested', 'p2', at, at, null, null, null, null);
+      wish.run('s_wait', 'Waiting', 11, 'awaiting_parent', 'p2', at, at, at, null, null, null);
+      wish.run('s_list', 'Listed', 12, 'listed', 'p2', at, at, at, null, null, null);
+      wish.run('s_no', 'Said no', 13, 'declined', 'p2', at, at, at, 'suggested', null, null);
+      wish.run('s_no2', 'Said no waiting', 14, 'declined', 'p2', at, at, at, 'awaiting_parent', null, null);
+      wish.run('s_gone', 'Removed', 15, 'removed', 'p2', at, at, null, null, at, 'awaiting_parent');
+      wish.run('s_back', 'Brought back, listed', 16, 'listed', 'p2', at, at, null, null, null, null);
+      c.prepare("insert into audit (id, at, actor_id, action, subject_id) values ('a_no', ?, 'p1', 'wish_said_no', 's_back'), ('a_back', ?, 'p1', 'wish_brought_back', 's_back')").run(at, at);
+      // not one: a parent's (listed at once, never decided on); the kid's own, waiting, said yes to, or said no to; a
+      // suggestion's adder gone (nobody to hide); a no in the audit trail on the kid's own wish
+      wish.run('k_parent', 'Parent\'s', 17, 'listed', 'p1', at, at, null, null, null, null);
+      wish.run('k_own', 'Own', 18, 'awaiting_parent', 'k1', at, at, null, null, null, null);
+      wish.run('k_yes', 'Own, yes', 19, 'listed', 'k1', at, at, at, null, null, null);
+      wish.run('k_no', 'Own, no', 20, 'declined', 'k1', at, at, at, 'awaiting_parent', null, null);
+      wish.run('k_nobody', 'Nobody', 21, 'suggested', null, at, at, null, null, null, null);
+      c.prepare("insert into audit (id, at, actor_id, action, subject_id) values ('a_own', ?, 'p1', 'wish_said_no', 'k_yes')").run(at);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0028 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select id from wish where was_suggestion = 1 order by id').all().map((r) => (r as { id: string }).id))
+        .toEqual(['s_back', 's_gone', 's_list', 's_no', 's_no2', 's_open', 's_wait']);
+      expect(now.prepare('select count(*) n from wish where was_suggestion not in (0, 1)').get()).toEqual({ n: 0 });
+      expect(everyRow(now, SINCE_0028)).toEqual(before);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       now.close();
     } finally {
@@ -667,12 +707,14 @@ const SINCE_0024: Record<string, string[]> = { wish: ['decided_at', 'decided_by'
 const SINCE_0025: Record<string, string[]> = { person: ['kept', 'join_candidate_of'] };
 /** The columns kid_acts (0026) adds, empty on every row it finds: what a wish and a profile read before a kid's change. */
 const SINCE_0026: Record<string, string[]> = { wish: ['before_json'], profile: ['before_json'] };
+/** The column was_suggestion (0028) adds: 0 on every row seedChildren makes (each wish its person's own). */
+const SINCE_0028: Record<string, string[]> = { wish: ['was_suggestion'] };
 /** Leave-out lists put together, each table's columns joined. */
 const joined = (...xs: Record<string, string[]>[]): Record<string, string[]> =>
   xs.reduce<Record<string, string[]>>((all, x) => { for (const [table, cs] of Object.entries(x)) all[table] = [...(all[table] ?? []), ...cs]; return all; }, {});
 /** The setting prices_own_from (0021) is a row, not a column: left out the same way, by taking it away after migrating. */
 const sansLater = (db: Database.Database) => { db.prepare("delete from setting where key = 'prices_own_from'").run(); return db; };
-const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!, ...SINCE_0026.wish!], person: ['seen_week_before', ...FILLED.person!, ...SINCE_0025.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], profile: SINCE_0026.profile! };
+const LATER: Record<string, string[]> = { wish: ['removed_at', 'removed_by', 'removed_from', ...SINCE_0024.wish!, ...SINCE_0026.wish!, ...SINCE_0028.wish!], person: ['seen_week_before', ...FILLED.person!, ...SINCE_0025.person!], circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], profile: SINCE_0026.profile! };
 
 /**
  * A household with something in every table that points at a person, a celebration, a wish or a guest link: a claim,
@@ -784,6 +826,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0025_kept_people': { sha256: 'a8ba5e5838277e83202ba0db9b01e432e669e800606ae72f1d1fdd1fc7cf4363', when: 1798492261926 },
   '0026_kid_acts': { sha256: '6e129368185eab4d2f8a21aba08d1b0ac6d51a9fcf0efa37cea797d425303861', when: 1798503575796 },
   '0027_kid_gift': { sha256: '1911283676b8d911db00d388898576b36d012f8d9e46908e968673269f65aa4e', when: 1798510320533 },
+  '0028_was_suggestion': { sha256: 'e7bfda92afed03792b9dd3c94897feef8633f12c4ec748948eb727a6c1c84f48', when: 1798515674908 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

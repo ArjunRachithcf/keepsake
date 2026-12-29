@@ -4,7 +4,8 @@
 // answer is byte for byte the same whoever suggested it and whatever they wrote. Everyone else who sees it (the kid's
 // parent, the suggester) reads it whole, as does the kid a suggestion of their own for someone else. When it last
 // changed reads as when it was made, so a change the kid does not read shows nothing. Once the kid says yes it waits for
-// a parent as a wish of the kid's, which they may change, and reads whole to them but for who suggested it, for good.
+// a parent as a wish of the kid's, which they may change, and reads whole to them but for who suggested it, for good:
+// the wish keeps that it was a suggestion, so the suggester stays hidden after becoming one of the kid's keepers.
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
@@ -161,10 +162,46 @@ describe('once the kid says yes, it is a wish of theirs', () => {
     expect(((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === SUG)).toMatchObject({ state: 'awaiting_parent', addedBy: null });
   });
 
+  it('the suggester made one of the kid\'s parents later is still not named to the kid, waiting or listed', async () => {
+    const h = await home();
+    // made through the API, so what `addWish` stores is what says it was a suggestion
+    const made = (await ok(as(h, 'p_robin').send('POST', '/api/wishes', { personId: 'p_mia', name: 'A telescope', note: 'Ask me which one', celebrationId: null }))).json();
+    expect(made).toMatchObject({ state: 'suggested' });
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, made.id)).get()).toMatchObject({ wasSuggestion: 1 });
+    await ok(as(h, 'p_mia').send('POST', `/api/wishes/${made.id}/approve`));
+    await ok(as(h, 'p_alex').send('PUT', '/api/people/p_mia/managers', { managerIds: ['p_sam', 'p_robin'] }));
+    const mine = async () => ((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === made.id);
+    expect(await mine()).toMatchObject({ state: 'awaiting_parent', note: 'Ask me which one', addedBy: null });
+    expect((await reads(h, 'p_mia')).join('\n')).not.toMatch(/"addedBy":\{"id":"p_robin"/);
+    // Robin, a parent now, sees it named and says yes to it; the kid still does not read who suggested it
+    expect(((await ok(as(h, 'p_robin').get('/api/home'))).json().toApprove as W[]).find((w) => w.id === made.id)).toMatchObject({ addedBy: { id: 'p_robin' } });
+    await ok(as(h, 'p_robin').send('POST', `/api/wishes/${made.id}/approve`));
+    expect(await mine()).toMatchObject({ state: 'listed', addedBy: null });
+    expect((await reads(h, 'p_mia')).join('\n')).not.toMatch(/"addedBy":\{"id":"p_robin"/);
+  });
+
+  it('nor once the admins keep the kid: the kid\'s parent removed, or the suggester made an admin of a kid with no parent', async () => {
+    // Alex, an admin but not Mia's parent, suggested it; Mia's last parent is taken away, so the admins keep her
+    const alexs = await home({ ...EVERYTHING, addedBy: 'p_alex' });
+    await ok(as(alexs, 'p_mia').send('POST', `/api/wishes/${SUG}/approve`));
+    await ok(as(alexs, 'p_alex').send('PUT', '/api/people/p_mia/managers', { managerIds: [] }));
+    await ok(as(alexs, 'p_alex').send('POST', `/api/wishes/${SUG}/approve`));
+    expect(((await ok(as(alexs, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === SUG)).toMatchObject({ state: 'listed', addedBy: null });
+    expect((await reads(alexs, 'p_mia')).join('\n')).not.toMatch(/"addedBy":\{"id":"p_alex"/);
+    // Robin suggested it for Mia with no parent set; Robin is made an admin after Mia's yes
+    const robins = await home(EVERYTHING);
+    robins.db.delete(t.manager).where(eq(t.manager.kidId, 'p_mia')).run();
+    await ok(as(robins, 'p_mia').send('POST', `/api/wishes/${SUG}/approve`));
+    robins.db.update(t.person).set({ role: 'admin', adminSince: '2026-12-10T09:00:00.000Z' }).where(eq(t.person.id, 'p_robin')).run();
+    expect(((await ok(as(robins, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === SUG)).toMatchObject({ state: 'awaiting_parent', addedBy: null });
+    expect((await reads(robins, 'p_mia')).join('\n')).not.toMatch(/"addedBy":\{"id":"p_robin"/);
+  });
+
   it('a wish a parent added for the kid still names the parent to the kid', async () => {
     const h = await home();
     const made = (await ok(as(h, 'p_sam').send('POST', '/api/wishes', { personId: 'p_mia', name: 'A scooter', celebrationId: null }))).json();
     expect(made).toMatchObject({ state: 'listed' });
+    expect(h.db.select().from(t.wish).where(eq(t.wish.id, made.id)).get()).toMatchObject({ wasSuggestion: 0 });
     expect(((await ok(as(h, 'p_mia').get('/api/home'))).json().wishes as W[]).find((w) => w.id === made.id)).toMatchObject({ addedBy: { id: 'p_sam', name: 'Sam' } });
   });
 });

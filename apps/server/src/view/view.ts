@@ -442,14 +442,16 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
    */
   const kidsSuggestion = (w: Wish) => viewer.role === 'kid' && w.state === 'suggested' && w.personId === viewer.id && w.addedBy !== viewer.id;
   /**
-   * Never who suggested it (slice 4.6d review), in any state: a wish for the kid reading it, added by someone who does
-   * not keep the kid's list, came from a suggestion (a keeper's is listed at once, `addWish`), so its adder is not named
-   * to the kid after their yes either, waiting or listed. A wish a parent added still names them; `addedBy` is no form
+   * Never who suggested it (slice 4.6d reviews), in any state, for good: a wish for the kid reading it that was added as
+   * a suggestion (`wasSuggestion`, stored by `addWish`) does not name its adder to the kid after their yes either,
+   * waiting or listed, even once the suggester keeps the kid (made their parent, or an admin who keeps a kid with no
+   * parent). Nor does one whose adder does not keep the kid today: a suggestion said yes to before `decided_at` existed
+   * reads as a keeper's in the database (migration 0028). A wish a parent added still names them; `addedBy` is no form
    * field, so nothing the kid saves depends on it.
    */
   const myKeepers = lazy(() => new Set(viewer.role === 'kid' ? keepersOf(db, viewer) : []));
   const suggestedToMe = (w: Wish) => viewer.role === 'kid' && w.personId === viewer.id && w.addedBy !== null && w.addedBy !== viewer.id
-    && !myKeepers().has(w.addedBy);
+    && (w.wasSuggestion === 1 || !myKeepers().has(w.addedBy));
   const wishOf = (w: Wish): api.Wish => {
     const whole: api.Wish = {
       id: w.id, personId: w.personId, celebrationId: w.celebrationId, name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency,

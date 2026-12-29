@@ -369,6 +369,14 @@ export const wish = sqliteTable('wish', {
    * A parent's undo, or a keeper's own edit, clears it. Never sent.
    */
   beforeJson: text('before_json'),
+  /**
+   * Whether it was added as a suggestion for its person (slice 4.6d review, ADR 0018): 1 from `addWish` when someone
+   * who does not keep the person's list added it, kept whatever its state since. A kid never learns who suggested a
+   * wish of theirs (view/view.ts `suggestedToMe`): this says which wishes those are, not who keeps the kid today, so the
+   * suggester stays hidden after becoming one of the kid's keepers. Filled by `was_suggestion` (0028) for the rows that
+   * tell. Never sent.
+   */
+  wasSuggestion: integer('was_suggestion').notNull().default(0),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),

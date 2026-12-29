@@ -102,8 +102,9 @@ export const PEOPLE = ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo', 'p_gone']
 /** The tables and columns of the migrations after 0017, left out when a release before them is compared with now. */
 export const SINCE_0017: Record<string, string[]> = {
   // kid_removal (0018); suggestions (0024): who said yes or no, when, the word and the state it was declined from;
-  // kid_acts (0026): what it read before a kid's change
-  wish: ['removed_at', 'removed_by', 'removed_from', 'decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json'],
+  // kid_acts (0026): what it read before a kid's change; was_suggestion (0028): where it came from (its own test in
+  // migrations.contract.test.ts)
+  wish: ['removed_at', 'removed_by', 'removed_from', 'decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json', 'was_suggestion'],
   // kid_acts (0026): what a profile read before a kid's change, empty on every row it finds
   profile: ['before_json'],
   // opened_week (0019); kept_people (0025): nobody kept (everyone has an edge id), nobody asked about

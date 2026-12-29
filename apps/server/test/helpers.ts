@@ -261,7 +261,7 @@ export function household(o: { joinsCircles?: boolean } = {}): Db {
   for (const p of ['p_alex', 'p_sam', 'p_robin', 'p_mia', 'p_leo']) db.insert(t.celebrationPerson).values({ celebrationId: 'c_xmas', personId: p }).run();
   db.insert(t.celebrationPerson).values([{ celebrationId: 'c_mia', personId: 'p_mia' }, { celebrationId: 'c_old', personId: 'p_alex' }]).run();
   const w = (id: string, personId: string, name: string, state: 'listed' | 'awaiting_parent' | 'suggested', o: Partial<typeof t.wish.$inferInsert> = {}) =>
-    ({ id, personId, name, state, position: 0, addedBy: personId, createdAt: NOW, updatedAt: NOW, celebrationId: null, ...o });
+    ({ id, personId, name, state, position: 0, addedBy: personId, createdAt: NOW, updatedAt: NOW, celebrationId: null, wasSuggestion: state === 'suggested' ? 1 : 0, ...o });
   db.insert(t.wish).values([
     w('w_alex_tent', 'p_alex', 'A two-person tent', 'listed', { celebrationId: 'c_xmas', mostWanted: 1 }),
     w('w_alex_old', 'p_alex', 'Hiking socks', 'listed', { position: 1 }),

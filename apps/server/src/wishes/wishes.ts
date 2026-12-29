@@ -244,7 +244,7 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   db.insert(t.wish).values({
     id, personId: owner.id, celebrationId: i.celebrationId, name: i.name.trim(), link: i.link, ...price,
     quantity: i.quantity, note: i.note?.trim() || null, mostWanted: i.mostWanted ? 1 : 0, position: nextPosition(db, owner.id),
-    state, addedBy: me.id, createdAt: now, updatedAt: now,
+    state, addedBy: me.id, createdAt: now, updatedAt: now, wasSuggestion: state === 'suggested' ? 1 : 0,
   }).run();
   return getWish(db, id)!;
 }
