@@ -548,6 +548,35 @@ describe('migrations', () => {
     }
   });
 
+  it('0030 (nickname) adds an empty table of what someone calls a person, changing no row; nobody names themselves, and either person leaving takes it', () => {
+    const { file, cleanup } = head(29);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0030 comes next
+      const now = openDb(file).$client;
+      expect(now.prepare('select count(*) n from nickname').get()).toEqual({ n: 0 });
+      expect(everyRow(now)).toEqual(before);
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      const name = now.prepare('insert into nickname (viewer_id, person_id, name) values (?, ?, ?)');
+      name.run('k1', 'p2', 'Papa');
+      name.run('p1', 'p2', 'Big brother');
+      expect(() => name.run('k1', 'k1', 'Me')).toThrow(/nickname_not_self/);
+      expect(() => name.run('k1', 'p2', 'Dad')).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => name.run('k1', 'nobody', 'Ghost')).toThrow(/FOREIGN KEY/);
+      now.prepare("delete from nickname where viewer_id = 'p1'").run();
+      now.prepare('delete from manager').run();
+      now.prepare("delete from person where id = 'k1'").run();
+      expect(now.prepare('select count(*) n from nickname').get()).toEqual({ n: 0 });
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -825,6 +854,10 @@ function seedChildren(c: Database.Database) {
   if ((c.prepare("select count(*) n from sqlite_master where name = 'kid_gift'").get() as { n: number }).n) {
     c.prepare("insert into kid_gift (id, kid_id, for_id, text, created_at) values ('kg1','k1','p1','A drawing',?)").run(at);
   }
+  // What someone calls a person (nickname, 0030), where the database has it: two links to person, kept by a rebuild.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'nickname'").get() as { n: number }).n) {
+    c.prepare("insert into nickname (viewer_id, person_id, name) values ('k1','p1','Papa')").run();
+  }
 }
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
@@ -860,6 +893,8 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0026_kid_acts': { sha256: '6e129368185eab4d2f8a21aba08d1b0ac6d51a9fcf0efa37cea797d425303861', when: 1798503575796 },
   '0027_kid_gift': { sha256: '1911283676b8d911db00d388898576b36d012f8d9e46908e968673269f65aa4e', when: 1798510320533 },
   '0028_was_suggestion': { sha256: 'e7bfda92afed03792b9dd3c94897feef8633f12c4ec748948eb727a6c1c84f48', when: 1798515674908 },
+  '0029_hold_for': { sha256: '69a782ae714493d61cd43baab662c734261718d2084dbde94492d77fda0a6a04', when: 1798522525117 },
+  '0030_nickname': { sha256: 'fc75e6820a35d08638a1d0d2f25bbed89869f172ab1806e80ba875061c521bf2', when: 1798547285035 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

@@ -474,6 +474,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/{personId}/nickname": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * What you call someone in the family ("Papa", "Mamie"), or, with kidId, what a kid you decide for (their parent; the admins while the kid has none) calls them (slice 4.7)
+         * @description Read back by whoever it is for alone, as Person.callName and PersonRef.callName in their own answers (and in the birthdays Keepsake names for them), and by the kid's parents on the person's page (PersonPage.kidsCall); never by the person it names, anyone else or a guest. Both the caller and the kid must see the person (ADR 0018): anyone else answers as someone who does not exist. Nobody names themselves (409). null, or a blank name, forgets it.
+         */
+        put: operations["setNickname"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}/own-photos": {
         parameters: {
             query?: never;
@@ -1924,11 +1946,36 @@ export interface components {
         };
         PersonRef: {
             id: components["schemas"]["Id"];
+            /** @description The name they go by in Keepsake (their display name, slice 4.7), else their own */
             name: string;
+            callName?: components["schemas"]["CallName"];
+        };
+        /** @description What the caller calls them (slice 4.7: "Papa"), set by the caller or, for a kid, by their parents: only in the caller's own answers, and only when there is one; absent otherwise */
+        CallName: string;
+        NicknameInput: {
+            /** @description Plain text (no control or invisible characters); null or blank forgets it */
+            name: string | null;
+            /** @description A kid the caller decides for, to say what the kid calls them; absent or null: what the caller calls them */
+            kidId?: components["schemas"]["Id"] | null;
+        };
+        Nickname: {
+            personId: components["schemas"]["Id"];
+            /** @description The kid it is for, as sent; null for the caller's own */
+            kidId: components["schemas"]["Id"] | null;
+            /** @description What they are called now; null: nothing */
+            name: string | null;
+        };
+        /** @description What a kid the caller decides for calls the person of the page (slice 4.7), for the caller to say */
+        KidCalls: {
+            kidId: components["schemas"]["Id"];
+            /** @description null: nothing yet */
+            name: string | null;
         };
         Person: {
             id: components["schemas"]["Id"];
+            /** @description The name they go by in Keepsake (displayName, slice 4.7), else their own; "Someone" in the caller's language when nobody named them */
             name: string;
+            callName?: components["schemas"]["CallName"];
             role: components["schemas"]["Role"];
             /** @description Their circles the caller reads (ADR 0018, slice 4.1c): the ids of Household.circles they are in. Empty for a co-celebrant on a celebration's page */
             circles: components["schemas"]["Id"][];
@@ -1970,6 +2017,8 @@ export interface components {
             currency?: string | null;
             /** @description Whether others read the year of their birthday, and so the age they turn (slice 4.3). Only for themselves, their keepers and admins; absent for anyone else */
             showAge?: boolean;
+            /** @description The name they chose to go by in Keepsake (slice 4.7), which `name` then is; null: none, `name` is their own. Only for themselves, their keepers and admins; absent for anyone else */
+            displayName?: string | null;
             /**
              * @description When they last opened Keepsake (under HomersLab, when the edge last brought them; standalone, a request of their session), judged as of the start of this week (Monday, UTC) on the visits before it, so a visit changes it only from the next Monday, when every answer turns at once; never the day or the hour, which would say who opened it before an anonymous question came: never (or not since Keepsake kept it; a child added without an account never opens it), recently (in the 4 whole weeks before this one) or longAgo. Only for admins; absent for anyone else
              * @enum {unknown}
@@ -2174,6 +2223,8 @@ export interface components {
             kidNotices: boolean;
             /** @description Whether others read the year of their birthday, and so the age they turn (on by default; slice 4.3, ADR 0018). The person and whoever keeps them read it either way */
             showAge: boolean;
+            /** @description The name they go by in Keepsake (slice 4.7), read by everyone who reads their name, guests too, and never changed by the edge; null: the name their account (or whoever added them) gave */
+            displayName: string | null;
         };
         SettingsPatch: {
             language?: components["schemas"]["Language"] | null;
@@ -2185,6 +2236,8 @@ export interface components {
             nightPush?: boolean;
             kidNotices?: boolean;
             showAge?: boolean;
+            /** @description Plain text (no control or invisible characters), trimmed; null or blank goes back to their own name. The person, or whoever keeps them; a kid's is their parents' to set (403 for the kid) */
+            displayName?: string | null;
         };
         PersonInput: {
             name: string;
@@ -3290,6 +3343,8 @@ export interface components {
             saidNo?: components["schemas"]["DeclinedWish"][];
             /** @description A kid's "I'm making or buying something" notes (slice 4.6c), newest first, each naming someone the caller sees: to a kid on someone else's page, their own for that person; on one's own page, what one noted for others; to whoever keeps a kid, on the kid's page, the kid's notes but those for the caller. Never to the person a note is for. Only when there is one; absent otherwise */
             making?: components["schemas"]["KidGift"][];
+            /** @description What each kid the caller decides for (their parent; the admins while a kid has none) calls this person, for the caller to say (slice 4.7): the kids who see them, but the person themselves. Only when there is one; absent otherwise */
+            kidsCall?: components["schemas"]["KidCalls"][];
         };
         /** @description A suggestion or a kid's wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no but to whoever said it */
         DeclinedWish: {
@@ -4253,6 +4308,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Person"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setNickname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NicknameInput"];
+            };
+        };
+        responses: {
+            /** @description What they are called now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Nickname"];
                 };
             };
             400: components["responses"]["BadRequest"];

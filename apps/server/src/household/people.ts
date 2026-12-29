@@ -17,8 +17,12 @@ export type Person = typeof t.person.$inferSelect;
 
 const rank = (r: Role) => ({ admin: 0, adult: 1, kid: 2 })[r];
 
+/** The name everyone reads for a person (before any nickname, slice 4.7): the one they chose in Keepsake, else their own. */
+export const goesBy = (p: Pick<Person, 'name' | 'displayName'>): string => p.displayName || p.name;
+
 export function household(db: Db): Person[] {
-  return db.select().from(t.person).all().sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name));
+  // by the name they go by (slice 4.7: a display name, else their own)
+  return db.select().from(t.person).all().sort((a, b) => rank(a.role) - rank(b.role) || goesBy(a).localeCompare(goesBy(b)));
 }
 
 export function getPerson(db: Db, id: string): Person | undefined {
@@ -266,6 +270,7 @@ export function syncHomersLabPerson(db: Db, id: Identity & { role: Role }, now =
   // Before slice 0.5 a name nobody gave was stored as the English "Someone": it becomes empty, so it is read in each
   // reader's language. Only while the edge still gives none: a person it calls "Someone" keeps that name.
   const unnamedBefore = !id.name && existing.name === 'Someone';
+  // The name only: a display name chosen in Keepsake stays whatever the edge calls them (slice 4.7).
   if (existing.role !== id.role || (id.name && existing.name !== id.name) || unnamedBefore) {
     // HomersLab decides roles there: no last-admin check (nobody signs in with a Keepsake passkey).
     applyPerson(db, existing, id.name ?? (unnamedBefore ? '' : existing.name), id.role);

@@ -818,6 +818,20 @@ export const kidGift = sqliteTable('kid_gift', {
   check('kid_gift_not_self', sql`${t.kidId} <> ${t.forId}`),
 ]);
 
+/**
+ * What someone calls a person in the family (slice 4.7): "Papa", "Mamie", "Granny Ada". Read by that viewer only, as
+ * `callName` beside the person's name, and by whoever keeps the viewer (a kid's parents, who may set it for the kid);
+ * never by the person it names, anyone else or a guest (household/nicknames.ts). Removing either person removes it.
+ */
+export const nickname = sqliteTable('nickname', {
+  viewerId: text('viewer_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.viewerId, t.personId] }),
+  check('nickname_not_self', sql`${t.viewerId} <> ${t.personId}`),
+]);
+
 // --- M5: notices, Web Push, reminders, thank-yous (ADR 0010) -----------------------------------------------------
 
 /**

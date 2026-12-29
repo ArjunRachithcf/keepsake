@@ -146,6 +146,16 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
 }
 
 /**
+ * A notice with the people in it named as running copy names them (slice 4.7, `calledIn`: what the reader calls them,
+ * else their first name), but the account "the same person?" asks about, named as it signed up.
+ */
+export const inWords = (n: NoticeT, called: (r: NonNullable<NoticeT['person']>) => string): NoticeT => ({
+  ...n,
+  ...(n.person ? { person: { ...n.person, name: called(n.person) } } : {}),
+  ...(n.by && n.kind !== 'same_person' ? { by: { ...n.by, name: called(n.by) } } : {}),
+});
+
+/**
  * What a parent may do from a new `kid_did` notice (slices 4.6a and 4.6b), or null when there is nothing to take back:
  * put a removed wish back, bring a declined suggestion back (both as on the kid's page), or undo the kid's changes of a
  * listed wish or of the profile (`POST /notices/{id}/undo`). `run` does it and gives the toast's words.
@@ -184,7 +194,7 @@ function kidAction(n: NoticeT, kid: NonNullable<NoticeT['person']>): { text: str
  */
 export function NoticesGroup({ refresh }: { refresh: number }) {
   useLocale();
-  const { who, me, person } = useHousehold();
+  const { who, me, person, called } = useHousehold();
   const openAccount = useAccount();
   const [data, setData] = useState<Notices | null>(null);
   const [all, setAll] = useState(false);
@@ -206,7 +216,7 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
     document.querySelector<HTMLElement>('button[data-earlier]')?.focus();
   });
   // only the kinds this release can say; the unread count is theirs too, so an unknown kind never shows as "New · 1"
-  const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(n, (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid', (id) => { const p = person(id); return p?.kept === true && p.role !== 'kid'; }); return said ? [{ n, said }] : []; });
+  const known = (data?.notices ?? []).flatMap((n) => { const said = noticeText(inWords(n, called), (id) => (id ? who(id).me : false), (id) => person(id)?.role === 'kid', (id) => { const p = person(id); return p?.kept === true && p.role !== 'kid'; }); return said ? [{ n, said }] : []; });
   const unread = known.filter(({ n }) => !n.read).length;
   if (!data || (!unread && !all)) return known.length ? <p><button type="button" className="btn btn-plain" data-earlier="" onClick={() => setAll(true)}>{t('notice.earlier')}</button></p> : null;
   const shown = all ? known : known.filter(({ n }) => !n.read);

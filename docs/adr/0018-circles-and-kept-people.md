@@ -733,6 +733,46 @@ kid may do to their own list, and that a kid can record a gift of their own with
   change it. Showing them there is the reading built here, so that saving the form cannot blank them; hiding them
   needs the form to leave those fields out for such a wish (and a field saying so).
 
+## As built in 4.7
+
+- **A display name** (`person.display_name`, from 0.2's `people_settings`) is the name someone goes by in Keepsake: one
+  of their settings (`PATCH /me/settings`, `/people/{id}/settings { displayName }`), plain text of up to 60
+  characters, blank or null for their own name again. Everyone who reads their name reads it (`view.ts` `nameOf`,
+  `goesBy`), guests too (whose list it is, the first name of whoever shared it), and a birthday Keepsake names follows
+  it in every language while the stored English name keeps their own names, so choosing one renames no row
+  (`birthdays.ts` `naming`; a form that sends back the name as shown still leaves it named by Keepsake,
+  `isGivenName`). The edge's sync changes `name` only (`syncHomersLabPerson`). The person sets it, and whoever keeps
+  them (`keeps`): a kept grown-up's keepers, a kid's parents. **A kid does not set their own** (403
+  `display_name_kid`): the name is the whole family's to read, and a kid's own change would need the `kid_did` notice
+  that tells their parents, a new `did` this slice does not add (an open follow-up). "The same person?" already
+  carries the account's display name where it chose one (4.5). Who joins as a new account is named to the keepers as
+  they signed up (`samePerson`, `same_person`), not by a display name. **A new one never passes for someone else**
+  (review of 4.7): one like the name or display name of another person the setter sees, or like a guest's on a link
+  they manage, is a 409 `display_name_like`, with no confirming (guests.ts `checkDisplayName`; their own name is always
+  theirs), and the household's other look-alike checks (`member_name_like`, `guest_name_household`) compare display
+  names as well as names.
+- **A nickname** (table `nickname(viewer_id, person_id, name)`, migration 0030, the plan's `nickname`): what one
+  viewer calls one person, "Papa" or "Granny Ada". `PUT /people/{id}/nickname { name, kidId? }`: the caller's own, for
+  anyone they see; with `kidId`, a kid's parents (the admins when none is set, `managesKid`) say the kid's, for someone
+  both see (the plan's "a parent sets it for a kept kid": any kid the parent decides for, kept or signing in; a kept
+  kid's stay when the kid is joined with an account). A kid says their own, which their parents read as they read what
+  they set (`kidsCall`), so nothing needs telling. Nobody names themselves (409 `nickname_self`, and a CHECK); someone
+  either does not see, and a `kidId` the caller does not see, is the 404 of no one (never the 403 that would tell the
+  kid exists).
+- **Who reads it**: the viewer, as `callName` beside `name` on `Person` and `PersonRef` (absent when there is none)
+  and in the birthdays Keepsake names in their answers and their own calendar feed ("Papa's birthday"); the kid's
+  parents, on the person's page (`PersonPage.kidsCall`, the kids they decide for who see the person, absent when none),
+  so they can say it. Nobody else: not the person it names (unless they said it as the kid's parent), another grown-up,
+  an admin who does not decide for the kid, a guest or a push (`test/nicknames.test.ts` asks every GET of the
+  contract as every seeded person and a guest). It stays while circles part them, unread, and goes with either person;
+  "the same person?" keeps the kept row's, carries the account's and drops one between the two (`JOIN_RULES`).
+- **Running copy says first names**: the web's `calledIn` (household.tsx) gives a sentence the reader's word for
+  someone, else their first name, or their whole name when someone else in the reader's family has the same first
+  name; headers and a person's page title keep the whole name. `who(id)` uses it, and so do notices, "{name} hosts",
+  the draw's host lines and a person's page. "Family" replaces "household" in what people read outside Family settings
+  (the sign-in and setup texts, the kid's parents line, a draw, links, the guest page, the calendar hint, removing
+  someone), in every language.
+
 ## Consequences
 
 - One visibility rule to explain and test; admins (or stewards) must place people, and nobody fine-tunes a circle.

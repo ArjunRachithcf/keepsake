@@ -500,7 +500,8 @@ describe('a kid’s parents', () => {
   it('a grown-up who is no admin reads them only: no button, no sheet', async () => {
     routes['/people/p_ada'] = page(ada, { keeps: true });
     await show(robin, h(Person, { id: 'p_ada' }));
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Change' || b.textContent === 'Choose')).toBe(false);
+    // (the name Ada goes by is a keeper's to change, slice 4.7: its own row, "Change: Name in Keepsake")
+    expect([...document.querySelectorAll('button')].some((b) => (b.textContent === 'Change' || b.textContent === 'Choose') && !b.getAttribute('aria-label')?.startsWith('Change: '))).toBe(false);
     expect([...document.querySelectorAll('dialog h2')].map((x) => x.textContent)).not.toContain('Ada’s parents');
   });
 

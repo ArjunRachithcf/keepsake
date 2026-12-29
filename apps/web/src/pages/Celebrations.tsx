@@ -131,13 +131,13 @@ type PageSheet = 'wish' | 'edit' | 'draw' | null;
  * comes from the catalogue as written (the place as typed): a part that can open the line has a {first} form that
  * starts with a capital, and no letter's case is changed here, so a language whose nouns keep a capital keeps it.
  */
-export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, turns: string, meId: string): string {
+export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, turns: string, meId: string, called: (r: NonNullable<Celebration['host']>) => string = (r) => r.name): string {
   const parts: string[] = [];
   const first = () => (parts.length ? 'no' : 'yes');
   if (turns) parts.push(turns);
   if (c.place) parts.push(c.place);
   if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
-  if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: c.host.name }));
+  if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: called(c.host) }));
   return parts.join(', ');
 }
 
@@ -183,7 +183,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const c = page.celebration;
   // "Your birthday" as the page's title on one's own (slice 1.9); inside a sentence it keeps the celebration's name
   const title = nameFor(c, meId);
-  const { me, who } = useHousehold();
+  const { me, who, called } = useHousehold();
   // one's own birthday on the day itself: said to them, festively
   // (its own day, a shared one too; not another day chosen to celebrate it)
   const happy = isBirthdayToday(c, meId) ? t('birthday.happy', { name: me.name }) : null;
@@ -196,7 +196,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
   const line = [t('days.weekdayDate', { weekday: longWeekday(c.nextDate), date: longDay(c.nextDate) }), c.time ? slotTime(c.time, c.nextDate, clockOf(c)) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
-  const more = moreLine(c, turns, meId);
+  const more = moreLine(c, turns, meId, called);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));
   const back = { to: '/celebrations', label: t('year.back') };

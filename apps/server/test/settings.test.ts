@@ -20,7 +20,7 @@ afterEach(() => built.app.close());
 const send = (who: string, method: 'GET' | 'PATCH', url: string, payload?: unknown) =>
   built.app.inject({ method, url: `/api${url}`, payload: payload as object, headers: { cookie: sessionCookie(db, who), origin: ORIGIN } });
 const row = (id: string) => db.select().from(t.person).where(eq(t.person.id, id)).get()!;
-const DEFAULTS = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true, showAge: true };
+const DEFAULTS = { language: null, timeZone: null, timeZoneAuto: true, currency: null, nightPush: false, kidNotices: true, showAge: true, displayName: null };
 
 describe('your own settings', () => {
   it('start as the defaults: nothing chosen, the zone automatic, no night pushes, kid notices on, the age shown', async () => {
@@ -34,7 +34,7 @@ describe('your own settings', () => {
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toEqual({ ...DEFAULTS, language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false });
     const again = await send('p_robin', 'PATCH', '/me/settings', { currency: 'NZD', nightPush: true, kidNotices: false, showAge: false });
-    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false, currency: 'NZD', nightPush: true, kidNotices: false, showAge: false });
+    expect(again.json()).toEqual({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: false, currency: 'NZD', nightPush: true, kidNotices: false, showAge: false, displayName: null });
     expect((await send('p_robin', 'GET', '/me/settings')).json()).toEqual(again.json());
     expect(row('p_robin')).toMatchObject({ language: 'ml', timeZone: 'Pacific/Auckland', timeZoneAuto: 0, currency: 'NZD', nightPush: 1, kidNotices: 0, showAge: 0 });
     // Nobody else's row moved.

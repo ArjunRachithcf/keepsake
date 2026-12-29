@@ -1,6 +1,6 @@
 // A person's own settings (slice 0.2; spec §11–13): the language they read (ADR 0015), their time zone (ADR 0017), the
 // currency they read amounts in (ADR 0016), night pushes (ADR 0017), a parent's notices about their kids and whether
-// others read their age (ADR 0018, slice 4.3).
+// others read their age (ADR 0018, slice 4.3), and the name they go by in Keepsake (slice 4.7).
 // Each is kept and read back here and used from the slice that needs it. The person sets their own; whoever keeps them
 // sets theirs (`keeps`: a kid's parents, and the admins only for a kid with no parent set, `managesKid`); nobody else
 // does, so admins get a 403 for grown-ups and for kids who have a parent.
@@ -12,6 +12,7 @@ import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { ianaZone } from '../celebrations/dates';
 import { mayLog } from '../notices/kid-did';
+import { sameName } from '../guests/guests';
 import { keeps, mustGetPerson, type Person } from './people';
 
 export interface Settings {
@@ -23,6 +24,11 @@ export interface Settings {
   kidNotices: boolean;
   /** Whether others read the year of their birthday, and so the age they turn (slice 4.3): on by default. */
   showAge: boolean;
+  /**
+   * The name they go by in Keepsake (slice 4.7), in place of the one their account or whoever added them gave; null: that
+   * one. Everyone who reads their name reads it, guests too; the edge's sync never changes it (people.ts `syncHomersLabPerson`).
+   */
+  displayName: string | null;
 }
 /** A change: only the fields given change. The values are checked already (validate.ts `settingsPatch`). */
 export type SettingsPatch = Partial<Settings>;
@@ -30,7 +36,7 @@ export type SettingsPatch = Partial<Settings>;
 export function settingsOf(p: Person): Settings {
   return {
     language: p.language as Language | null, timeZone: p.timeZone, timeZoneAuto: p.timeZoneAuto === 1, currency: p.currency,
-    nightPush: p.nightPush === 1, kidNotices: p.kidNotices === 1, showAge: p.showAge === 1,
+    nightPush: p.nightPush === 1, kidNotices: p.kidNotices === 1, showAge: p.showAge === 1, displayName: p.displayName,
   };
 }
 
@@ -43,9 +49,16 @@ export function settingsOf(p: Person): Settings {
 export const dayZoneOf = (p: Pick<Person, 'timeZone'>, household: string): string => (p.timeZone ? ianaZone(p.timeZone) : null) ?? household;
 
 /** Changes someone's settings, as `me`: their own, or a person they keep. Returns the person's id. */
-export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch, told: (auditId: string) => void = () => undefined): string {
+export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: string, patch: SettingsPatch, told: (auditId: string) => void = () => undefined,
+  nameOk: (name: string, personId: string) => void = () => undefined): string {
   const p = mustGetPerson(db, personId);
   if (!keeps(db, me, p)) throw new Refused(403, 'settings_change_not_yours');
+  // A kid's name is the whole family's to read, so their parents choose it, as they chose it when adding them: a kid's
+  // own change would need the notice that tells their parents (ADR 0018), which slice 4.7 does not add.
+  if (patch.displayName !== undefined && me.role === 'kid') throw new Refused(403, 'display_name_kid');
+  // A new name to go by is checked against the others (`nameOk`: guests.ts `checkDisplayName`, review of 4.7, 1); their
+  // own name, or the one they go by already, is not a new one.
+  if (patch.displayName && !sameName(patch.displayName, p.name) && !(p.displayName && sameName(patch.displayName, p.displayName))) nameOk(patch.displayName, p.id);
   const bit = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0);
   // A zone chosen by hand ends automatic mode (ADR 0017) and clearing it (null) starts it again, unless the same change
   // says otherwise (the device sending its own zone with timeZoneAuto: true), so a device that follows the rule does not
@@ -54,7 +67,7 @@ export function setSettings(db: Db, me: Pick<Person, 'id' | 'role'>, personId: s
   const auto = patch.timeZoneAuto ?? (patch.timeZone === undefined ? undefined : patch.timeZone === null);
   const set = {
     language: patch.language, timeZone: patch.timeZone, timeZoneAuto: bit(auto), currency: patch.currency,
-    nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices), showAge: bit(patch.showAge),
+    nightPush: bit(patch.nightPush), kidNotices: bit(patch.kidNotices), showAge: bit(patch.showAge), displayName: patch.displayName,
   };
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
   // A kid who changes whether others read their age (ADR 0018: "parents told") leaves an audit row now, so slice 4.6's

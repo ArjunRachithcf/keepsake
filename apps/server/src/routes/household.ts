@@ -6,7 +6,7 @@ import type { Config } from '../config';
 import { isBirthday, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Req, Router } from '../router';
-import { bool, id, ids, isCurrency, nullablePlainText, object, oneOf, plainText, sizes, strings } from '../validate';
+import { bool, id, ids, isCurrency, nicknameInput, nullablePlainText, object, oneOf, plainText, sizes, strings } from '../validate';
 
 export function householdRoutes(api: Router, cfg: Config, data: Data) {
   const admin = (r: Req) => {
@@ -122,6 +122,13 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
     if (!isBirthday(b.birthday)) throw new Refused(400, 'birthday_date');
     data.people.setBirthday(r, r.params.personId, b.birthday);
     return data.view(r).person(r.params.personId);
+  });
+
+  // What the caller calls someone, or what a kid they decide for calls them (slice 4.7): read back by them alone.
+  api.put('/people/:personId/nickname', (r) => {
+    const i = nicknameInput(r.body);
+    data.people.setNickname(r, r.params.personId, i.name, i.kidId);
+    return data.view(r).nickname(r.params.personId, i.kidId);
   });
 
   api.put('/people/:personId/own-photos', (r) => {

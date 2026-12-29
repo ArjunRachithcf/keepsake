@@ -178,11 +178,15 @@ export function nameSkeleton(s: string): string {
 export const sameName = (a: string, b: string) => nameSkeleton(a) === nameSkeleton(b);
 /**
  * Whether a name reads as one of these people's: a person nobody named reads as "Someone" in every language
- * (words.ts), so while one is there each of those words is theirs too.
+ * (words.ts), so while one is there each of those words is theirs too. The name someone goes by in Keepsake (slice 4.7)
+ * is read by everyone in its place, guests too, so it is theirs as well (review of 4.7, 1).
  */
-function likeAPerson(people: readonly { name: string }[], name: string): boolean {
-  return people.some((p) => (p.name === '' ? LANGUAGES.some((l) => sameName(WORDS[l].someone, name)) : sameName(p.name, name)));
+function likeAPerson(people: readonly { name: string; displayName: string | null }[], name: string): boolean {
+  return people.some((p) => (p.name === '' ? LANGUAGES.some((l) => sameName(WORDS[l].someone, name)) : sameName(p.name, name))
+    || (!!p.displayName && sameName(p.displayName, name)));
 }
+/** Everyone's names, as likeAPerson compares them. */
+const namesOf = (db: Db) => db.select({ id: t.person.id, name: t.person.name, displayName: t.person.displayName }).from(t.person).all();
 /**
  * A guest's name never passes for someone of the household (review M2): their claims would read as that person's.
  * `by`: the host naming a draw guest, against the people they see (ADR 0018, slice 4.1c), so that typing names never
@@ -190,7 +194,7 @@ function likeAPerson(people: readonly { name: string }[], name: string): boolean
  */
 function checkGuestName(db: Db, name: string, by?: Pick<Person, 'id' | 'role'>): void {
   const seen = by ? seenBy(db, by) : null;
-  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => !seen || seen.has(p.id)), name)) {
+  if (likeAPerson(namesOf(db).filter((p) => !seen || seen.has(p.id)), name)) {
     throw new Refused(409, 'guest_name_household');
   }
 }
@@ -200,16 +204,28 @@ function checkGuestName(db: Db, name: string, by?: Pick<Person, 'id' | 'role'>):
  * guests of links they manage, so nobody learns of a link to their own wishes) is refused until confirmed.
  */
 export function checkMemberName(db: Db, me: Person, name: string, self?: string): void {
+  const like = memberNameLike(db, me, name, self);
+  if (like) throw new Refused(409, like);
+}
+
+function memberNameLike(db: Db, me: Person, name: string, self?: string): 'member_name_like' | 'member_name_guest_like' | null {
   // A member named like another (case, accents and characters that show nothing aside) reads as them (Gate routes L6):
   // another the caller sees (ADR 0018, slice 4.1c), so the refusal never tells of someone in a circle they are not in.
   const seen = seenBy(db, me);
-  if (likeAPerson(db.select({ id: t.person.id, name: t.person.name }).from(t.person).all().filter((p) => p.id !== self && seen.has(p.id)), name)) {
-    throw new Refused(409, 'member_name_like');
-  }
+  if (likeAPerson(namesOf(db).filter((p) => p.id !== self && seen.has(p.id)), name)) return 'member_name_like';
   const guests = db.select().from(t.guestLink).where(isNull(t.guestLink.revokedAt)).all().filter((l) => managesLink(db, me, l));
-  if (guests.some((l) => [l.guestName, l.kind === 'draw' ? l.label : null].some((g) => g && sameName(g, name)))) {
-    throw new Refused(409, 'member_name_guest_like');
-  }
+  if (guests.some((l) => [l.guestName, l.kind === 'draw' ? l.label : null].some((g) => g && sameName(g, name)))) return 'member_name_guest_like';
+  return null;
+}
+
+/**
+ * The name someone goes by in Keepsake (slice 4.7), chosen by them or their keeper (`me`), against the same names a new
+ * member's is (review of 4.7, 1): everyone reads it, guests too, so one like another member's or a guest's would pass
+ * for them, the way an admin's rename would. No confirming: an admin's confirm is an admin's to give, and a display name
+ * is any member's; their own name (or one that tells them apart) is always theirs to go by.
+ */
+export function checkDisplayName(db: Db, me: Person, personId: string, name: string): void {
+  if (memberNameLike(db, me, name, personId)) throw new Refused(409, 'display_name_like');
 }
 
 /** A personal draw link's row, written inside draws.addGuest's transaction. */
