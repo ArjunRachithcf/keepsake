@@ -195,7 +195,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
   const inIt = c.people.includes(meId);
-  const line = [`${longWeekday(c.nextDate)} ${longDay(c.nextDate)}`, c.time ? slotTime(c.time, c.nextDate, clockOf(c)) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
+  const line = [t('days.weekdayDate', { weekday: longWeekday(c.nextDate), date: longDay(c.nextDate) }), c.time ? slotTime(c.time, c.nextDate, clockOf(c)) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = moreLine(c, turns, meId);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
   usePlus(inIt ? (yours ? t('birthday.addWish') : t('plus.wishFor', { name: c.name })) : null, () => setSheet('wish'), t('plus.wish'));

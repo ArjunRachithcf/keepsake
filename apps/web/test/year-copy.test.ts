@@ -406,3 +406,16 @@ describe('the draw', () => {
     expect(asked.filter((p) => p.endsWith('/draw'))).toEqual(['/celebrations/c_xmas/draw']);
   });
 });
+
+// the page's line under the title joins weekday and date as the language does: German puts a comma between them
+describe('the day under a celebration\'s title', () => {
+  it('reads "Thursday 4 March" in English and "Donnerstag, 4. März" in German', async () => {
+    const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday');
+    routes = { '/celebrations/c_leo': { celebration: leos, lists: [] }, '/celebrations': { upcoming: [leos], past: [] } };
+    expect(await show(h(CelebrationView, { id: 'c_leo' }))).toContain('Thursday 4 March, ');
+    act(() => root.unmount()); document.body.innerHTML = '';
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await setLocale('de');
+    expect(await show(h(CelebrationView, { id: 'c_leo' }))).toContain('Donnerstag, 4. März, ');
+  });
+});
