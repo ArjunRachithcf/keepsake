@@ -12,11 +12,14 @@
 //   kid and every non-giver at once, the same whether or not anyone claimed it; whoever has a gift on it keeps seeing
 //   it as it read before ("a promise never vanishes"); their keepers see it under "Removed by {kid}" and may put it
 //   back. The kid's parents are told at the next tick, its givers at the morning batch (slice 4.6a, notices/kid-did.ts).
-//   Anyone else's removal deletes, as before.
+// - Anyone else's removal deletes, as before, unless the wish is listed and someone has a gift on it (slice 5.1b): then
+//   it stays as state 'removed' for its givers only (a promise never vanishes), never in anyone's "Removed by", and
+//   they are told at the morning batch (`claim_lost`). Its person and its keepers read the same either way.
 // - A no to a suggestion or a kid's waiting wish keeps it, as state 'declined' (slice 5.1a, ADR 0019): gone at once
 //   for everyone, its suggester included; whoever could have said yes or no to it sees it under "Said no" for 30 days
-//   (`declinedFor`) and may bring it back (`restoreWish`), which is also the Undo of the toast.
-import { and, asc, count, eq, gt, inArray, max } from 'drizzle-orm';
+//   (`declinedFor`) and may bring it back (`restoreWish`), which is also the Undo of the toast. Whoever suggested it, or
+//   the kid whose own wish it was, is told (slice 5.1b, notices/outcomes.ts), and so are they of a yes that lists it.
+import { and, asc, count, eq, gt, inArray, max, notExists } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
@@ -338,11 +341,15 @@ export function undoWishChange(db: Db, me: Person, w: Wish, b: Before<WishFields
  * the kid reads afterwards is the same whether or not anyone had claimed it, and their keepers can put it back. A
  * waiting wish is kept too: a kid's new picture sends a listed wish back to a parent (ADR 0013), so deleting waiting
  * ones would get round "Put it back". At most `MAX_REMOVED_SHOWN` with no gift on them are kept per person (the oldest
- * go), so adding and removing in a loop leaves no more than a keeper's page lists. Anyone else's removal deletes it.
- * `told`: called with a kid's removal's audit row inside its transaction, for the notices that point at it (slice 4.6a:
- * `kid_did` to the parents, `claim_lost` to its givers), handed over whether or not anyone has a gift on it.
+ * go), so adding and removing in a loop leaves no more than a keeper's page lists. Anyone else's removal deletes it,
+ * except a listed wish someone has a gift on (slice 5.1b): that one stays as 'removed', `removed_from` left null (nobody
+ * puts it back, and it is in nobody's "Removed by"), for its givers only, who still see it as it read (`giverSees`). The
+ * same statements run either way (the delete only finds no row when a gift holds it), so the request does the same work
+ * whether or not anyone gives it. `told`: called with the removal's audit row inside its transaction, for the notices
+ * that point at it, handed over whether or not anyone has a gift on it: a kid's (`byKid`: `kid_did` to the parents and
+ * `claim_lost` to its givers, slice 4.6a) and a listed wish's grown-up removal (`claim_lost` only, 5.1b).
  */
-export function removeWish(db: Db, me: Person, id: string, told: (auditId: string) => void = () => undefined): void {
+export function removeWish(db: Db, me: Person, id: string, told: (auditId: string, byKid: boolean) => void = () => undefined): void {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_remove_not_yours');
   if (me.role === 'kid' && me.id === w.personId && (w.state === 'listed' || w.state === 'awaiting_parent')) {
@@ -353,7 +360,23 @@ export function removeWish(db: Db, me: Person, id: string, told: (auditId: strin
       const auditId = ulid();
       tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_kid_removed', subjectId: id }).run();
       keepRemovedWithin(tx, w.personId);
-      told(auditId);
+      told(auditId, true);
+    });
+    return;
+  }
+  if (w.state === 'listed') {
+    const now = new Date().toISOString();
+    db.transaction((tx0) => {
+      const tx = asDb(tx0);
+      tx.update(t.wish).set({ state: 'removed', removedAt: now, removedBy: me.id, removedFrom: null, updatedAt: now }).where(eq(t.wish.id, id)).run();
+      const auditId = ulid();
+      tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_removed', subjectId: id }).run();
+      // gone at once, unless a claim (a guest's too), a share or a group gift holds it
+      tx.delete(t.wish).where(and(eq(t.wish.id, id),
+        notExists(tx.select({ id: t.claim.id }).from(t.claim).where(eq(t.claim.wishId, id))),
+        notExists(tx.select({ id: t.share.id }).from(t.share).where(eq(t.share.wishId, id))),
+        notExists(tx.select({ id: t.groupGift.wishId }).from(t.groupGift).where(eq(t.groupGift.wishId, id))))).run();
+      told(auditId, false);
     });
     return;
   }
@@ -389,7 +412,9 @@ function keepRemovedWithin(db: Db, personId: string): void {
  * (`purgeRemoved`), so showing it would tell them someone has a gift on it.
  */
 export function seesRemoved(db: Db, me: Person, w: Wish, now: Date = new Date()): boolean {
-  if (w.state !== 'removed') return false;
+  // A grown-up's removal kept for its givers (slice 5.1b, `removed_from` null) is nobody's to see or put back: it is
+  // there only because someone has a gift on it.
+  if (w.state !== 'removed' || w.removedFrom === null) return false;
   const owner = getPerson(db, w.personId);
   if (!owner) return false;
   if (owner.id !== me.id) return keeps(db, me, owner);
@@ -459,8 +484,9 @@ const purgedUpTo = (now: Date) => new Date(now.getTime() - REMOVED_DAYS * 86_400
  */
 export function purgeRemoved(db: Db, now: Date): number {
   const before = purgedUpTo(now);
-  const old = db.select({ id: t.wish.id, removedAt: t.wish.removedAt }).from(t.wish).where(eq(t.wish.state, 'removed')).all()
-    .filter((w) => w.removedAt !== null && w.removedAt <= before).map((w) => w.id);
+  // A grown-up's removal kept for its givers (slice 5.1b) goes once no gift holds it, whatever its age: nobody sees it.
+  const old = db.select({ id: t.wish.id, removedAt: t.wish.removedAt, removedFrom: t.wish.removedFrom }).from(t.wish).where(eq(t.wish.state, 'removed')).all()
+    .filter((w) => w.removedFrom === null || (w.removedAt !== null && w.removedAt <= before)).map((w) => w.id);
   if (!old.length) return 0;
   const held = withGift(db, old);
   const go = old.filter((id) => !held.has(id));
@@ -468,7 +494,13 @@ export function purgeRemoved(db: Db, now: Date): number {
   return go.length;
 }
 
-export function approveWish(db: Db, me: Person, id: string): Wish {
+/**
+ * Yes to a suggestion or a kid's waiting wish. When it lists the wish, `told` gets, inside the change's transaction,
+ * whom to tell (slice 5.1b, ADR 0019): its suggester (`suggestion_approved`, at the morning batch) for a wish someone
+ * else added, and the kid (`wish_approved`, at the next tick) for one that waited for a parent. A kid's own yes to a
+ * suggestion lists nothing (it waits for a parent) and tells nobody.
+ */
+export function approveWish(db: Db, me: Person, id: string, told: (kind: 'suggestion_approved' | 'wish_approved') => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
   if (!canApprove(db, me, w)) throw new Refused(403, 'wish_approve_not_yours');
   const owner = mustGetPerson(db, w.personId);
@@ -478,18 +510,33 @@ export function approveWish(db: Db, me: Person, id: string): Wish {
   const now = new Date().toISOString();
   // A yes is a decision on the wish as it reads now: a kid's earlier change it kept (a new picture sent the wish back,
   // pictures.ts) has nothing left to undo, so its notice does not come back once listed (4.6b final review, ADR 0018).
-  db.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
+  db.transaction((tx) => {
+    tx.update(t.wish).set({ state, beforeJson: null, decidedAt: now, decidedBy: me.id, updatedAt: now }).where(eq(t.wish.id, id)).run();
+    if (state !== 'listed') return;
+    if (w.addedBy !== null && w.addedBy !== owner.id) told('suggestion_approved');
+    if (w.state === 'awaiting_parent') told('wish_approved');
+  });
   return getWish(db, id)!;
 }
 
 /**
  * No to a suggestion or a kid's waiting wish (slice 5.1a, ADR 0019): it keeps its row as state 'declined', with when, by
- * whom, from which state and the optional word for the suggester, and an audit row (`told` gets it when a kid said no
- * alone, inside the transaction, for slice 4.6b's `kid_did`). It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
+ * whom, from which state and the optional word, and an audit row. `told` gets it inside the transaction with whom it
+ * concerns: a kid's parents when the kid said no alone (slice 4.6b's `kid_did`); the one who suggested it, for a
+ * suggestion (`suggester`, slice 5.1b); the kid, for a wish that waited for a parent (`kid`). The word goes to whoever
+ * is told it. It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
  * "Said no" and may bring it back. At most `MAX_DECLINED_SHOWN` are kept per person (the oldest go), so saying no in a
  * loop leaves no more rows than "Said no" lists; the rest go 30 days after the no (`purgeDeclined`).
+ * On a wish already declined, only the one who said no may change the word, while it is under their "Said no" (slice
+ * 5.1b: the no is sent at once, the word may follow); anyone else gets the 404 of a missing wish, as before.
  */
-export function declineWish(db: Db, me: Person, id: string, word: string | null = null, told: (auditId: string) => void = () => undefined): void {
+export function declineWish(db: Db, me: Person, id: string, word: string | null = null, told: (auditId: string, to: 'parents' | 'suggester' | 'kid') => void = () => undefined): void {
+  const row = getWish(db, id);
+  if (row?.state === 'declined') {
+    if (row.decidedBy !== me.id || !seesDeclined(db, me, row)) throw new Refused(404, 'no_such_wish');
+    db.update(t.wish).set({ declineWord: word?.trim() || null }).where(eq(t.wish.id, id)).run();
+    return;
+  }
   const w = seeWish(db, me, id);
   if (!canApprove(db, me, w)) throw new Refused(403, 'wish_decline_not_yours');
   // canApprove is true only for these two states
@@ -503,7 +550,11 @@ export function declineWish(db: Db, me: Person, id: string, word: string | null 
     tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_said_no', subjectId: id }).run();
     keepDeclinedWithin(tx, w.personId);
     // A kid's no to a suggestion for them, alone: their parents are told and may bring it back (slice 4.6b).
-    if (me.role === 'kid' && me.id === w.personId) told(auditId);
+    if (me.role === 'kid' && me.id === w.personId) told(auditId, 'parents');
+    // Whoever suggested it (a kid's waiting wish may be a suggestion the kid said yes to), and the kid whose waiting
+    // wish it was (slice 5.1b).
+    if (w.addedBy !== null && w.addedBy !== w.personId) told(auditId, 'suggester');
+    if (declinedFrom === 'awaiting_parent') told(auditId, 'kid');
   });
 }
 

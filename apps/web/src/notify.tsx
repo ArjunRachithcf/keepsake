@@ -112,7 +112,30 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
       }
     }
     // slice 4.6a: a wish the reader is giving left its kid's list; the kid's page still shows it to them, to give or let go
-    case 'claim_lost': return { text: n.wish ? t('notice.claimLost', { name: someone(n.person), wish: n.wish.name }) : t('notice.claimLostAny', { name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 5.1b: or a parent (`by`) took it off their kid's list
+    case 'claim_lost': {
+      const names = { name: someone(n.person), by: n.by?.name ?? '' };
+      return {
+        text: n.by ? (n.wish ? t('notice.claimLostBy', { ...names, wish: n.wish.name }) : t('notice.claimLostByAny', names))
+          : n.wish ? t('notice.claimLost', { ...names, wish: n.wish.name }) : t('notice.claimLostAny', names),
+        to: toPerson(n.person),
+      };
+    }
+    // slice 5.1b: what became of a wish the reader suggested; its person's page, where a listed one has "I'll get it"
+    case 'suggestion_declined': {
+      const name = someone(n.person);
+      return {
+        text: !n.wish ? t('notice.suggestionDeclinedAny', { name }) : n.word ? t('notice.suggestionDeclinedWord', { name, wish: n.wish.name, word: n.word }) : t('notice.suggestionDeclined', { name, wish: n.wish.name }),
+        to: toPerson(n.person),
+      };
+    }
+    case 'suggestion_approved': return { text: n.wish ? t('notice.suggestionApproved', { name: someone(n.person), wish: n.wish.name }) : t('notice.suggestionApprovedAny', { name: someone(n.person) }), to: toPerson(n.person) };
+    // slice 5.1b: to a kid, a grown-up's yes or no to a wish of theirs that waited for one; their own lists
+    case 'wish_approved': return { text: n.wish ? t('notice.wishApproved', { wish: n.wish.name }) : t('notice.wishApprovedAny'), to: '/' };
+    case 'wish_declined': return {
+      text: !n.wish ? t('notice.wishDeclinedAny', by) : n.word ? t('notice.wishDeclinedWord', { ...by, wish: n.wish.name, word: n.word }) : t('notice.wishDeclined', { ...by, wish: n.wish.name }),
+      to: '/',
+    };
     default: return unknownKind(n.kind);
   }
 }

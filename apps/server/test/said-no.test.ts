@@ -120,6 +120,8 @@ describe('a no keeps the row', () => {
         ['POST', '/api/wishes/w_sug_for_alex/approve', undefined], ['POST', '/api/wishes/w_sug_for_alex/decline', undefined],
         ['PUT', '/api/wishes/w_sug_for_alex/claim', { quantity: 1 }],
       ] as const) {
+        // whoever said no may change the word said with it (slice 5.1b), and only that
+        if (who === 'p_alex' && url.endsWith('/decline')) { expect((await as(h, who).send(method, url, body)).statusCode).toBe(204); continue; }
         const r = await as(h, who).send(method, url, body);
         const missing = await as(h, who).send(method, url.replace('w_sug_for_alex', 'w_nothing'), body);
         expect([who, method, url, r.statusCode, r.body]).toEqual([who, method, url, missing.statusCode, missing.body]);
@@ -130,19 +132,19 @@ describe('a no keeps the row', () => {
 });
 
 describe('"Said no"', () => {
-  it('lists what was said no to, for whom, what it was for, whether it was a suggestion, who said no and the day; never who suggested it, nor the word', async () => {
+  it('lists what was said no to, for whom, what it was for, whether it was a suggestion, who said no and the day; never who suggested it, nor the word but to whoever said it (5.1b)', async () => {
     const h = await home();
-    await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/decline', { word: 'Robin knows why' }));
+    await ok(as(h, 'p_mia').send('POST', '/api/wishes/w_sug_for_mia/decline', { word: 'Not for me' }));
     vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'));
     await ok(as(h, 'p_sam').send('POST', '/api/wishes/w_mia_slime/decline'));
     const sam = await saidNo(h, 'p_sam');
     expect(sam).toEqual([
-      { id: 'w_mia_slime', name: 'Glitter slime kit', person: { id: 'p_mia', name: 'Mia' }, celebration: { id: 'c_xmas', name: expect.any(String) }, suggestion: false, declinedBy: { id: 'p_sam', name: 'Sam' }, declinedOn: '2026-12-11' },
-      { id: 'w_sug_for_mia', name: 'A paint set', person: { id: 'p_mia', name: 'Mia' }, celebration: null, suggestion: true, declinedBy: { id: 'p_mia', name: 'Mia' }, declinedOn: '2026-12-10' },
+      { id: 'w_mia_slime', name: 'Glitter slime kit', person: { id: 'p_mia', name: 'Mia' }, celebration: { id: 'c_xmas', name: expect.any(String) }, suggestion: false, declinedBy: { id: 'p_sam', name: 'Sam' }, declinedOn: '2026-12-11', word: null },
+      { id: 'w_sug_for_mia', name: 'A paint set', person: { id: 'p_mia', name: 'Mia' }, celebration: null, suggestion: true, declinedBy: { id: 'p_mia', name: 'Mia' }, declinedOn: '2026-12-10', word: null },
     ]);
     expect(await saidNo(h, 'p_sam', '/api/people/p_mia')).toEqual(sam);
     const mia = await saidNo(h, 'p_mia');
-    expect(mia).toEqual([sam![1]]);
+    expect(mia).toEqual([{ ...sam![1], word: 'Not for me' }]);
     expect(JSON.stringify(mia)).not.toMatch(/p_robin|Robin/);
     // never on one's own page: home has it
     expect(await saidNo(h, 'p_mia', '/api/people/p_mia')).toBeUndefined();

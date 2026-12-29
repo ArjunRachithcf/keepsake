@@ -698,7 +698,7 @@ export interface paths {
         post?: never;
         /**
          * Removes a wish (same people as changing it)
-         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it.
+         * @description A kid's removal of their own wish, listed or waiting for a parent, keeps it, with its claims and shares, as removed (slice 1.13): gone at once for the kid and everyone without a gift on it, the same for the kid whether or not anyone claimed it; whoever has a claim or share on one removed from the list keeps seeing it as it read before (never with the state), to give, release or settle it; whoever keeps the kid sees it in the person page's `removed` and may put it back. Anyone else's removal deletes it, except a listed wish someone has a gift on (slice 5.1b): kept the same way for its givers only (in nobody's `removed`), who are told at the morning batch (`claim_lost`); its person and its keepers read the same either way.
          */
         delete: operations["removeWish"];
         options?: never;
@@ -782,7 +782,7 @@ export interface paths {
         put?: never;
         /**
          * No to a suggestion or a kid's wish (it is kept, to bring back)
-         * @description Whoever may approve it (`canApprove`). It is gone at once as a wish for everyone, its suggester included, and kept for 30 days under "Said no" (`saidNo` on the caller's home and on a kid's page) for whoever could have said yes or no to it, who may bring it back (`POST /wishes/{wishId}/restore`, also the Undo after a no). The word, when one comes, is kept for the suggester; nothing carries it yet. Without a body, no word.
+         * @description Whoever may approve it (`canApprove`). It is gone at once as a wish for everyone, its suggester included, and kept for 30 days under "Said no" (`saidNo` on the caller's home and on a kid's page) for whoever could have said yes or no to it, who may bring it back (`POST /wishes/{wishId}/restore`, also the Undo after a no). The word, when one comes, goes to whoever is told of the no (slice 5.1b): the suggester (`suggestion_declined`, at their morning batch) and, for a kid's waiting wish, the kid (`wish_declined`); neither before the no is two minutes old. Without a body, no word. On a wish the caller already said no to and still lists under "Said no", only the word changes (it may follow the no); anyone else gets the 404 of a missing wish.
          */
         post: operations["declineWish"];
         delete?: never;
@@ -2381,8 +2381,10 @@ export interface components {
         Notice: {
             /** @description link_asked: whom the link is for, as its maker wrote it */
             guest: string | null;
-            /** @description kid_did (removed, edited, declined, thanked) and claim_lost: the wish, as the reader sees it; else null */
+            /** @description kid_did (removed, edited, declined, thanked), claim_lost and the suggestion outcomes: the wish, as the reader sees it (or saw it, for a no); else null */
             wish: components["schemas"]["WishRef"] | null;
+            /** @description suggestion_declined and wish_declined: the word said with the no, as it reads now; else null */
+            word: string | null;
             /**
              * @description kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the kid's changes not yet undone, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid's page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null
              * @enum {string|null}
@@ -2394,10 +2396,10 @@ export interface components {
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
-             * @description same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list)
+             * @description same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved";
             /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
             /** @description Marked seen, followed, or told 7 days ago or more */
@@ -2463,7 +2465,7 @@ export interface components {
             at: components["schemas"]["DateTime"];
         };
         DeclineInput: {
-            /** @description A word for the suggester (plain text, trimmed); null, absent, empty or only spaces: none */
+            /** @description A word for whoever is told of the no: the suggester, or the kid whose waiting wish it was (plain text, trimmed); null, absent, empty or only spaces: none */
             word?: string | null;
         };
         NoticesReadInput: {
@@ -3216,7 +3218,7 @@ export interface components {
             /** @description A kid's "I'm making or buying something" notes (slice 4.6c), newest first, each naming someone the caller sees: to a kid on someone else's page, their own for that person; on one's own page, what one noted for others; to whoever keeps a kid, on the kid's page, the kid's notes but those for the caller. Never to the person a note is for. Only when there is one; absent otherwise */
             making?: components["schemas"]["KidGift"][];
         };
-        /** @description A suggestion or a kid's wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no */
+        /** @description A suggestion or a kid's wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no but to whoever said it */
         DeclinedWish: {
             id: components["schemas"]["Id"];
             name: string;
@@ -3228,6 +3230,8 @@ export interface components {
             /** @description Who said no; null if they are no longer here or not seen by the caller */
             declinedBy: components["schemas"]["PersonRef"] | null;
             declinedOn: components["schemas"]["Day"];
+            /** @description The word said with the no, to whoever said it (who may change it: POST /wishes/{wishId}/decline); else null (slice 5.1b) */
+            word: string | null;
         };
         RemovedWish: {
             id: components["schemas"]["Id"];

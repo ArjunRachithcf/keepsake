@@ -26,7 +26,7 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
   beforeAll(async () => {
     db = withM4(withDraws(household()));
     // A wish Leo removed (slice 1.13), for the admin to put back: nobody is set for Leo, so the admins keep him.
-    db.insert(t.wish).values({ id: 'w_leo_removed', personId: 'p_leo', name: 'A yo-yo', state: 'removed', position: 3, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', removedAt: '2026-11-02T10:00:00.000Z', removedBy: 'p_leo' }).run();
+    db.insert(t.wish).values({ id: 'w_leo_removed', personId: 'p_leo', name: 'A yo-yo', state: 'removed', position: 3, addedBy: 'p_leo', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', removedAt: '2026-11-02T10:00:00.000Z', removedBy: 'p_leo', removedFrom: 'listed' }).run();
     // Two more circles (slice 4.1c): one for an admin to remove, one to fill.
     db.insert(t.circle).values(['ci_spare', 'ci_extra'].map((id) => ({ id, name: id, kind: 'kin' as const, createdAt: '2026-11-01T10:00:00.000Z' }))).run();
     // Robin's ₹1,29,900 saved as 129,900 francs before prices kept their own currency (slice 3.1), for the admin to relabel.

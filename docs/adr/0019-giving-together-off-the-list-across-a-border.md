@@ -133,7 +133,58 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   seconds; Decline sits at the far end of the row's actions, away from Approve; a kid reads it as "Not really my thing"
   ("Pas trop mon truc"). The "Said no" group is on the home screen and on a kid's page, each row with "Bring back". The
   word is not asked for on screen yet: nothing reads it before 5.1b's `suggestion_declined`, so a box offering to tell
-  the suggester something would promise what nobody delivers; 5.1b adds it with the notice.
+  the suggester something would promise what nobody delivers; 5.1b adds it with the notice (below).
+
+## As built in 5.1b
+
+- **Four more notice kinds** (`notices/outcomes.ts`), each told and listed only while what it says still holds:
+  `suggestion_declined` (subject: the no's audit row, `wish_said_no`) to whoever suggested the wish, with its person
+  and the word, never who said no; `suggestion_approved` (subject: the wish) to whoever suggested it once a yes lists
+  it, leading to its person's page, where "I'll get it" is (a kid who suggested it is not asked to get it: kids make no
+  claims); `wish_declined` (the no's audit row) to a kid whose wish waited for a parent and was said no to, with who
+  said no and the word; `wish_approved` (the wish) to that kid when a parent's yes lists it. A no stands while the wish
+  is still declined by that very no (`decided_at` is the audit row's moment): brought back, or said no to again (the
+  new no has its own notice), the old notice points at nothing and is dropped. A yes stands while the wish is listed
+  and the reader sees it.
+- **When.** Both suggestion kinds are batch kinds (`BATCH_KINDS`): the suggester's phone never lights up just after a
+  yes or no, which would show whoever watches the tap who suggested it (a kid may say no alone; the yes that lists a
+  kid's suggestion is a parent's, with the kid perhaps beside them). The kid's two kinds go at the next tick: a parent
+  acted, and nothing in them depends on a gift. Neither no is told before it is two minutes old (`UNDO_GRACE_MS`; the
+  pending row's `next_at`): its Undo may still take it back, and a batch inside those minutes leaves it for the next
+  one. Who is told is found when the row is made, never in the request: a suggester who no longer sees the wish's
+  person is told nothing, and nobody is told of a no they said themselves.
+- **Who.** A suggestion said no to tells its suggester whoever said no (the kid alone, a parent, the grown-up whose
+  list it was). A kid's no alone also tells the parents (`kid_did`, 4.6b); a parent who suggested it hears both, one as
+  the kid's parent (with "Bring back") and one as the suggester (with the word). A parent's no to a suggestion the kid
+  never said yes to tells the kid nothing, as 5.1a decided. A kid's waiting wish that was a suggestion the kid said yes
+  to tells both the kid and the suggester. A kid's own yes to a suggestion lists nothing (it waits for a parent) and
+  tells nobody.
+- **The word follows the no.** The no is still sent at once with nothing asked first (5.1a). Whoever said no may add
+  the word, or change it, from their row under "Said no" ("Add a word", "Change the word"), as
+  `POST /wishes/{id}/decline { word }` on the wish already declined (anyone else, as before, gets the 404 of a missing
+  wish); it writes no second audit row and makes no new time. Since a notice is a pointer, it reads the word as it is
+  when read. `DeclinedWish.word` carries it to whoever said it, and to nobody else (a kid's other parent, the kid for a
+  parent's no). The word goes to whoever the no tells: the suggester, or the kid whose own wish it was.
+- **A kid's waiting wish, on screen.** A kid's own new wish says "Sent! {names} will have a look." (their parents, or
+  "a grown-up who looks after your list" when none can be named to them). Their waiting wishes are on their home under
+  "Waiting for a yes", and each says whom it waits for at body size, under its name, not as a 12 px tag (parents keep
+  the tag).
+- **`claim_lost` for any listed wish taken off its list.** Until 5.1b a grown-up's removal deleted the wish with its
+  claims, shares and group gift, so a giver lost a promise without a word. Now a listed wish its person or a keeper
+  removes (a parent removing their kid's wish included) is kept as `removed`, with `removed_from` left null, while a
+  claim (a guest's too), a share or a group gift holds it, and goes at once otherwise: the same statements run either
+  way (an update, its audit row `wish_removed`, the pending `claim_lost`, and a delete that finds no row only when a
+  gift holds it), so the request's work does not depend on a gift. Whoever has a gift on it keeps seeing it as it read,
+  to give it anyway or release it (ADR 0018's "a promise never vanishes", `giverSees`); nobody may claim it anew,
+  change it or put it back, and it is in nobody's "Removed by" (`seesRemoved` requires `removed_from`). Its givers are
+  told at the morning batch, never at the next tick, so the owner cannot learn from a phone lighting up that someone had
+  claimed it; never the one who removed it; with who removed it when that was not its person (`Notice.by`). Released by
+  its last giver, it goes at the next batch (`purgeRemoved`). Its person and keepers read the same, byte for byte,
+  whether or not anyone gave it (`test/outcomes.test.ts`, twin households). A waiting wish or a suggestion is still
+  deleted at once: no giver sees one.
+- **Still open:** a declined wish that carries a gift (above, 5.1a) still goes with the purge; and a kid's waiting wish
+  that carries a gift (sent back by a new picture) is still deleted by a parent's removal. Both are rare and no worse
+  than before; the slice that settles where such a gift goes takes both.
 
 ## Consequences
 

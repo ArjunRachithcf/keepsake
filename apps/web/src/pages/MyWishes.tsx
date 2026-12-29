@@ -194,6 +194,7 @@ export function MyWishes({ list: open }: { list?: string }) {
   const festive = isToday || Boolean(birthday);
   const houseDayLine = birthday ? countedIn() : null;
   const waiting = home.thanks.filter((x) => !x.sent).length;
+  const waitingMine = home.wishes.filter((w) => w.state === 'awaiting_parent' && w.personId === me.id);
   const big = lists.filter((l) => l.id !== 'any' && l.wishes.length > 0).slice(0, 2);
   const any = lists.at(-1)!;
   const rest = lists.filter((l) => l !== any && !big.includes(l));
@@ -238,6 +239,12 @@ export function MyWishes({ list: open }: { list?: string }) {
         <NoticesGroup refresh={loaded} />
         <TogetherAsks asks={home.together} onChanged={load} />
         <HomeQuestions questions={home.questions} meId={me.id} celebrations={home.celebrations} onChanged={load} />
+        {/* a kid's own wishes waiting for a grown-up's yes, on their home at body size (slice 5.1b) */}
+        {waitingMine.length > 0 && (
+          <Group title={t('waiting.title')} footer={t('waiting.foot')}>
+            {waitingMine.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} onEdit={setEditing} />)}
+          </Group>
+        )}
         {knownWishes(home.suggestions).length > 0 && (
           <Group title={t('wishes.suggestedForYou')} footer={t('suggested.foot')}>
             {home.suggestions.map((w) => <WishRow key={w.id} wish={w} celebrations={home.celebrations} onChanged={load} />)}

@@ -35,7 +35,7 @@ const household = { me: anne, people: [anne, leo], currency: 'CHF', addFromLink:
 const isMe = (id: string | undefined) => id === 'p_anne';
 const xmas = { id: 'c_x', name: 'Christmas' };
 const n = (kind: Notice['kind'], over: Partial<Notice> = {}) =>
-  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: kind === 'kid_did' ? 'removed' : null, was: null, ...over }) as Notice;
+  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: kind === 'kid_did' ? 'removed' : null, was: null, word: null, ...over }) as Notice;
 /** What a kid may do alone, as the contract lists it (`Notice.did`, slices 4.6a and 4.6b). */
 const DIDS = /\n {8}did: \{ type: \[string, 'null'\], enum: \[([^\]]+)\]/.exec(spec)![1]!.split(',').map((k) => k.trim()).filter((d) => d !== 'null') as NonNullable<Notice['did']>[];
 
@@ -161,6 +161,39 @@ describe('following a notice marks it read', () => {
     expect(document.querySelector('a[href="/"]')).toBeNull();
     expect(document.body.textContent).toContain('New · 1');
     expect(document.querySelector('a[href="/wishes/received"]')).not.toBeNull();
+  });
+});
+
+describe('what became of a suggestion, or of a kid\'s waiting wish (slice 5.1b)', () => {
+  const kid = { id: 'p_leo', name: 'Léo' };
+  const kite = { id: 'w_kite', name: 'A dragon kite' };
+  it('to whoever suggested it: the no with its word, never who said it, and the yes, on its person\'s page; in French too', async () => {
+    expect(noticeText(n('suggestion_declined', { person: kid, wish: kite }), isMe)).toEqual({ text: 'A dragon kite won’t go on Léo’s list', to: '/family/p_leo' });
+    expect(noticeText(n('suggestion_declined', { person: kid, wish: kite, word: 'Too windy' }), isMe)!.text).toBe('A dragon kite won’t go on Léo’s list: “Too windy”');
+    expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)).toEqual({ text: 'A dragon kite is on Léo’s list now: will you get it?', to: '/family/p_leo' });
+    await setLocale('fr');
+    expect(noticeText(n('suggestion_declined', { person: anne, wish: kite, word: 'Trop de vent' }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» n’ira pas sur la liste d’Anne\u00a0: «\u00a0Trop de vent\u00a0»');
+    expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» est sur la liste de Léo\u00a0: vous l’offrez\u00a0?');
+  });
+  it('a kid who suggested it is not asked to get it: kids make no claims', async () => {
+    setReader({ kid: true });
+    expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)!.text).toBe('A dragon kite is on Léo’s list now');
+    await setLocale('fr');
+    expect(noticeText(n('suggestion_approved', { person: kid, wish: kite }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» est sur la liste de Léo');
+  });
+  it('to a kid: a parent\'s yes, or no with who said it and the word, leading home; "tu" in French', async () => {
+    setReader({ kid: true });
+    expect(noticeText(n('wish_approved', { person: kid, wish: kite }), isMe)).toEqual({ text: 'A dragon kite is on your list now', to: '/' });
+    expect(noticeText(n('wish_declined', { person: kid, wish: kite, by: anne, word: 'We have one' }), isMe)).toEqual({ text: 'Anne said no to A dragon kite: “We have one”', to: '/' });
+    expect(noticeText(n('wish_declined', { person: kid, wish: kite }), isMe)!.text).toBe('A grown-up said no to A dragon kite');
+    await setLocale('fr');
+    expect(noticeText(n('wish_approved', { person: kid, wish: kite }), isMe)!.text).toBe('«\u00a0A dragon kite\u00a0» est sur ta liste maintenant');
+    expect(noticeText(n('wish_declined', { person: kid, by: anne }), isMe)!.text).toBe('Anne a dit non à un de tes souhaits');
+  });
+  it('a giver hears who took a wish off a kid\'s list when it was a parent', async () => {
+    expect(noticeText(n('claim_lost', { person: kid, wish: kite, by: anne }), isMe)).toEqual({ text: 'Anne took A dragon kite off Léo’s list: give it anyway, or let it go', to: '/family/p_leo' });
+    await setLocale('fr');
+    expect(noticeText(n('claim_lost', { person: kid, wish: kite, by: anne }), isMe)!.text).toBe('Anne a retiré «\u00a0A dragon kite\u00a0» de la liste de Léo\u00a0: offrez-le quand même, ou laissez tomber');
   });
 });
 

@@ -374,10 +374,15 @@ describe('what a new wish\'s toast says', () => {
     } finally { await setLocale('en'); }
   });
 
-  it('leaves a kid\'s own wish to slice 5.1, and speaks French in French', async () => {
-    expect(addedNote({ ...base, me: { id: 'me', role: 'kid' }, personId: 'me', owner: { role: 'kid', managers: [] }, keeps: true })).toBeNull();
+  it('a kid\'s own wish is sent to whoever says yes, named (slice 5.1b), and speaks French in French', async () => {
+    const kid = { ...base, me: { id: 'me', role: 'kid' as const }, personId: 'me', keeps: true };
+    expect(addedNote({ ...kid, owner: { role: 'kid', managers: ['papa'] } })).toEqual({ text: 'Sent! Papa will have a look.', to: '/' });
+    expect(addedNote({ ...kid, people: [...base.people, { id: 'maman', role: 'adult' }], owner: { role: 'kid', managers: ['papa', 'maman'] } })?.text).toBe('Sent! Papa or Maman will have a look.');
+    // no parent chosen: the admins decide, whom a kid is not told by name
+    expect(addedNote({ ...kid, owner: { role: 'kid', managers: [] } })?.text).toBe('Sent! A grown-up who looks after your list will have a look.');
     await setLocale('fr');
     try {
+      expect(addedNote({ ...kid, owner: { role: 'kid', managers: ['papa'] } })?.text).toBe('Envoyé\u00a0! Papa va y jeter un œil.');
       expect(addedNote({ ...base, personId: 'robin', owner: { role: 'kid', managers: ['papa', 'maman'] }, keeps: false })?.text).toBe('Suggestion envoyée. Papa ou Maman dit oui ou non.');
       expect(addedNote({ ...base, personId: 'anne2', owner: { role: 'kid', managers: ['me'] }, keeps: true, who: () => ({ me: false, name: 'Anne' }) })?.text).toBe('Ajouté aux souhaits d’Anne.');
     } finally { await setLocale('en'); }
