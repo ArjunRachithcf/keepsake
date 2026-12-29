@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The person page's quick wins (slice 1.8): who sees what is getting given, said above the list (to a giver, to a kid,
-// on one's own page); one way to ask and one place for sizes and likes; no empty Questions group for a keeper, who
+// on one's own page; a kid's points at their "I'm making or buying something", slice 4.6c); one way to ask and one place for sizes and likes; no empty Questions group for a keeper, who
 // cannot ask; "No wishes yet. Suggest one for Robin."; chips only for lists with a wish in them, in "Which list is it
 // for?" too, with the any-time wishes tagged and counted apart under a chip; a kid's parents on the kid's page and
 // block, read-only; and "Change birthday".
@@ -85,10 +85,10 @@ describe('the line above the list', () => {
     expect(privacy()).toBe('Only givers see who’s getting what. Robin never does, and a wish given once is gone from every list.');
   });
 
-  it('tells a kid that grown-ups mark what they are getting, and to ask one first', async () => {
+  it('tells a kid to note below what they make or buy, for the grown-ups who look after them (slice 4.6c)', async () => {
     routes['/people/p_robin'] = page(robin);
     await show(ada, h(Person, { id: 'p_robin' }));
-    expect(privacy()).toBe('This is what Robin would like. Grown-ups mark what they’re getting, so ask one before you buy or make something.');
+    expect(privacy()).toBe('This is what Robin would like. Making or buying something? Note it below, so the grown-ups who look after you know. Robin never sees it.');
   });
 
   it('on one’s own page, says the surprise is kept', async () => {

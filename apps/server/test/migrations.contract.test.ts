@@ -746,6 +746,10 @@ function seedChildren(c: Database.Database) {
   if ((c.prepare("select count(*) n from sqlite_master where name = 'circle_member'").get() as { n: number }).n) {
     c.prepare("insert into circle_member (circle_id, person_id, steward) values ('family','p1',1),('family','k1',0)").run();
   }
+  // A kid's note of a gift (kid_gift, 0027), where the database has it: two links to person, kept by a rebuild.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'kid_gift'").get() as { n: number }).n) {
+    c.prepare("insert into kid_gift (id, kid_id, for_id, text, created_at) values ('kg1','k1','p1','A drawing',?)").run(at);
+  }
 }
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
@@ -777,6 +781,9 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0022_fx_rate': { sha256: '60ca8e986d25cb9af73443c304205881236e6d1e5e5ecb5a72e930b77d842d76', when: 1798457946726 },
   '0023_celebration_zone': { sha256: 'da3c6e3c899ea19d0205dc86c450b1a1cbeb91f4dc19f5b14068536ab0159754', when: 1798472466374 },
   '0024_suggestions': { sha256: 'fb782b5bc27d094c3b30e144b39be33e6c7180efbac801d1a3603e0480fc315d', when: 1798476420497 },
+  '0025_kept_people': { sha256: 'a8ba5e5838277e83202ba0db9b01e432e669e800606ae72f1d1fdd1fc7cf4363', when: 1798492261926 },
+  '0026_kid_acts': { sha256: '6e129368185eab4d2f8a21aba08d1b0ac6d51a9fcf0efa37cea797d425303861', when: 1798503575796 },
+  '0027_kid_gift': { sha256: '1911283676b8d911db00d388898576b36d012f8d9e46908e968673269f65aa4e', when: 1798510320533 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

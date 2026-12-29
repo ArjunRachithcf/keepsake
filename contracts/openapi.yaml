@@ -21,6 +21,7 @@ tags:
   - { name: draws, description: 'Draw names (ADR 0004): each giver learns only their own person, every pair only after the host''s reveal date' }
   - { name: questions, description: 'Anonymous questions (ADR 0008): delivered at 08:00 household time the next day; the asker is sent to nobody but themselves' }
   - { name: ideas, description: 'Gift ideas for a person: for the other grown-ups only, never the person or a kid' }
+  - { name: kid-gifts, description: '"I''m making or buying something for {name}" (slice 4.6c, ADR 0018): a kid''s own note of a gift, read by the kid and the kid''s parents, never by the person it is for; never a claim' }
   - { name: links, description: 'Guest links (ADR 0009): share links and personal draw links, made, listed and revoked by the household' }
   - { name: guest, description: 'What a guest with a link may do: see, name themselves, claim, open their draw, ask (ADR 0009)' }
   - { name: import, description: 'The one-time sheet import (ADR 0005): admins only, a dry run first, nothing of the file kept' }
@@ -1599,6 +1600,41 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /people/{personId}/kid-gifts:
+    parameters:
+      - { $ref: '#/components/parameters/personId' }
+    post:
+      tags: [kid-gifts]
+      operationId: addKidGift
+      summary: 'A kid notes something they make or buy for the person: read by the kid and the kid''s parents (the admins when none is set), never by the person; not a claim. Grown-ups are refused (403: they say "I''ll get this"), and so is a note for oneself; 50 a kid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KidGiftInput' }
+      responses:
+        '201':
+          description: The note
+          content: { application/json: { schema: { $ref: '#/components/schemas/KidGift' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /kid-gifts/{kidGiftId}:
+    parameters:
+      - { $ref: '#/components/parameters/kidGiftId' }
+    delete:
+      tags: [kid-gifts]
+      operationId: removeKidGift
+      summary: 'The kid who wrote it removes it; to anyone else it is a 404 like none'
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /calendar:
     get:
       tags: [celebrations]
@@ -2316,6 +2352,11 @@ components:
       schema: { $ref: '#/components/schemas/Id' }
     ideaId:
       name: ideaId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    kidGiftId:
+      name: kidGiftId
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
@@ -3423,6 +3464,25 @@ components:
         mine: { type: boolean }
         on: { $ref: '#/components/schemas/Day', description: 'The day it was written (household time): never the moment' }
 
+    KidGiftInput:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 200 }
+
+    KidGift:
+      description: '"I''m making or buying something for {name}" (slice 4.6c): a kid''s own note, never a claim'
+      type: object
+      additionalProperties: false
+      required: [id, text, for, mine, on]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        text: { type: string }
+        for: { $ref: '#/components/schemas/PersonRef', description: 'Whom it is for: always someone the caller sees, never the caller' }
+        mine: { type: boolean, description: 'The caller wrote it, and may remove it' }
+        on: { $ref: '#/components/schemas/Day', description: 'The day it was written (household time): never the moment' }
+
     GuestLink:
       type: object
       additionalProperties: false
@@ -4114,6 +4174,10 @@ components:
           description: 'What was said no to on this kid''s list (suggestions, and the kid''s own wishes), the 100 most recently declined first, kept 30 days, to bring back: only for whoever could have said yes or no to each (a kid''s parents; never the suggester), and only when there is one; absent otherwise, and always on one''s own page (home has it)'
           type: array
           items: { $ref: '#/components/schemas/DeclinedWish' }
+        making:
+          description: 'A kid''s "I''m making or buying something" notes (slice 4.6c), newest first, each naming someone the caller sees: to a kid on someone else''s page, their own for that person; on one''s own page, what one noted for others; to whoever keeps a kid, on the kid''s page, the kid''s notes but those for the caller. Never to the person a note is for. Only when there is one; absent otherwise'
+          type: array
+          items: { $ref: '#/components/schemas/KidGift' }
 
     DeclinedWish:
       description: 'A suggestion or a kid''s wish said no to (slice 5.1a), as "Said no" lists it: never who suggested it, nor the word said with the no'

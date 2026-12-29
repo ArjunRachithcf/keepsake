@@ -3,7 +3,9 @@
 // (gift.tsx); the server sends the gifts to givers only. Givers also see the person's answers (and ask anonymously)
 // and the ideas others keep for them; the person's keepers see the links that share the list outside the family. An
 // admin removes someone here, on their own page, reads and changes their circles (slice 4.2) and a kid's parents, and
-// reads "What {name} sees" (slice 4.4); a grown-up the server sends it to reads where parcels for them go. On a desktop: the list on the left, the rest beside it.
+// reads "What {name} sees" (slice 4.4); a grown-up the server sends it to reads where parcels for them go. A kid notes
+// what they make or buy for someone, read by their parents and never by that person (slice 4.6c, making.tsx). On a
+// desktop: the list on the left, the rest beside it.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Celebration, type Person as PersonInfo, type PersonPage, type Profile, type RemovedWish, type Size, type Wish } from '../api';
@@ -32,6 +34,7 @@ import { languageOptions } from '../language-pick';
 import { ParcelGroup, PersonCircles, WhatTheySee } from '../circles';
 import { ParentsSheet } from '../parents';
 import { KeepersGroup, SamePerson } from '../kept';
+import { MakingFor, MakingGroup } from '../making';
 
 export function Person({ id }: { id: string }) {
   const { me, reload, household, person, who } = useHousehold();
@@ -158,8 +161,12 @@ export function Person({ id }: { id: string }) {
             {/* on one's own page the row opens the new wish's form here, on the chosen chip's list, as the giver's row does */}
             {self ? <AddRow label={t('person.addOwn')} onClick={() => add(current?.id ?? null)} /> : <AddRow label={addLabel} onClick={suggest} />}
           </Group>
+          {/* a kid's "I'm making or buying something" (slice 4.6c): their own for this person, and the box to write one */}
+          {me.role === 'kid' && !self && <MakingFor personId={p.id} name={p.name} notes={page.making ?? []} onChanged={load} />}
           {page.removed && page.removed.length > 0 && <RemovedGroup kid={p.name} self={self} removed={page.removed} onChanged={load} />}
           {page.saidNo && page.saidNo.length > 0 && <SaidNoGroup wishes={page.saidNo} onChanged={load} />}
+          {/* what one noted for others, on one's own page; a kid's, on the kid's page, for whoever keeps them */}
+          {(self || me.role !== 'kid') && page.making && page.making.length > 0 && <MakingGroup kid={p.name} self={self} notes={page.making} onChanged={load} />}
           {showQuestions && page.questions && <QuestionsGroup name={p.name} kid={kidAnswers} youAnswer={youAnswer} questions={page.questions} onAsk={canAsk ? () => setAsking(true) : undefined} onChanged={load} />}
         </div>
         <div>

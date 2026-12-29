@@ -1,5 +1,6 @@
-// Anonymous questions (ADR 0008) and ideas (spec §3). Who may ask, answer, remove or see is questions/questions.ts's
-// and ideas/ideas.ts's; what comes back is the view layer's, for the request's person, and never names an asker.
+// Anonymous questions (ADR 0008), ideas (spec §3) and a kid's "I'm making or buying something" (slice 4.6c). Who may
+// ask, answer, note, remove or see is questions/questions.ts's, ideas/ideas.ts's and kids/kid-gifts.ts's; what comes
+// back is the view layer's, for the request's person, and never names an asker.
 import type { Data } from '../data';
 import type { Router } from '../router';
 import { newWish, object, text, WISH_FIELDS } from '../validate';
@@ -30,4 +31,12 @@ export function questionRoutes(api: Router, data: Data) {
   });
 
   api.delete('/ideas/:ideaId', (r) => data.ideas.remove(r, r.params.ideaId));
+
+  api.post('/people/:personId/kid-gifts', (r, res) => {
+    const id = data.kidGifts.add(r, r.params.personId, text(object(r.body, ['text']), 'text', 200, { required: true })!);
+    res.created();
+    return data.view(r).kidGift(id);
+  });
+
+  api.delete('/kid-gifts/:kidGiftId', (r) => data.kidGifts.remove(r, r.params.kidGiftId));
 }

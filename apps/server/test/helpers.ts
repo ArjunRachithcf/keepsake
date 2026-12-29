@@ -110,6 +110,8 @@ const PARAMS: Record<string, Record<string, string>> = {
   askQuestion: { personId: 'p_sam' }, removeQuestion: { questionId: 'q_robin' }, answerQuestion: { questionId: 'q_answer' },
   declineQuestion: { questionId: 'q_decline' }, answerWithWish: { questionId: 'q_wish' },
   addIdea: { personId: 'p_sam' }, removeIdea: { ideaId: 'i_sam' },
+  // a kid's own note (slice 4.6c): routes.contract.test.ts adds one of Mia's, and has Mia make and remove them
+  addKidGift: { personId: 'p_robin' }, removeKidGift: { kidGiftId: 'kg_mia' },
   revokeLink: { linkId: 'l_robin' }, reissueLink: { linkId: 'l_leo' }, keepLink: { linkId: 'l_leo' }, editLink: { linkId: 'l_leo' }, shareLink: { personId: 'p_sam' }, inviteGuest: { celebrationId: 'c_xmas' },
   releaseImportedClaim: { wishId: 'w_robin_lamp' },
   // circles (slice 4.1c): the one everyone is in is renamed; routes.contract.test.ts adds two more, one to remove
@@ -154,6 +156,7 @@ const BODIES: Record<string, unknown> = {
   answerQuestion: { text: 'Wool, please' },
   answerWithWish: { name: 'A reading lamp', celebrationId: null },
   addIdea: { text: 'Warm gloves' },
+  addKidGift: { text: 'A drawing of the lake' },
   shareLink: { label: 'Godmother' },
   inviteGuest: { name: 'Cousin Ada' },
   importDryRun: { csv: 'Person,Item,Occasion\nAlex,A kite,Christmas\n' },

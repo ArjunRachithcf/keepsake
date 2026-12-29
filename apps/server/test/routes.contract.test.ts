@@ -16,6 +16,11 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
   let built: BuiltApp;
   let db: Db;
   let auth: Record<string, string>;
+  /**
+   * Mia, a kid: the operations only a kid may call (a note of what she makes, slice 4.6c) are hers. Standalone, a session
+   * made when asked: an earlier operation ends her sessions.
+   */
+  const kid = () => (mode === 'standalone' ? { cookie: sessionCookie(db, 'p_mia') } : hl('hl-mia', 'Mia', 'kid'));
   /** Sam's share-link guest (withM4): the /guest/* operations take this session, and only it. */
   let guest: Record<string, string>;
   beforeAll(async () => {
@@ -37,6 +42,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
         now: { name: 'A box kite', link: null, priceMinor: null, priceCurrency: null, quantity: 1, note: null, mostWanted: 0, celebrationId: null, wasFor: null } }) }).run();
     db.insert(t.audit).values({ id: 'a_leo_edit', at: '2026-11-02T10:00:00.000Z', actorId: 'p_leo', action: 'wish_kid_edited', subjectId: 'w_leo_changed' }).run();
     db.insert(t.notice).values({ id: 'n_leo_edit', personId: 'p_alex', kind: 'kid_did', subjectId: 'a_leo_edit', day: '2026-11-02' }).run();
+    // A note Mia keeps of what she makes for Alex (slice 4.6c), for her to remove: only a kid makes one.
+    db.insert(t.kidGift).values({ id: 'kg_mia', kidId: 'p_mia', forId: 'p_alex', text: 'A clay bowl', createdAt: '2026-11-02T10:00:00.000Z' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');
     guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, today('UTC')).device}`, 'x-keepsake-link': 'l_sam' };
     // Egress on, with stand-ins: a shop that answers a page, and push services that accept every push (nothing leaves).
@@ -61,7 +68,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     const req = request(o);
     // Signing out everywhere would end the admin's sessions for the operations after it: someone else signs out.
     const forGuest = security(o).some((s) => 'guestSession' in s);
-    const who = forGuest ? guest : o.op.operationId === 'signOutEverywhere' && mode === 'standalone' ? { cookie: sessionCookie(db, 'p_robin') } : auth;
+    const who = forGuest ? guest : o.op.operationId === 'signOutEverywhere' && mode === 'standalone' ? { cookie: sessionCookie(db, 'p_robin') }
+      : ['addKidGift', 'removeKidGift'].includes(o.op.operationId) ? kid() : auth;
     const res = await built.app.inject({ ...req, headers: { ...req.headers, ...(isPublic(o) ? {} : who) } });
     if (!isPublic(o)) {
       if (mode === 'homerslab' && elsewhere.has(o.op.operationId)) expect([404, 409], res.body).toContain(res.statusCode);

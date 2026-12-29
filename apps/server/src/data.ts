@@ -44,6 +44,7 @@ import { isId } from './validate';
 import { guestViewFor, linkAnswer, publicViewFor, viewFor, type ListFor } from './view/view';
 import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQuestion, removeQuestion } from './questions/questions';
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
+import { addKidGift, getKidGift, removeKidGift } from './kids/kid-gifts';
 import {
   askForLink, checkMemberName, createShareLink, keepLink, type Limits, drawLinksOf, drawLinkWriter, settleGuestClaims, endDeviceSessions, forgetLink, getLink, GUEST_COOKIE, GUEST_DAYS, reissueLink, guestGiving, linkUrl, reachOf, revokeLink, sameName, setGuestName,
   LANGUAGE_HEADER, setGuestReading, setLinkReading, startGuestSession, type GuestLink, type Reading,
@@ -606,6 +607,15 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         const i = getIdea(db, id);
         if (i && sealedMate(me(r), i.personId)) throw new Refused(404, 'no_such_idea');
         removeIdea(db, me(r), id);
+      },
+    },
+    /** "I'm making or buying something for {name}" (slice 4.6c, kids/kid-gifts.ts): a kid's own note, never a claim. */
+    kidGifts: {
+      add: (r: Req, personId: string, text: string) => addKidGift(db, about(r, personId), personId, text),
+      remove: (r: Req, id: string) => {
+        const g = getKidGift(db, id);
+        if (g && sealedMate(me(r), g.forId)) throw new Refused(404, 'no_such_kid_gift');
+        removeKidGift(db, me(r), id);
       },
     },
     /** Guest links (guests/guests.ts): a new link's address is built here and shown once. */
