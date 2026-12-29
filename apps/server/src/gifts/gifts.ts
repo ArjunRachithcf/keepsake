@@ -111,6 +111,20 @@ export function giftsOf(db: Db, wishIds: string[]): Map<string, Gifts> {
   return m;
 }
 
+/**
+ * The wishes a giver has a gift on not yet given (home's "You're giving", slice 5.2): their claim not given, or their
+ * share in a group gift not given. Only for the view layer, which shows each only as far as `canSee` lets it and reads
+ * its gifts again (view.ts `seen`); a group gift they started without a share of their own is not one.
+ */
+export function givingWishes(db: Db, giverId: string): Wish[] {
+  const ids = new Set([
+    ...db.select({ id: t.claim.wishId }).from(t.claim).where(and(eq(t.claim.giverId, giverId), ne(t.claim.state, 'given'))).all().map((r) => r.id),
+    ...db.select({ id: t.share.wishId }).from(t.share).innerJoin(t.groupGift, eq(t.groupGift.wishId, t.share.wishId))
+      .where(and(eq(t.share.giverId, giverId), ne(t.groupGift.state, 'given'))).all().map((r) => r.id),
+  ]);
+  return ids.size ? db.select().from(t.wish).where(inArray(t.wish.id, [...ids])).all() : [];
+}
+
 /** A gift its person has (given, and the occasion over): one entry per wish, with who gave it and who is named. */
 export interface Over {
   wishId: string; personId: string; celebrationId: string | null; on: string;

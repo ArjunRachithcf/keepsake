@@ -266,6 +266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each person the caller sees has for a giver (slice 5.2): their next day, how many of its wishes are free, how many the caller is getting, how many wait for the caller's yes */
+        get: operations["getFamily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/household": {
         parameters: {
             query?: never;
@@ -2291,7 +2308,7 @@ export interface components {
         Gift: {
             /** @description How many are claimed */
             claimed: number;
-            /** @description How many are left to claim (0 for a group gift) */
+            /** @description How many are left to claim (0 for a group gift, and for a wish taken off the list that its giver still sees) */
             left: number;
             /** @description All given: gone from every list for givers */
             given: boolean;
@@ -3201,6 +3218,46 @@ export interface components {
         PersonList: {
             person: components["schemas"]["Person"];
             wishes: components["schemas"]["Wish"][];
+            /** @description How many of these wishes are free (slice 5.2); null on the caller's own list and to a kid */
+            counts: components["schemas"]["GiftCounts"] | null;
+        };
+        /** @description What a giver reads of a list (slice 5.2), counted from the wishes the caller sees on it and nothing else: the listed ones, how many of them nobody is getting yet, and how many the caller is getting. Never for the list's own person or a kid */
+        GiftCounts: {
+            total: number;
+            /** @description Listed wishes with some left to give, and no group gift on them */
+            free: number;
+            /** @description Listed wishes the caller has a claim or a share on */
+            mine: number;
+        };
+        /** @description The Family tab's block lines (slice 5.2): one entry per person the caller sees, the caller left out, in the household's order */
+        Family: {
+            people: components["schemas"]["FamilyPerson"][];
+        };
+        FamilyPerson: {
+            personId: components["schemas"]["Id"];
+            /** @description Their next day: the soonest celebration they are in, their own (a birthday, or a celebration of them alone) when two fall on that day; null when none is coming */
+            next: components["schemas"]["Id"] | null;
+            /** @description Their list for that day plus their any-time wishes, as their page reads it with that day chosen (`for`); for any time only when no day is coming. Null to a kid */
+            counts: components["schemas"]["GiftCounts"] | null;
+            /** @description How many listed wishes that list has, gifts aside (what a kid reads in place of counts) */
+            wishes: number;
+            /** @description Their wishes and suggestions waiting for the caller's yes (a kid's, to their parent); 0 for anyone else */
+            waiting: number;
+            /** @description Their birthday asks to be one with the caller's or the caller's kid's, waiting for the caller's yes */
+            together: boolean;
+            /** @description Whom their birthday is one with (birthdays celebrated together), the people the caller sees only */
+            joinedWith: components["schemas"]["Id"][];
+        };
+        /** @description A gift the caller is giving and has not given yet (slice 5.2): their claim or their share on a wish of someone they see (one that reaches them by a grant beside that, ADR 0018, stays on the page that names it) */
+        Giving: {
+            wish: components["schemas"]["Wish"];
+            person: components["schemas"]["PersonRef"];
+        };
+        /** @description A celebration of others coming within 60 days (slice 5.2), with what is free on its lists */
+        ComingUp: {
+            celebration: components["schemas"]["Celebration"];
+            /** @description Its lists' counts added up, as its page counts them, the caller's own left out; null to a kid */
+            counts: components["schemas"]["GiftCounts"] | null;
         };
         CelebrationPage: {
             celebration: components["schemas"]["Celebration"];
@@ -3219,10 +3276,12 @@ export interface components {
             profile: components["schemas"]["Profile"];
             /** @description Coming up, with this person in them (the chips) */
             celebrations: components["schemas"]["Celebration"][];
-            /** @description Theirs that the caller may see, filtered by `for` */
+            /** @description Theirs that the caller may see, filtered by `for`; one waiting for the caller's yes is in `toApprove` too */
             wishes: components["schemas"]["Wish"][];
             /** @description Whether the caller keeps this person's list and profile */
             keeps: boolean;
+            /** @description Their wishes and suggestions waiting for the caller's yes (slice 5.2), shown first on their page with Approve and Decline, whatever `for` says (a suggestion is on no list until it is a yes; a kid's wish waiting for a parent is in `wishes` too, where the page leaves it out): on a kid's page, to a parent. Never on one's own page (home has them); absent when there is none */
+            toApprove?: components["schemas"]["Wish"][];
             /** @description Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise */
             removed?: components["schemas"]["RemovedWish"][];
             /** @description "The same person?" (slice 4.5): the accounts whose name matched this kept person's, waiting for a yes or a no, named as they signed up. Only for an admin or one of their keepers, and only when there is one; absent otherwise */
@@ -3257,6 +3316,10 @@ export interface components {
             removedOn: components["schemas"]["Day"];
         };
         Home: {
+            /** @description What the caller is giving and has not given yet (slice 5.2), soonest first; never a gift for someone whose draw is sealed to the caller. Always empty for kids */
+            giving: components["schemas"]["Giving"][];
+            /** @description The next three celebrations of others within 60 days (slice 5.2), soonest first: one whose only birthday, or only person, is the caller's is not one */
+            comingUp: components["schemas"]["ComingUp"][];
             /** @description Someone born on the same day would like one celebration, waiting for the caller's yes (their own, or their kid's) */
             together: components["schemas"]["SameDay"][];
             /** @description Thank-yous for gifts the caller gave (always empty for kids) */
@@ -3797,6 +3860,28 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Family"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getHousehold: {

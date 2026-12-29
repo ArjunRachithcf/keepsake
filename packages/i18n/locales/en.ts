@@ -1916,6 +1916,15 @@ const messages = {
   'wishes.suggestedForYou': 'Suggested for you',
   'wishes.toApprove': 'Waiting for your yes',
   'wishes.toApproveFoot': 'Kids’ wishes and suggestions for them. Nobody else sees them yet.',
+  // home, for a giver (slice 5.2): what they said they would get and have not given yet, and for whom
+  'giving.title': 'You’re giving',
+  'giving.foot': 'What you said you’d get, until it’s given.',
+  'giving.for': 'For {name}',
+  // home: the next three celebrations of others in the next 60 days, each with what is free on its lists
+  'comingUp.title': 'Coming up',
+  'comingUp.foot': 'Other people’s celebrations in the next 60 days.',
+  // at the top of someone's page: their wishes and suggestions waiting for the reader's yes (slice 5.2)
+  'person.toApproveFoot': 'Wishes and suggestions for {name}. Nobody else sees them yet.',
   'wishes.yourSuggestions': 'Your suggestions',
   'wishes.yourSuggestionsFoot': 'Waiting for a yes. You can change or take back a suggestion until then.',
   'wishes.toThank': '{n} to say thank you for',
@@ -1953,6 +1962,15 @@ const messages = {
   // ---- pages/Family.tsx
   // on a person's Family block: their kid's wishes and suggestions waiting for the reader's yes
   'family.waiting': '{n} waiting for your yes',
+  // what a giver reads of someone's list on their Family block, on a celebration's lists and on home's "Coming up"
+  // (slice 5.2): counted for their next day and their any-time wishes; {free} of {total} have nobody getting them yet
+  'family.free': '{free} of {total} free',
+  // every listed wish has someone getting it
+  'family.allTaken': 'All taken',
+  // how many of those the reader is getting themselves
+  'family.mine': 'You’re getting {n}',
+  // their birthday asks to be celebrated together with the reader's (or the reader's kid's), waiting for a yes
+  'family.asksTogether': 'Asks to celebrate together',
   'family.blocks': 'The family',
   // ---- pages/Person.tsx
   // a person's page (pages/Person.tsx): their name, which closes it, and the line under it ("You. Turning 42 in 9 days. 3 wishes" on one's own)

@@ -80,8 +80,9 @@ export function Person({ id }: { id: string }) {
   const early = familySeen(me.id);
   const known = person(id);
   if (!page && early?.upcoming && known) {
-    const next = nextOf(id, early.upcoming), n = early.wishes[id];
-    const line = [next ? comingLine(next, id, id === me.id) : null, n ? countText(n) : null].filter(Boolean).join('. ');
+    // their next day only: how many wishes the page lists comes with it (the Family tab counts what is free, slice 5.2)
+    const next = nextOf(id, early.upcoming);
+    const line = next ? comingLine(next, id, id === me.id) : '';
     return <><TopLine back={back} /><Hero h1={h1} name={known.name} tone={toneOf(id, me.id, household.people, early.upcoming)} line={id === me.id ? t('person.heroSelf', { line }) : line} /><div className="ks-body"><Loading /></div></>;
   }
   if (!page) return <><TopLine back={back} /><div className="ks-plain"><Loading /></div></>;
@@ -89,7 +90,10 @@ export function Person({ id }: { id: string }) {
   const self = p.id === me.id;
   // The chips filter here, from the whole list (slice 1.8): a celebration's chip only where a wish is for it, "Any time"
   // only where one is for any time, and the row only once it chooses between two or more of them.
-  const listed = knownWishes(page.wishes);
+  // what waits for the reader's yes is first on the page, on its own (slice 5.2): not also on the list below
+  const asked = knownWishes(page.toApprove ?? []);
+  const askedIds = new Set(asked.map((w) => w.id));
+  const listed = knownWishes(page.wishes).filter((w) => !askedIds.has(w.id));
   const lists = page.celebrations.filter((c) => listed.some((w) => w.celebrationId === c.id));
   const anyTime = listed.filter((w) => w.celebrationId === null).length;
   const chosen = chosenChip(page, chip);
@@ -149,6 +153,13 @@ export function Person({ id }: { id: string }) {
       )}
       {/* "the same person?" (slice 4.5): for a kept person's keepers and the admins, above everything else on the page */}
       {p.kept && (page.samePerson || me.role === 'admin') && <SamePerson person={p} asked={page.samePerson ?? []} onChanged={load} />}
+      {/* their wishes and suggestions waiting for the reader's yes, first and whatever the chip (slice 5.2): "3 waiting"
+          on their Family block leads to the three, each with Approve and Decline */}
+      {asked.length > 0 && (
+        <Group title={t('wishes.toApprove')} footer={t('person.toApproveFoot', { name: p.name })}>
+          {asked.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} />)}
+        </Group>
+      )}
       <div className="ks-two">
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers, to a kid, and on one's own page */}
@@ -345,7 +356,8 @@ const countText = (n: number) => t('person.count', { n });
  */
 function chosenChip(page: PersonPage, chip: string): string {
   if (chip === 'all') return 'all';
-  const listed = knownWishes(page.wishes);
+  const asked = new Set((page.toApprove ?? []).map((w) => w.id));
+  const listed = knownWishes(page.wishes).filter((w) => !asked.has(w.id));
   if (chip === 'any') return listed.some((w) => w.celebrationId === null) ? 'any' : 'all';
   return page.celebrations.some((c) => c.id === chip) && listed.some((w) => w.celebrationId === chip) ? chip : 'all';
 }

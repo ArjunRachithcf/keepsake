@@ -18,6 +18,9 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.get('/household', (r) => data.view(r).household());
 
+  // The Family tab's block lines (slice 5.2): each person's next day, what is free on it, what waits for the caller's yes.
+  api.get('/family', (r) => data.view(r).family());
+
   api.patch('/household', (r) => {
     admin(r);
     const b = object(r.body, ['currency', 'placeName']);

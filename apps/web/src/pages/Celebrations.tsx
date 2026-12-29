@@ -234,7 +234,9 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
               const ws = knownWishes(l.wishes);
               const forIt = ws.filter((w) => w.celebrationId === c.id).length;
               const any = ws.length - forIt;
-              const counts = ws.length === 0 ? t('year.noWishes') : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : t('person.countFor', { n: forIt, list: c.name })) : yours ? t('birthday.nothingForYours') : t('year.nothingFor', { name: c.name }), any ? t('person.countAnyTime', { n: any }) : null].filter(Boolean).join(' · ');
+              // and, for a giver, what is free on it (slice 5.2): never on one's own list, never to a kid (null)
+              const free = l.counts?.total ? [l.counts.free === 0 ? t('family.allTaken') : t('family.free', { free: l.counts.free, total: l.counts.total }), l.counts.mine ? t('family.mine', { n: l.counts.mine }) : null] : [];
+              const counts = ws.length === 0 ? t('year.noWishes') : [forIt ? (yours ? t('birthday.forYours', { n: forIt }) : t('person.countFor', { n: forIt, list: c.name })) : yours ? t('birthday.nothingForYours') : t('year.nothingFor', { name: c.name }), any ? t('person.countAnyTime', { n: any }) : null, ...free].filter(Boolean).join(' · ');
               const body = <>
                 <span className="row-main">
                   <span className="row-title">{mine ? t('year.yourList') : l.person.name}</span>

@@ -56,11 +56,15 @@ Three tabs, floating glass tab bar: **My wishes · Family · Celebrations**.
 
 - **My wishes** (home): the next celebration ("Christmas in 30 days, your draw is ready to open"), celebration chips
   (All · Christmas · My birthday · Any time) filtering the list, questions waiting for an answer, "Add a wish for
-  Christmas" rows, suggestions and a kid's wishes waiting for a parent.
+  Christmas" rows, suggestions and a kid's wishes waiting for a parent. For a giver (slice 5.2): "You're giving" (their
+  claims and shares not given yet) and "Coming up" (the next three celebrations of others within 60 days, "2 of 3
+  free").
 - **New wish**: name, link, price, **For** (a celebration or any time), most wanted, note.
-- **Family**: grown-ups, kids (with wishes to approve), guests' links. A person's page as a giver sees it: your draw for
-  them, their sizes and likes, celebration chips, claim / chip in / mark bought, their answers, ideas for them,
-  "Ask" and "Remind me".
+- **Family**: grown-ups, kids (with wishes to approve), guests' links. Each block says what a giver can do (slice 5.2):
+  "2 of 3 free" for the person's next day (the soonest they are in, their own on a tie) and their any-time wishes, how many you are getting, how many wait for your yes; never to a kid, who reads how many wishes
+  there are, and never about one's own list. A person's page as a giver sees it: what waits for your yes
+  first (Approve, Decline), your draw for them, their sizes and likes, celebration chips, claim / chip in / mark bought,
+  their answers, ideas for them, "Ask" and "Remind me".
 - **The year**: every celebration on its month, a year from this one, what everyone shares beside each person's own day
   (dates, "2 waiting for your yes", "Names to draw"), and past ones; a celebration's page: the sealed draw ("Tap to see who
   you drew", "Hidden again"), everyone's lists, everyone's state ("4 of 6 opened their draw"); new celebration (the host): date,

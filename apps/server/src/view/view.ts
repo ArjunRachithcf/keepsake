@@ -36,7 +36,7 @@ import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsF
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
 import { getProfile, type ProfileRow } from '../household/profile';
 import { dayZoneOf, settingsOf } from '../household/settings';
-import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
+import { GIVE_AHEAD_DAYS, NO_GIFTS, calendarOf, fullyGiven, gaveBy, giftsOf, givingWishes, isOver, managesGroup, occasionOf, revealed, seesGifts, thanksFor, type Gifts } from '../gifts/gifts';
 import { allWaiting, asBefore, canApprove, canEdit, canSee, declinedFor, seesDeclined, getWish, givesOn, removedFor, seeWish, shownState, suggestedBy, wishesAddedBy, wishesOf, type Wish } from '../wishes/wishes';
 import { auditRow, changeOf, kidDid, noOf, removalOf, stands } from '../notices/kid-did';
 import { noStands } from '../notices/outcomes';
@@ -207,6 +207,8 @@ const pictureAnswer = (db: Db, wishId: string): api.Picture => {
 
 /** How many prices "Prices that look like another currency" lists at once (slice 3.1). */
 const MAX_ODD_SHOWN = 100;
+/** How far ahead home's "Coming up" looks (slice 5.2), in the viewer's days. */
+const COMING_DAYS = 60;
 
 export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin' | 'rates'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
@@ -372,7 +374,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       : myClaim ? { state: myClaim.state, named: myClaim.named === 1, dated: myClaim } : null;
     return {
       claimed,
-      left: g.group ? 0 : Math.max(0, w.quantity - claimed),
+      // None left on a wish taken off the list that its giver still sees (`asBefore`): it takes no new claim
+      // (gifts.ts `listed`), so no list counts it free (review of 5.2, 2); its givers are told it left (claim_lost).
+      left: g.group || w.removedAt !== null ? 0 : Math.max(0, w.quantity - claimed),
       given: fullyGiven(w, g),
       claims: byTime(g.claims).map((c) => ({
         giver: giverRef(w, c.giverId, c.createdAt), guest: guestRef(w, c.guestId, c.createdAt), imported: c.imported === 1, quantity: c.quantity, state: c.state, mine: me !== null && c.giverId === me,
@@ -611,12 +615,57 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const name = id ? celebrationNames().get(id) : undefined;
     return id && name ? { id, name } : null;
   };
-  const celebrationsOf = (personId: string | null) => {
-    const approvals = waiting();
+  const celebrationsOf = (personId: string | null, approvals = waiting()) => {
     return allCelebrations(db).filter(seesCelebration).map((c) => celebration(c, approvals))
       .filter((c) => personId === null || c.people.includes(personId));
   };
   const upcoming = (cs: api.Celebration[]) => cs.filter((c) => c.upcoming).sort((a, b) => a.nextDate.localeCompare(b.nextDate) || a.name.localeCompare(b.name));
+
+  // What a giver reads of a list (slice 5.2, MD7): "2 of 3 free" on a Family block, a celebration's lists and home's
+  // "Coming up". Counted from the wishes the answer itself shows (ADR 0003: what the viewer may not see is gone before
+  // anything is counted), so a count says nothing a list does not.
+  /**
+   * A list's counts: its listed wishes, those with some left to give and no group gift, those the viewer gives (their
+   * claim or share; none to a sealed viewer, whose own gifts read as anyone's). None for its own person, a kid, or an
+   * account still asked whether it is that person (`seesGifts`): their wishes carry no gifts to count.
+   */
+  const countsOf = (personId: string, ws: () => api.Wish[]): api.GiftCounts | null => {
+    if (!seesGifts(viewer, { personId })) return null;
+    const listed = ws().filter((w) => w.state === 'listed' && w.gift);
+    return { total: listed.length, free: listed.filter((w) => w.gift!.left > 0).length, mine: listed.filter((w) => w.gift!.mine !== null).length };
+  };
+  /**
+   * A person's list as their page shows it with `for` chosen: a wish their keeper reads under "Removed by" (slice 1.13)
+   * is there only, so it is on the page once. The Family tab counts this list, so a block and the page it opens agree.
+   */
+  const pageWishes = (p: Person, f: ListFor, removed: readonly Wish[] = removedFor(db, viewer, p.id)) => {
+    const aside = new Set(removed.map((w) => w.id));
+    return listOf(p.id, f).filter((w) => !aside.has(w.id));
+  };
+  /** A celebration's lists as its page shows them: its people the viewer sees and its co-celebrants (`coSeen`), by name. */
+  const listsOn = (c: Celebration, co: ReadonlyMap<string, Person>): api.PersonList[] => (celebrationPeople().get(c.id) ?? [])
+    .flatMap((pid) => { const p = people().get(pid) ?? co.get(pid); return p ? [p] : []; })
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+    .map((p) => {
+      const ws = co.has(p.id) ? listOf(p.id, { celebration: c.id }).filter((w) => w.celebrationId === c.id) : listOf(p.id, { celebration: c.id });
+      return { person: co.has(p.id) ? coPerson(p) : person(p), wishes: ws, counts: countsOf(p.id, () => ws) };
+    });
+  /** Counts added up (home's "Coming up"); null when none is there to add (a kid, a list of one's own only). */
+  const sum = (cs: (api.GiftCounts | null)[]): api.GiftCounts | null => cs.reduce<api.GiftCounts | null>((a, x) => (!x ? a
+    : { total: (a?.total ?? 0) + x.total, free: (a?.free ?? 0) + x.free, mine: (a?.mine ?? 0) + x.mine }), null);
+  /**
+   * Home's "Coming up" (slice 5.2): the next three celebrations of others within COMING_DAYS of the viewer's day, each
+   * with its lists' counts as its page has them (`listsOn`, co-celebrants' too), the viewer's own left out.
+   */
+  const comingUpOf = (all: api.Celebration[]): api.ComingUp[] => upcoming(all).filter((c) => c.daysUntil <= COMING_DAYS && othersDay(c)).slice(0, 3)
+    .map((c) => {
+      const row = mustSeeCelebration(c.id);
+      return { celebration: c, counts: viewer.role === 'kid' ? null : sum(listsOn(row, coSeen(row)).map((l) => l.counts)) };
+    });
+  /** Someone's own day on it: their birthday (a shared one too), or a celebration of them alone (the web's `isOwnDayOf`). */
+  const ownDayOf = (c: api.Celebration, personId: string) => c.birthdays.some((b) => b.personId === personId) || (c.people.length === 1 && c.people[0] === personId);
+  /** Whether a celebration is someone else's: one whose only birthday, or only person, is the viewer's is not. */
+  const othersDay = (c: api.Celebration) => (c.birthdays.length ? c.birthdays.some((b) => b.personId !== viewer.id) : c.people.some((id) => id !== viewer.id));
 
   // Questions (ADR 0008): what the viewer may see, the asker never (only `mine`, about the viewer themselves).
   // A removed wish names itself to a sealed viewer no more than a list shows it (`seen`, `seeOne`): own gifts read as anyone's.
@@ -1025,8 +1074,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     shopPicture: (image: string): Viewed<api.Picture> => answer({ image }),
     home: (f: ListFor): Viewed<api.Home> => {
       checkFor(f);
-      const mine = upcoming(celebrationsOf(viewer.id));
       const approvals = waiting();
+      const all = celebrationsOf(null, approvals);
+      const mine = upcoming(all.filter((c) => c.people.includes(viewer.id)));
       // What the viewer said no to, or could have (their own suggestions, their kids' and the kids' own wishes), to bring back
       const saidNo = saidNoOf(declinedFor(db, viewer));
       return answer({
@@ -1054,6 +1104,49 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
             .map((q) => ({ id: q.id, text: q.text, on: today(cfg.timezone, new Date(q.deliverAt)), for: { id: q.personId, name: nameOf(byId.get(q.personId)!) } }));
         })(),
         ...(saidNo.length ? { saidNo } : {}),
+        // "You're giving" (slice 5.2): the viewer's claims and shares not given yet, soonest first (a day they chose,
+        // else the occasion's; any time last), for the people they see: a wish that reaches them by a grant beside
+        // `sees` (ADR 0018: a co-celebrant's, a promise kept after circles parted them) stays on the page that names
+        // it, and home names nobody else. A sealed viewer's own gifts read as anyone's (`gift`), so none of those is
+        // here; a kid gives nothing.
+        giving: viewer.role === 'kid' ? [] : present(seen(givingWishes(db, viewer.id).filter((w) => seesPerson(w.personId))))
+          .filter((x) => x.gift?.mine && x.gift.mine.state !== 'given')
+          .map((x) => ({ x, on: x.gift!.mine!.giveOn ?? x.gift!.mine!.forDate ?? '9999-12-31' }))
+          .sort((a, b) => a.on.localeCompare(b.on) || a.x.w.name.localeCompare(b.x.w.name) || a.x.w.id.localeCompare(b.x.w.id))
+          .map(({ x }) => ({ wish: wish(x), person: ref(x.w.personId)! })),
+        comingUp: comingUpOf(all),
+      });
+    },
+    /**
+     * The Family tab's block lines (slice 5.2, Family RC1): for each person the viewer sees but themselves, their next
+     * day (the soonest they are in, their own on a tie), what is free on their page with that day chosen (`pageWishes`, answer 8: that day's
+     * wishes and the any-time ones), what waits for the viewer's yes, an ask to be one birthday waiting for it, and
+     * whom their birthday is one with.
+     */
+    family: (): Viewed<api.Family> => {
+      const approvals = waiting();
+      const all = celebrationsOf(null, approvals);
+      const coming = upcoming(all);
+      const asking = new Set(asksFor(db, viewer).filter(seenTogether).flatMap((s) => birthdaysIn(db, s.other).map((b) => b.birthdayOf!)));
+      return answer({
+        people: [...people().values()].filter((p) => p.id !== viewer.id).map((p) => {
+          const theirs = coming.filter((c) => c.people.includes(p.id));
+          // The soonest day they are in, their own on a tie: what a giver can do now, so a birthday weeks away never
+          // hides the Christmas before it (review of 5.2, 1).
+          const next = theirs.find((c) => ownDayOf(c, p.id) && c.nextDate === theirs[0]!.nextDate) ?? theirs[0] ?? null;
+          const shown = lazy(() => pageWishes(p, next ? { celebration: next.id } : 'any'));
+          const joined = all.find((c) => c.birthdays.length > 1 && c.birthdays.some((b) => b.personId === p.id));
+          return {
+            personId: p.id, next: next?.id ?? null,
+            counts: countsOf(p.id, shown),
+            // How many of those are listed, gifts aside: a kid's block says "3 wishes" (review of 5.2, 4); the same with
+            // or without gifts, as the page it counts is.
+            wishes: shown().filter((w) => w.state === 'listed').length,
+            waiting: approvals.filter(({ w }) => w.personId === p.id).length,
+            together: asking.has(p.id),
+            joinedWith: joined ? joined.birthdays.map((b) => b.personId).filter((id) => id !== p.id) : [],
+          };
+        }),
       });
     },
     personPage: (personId: string, f: ListFor): Viewed<api.PersonPage> => {
@@ -1061,13 +1154,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       checkFor(f);
       const p = mustSee(personId);
       // What a kid removed (slice 1.13), for whoever keeps them: never as a wish, so no answer carries 'removed'.
-      const removed = removedFor(db, viewer, p.id).map((w): api.RemovedWish => ({
+      const removedRows = removedFor(db, viewer, p.id);
+      const removed = removedRows.map((w): api.RemovedWish => ({
         id: w.id, name: w.name, celebration: celebrationRef(w.celebrationId), removedBy: ref(w.removedBy),
         removedOn: dayOfInstant(cfg.timezone, w.removedAt ?? w.updatedAt),
       }));
       // A keeper with a gift on one (a parent may give to their kid) sees it under "Removed by" only, not also as a wish
       // on the list: once on the page, and the list and its count read the same whether or not they have a gift on it.
-      const putAside = new Set(removed.map((w) => w.id));
       // What was said no to on a kid's list (slice 5.1a), for whoever could have said yes or no to it; on one's own page,
       // never: home has it.
       const saidNo = p.id === viewer.id ? [] : saidNoOf(declinedFor(db, viewer, [p.id]));
@@ -1075,11 +1168,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // as they signed up, to answer it, though the viewer may share no circle with them (ADR 0018).
       const samePerson = askedAbout(db, viewer, p).map((a): api.PersonRef => ({ id: a.id, name: nameOf(a) }));
       const making = kidGiftsOf(p);
+      const approvals = waiting();
+      const toApprove = p.id === viewer.id ? [] : approvals.filter(({ w }) => w.personId === p.id).sort(byPosition).map(wish);
       return answer({
         person: person(p),
         profile: profile(getProfile(db, p.id)),
         celebrations: upcoming(celebrationsOf(p.id)),
-        wishes: listOf(p.id, f).filter((w) => !putAside.has(w.id)),
+        wishes: pageWishes(p, f, removedRows),
         keeps: keeps(db, viewer, p),
         shareUntil: cfg.guestLinks && sharesFor(db, viewer, p) ? shareUntil(p.id) : null,
         // The viewer's own "Remind me" about them (never anyone else's; null on one's own page).
@@ -1093,6 +1188,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         // A kid's "I'm making or buying something" (slice 4.6c): present only when there is one the viewer reads, so
         // every other answer reads as before it existed.
         ...(making.length ? { making } : {}),
+        // What waits for the viewer's yes (slice 5.2): first on the page, whatever `for` says, so "3 waiting" on the
+        // Family block leads to the three; on one's own page never (home has them).
+        ...(toApprove.length ? { toApprove } : {}),
       });
     },
     celebrations: (): Viewed<api.Celebrations> => {
@@ -1254,14 +1352,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // Its co-celebrants (ADR 0018): each other, by name, with no age, and only their wishes for it (`mayRead`).
       const co = coSeen(c);
       const view = celebration(c, waiting(), co);
-      return answer({
-        celebration: view,
-        lists: view.people.map((pid) => people().get(pid) ?? co.get(pid)).filter((p): p is Person => Boolean(p))
-          .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
-          .map((p) => co.has(p.id)
-            ? { person: coPerson(p), wishes: listOf(p.id, { celebration: id }).filter((w) => w.celebrationId === id) }
-            : { person: person(p), wishes: listOf(p.id, { celebration: id }) }),
-      });
+      // Each list with what is free on it for a giver (slice 5.2).
+      return answer({ celebration: view, lists: listsOn(c, co) });
     },
   };
 }

@@ -200,7 +200,7 @@ describe('an empty list', () => {
     expect(text).toContain('Pas encore de souhait.Ajoute un souhait');
   });
 
-  it('says “No wishes yet” once: the header leaves the count of none out, and the Family block says it, in French too', async () => {
+  it('says “No wishes yet” once: the header leaves the count of none out, and the Family block says it from GET /family, in French too', async () => {
     routes['/people/p_anne'] = page(anne);
     const text = await show(leo, h(Person, { id: 'p_anne' }));
     const hero = () => document.querySelector('.ks-hero .ks-block-title')?.textContent ?? '';
@@ -209,13 +209,32 @@ describe('an empty list', () => {
     expect(text.match(/No.wishes.yet/g)).toHaveLength(1);
     for (const who of [anne, robin, ada, tom]) routes[`/people/${who.id}`] = page(who, who === robin ? { wishes: [wish('w1', 'A kite', null)] } : {});
     routes['/people/p_leo'] = page(leo);
+    // the blocks' counts are the server's (slice 5.2): for each person's next day and their any-time wishes
+    const line = (personId: string, total: number, free: number, next: string | null = 'c_xmas') => ({ personId, next, counts: { total, free, mine: 0 }, wishes: total, waiting: 0, together: false, joinedWith: [] });
+    routes['/family'] = { people: [line('p_anne', 0, 0), line('p_robin', 1, 1), line('p_ada', 2, 0), line('p_tom', 0, 0, null)] };
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     await setLocale('fr');
     await show(leo, h(Family));
     const sub = (name: string) => [...document.querySelectorAll('.ks-block')].find((b) => b.querySelector('.ks-large')?.textContent === name)!.querySelector('.ks-block-sub')?.textContent ?? '';
-    expect(sub('Anne')).toContain('Pas\u00a0encore\u00a0de\u00a0souhait');
-    expect(sub('Robin')).toContain('1\u00a0souhait');
+    expect(sub('Anne')).toContain('Pas encore de souhait pour cette fête');
+    expect(sub('Robin')).toContain('1 sur 1 libre');
+    expect(sub('Ada')).toContain('Tout est pris');
     expect(sub('Robin')).not.toContain('wish');
+    expect(sub('Robin')).not.toContain('free');
+    // with no day coming, the any-time list has no "it" to be for (review of 5.2, 5)
+    expect(sub('Tom')).toContain('Pas\u00a0encore\u00a0de\u00a0souhait');
+    expect(sub('Tom')).not.toContain('cette fête');
+  });
+
+  it('tells a kid how many wishes each block has, with no counts of what is free (review of 5.2, 4)', async () => {
+    const line = (personId: string, wishes: number, next: string | null) => ({ personId, next, counts: null, wishes, waiting: 0, together: false, joinedWith: [] });
+    routes['/family'] = { people: [line('p_anne', 3, 'c_xmas'), line('p_robin', 0, 'c_xmas'), line('p_ada', 0, null)] };
+    await show(tom, h(Family));
+    const sub = (name: string) => [...document.querySelectorAll('.ks-block')].find((b) => b.querySelector('.ks-large')?.textContent === name)!.querySelector('.ks-block-sub')?.textContent ?? '';
+    expect(sub('Anne')).toContain('3\u00a0wishes');
+    expect(sub('Robin')).toContain('No wishes for it yet');
+    expect(sub('Ada')).toContain('No\u00a0wishes\u00a0yet');
+    for (const n of ['Anne', 'Robin', 'Ada']) expect(sub(n)).not.toContain('free');
   });
 
   it('a list with wishes keeps the usual add row', async () => {

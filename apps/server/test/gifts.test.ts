@@ -61,9 +61,9 @@ const ok = async (p: Promise<{ statusCode: number; body: string }>) => {
   return r;
 };
 
-// Every reading route. /household names Quinn and Uma by design, and /auth/session names the caller: the "never
-// anywhere" checks leave those two out, the byte-for-byte comparison does not.
-const READS = ['/api/notices', '/api/home', '/api/home?for=c_xmas', '/api/home?for=c_mia', '/api/home?for=any', '/api/celebrations',
+// Every reading route. /household and /family (slice 5.2: a line per person) name Quinn and Uma by design, and
+// /auth/session names the caller: the "never anywhere" checks leave those out, the byte-for-byte comparison does not.
+const READS = ['/api/notices', '/api/home', '/api/home?for=c_xmas', '/api/home?for=c_mia', '/api/home?for=any', '/api/family', '/api/celebrations',
   '/api/celebrations/c_xmas', '/api/celebrations/c_mia', '/api/auth/session', '/api/household', '/api/me/passkeys',
   ...['alex', 'sam', 'robin', 'mia', 'leo'].flatMap((p) => [`/api/people/p_${p}`, `/api/people/p_${p}?for=c_xmas`, `/api/people/p_${p}?for=any`])];
 type Snap = { body: Record<string, string>; head: Record<string, string> };
@@ -86,6 +86,8 @@ async function reads(who: Who): Promise<Snap> {
 // What only givers may learn: the givers' ids and names, each share, the total and the target.
 const GIVERS = ['p_quinn', 'Quinn', 'p_uma', 'Uma'];
 const AMOUNTS = { quinn: '4321', uma: '1357', total: '5678', target: '9753' };
+/** What /family (a line per person, by id) never carries, though the "never anywhere" checks leave it out for its ids. */
+const FAMILY_NEVER = ['Quinn', 'Uma', ...Object.values(AMOUNTS)];
 
 // Two wishes: an adult's (Sam's cookbook, for Christmas) and a kid's (Mia's bike, for her birthday).
 const TARGETS = {
@@ -241,7 +243,8 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
     await fresh();
     for (const who of PEOPLE) {
       const b = (await reads(who)).body;
-      for (const g of [...GIVERS, ...Object.values(AMOUNTS)]) expect(without(b, '/api/auth/session', '/api/household').includes(g), `${who}: ${g}`).toBe(false);
+      for (const g of [...GIVERS, ...Object.values(AMOUNTS)]) expect(without(b, '/api/auth/session', '/api/household', '/api/family').includes(g), `${who}: ${g}`).toBe(false);
+      for (const g of FAMILY_NEVER) expect(b['/api/family']!.includes(g), `${who}'s /family: ${g}`).toBe(false);
     }
   });
 
@@ -255,7 +258,9 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
       await withGifts(target, S);
       const snap = await reads(who);
       const body = snap.body;
-      const all = without(body, '/api/household', '/api/auth/session');
+      const all = without(body, '/api/household', '/api/family', '/api/auth/session');
+      // /family lists Quinn's and Uma's ids, as /household does; never a name, an amount, nor the wish (review of 5.2, 6)
+      for (const x of [...FAMILY_NEVER, target]) expect(body['/api/family']!.includes(x), `${who}'s /family: ${x}`).toBe(false);
       if (!giver) {
         // The person and kids: until the gift reaches its person, exactly the twin's answers, headers included.
         if (twinSnap) expect(snap).toEqual(twinSnap);
@@ -271,13 +276,13 @@ describe.each(Object.keys(TARGETS) as Target[])('the surprise for %s (raw respon
         }
         // Never a share, a total, a target, Uma (never named), nor Quinn outside a thank-you she chose.
         for (const x of [...Object.values(AMOUNTS), 'p_uma', 'Uma']) expect(all.includes(x), `${who} sees ${x}`).toBe(false);
-        expect(without(body, '/api/home', '/api/household', '/api/auth/session').includes('Quinn'), `${who} sees Quinn`).toBe(false);
+        expect(without(body, '/api/home', '/api/household', '/api/family', '/api/auth/session').includes('Quinn'), `${who} sees Quinn`).toBe(false);
         expect(body['/api/home']!.includes('Quinn'), `${who}'s home names Quinn`).toBe(who === T.person && Boolean(S.named) && !S.quinnGone);
         for (const b of Object.values(body)) for (const w of withId(b, target)) expect(w, `${who} gets ${target}'s gifts`).not.toHaveProperty('gift');
         return;
       }
       // Givers: until it is all given, they see it with its gifts; given, it is gone from their lists.
-      const listed = without(body, '/api/home', '/api/auth/session', '/api/household').includes(target);
+      const listed = without(body, '/api/home', '/api/auth/session', '/api/household', '/api/family').includes(target);
       expect(listed, `${who} lists ${target}`).toBe(!S.given);
       if (!S.given) {
         expect(all.includes('Quinn'), `${who} sees Quinn`).toBe(!S.quinnGone);
