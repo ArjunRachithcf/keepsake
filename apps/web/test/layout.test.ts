@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { en, translator } from '@keepsake/i18n';
 import { fr } from '@keepsake/i18n/locales/fr';
 import { de } from '@keepsake/i18n/locales/de';
+import { hi } from '@keepsake/i18n/locales/hi';
+import { ml } from '@keepsake/i18n/locales/ml';
 import { PlusButton } from '../src/adding';
 import { Large } from '../src/blocks';
 import { Chips } from '../src/ui';
@@ -55,7 +57,7 @@ describe('the plus below about 1000 px', () => {
     }
   });
   it('is named with the words it shows, in each language (WCAG 2.5.3 Label in Name)', () => {
-    for (const cat of [en, fr, de]) {
+    for (const cat of [en, fr, de, hi, ml]) {
       const tr = translator(cat, en, { kid: false });
       for (const [short, long] of [['plus.wish', 'plus.wishFor'], ['plus.suggest', 'plus.suggestFor']] as const) {
         const label = tr.text(long, { name: 'Noël à Reykjavík' }), words = tr.text(short);
