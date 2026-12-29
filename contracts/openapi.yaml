@@ -276,6 +276,20 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /family:
+    get:
+      tags: [household]
+      operationId: getFamily
+      summary: 'What each person the caller sees has for a giver (slice 5.2): their next day, how many of its wishes are free, how many the caller is getting, how many wait for the caller''s yes'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Family' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /household:
     get:
       tags: [household]
@@ -4146,10 +4160,59 @@ components:
       description: One person's list for a celebration
       type: object
       additionalProperties: false
-      required: [person, wishes]
+      required: [person, wishes, counts]
       properties:
         person: { $ref: '#/components/schemas/Person' }
         wishes: { type: array, items: { $ref: '#/components/schemas/Wish' } }
+        counts: { description: 'How many of these wishes are free (slice 5.2); null on the caller''s own list and to a kid', anyOf: [{ $ref: '#/components/schemas/GiftCounts' }, { type: 'null' }] }
+
+    GiftCounts:
+      description: 'What a giver reads of a list (slice 5.2), counted from the wishes the caller sees on it and nothing else: the listed ones, how many of them nobody is getting yet, and how many the caller is getting. Never for the list''s own person or a kid'
+      type: object
+      additionalProperties: false
+      required: [total, free, mine]
+      properties:
+        total: { type: integer, minimum: 0 }
+        free: { type: integer, minimum: 0, description: 'Listed wishes with some left to give, and no group gift on them' }
+        mine: { type: integer, minimum: 0, description: 'Listed wishes the caller has a claim or a share on' }
+
+    Family:
+      description: 'The Family tab''s block lines (slice 5.2): one entry per person the caller sees, the caller left out, in the household''s order'
+      type: object
+      additionalProperties: false
+      required: [people]
+      properties:
+        people: { type: array, items: { $ref: '#/components/schemas/FamilyPerson' } }
+
+    FamilyPerson:
+      type: object
+      additionalProperties: false
+      required: [personId, next, counts, waiting, together, joinedWith]
+      properties:
+        personId: { $ref: '#/components/schemas/Id' }
+        next: { description: 'Their next day: their own (a birthday, or a celebration of them alone) if one is coming, else the next celebration they are in; null when none is coming', anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        counts: { description: 'Their list for that day plus their any-time wishes, as their page reads it with that day chosen (`for`); for any time only when no day is coming. Null to a kid', anyOf: [{ $ref: '#/components/schemas/GiftCounts' }, { type: 'null' }] }
+        waiting: { type: integer, minimum: 0, description: 'Their wishes and suggestions waiting for the caller''s yes (a kid''s, to their parent); 0 for anyone else' }
+        together: { type: boolean, description: 'Their birthday asks to be one with the caller''s or the caller''s kid''s, waiting for the caller''s yes' }
+        joinedWith: { type: array, description: 'Whom their birthday is one with (birthdays celebrated together), the people the caller sees only', items: { $ref: '#/components/schemas/Id' } }
+
+    Giving:
+      description: 'A gift the caller is giving and has not given yet (slice 5.2): their claim or their share on a wish of someone they see (one that reaches them by a grant beside that, ADR 0018, stays on the page that names it)'
+      type: object
+      additionalProperties: false
+      required: [wish, person]
+      properties:
+        wish: { $ref: '#/components/schemas/Wish' }
+        person: { $ref: '#/components/schemas/PersonRef' }
+
+    ComingUp:
+      description: 'A celebration of others coming within 60 days (slice 5.2), with what is free on its lists'
+      type: object
+      additionalProperties: false
+      required: [celebration, counts]
+      properties:
+        celebration: { $ref: '#/components/schemas/Celebration' }
+        counts: { description: 'Its lists'' counts added up, as its page counts them, the caller''s own left out; null to a kid', anyOf: [{ $ref: '#/components/schemas/GiftCounts' }, { type: 'null' }] }
 
     CelebrationPage:
       type: object
@@ -4177,8 +4240,12 @@ components:
         person: { $ref: '#/components/schemas/Person' }
         profile: { $ref: '#/components/schemas/Profile' }
         celebrations: { type: array, description: 'Coming up, with this person in them (the chips)', items: { $ref: '#/components/schemas/Celebration' } }
-        wishes: { type: array, description: 'Theirs that the caller may see, filtered by `for`', items: { $ref: '#/components/schemas/Wish' } }
+        wishes: { type: array, description: 'Theirs that the caller may see, filtered by `for`; one waiting for the caller''s yes is in `toApprove` too', items: { $ref: '#/components/schemas/Wish' } }
         keeps: { type: boolean, description: 'Whether the caller keeps this person''s list and profile' }
+        toApprove:
+          description: 'Their wishes and suggestions waiting for the caller''s yes (slice 5.2), shown first on their page with Approve and Decline, whatever `for` says (a suggestion is on no list until it is a yes; a kid''s wish waiting for a parent is in `wishes` too, where the page leaves it out): on a kid''s page, to a parent. Never on one''s own page (home has them); absent when there is none'
+          type: array
+          items: { $ref: '#/components/schemas/Wish' }
         removed:
           description: 'Wishes this kid removed, the 100 most recent first, to put back: only for whoever keeps the kid (never the kid; the person themselves once no longer a kid, those removed in the last 30 days only), and only when there is one; absent otherwise'
           type: array
@@ -4225,8 +4292,10 @@ components:
     Home:
       type: object
       additionalProperties: false
-      required: [next, celebrations, wishes, suggestions, toApprove, suggested, thanks, thanked, gave, questions, together]
+      required: [next, celebrations, wishes, suggestions, toApprove, suggested, thanks, thanked, gave, questions, together, giving, comingUp]
       properties:
+        giving: { type: array, description: 'What the caller is giving and has not given yet (slice 5.2), soonest first; never a gift for someone whose draw is sealed to the caller. Always empty for kids', items: { $ref: '#/components/schemas/Giving' } }
+        comingUp: { type: array, description: 'The next three celebrations of others within 60 days (slice 5.2), soonest first: one whose only birthday, or only person, is the caller''s is not one', maxItems: 3, items: { $ref: '#/components/schemas/ComingUp' } }
         together: { type: array, items: { $ref: '#/components/schemas/SameDay' }, description: 'Someone born on the same day would like one celebration, waiting for the caller''s yes (their own, or their kid''s)' }
         thanked: { type: array, description: 'Thank-yous for gifts the caller gave (always empty for kids)', items: { $ref: '#/components/schemas/ThankedYou' } }
         questions: { type: array, description: 'Questions for the caller (and, for a kid''s parent, the kid''s) delivered and waiting for an answer; never who asked. Always empty for kids', items: { $ref: '#/components/schemas/QuestionToAnswer' } }

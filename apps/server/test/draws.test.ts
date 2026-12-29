@@ -416,7 +416,7 @@ describe('the reveal', () => {
 
 // --- The surprise on the raw responses ------------------------------------------------------------------------------
 
-const READS = ['/api/notices', '/api/home', '/api/home?for=c_xmas', '/api/celebrations', '/api/celebrations/c_xmas', '/api/celebrations/c_cousins',
+const READS = ['/api/notices', '/api/home', '/api/home?for=c_xmas', '/api/family', '/api/celebrations', '/api/celebrations/c_xmas', '/api/celebrations/c_cousins',
   DRAW, '/api/household', '/api/auth/session', '/api/me/passkeys',
   ...['alex', 'sam', 'robin', 'mia', 'leo', 'quinn'].flatMap((p) => [`/api/people/p_${p}`, `/api/people/p_${p}?for=c_xmas`])];
 

@@ -60,7 +60,7 @@ export const as = (h: Home, who: Who | Guest) => ({
     h.built.app.inject({ method, url, payload, headers: { cookie: h.cookies[who]!, origin: ORIGIN, ...linkOf(who) } }),
 });
 
-export const READS = ['/api/notices', '/api/push', '/api/home', '/api/home?for=c_xmas', '/api/celebrations', '/api/celebrations/c_xmas', '/api/celebrations/c_mia', '/api/auth/session',
+export const READS = ['/api/notices', '/api/push', '/api/home', '/api/home?for=c_xmas', '/api/family', '/api/celebrations', '/api/celebrations/c_xmas', '/api/celebrations/c_mia', '/api/auth/session',
   '/api/household', '/api/links', ...['alex', 'sam', 'robin', 'mia', 'leo', 'quinn', 'uma'].flatMap((p) => [`/api/people/p_${p}`, `/api/people/p_${p}?for=c_xmas`])];
 export type Snap = Record<string, string>;
 

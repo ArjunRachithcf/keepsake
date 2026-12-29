@@ -297,5 +297,52 @@ export function sinceSnapshot(snapshot: string): string {
     Object.values(o).forEach((x) => bare(x, kid));
   };
   for (const kid of ['p_mia', 'p_leo']) for (const [k, v] of Object.entries(all)) if (k.startsWith(`${kid} `)) bare(v, kid);
+  forGivers(all);
   return JSON.stringify(all, null, 1);
+}
+
+type SnapWish = { id: string; name: string; personId: string; state: string; gift?: { left: number; mine: { state: string; forDate: string | null; giveOn: string | null } | null } };
+type SnapList = { person: { id: string; name: string }; wishes: SnapWish[]; counts?: unknown };
+/**
+ * Slice 5.2: what a giver reads of a list, read off the same answers. Each list on a celebration's page has its counts
+ * (last): its listed wishes, those with some left, those the reader gives; null on the reader's own list and to a kid.
+ * A person's page lists first what waits for the reader's yes (`toApprove`, last, only when there is one): home's
+ * `toApprove` of that person, never on one's own page. Home says what the reader gives and has not given yet
+ * (`giving`, after `saidNo`), from the wishes their pages of others carry, soonest first; and the next three
+ * celebrations of others within 60 days (`comingUp`), as the reader's celebrations list them, with their pages' counts
+ * added up.
+ */
+function forGivers(all: Record<string, unknown>): void {
+  const body = (k: string) => (all[k] as { body?: Record<string, unknown> } | undefined)?.body;
+  for (const p of PEOPLE) {
+    const kid = (body(`${p} /api/auth/session`)?.person as { role?: string } | undefined)?.role === 'kid';
+    const countsOf = (l: SnapList) => {
+      if (kid || l.person.id === p) return null;
+      const listed = l.wishes.filter((w) => w.state === 'listed' && w.gift);
+      return { total: listed.length, free: listed.filter((w) => w.gift!.left > 0).length, mine: listed.filter((w) => w.gift!.mine !== null).length };
+    };
+    const pages = Object.keys(all).filter((k) => k.startsWith(`${p} /api/celebrations/`) && !k.slice(p.length + 21).includes('/'));
+    for (const k of pages) for (const l of (body(k)?.lists ?? []) as SnapList[]) l.counts = countsOf(l);
+    const home = body(`${p} /api/home`);
+    if (!home) continue;
+    for (const id of PEOPLE) {
+      const page = body(`${p} /api/people/${id}`);
+      const waiting = (home.toApprove as SnapWish[]).filter((w) => w.personId === id);
+      if (page && id !== p && waiting.length) page.toApprove = waiting;
+    }
+    const giving = new Map<string, { wish: SnapWish; person: { id: string; name: string } }>();
+    for (const id of PEOPLE) {
+      const page = body(`${p} /api/people/${id}`);
+      if (!page || id === p) continue;
+      for (const w of page.wishes as SnapWish[]) if (w.gift?.mine && w.gift.mine.state !== 'given') giving.set(w.id, { wish: w, person: { id, name: (page.person as { name: string }).name } });
+    }
+    const on = (w: SnapWish) => w.gift!.mine!.giveOn ?? w.gift!.mine!.forDate ?? '9999-12-31';
+    home.giving = [...giving.values()].sort((a, b) => on(a.wish).localeCompare(on(b.wish)) || a.wish.name.localeCompare(b.wish.name) || a.wish.id.localeCompare(b.wish.id));
+    type C = { id: string; daysUntil: number; people: string[]; birthdays: { personId: string }[] };
+    const others = (c: C) => (c.birthdays.length ? c.birthdays.some((b) => b.personId !== p) : c.people.some((x) => x !== p));
+    home.comingUp = ((body(`${p} /api/celebrations`)?.upcoming ?? []) as C[]).filter((c) => c.daysUntil <= 60 && others(c)).slice(0, 3).map((c) => {
+      const counts = ((body(`${p} /api/celebrations/${c.id}`)?.lists ?? []) as SnapList[]).map((l) => l.counts as { total: number; free: number; mine: number } | null).filter((x) => x !== null);
+      return { celebration: c, counts: kid || !counts.length ? null : counts.reduce((a, x) => ({ total: a.total + x.total, free: a.free + x.free, mine: a.mine + x.mine })) };
+    });
+  }
 }

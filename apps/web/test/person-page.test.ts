@@ -200,7 +200,7 @@ describe('an empty list', () => {
     expect(text).toContain('Pas encore de souhait.Ajoute un souhait');
   });
 
-  it('says “No wishes yet” once: the header leaves the count of none out, and the Family block says it, in French too', async () => {
+  it('says “No wishes yet” once: the header leaves the count of none out, and the Family block says it from GET /family, in French too', async () => {
     routes['/people/p_anne'] = page(anne);
     const text = await show(leo, h(Person, { id: 'p_anne' }));
     const hero = () => document.querySelector('.ks-hero .ks-block-title')?.textContent ?? '';
@@ -209,13 +209,18 @@ describe('an empty list', () => {
     expect(text.match(/No.wishes.yet/g)).toHaveLength(1);
     for (const who of [anne, robin, ada, tom]) routes[`/people/${who.id}`] = page(who, who === robin ? { wishes: [wish('w1', 'A kite', null)] } : {});
     routes['/people/p_leo'] = page(leo);
+    // the blocks' counts are the server's (slice 5.2): for each person's next day and their any-time wishes
+    const line = (personId: string, total: number, free: number) => ({ personId, next: null, counts: { total, free, mine: 0 }, waiting: 0, together: false, joinedWith: [] });
+    routes['/family'] = { people: [line('p_anne', 0, 0), line('p_robin', 1, 1), line('p_ada', 2, 0)] };
     act(() => root.unmount()); root = createRoot(document.body.appendChild(document.createElement('div')));
     await setLocale('fr');
     await show(leo, h(Family));
     const sub = (name: string) => [...document.querySelectorAll('.ks-block')].find((b) => b.querySelector('.ks-large')?.textContent === name)!.querySelector('.ks-block-sub')?.textContent ?? '';
-    expect(sub('Anne')).toContain('Pas\u00a0encore\u00a0de\u00a0souhait');
-    expect(sub('Robin')).toContain('1\u00a0souhait');
+    expect(sub('Anne')).toContain('Pas encore de souhait pour cette fête');
+    expect(sub('Robin')).toContain('1 sur 1 libre');
+    expect(sub('Ada')).toContain('Tout est pris');
     expect(sub('Robin')).not.toContain('wish');
+    expect(sub('Robin')).not.toContain('free');
   });
 
   it('a list with wishes keeps the usual add row', async () => {

@@ -1,40 +1,41 @@
-// Family (spec §4): a block per person, whoever celebrates next first and largest, with how many wishes they have and
-// how many wait for your yes. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
+// Family (spec §4): a block per person, whoever celebrates next first and largest, with what a giver can do (slice 5.2,
+// `GET /family`): how many of their wishes are free for their next day, how many you are getting, how many wait for
+// your yes, an ask to celebrate together. Then, each under its heading (slice 1.7), "You" (your own page) and, for grown-ups,
 // "Manage": adding someone (a child, or a grown-up who signs in: slice 4.4, also under the plus), for a circle's
 // stewards who is in it, and for admins Family settings. Only the people the
 // reader sees are here (ADR 0018); in two or more circles, a chip row shows one circle at a time (slice 4.2).
 import { useEffect, useRef, useState } from 'react';
 import { useAdding, useSomeoneChoice } from '../adding';
-import { api, DEFAULT_EDGE_NAME, type Celebration, type Home, type Person, type PersonPage } from '../api';
+import { api, DEFAULT_EDGE_NAME, type Celebration, type Family as Lines, type FamilyPerson, type Person } from '../api';
 import { Icon } from '../icons';
 import { useGo } from '../router';
-import { Block, comingLine, isOwnDay, type Tone } from '../blocks';
+import { Block, comingLine, freeText, isOwnDayOf, type Tone } from '../blocks';
 import { eitherOf } from '../format';
 import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { rich, t } from '../i18n';
 import { Chips, Group, Link, Notice, usePageTitle } from '../ui';
 import { KeptCircles, myCircles } from '../circles';
-import { knownWishes } from '../wish';
 import { AddSomeone } from '../someone';
 
 /** Everyone else's colours, in turn; never `soft`, which is yours (your page, the account's "About you"). */
 export const TONES: Tone[] = ['violet', 'teal', 'deep'];
 const SIZES = [96, 64, 48, 38];
 
-/** Someone's next day: their own (a birthday) if one is coming, else the next celebration they are in. */
+/** Someone's next day: their own (their birthday, or a celebration of them alone) if one is coming, else the next
+ *  celebration they are in; the server's `GET /family` picks the same one to count. */
 export function nextOf(id: string, upcoming: Celebration[]): Celebration | undefined {
   const theirs = upcoming.filter((c) => c.people.includes(id));
-  return theirs.find(isOwnDay) ?? theirs[0];
+  return theirs.find((c) => isOwnDayOf(c, id)) ?? theirs[0];
 }
 
 /** What the page last showed, for whoever is signed in: it is there at once on the way back, and a person's page starts with it. */
-interface Seen { me: string; upcoming: Celebration[] | null; waiting: Record<string, number>; wishes: Record<string, number> }
+interface Seen { me: string; upcoming: Celebration[] | null; lines: Record<string, FamilyPerson> }
 let seen: Seen | null = null;
 export const familySeen = (me: string) => (seen?.me === me ? seen : null);
 
 /** Whoever celebrates next first: own days by how soon, then the rest in the household's order. */
 export function inOrder(people: Person[], upcoming: Celebration[]): Person[] {
-  const rank = (p: Person) => { const c = nextOf(p.id, upcoming); return c && isOwnDay(c) ? c.daysUntil : 10_000; };
+  const rank = (p: Person) => { const c = nextOf(p.id, upcoming); return c && isOwnDayOf(c, p.id) ? c.daysUntil : 10_000; };
   return [...people].sort((a, b) => rank(a) - rank(b));
 }
 /** The colour of someone's block, and so of their page: soft for yourself. */
@@ -48,8 +49,7 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const { household, me } = useHousehold();
   const { added } = useAdding();
   const [upcoming, setUpcoming] = useState<Celebration[] | null>(() => familySeen(me.id)?.upcoming ?? null);
-  const [waiting, setWaiting] = useState<Record<string, number>>(() => familySeen(me.id)?.waiting ?? {});
-  const [wishes, setWishes] = useState<Record<string, number>>(() => familySeen(me.id)?.wishes ?? {});
+  const [lines, setLines] = useState<Record<string, FamilyPerson>>(() => familySeen(me.id)?.lines ?? {});
   const [adding, setAdding] = useState(false);
   const [chip, setChip] = useState('all');
   const go = useGo();
@@ -64,24 +64,21 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   useEffect(() => {
     let live = true;
     api<{ upcoming: Celebration[] }>('/celebrations').then((c) => { if (live) setUpcoming(c.upcoming); }, () => { if (live) setUpcoming([]); });
-    api<Home>('/home').then((h) => {
-      if (!live) return;
-      const n: Record<string, number> = {};
-      for (const w of knownWishes(h.toApprove)) n[w.personId] = (n[w.personId] ?? 0) + 1;
-      setWaiting(n);
-    }, () => undefined);
-    for (const id of ids.split(' ').filter(Boolean)) api<PersonPage>(`/people/${id}`).then((p) => { if (live) setWishes((w) => ({ ...w, [id]: knownWishes(p.wishes).length })); }, () => undefined);
+    // one answer for every block, in place of a page per person (slice 5.2); a server from before it has none, and the
+    // blocks then say when their day is and what waits, as before
+    api<Lines>('/family').then((f) => { if (live) setLines(Object.fromEntries((f.people ?? []).map((l) => [l.personId, l]))); }, () => undefined);
     return () => { live = false; };
   }, [ids, added, zone]);
 
-  useEffect(() => { seen = { me: me.id, upcoming, waiting, wishes }; }, [me.id, upcoming, waiting, wishes]);
+  useEffect(() => { seen = { me: me.id, upcoming, lines }; }, [me.id, upcoming, lines]);
 
   // a kid's parents, read-only, for everyone (slice 1.8); none chosen says nothing here: the kid's page explains it
   const parentsLine = (p: Person) => {
     const d = decidersOf(p, household.people);
     return d.who === 'parent' || d.who === 'parents' ? t('parents.line', { names: parentNames(d.ids, me.id, household, t('parents.you')) }) : null;
   };
-  const at = (p: Person) => (upcoming && nextOf(p.id, upcoming)) || undefined;
+  // the day the server counted, when it said one; else the same choice made here
+  const at = (p: Person) => (upcoming && (upcoming.find((c) => c.id === lines[p.id]?.next) ?? nextOf(p.id, upcoming))) || undefined;
   // the chip row (slice 4.2): the circles the reader is in, when two or more; a chip whose circle is gone shows All
   const mine = myCircles(household);
   const circle = mine.length > 1 ? mine.find((c) => c.id === chip) : undefined;
@@ -90,12 +87,15 @@ export function Family({ askAdmin = false }: { askAdmin?: boolean }) {
   const alone = Boolean(household.circles) && me.role !== 'admin' && me.circles?.length === 0;
   const sub = (p: Person) => {
     const c = at(p);
-    const n = wishes[p.id];
+    const l = lines[p.id];
     return [
       c ? comingLine(c, p.id) : null,
-      // the same words as the header of the page it opens (slice 1.8)
-      n === undefined ? null : t('person.count', { n }),
-      waiting[p.id] ? t('family.waiting', { n: waiting[p.id]! }) : null,
+      // "2 of 3 free" for that day and the any-time wishes, as the page it opens counts them with that day chosen; a
+      // kid reads no counts (slice 5.2)
+      l ? freeText(l.counts) : null,
+      l?.counts?.mine ? t('family.mine', { n: l.counts.mine }) : null,
+      l?.waiting ? t('family.waiting', { n: l.waiting }) : null,
+      l?.together ? t('family.asksTogether') : null,
       p.role === 'kid' ? parentsLine(p) : null,
     ].filter(Boolean).join('. ');
   };

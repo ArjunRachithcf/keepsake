@@ -1,12 +1,13 @@
 // My wishes (spec §4, home): how long until the next celebration, then a block per list with how many wishes it has;
 // opened, the block is the page and the other lists shrink to their names. Gifts received (with their thank-yous) and
-// gifts given have a page of their own. What waits for an answer (questions, suggestions, kids' wishes) comes first.
+// gifts given have a page of their own. What waits for an answer (questions, suggestions, kids' wishes) comes first;
+// for a giver then what they are giving and what of others comes up, with how much of it is free (slice 5.2).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { ageToday, Block, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
+import { ageToday, Block, freeText, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, countedIn, Orbs } from '../countdown';
-import { day, listOf, shortMoney } from '../format';
+import { day, inDays, listOf, shortMoney } from '../format';
 import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { glide, still, useRows } from '../motion';
@@ -261,6 +262,9 @@ export function MyWishes({ list: open }: { list?: string }) {
           </Group>
         )}
         {home.saidNo && home.saidNo.length > 0 && <SaidNoGroup wishes={home.saidNo} onChanged={load} />}
+        {/* none from a server older than the shell the device keeps (sw.js): nothing to show then */}
+        <GivingGroup giving={home.giving ?? []} />
+        <ComingUpGroup coming={home.comingUp ?? []} meId={me.id} />
       </div>
       <nav className="ks-blocks" aria-label={t('wishes.lists')}>
         {fresh && <Block to="/wishes/received" tone="teal" title={received} large={home.thanks.length} sub={wrapped.length ? t('wishes.wrapped', { n: wrapped.length }) : waiting ? t('wishes.toThank', { n: waiting }) : t('wishes.allThanked')} />}
@@ -289,6 +293,47 @@ export function receivedTitle(thanks: Pick<Home['thanks'][number], 'wish'>[], me
 function Peek({ wish }: { wish: Wish }) {
   const { household } = useHousehold();
   return <span><span>{wish.name}</span>{wish.priceMinor !== null && (wish.priceCurrency ?? household.currency) && <span>{shortMoney(wish.priceMinor, (wish.priceCurrency ?? household.currency)!)}</span>}</span>;
+}
+
+/** "You're giving" (slice 5.2): what the reader said they would get and has not given yet; each opens its person's page. */
+function GivingGroup({ giving }: { giving: Home['giving'] }) {
+  const shown = giving.filter((g) => knownWishes([g.wish]).length > 0);
+  if (!shown.length) return null;
+  return (
+    <Group title={t('giving.title')} footer={t('giving.foot')}>
+      {shown.map(({ wish, person }) => {
+        const mine = wish.gift?.mine;
+        const on = mine?.giveOn ?? mine?.forDate;
+        return (
+          <li key={wish.id}><Link to={`/family/${person.id}`} className="row row-link">
+            <span className="row-main">
+              <span className="row-title wrap">{wish.name}</span>
+              <span className="row-sub wrap">{[t('giving.for', { name: person.name }), on ? day(on) : null, mine?.state === 'bought' ? t('gift.bought') : null].filter(Boolean).join(' · ')}</span>
+            </span>
+            <Icon name="chevronRight" className="icon row-chev" />
+          </Link></li>
+        );
+      })}
+    </Group>
+  );
+}
+
+/** "Coming up" (slice 5.2): the next three celebrations of others in 60 days, with what is free on their lists. */
+function ComingUpGroup({ coming, meId }: { coming: Home['comingUp']; meId: string }) {
+  if (!coming.length) return null;
+  return (
+    <Group title={t('comingUp.title')} footer={t('comingUp.foot')}>
+      {coming.map(({ celebration: c, counts }) => (
+        <li key={c.id}><Link to={`/celebrations/${c.id}`} className="row row-link">
+          <span className="row-main">
+            <span className="row-title wrap">{nameFor(c, meId)}</span>
+            <span className="row-sub wrap">{[`${day(c.nextDate)}, ${inDays(c.daysUntil)}`, freeText(counts), counts?.mine ? t('family.mine', { n: counts.mine }) : null].filter(Boolean).join(' · ')}</span>
+          </span>
+          <Icon name="chevronRight" className="icon row-chev" />
+        </Link></li>
+      ))}
+    </Group>
+  );
 }
 
 function ReceivedRow({ x, onChanged }: { x: Home['thanks'][number]; onChanged: () => void }) {
