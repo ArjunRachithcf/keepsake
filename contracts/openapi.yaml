@@ -2096,6 +2096,35 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /notices/{noticeId}/undo:
+    parameters:
+      - { name: noticeId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [notices]
+      operationId: undoKidDid
+      summary: '"Undo the change" on a kid_did notice of the caller''s (slice 4.6b): a kid''s change to a listed wish (did edited) or to their profile (did profile) is taken back, and the notice is seen'
+      description: >-
+        The wish, or the profile, reads again as it did before the kid's first change of that day (a celebration the kid
+        has left since comes back as any time). Only while the change still stands and the caller still keeps the kid
+        (a kid's parents, the admins when none is set); else 409 `undo_gone`: undone already, changed again on a later
+        day, or a did that has no undo. A notice that is not the caller's, or of another kind, is a 404.
+      responses:
+        '204': { description: Undone }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /me/signing-out:
+    post:
+      tags: [notices]
+      operationId: signingOut
+      summary: 'A kid is about to sign out (slice 4.6b): their parents are told (kid_did, did signed_out). The page calls it before signing out, under homerslab before leaving for the edge''s sign-out; for anyone else it does nothing'
+      responses:
+        '204': { description: Noted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /push:
     get:
       tags: [notices]
@@ -3059,11 +3088,12 @@ components:
       description: 'A pointer to something new (ADR 0010): question, its person''s question reached them (a kid''s: their parents); answered, the caller''s question was answered; draw, names drawn (or drawn again, or cleared); remind, a celebration coming (person: whose, for "Remind me"); reveal, a draw''s pairs show; say_thanks, gifts reached the caller; thanked, someone thanked the caller (person: whose gift)'
       type: object
       additionalProperties: false
-      required: [id, kind, on, read, celebration, person, question, by, guest, opensAt, wish, did]
+      required: [id, kind, on, read, celebration, person, question, by, guest, opensAt, wish, did, was]
       properties:
         guest: { type: [string, 'null'], description: 'link_asked: whom the link is for, as its maker wrote it' }
-        wish: { description: 'kid_did (removed) and claim_lost: the wish, as the reader sees it; else null', anyOf: [{ $ref: '#/components/schemas/WishRef' }, { type: 'null' }] }
-        did: { type: [string, 'null'], enum: [removed, null], description: 'kid_did: what the kid (`person`) did. removed: took `wish` off their list (the reader may put it back). More values come with later releases: a shell shows nothing for one it does not know. Else null' }
+        wish: { description: 'kid_did (removed, edited, declined, thanked) and claim_lost: the wish, as the reader sees it; else null', anyOf: [{ $ref: '#/components/schemas/WishRef' }, { type: 'null' }] }
+        did: { type: [string, 'null'], enum: [removed, edited, declined, birthday, profile, show_age, thanked, signed_out, null], description: 'kid_did: what the kid (`person`) did alone. removed: took `wish` off their list (the reader may put it back). edited: changed `wish`, still listed (`was`: its name before, when that changed; the reader may undo the day''s change, POST /notices/{id}/undo). declined: said no to `wish`, a suggestion for them (the reader may bring it back). birthday: changed their birthday (the reader may correct it). profile: changed their sizes, likes or "Please no" (at most one a day; the reader may undo it). show_age: changed whether others read their age (only the latest change is listed; the switch is on the kid''s page). thanked: wrote the thank-you for `wish`. signed_out: signed out on a device. More values come with later releases: a shell shows nothing for one it does not know. Else null' }
+        was: { type: [string, 'null'], description: 'kid_did edited: the wish''s name before the kid''s change, when the change renamed it; else null' }
         opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         id: { type: string }
         kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost], description: 'same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list)' }

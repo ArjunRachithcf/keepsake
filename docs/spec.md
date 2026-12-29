@@ -421,7 +421,7 @@ Amends §2 "Adults ... see everyone else's".
 - A birth year is optional for everyone; ages show by default, and anyone may hide theirs (a kid too, parents told).
   Hidden, others (the admins too) read the day and month and no age; the person and whoever keeps them read the whole
   date, and a birthday's first date carries no year to the others (slice 4.3: the switch sits beside the birthday until
-  "About you", 4.8; a kid's own change is kept now, and telling parents comes with 4.6).
+  "About you", 4.8; a kid's own change is kept, and from 4.6b their parents are told).
 - "Add a child" stays open to every grown-up under "Manage", with the guardian wording (the 2026-12-25 line after §10); the
   child joins the adder's home circle. Whether to narrow it is decided once circles are in use.
 - "Add someone" offers a child, a grown-up who signs in (the invitation), or someone without an account. Built (slice
@@ -452,6 +452,11 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
 - Then (4.6a, 2026-12-29): the kid's parents (the admins when none is set) are told at the next tick, each unless
   they turned their kid notices off, with "Put it back" and "Fine" on the notice; whoever has a gift on it is told at
   the morning batch, unless it was put back by then.
+- Then (4.6b, 2026-12-29): the same notice tells the parents when the kid changes a listed wish (it stays listed;
+  "Undo" brings back what it read before that day's change), says no to a suggestion ("Bring back"),
+  changes their birthday (a parent corrects it on the kid's page), changes their sizes, likes or "Please no" (at most
+  once a day, with "Undo"), changes whether others see their age, writes a thank-you, or signs out (the kid
+  is asked first, and told that their parents will know). A kid's parents edit a signed-in kid's sizes and likes too.
 - A kid sees a suggestion's name and picture only, never who suggested it, its price or note.
 - "I'm making or buying something for {name}": free text, seen by the kid and their parents other than the
   recipient; never a claim.

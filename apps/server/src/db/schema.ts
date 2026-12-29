@@ -362,6 +362,13 @@ export const wish = sqliteTable('wish', {
    * when it is brought back.
    */
   declinedFrom: text('declined_from', { enum: DECLINED_FROM }),
+  /**
+   * What a listed wish read before its kid changed it alone (slice 4.6b, ADR 0018), for their parents' "Undo the
+   * change": JSON `{ audit, day, wish }`, the audit row of the first change of that day (the one `kid_did` points at),
+   * the household day, and the editable fields as they were. A kid's further changes the same day keep it; a parent's
+   * undo, or any change by someone else, clears it. Never sent.
+   */
+  beforeJson: text('before_json'),
 }, (t) => [
   index('wish_person').on(t.personId, t.position),
   index('wish_celebration').on(t.celebrationId),
@@ -396,6 +403,12 @@ export const profile = sqliteTable('profile', {
   likesUpdatedAt: text('likes_updated_at'),
   pleaseNoJson: text('please_no_json').notNull().default('[]'),
   pleaseNoUpdatedAt: text('please_no_updated_at'),
+  /**
+   * The profile as it read before its kid changed it alone (slice 4.6b, ADR 0018), for their parents' Undo: JSON
+   * `{ audit, day, profile }` as `wish.before_json`, at most one a day per kid. Cleared by the undo or a keeper's change.
+   * Never sent.
+   */
+  beforeJson: text('before_json'),
 });
 
 /**
@@ -419,7 +432,8 @@ export const AUDIT_ACTIONS = [
   // A kid removed a wish of theirs, and a keeper put one back (slice 1.13): `kid_did` and `claim_lost` (slice 4.6a) point
   // at the first.
   'wish_kid_removed', 'wish_put_back',
-  // A suggestion or a kid's waiting wish said no to, and one brought back (slice 5.1a): 4.6b's `kid_did` points at the first.
+  // A suggestion or a kid's waiting wish said no to, and one brought back (slice 5.1a): 4.6b's `kid_did` points at a
+  // kid's own no.
   'wish_said_no', 'wish_brought_back',
   // An admin changed a kid's parents, or a grown-up added a child with other parents (slice 1.4): `parent_made` points at it.
   'managers_changed',
@@ -429,11 +443,14 @@ export const AUDIT_ACTIONS = [
   'price_relabelled', 'odd_prices_checked',
   // A celebration's own zone changed while a time was chosen or asked about (slice 3.8): the moment it names moved.
   'celebration_zone_changed',
-  // A kid changed whether others read their age (slice 4.3, ADR 0018 "parents told"): 4.6's `kid_did` points at it.
+  // A kid changed whether others read their age (slice 4.3, ADR 0018 "parents told"): 4.6b's `kid_did` points at it.
   'show_age_kid_changed',
   // "The same person?" (slice 4.5): an account joined with a kept person (subject: the kept person, who stays), or
   // said to be someone else (subject: the account).
   'people_joined', 'not_same_person',
+  // What a kid did alone, their parents told (slice 4.6b, ADR 0018): `kid_did` points at each; a parent's undo of a
+  // change is kept too.
+  'wish_kid_edited', 'wish_change_undone', 'birthday_kid_changed', 'profile_kid_changed', 'profile_change_undone', 'kid_thanked', 'kid_signed_out',
 ] as const;
 export const audit = sqliteTable('audit', {
   id: text('id').primaryKey(),

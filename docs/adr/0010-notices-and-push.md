@@ -137,3 +137,10 @@ wish. `claim_lost`: a wish they have a gift on left its kid's list, to its giver
 at the next tick, so the kid who removed it cannot see whose phone lights up. At most 10 `kid_did` from one kid reach a parent a
 day, and `GET /notices` keeps its 100 newest only after dropping those that point at nothing, so notices nobody may see
 never push the others out of the list (4.6a review).
+
+**Amended** (2026-12-29, slice 4.6b, ADR 0018): `kid_did` tells more things a kid did alone (`Notice.did`): a listed
+wish changed (`was`: its earlier name), a suggestion said no to, the birthday, the profile, the age switch, a
+thank-you, signing out (`POST /me/signing-out`, which the page calls before signing a kid out). A change to a wish or
+to the profile is told once a day and can be undone from the notice (`POST /notices/{id}/undo`). A kid's thank-you is
+told to the same parents at the next tick whoever gave, so it shows nothing of a gift; the givers' `thanked` stays a
+batch kind.

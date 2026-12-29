@@ -116,6 +116,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
   relabelOddPrice: { wishId: 'w_robin_odd' }, // routes.contract.test.ts adds it: a price saved before 3.1 that looks like rupees
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
+  undoKidDid: { noticeId: 'n_leo_edit' }, // routes.contract.test.ts adds it: a change Leo made alone (slice 4.6b)
   // kept people (slice 4.5): routes.contract.test.ts adds two kept people, each with an account asked about them
   joinPeople: { personId: 'p_kept_one' }, notSamePerson: { personId: 'p_kept_two', accountId: 'p_new_two' },
   guestClaim: { wishId: 'w_sam_book' }, guestEditClaim: { wishId: 'w_sam_book' }, guestUnclaim: { wishId: 'w_sam_book' },

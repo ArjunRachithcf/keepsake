@@ -35,7 +35,9 @@ const household = { me: anne, people: [anne, leo], currency: 'CHF', addFromLink:
 const isMe = (id: string | undefined) => id === 'p_anne';
 const xmas = { id: 'c_x', name: 'Christmas' };
 const n = (kind: Notice['kind'], over: Partial<Notice> = {}) =>
-  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: kind === 'kid_did' ? 'removed' : null, ...over }) as Notice;
+  ({ id: 'n1', kind, on: '2026-11-26', read: false, celebration: null, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: kind === 'kid_did' ? 'removed' : null, was: null, ...over }) as Notice;
+/** What a kid may do alone, as the contract lists it (`Notice.did`, slices 4.6a and 4.6b). */
+const DIDS = /\n {8}did: \{ type: \[string, 'null'\], enum: \[([^\]]+)\]/.exec(spec)![1]!.split(',').map((k) => k.trim()).filter((d) => d !== 'null') as NonNullable<Notice['did']>[];
 
 let root: Root;
 let calls: { url: string; method: string; body: unknown }[];
@@ -168,7 +170,7 @@ describe('a kid acted alone (slice 4.6a)', () => {
   it('to a parent: what the kid removed, on the kid\'s page; to a giver: give it anyway or let it go; a `did` this release does not know says nothing', async () => {
     expect(noticeText(n('kid_did', { person: kid, wish: kite }), isMe)).toEqual({ text: 'Léo removed A dragon kite from their list', to: '/family/p_leo' });
     expect(noticeText(n('claim_lost', { person: kid, wish: kite }), isMe)).toEqual({ text: 'Léo took A dragon kite off their list: give it anyway, or let it go', to: '/family/p_leo' });
-    expect(noticeText(n('kid_did', { person: kid, wish: kite, did: 'edited' as unknown as Notice['did'] }), isMe)).toBeNull();
+    expect(noticeText(n('kid_did', { person: kid, wish: kite, did: 'juggled' as unknown as Notice['did'] }), isMe)).toBeNull();
     await setLocale('fr');
     expect(noticeText(n('kid_did', { person: kid, wish: kite }), isMe)!.text).toBe('Léo a retiré «\u00a0A dragon kite\u00a0» de sa liste');
     expect(noticeText(n('claim_lost', { person: kid, wish: kite }), isMe)!.text).toBe('Léo a retiré «\u00a0A dragon kite\u00a0» de sa liste\u00a0: offrez-le quand même, ou laissez tomber');
@@ -223,6 +225,71 @@ describe('a kid acted alone (slice 4.6a)', () => {
     await act(async () => button('Fine: A ball stays off Léo’s list').click());
     await wait(10);
     expect(document.activeElement?.textContent).toBe('Earlier news');
+  });
+});
+
+describe('a kid acted alone, b (slice 4.6b)', () => {
+  const kid = { id: 'p_leo', name: 'Léo' };
+  const kite = { id: 'w_kite', name: 'A dragon kite' };
+  const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  it('the contract lists what a kid does alone', () => expect(DIDS).toEqual(['removed', 'edited', 'declined', 'birthday', 'profile', 'show_age', 'thanked', 'signed_out']));
+  it.each(DIDS)('%s: a sentence that leads to the kid\'s page, with or without the wish, in English and in French with no English left', async (did) => {
+    for (const wish of [kite, null]) {
+      expect(noticeText(n('kid_did', { did, person: kid, wish }), isMe), `${did} ${wish?.id}`).toEqual({ text: expect.stringContaining('Léo'), to: '/family/p_leo' });
+    }
+    await setLocale('fr');
+    for (const wish of [kite, null]) {
+      expect(noticeText(n('kid_did', { did, person: kid, wish, was: 'A kite' }), isMe)!.text, did).not.toMatch(/\b(the|their|changed|removed|said|wrote|signed|list|age)\b/i);
+    }
+  });
+  it('in English: a change names the earlier name when it renamed the wish', () => {
+    const say = (over: Partial<Notice>) => noticeText(n('kid_did', { person: kid, ...over }), isMe)!.text;
+    expect(say({ did: 'edited', wish: kite })).toBe('Léo changed A dragon kite on their list');
+    expect(say({ did: 'edited', wish: kite, was: 'A kite' })).toBe('Léo changed A kite to A dragon kite on their list');
+    expect(say({ did: 'declined', wish: kite })).toBe('Léo said no to A dragon kite, a suggestion for them');
+    expect(say({ did: 'birthday' })).toBe('Léo changed their birthday');
+    expect(say({ did: 'profile' })).toBe('Léo changed their sizes, likes or “Please no”');
+    expect(say({ did: 'show_age' })).toBe('Léo changed whether others see their age');
+    expect(say({ did: 'thanked', wish: kite })).toBe('Léo wrote a thank-you for A dragon kite');
+    expect(say({ did: 'signed_out' })).toBe('Léo signed out of Keepsake on a device');
+  });
+  it('"Undo the change" on a changed wish and on the profile undoes it from the notice and marks it seen; "Fine" only marks it seen', async () => {
+    answers['/notices'] = { notices: [
+      n('kid_did', { id: 'n_edit', did: 'edited', person: kid, wish: kite, was: 'A kite' }),
+      n('kid_did', { id: 'n_prof', did: 'profile', person: kid }),
+      n('kid_did', { id: 'n_bday', did: 'birthday', person: kid }),
+    ], unread: 3 };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    // the birthday has nothing to take back: it is a link to the kid's page, where it can be corrected
+    expect(document.querySelector('a[href="/family/p_leo"]')?.textContent).toContain('Léo changed their birthday');
+    await act(async () => button('Undo Léo’s change to A dragon kite').click());
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body])).toEqual([['/api/notices/n_edit/undo', undefined], ['/api/notices/read', { id: 'n_edit' }]]);
+    expect(currentToast()?.text).toBe('A kite reads as before on Léo’s list.');
+    await act(async () => button('Undo Léo’s change to their sizes, likes and “Please no”').click());
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.url).slice(2)).toEqual(['/api/notices/n_prof/undo', '/api/notices/read']);
+    expect(currentToast()?.text).toBe('Léo’s sizes, likes and “Please no” read as before.');
+  });
+  it('a declined suggestion is brought back as on the kid\'s page; a refused undo leaves the notice new, with the refusal said', async () => {
+    answers['/notices'] = { notices: [n('kid_did', { id: 'n_no', did: 'declined', person: kid, wish: kite }), n('kid_did', { id: 'n_edit', did: 'edited', person: kid, wish: kite })], unread: 2 };
+    show(h('ul', null, h(NoticesGroup, { refresh: 0 })));
+    await wait(10);
+    await act(async () => button('Bring back: A dragon kite').click());
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/api/wishes/w_kite/restore', '/api/notices/read']);
+    expect(currentToast()?.text).toBe('A dragon kite is back, waiting for a yes.');
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, method: init.method ?? 'GET', body: undefined });
+      return url.endsWith('/undo') ? { status: 409, ok: false, json: async () => ({ error: 'there is nothing to undo any more: it was undone or changed again', code: 'undo_gone' }) }
+        : { status: 200, ok: true, json: async () => (url.endsWith('/notices') ? answers['/notices'] : null) };
+    });
+    await act(async () => button('Undo Léo’s change to A dragon kite').click());
+    await wait(10);
+    expect(currentToast()?.text).toBe('There is nothing to undo any more: it was undone, or changed again since.');
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.url).slice(2)).toEqual(['/api/notices/n_edit/undo']);
+    expect(button('Undo Léo’s change to A dragon kite')).not.toBeNull();
   });
 });
 

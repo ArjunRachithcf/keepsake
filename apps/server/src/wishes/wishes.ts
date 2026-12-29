@@ -5,8 +5,9 @@
 // - A kid's manager adds one for the kid: listed.
 // - Anyone else adds one for someone: a suggestion, which the person (or a kid's manager) approves or declines.
 //   A kid's approval of a suggestion still waits for a manager.
-// - A kid's change to a listed wish of theirs keeps it listed (slice 1.13, ADR 0018; parents are told from 4.6b); a new
-//   picture still sends it back to a manager (pictures.ts, ADR 0013).
+// - A kid's change to a listed wish of theirs keeps it listed (slice 1.13, ADR 0018); what it read before is kept for
+//   the parents, who are told and may undo it (slice 4.6b, `before_json`); a new picture still sends it back to a
+//   manager (pictures.ts, ADR 0013).
 // - A kid's removal of their own wish keeps it, and its claims, as state 'removed' (slice 1.13, ADR 0018): gone for the
 //   kid and every non-giver at once, the same whether or not anyone claimed it; whoever has a gift on it keeps seeing
 //   it as it read before ("a promise never vanishes"); their keepers see it under "Removed by {kid}" and may put it
@@ -24,6 +25,7 @@ import { sameFigure } from '../money/currencies';
 import { getCelebration, isIn } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
+import { startsRun, type Before } from '../notices/before';
 
 export type Wish = typeof t.wish.$inferSelect;
 export type WishState = t.WishState;
@@ -247,7 +249,23 @@ export function addWish(db: Db, me: Person, personId: string, i: WishInput): Wis
   return getWish(db, id)!;
 }
 
-export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>): Wish {
+/** The fields of a wish its editor changes: what `before_json` keeps for "Undo" (slice 4.6b). */
+export type WishFields = Pick<Wish, 'name' | 'link' | 'priceMinor' | 'priceCurrency' | 'quantity' | 'note' | 'mostWanted' | 'celebrationId' | 'wasFor'>;
+const fieldsOf = (w: WishFields): WishFields => ({
+  name: w.name, link: w.link, priceMinor: w.priceMinor, priceCurrency: w.priceCurrency, quantity: w.quantity, note: w.note,
+  mostWanted: w.mostWanted, celebrationId: w.celebrationId, wasFor: w.wasFor,
+});
+const sameFields = (a: WishFields, b: WishFields) => JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
+
+/**
+ * Changes a wish. A kid's change to a listed wish of theirs keeps it listed (slice 1.13, ADR 0018): sending it back to a
+ * parent hid it from its givers. It also keeps what the wish read before, for the parents' "Undo" (slice
+ * 4.6b, `before_json`): the first change of a household day (`today`) writes it with an audit row (`wish_kid_edited`),
+ * handed to `told` inside the change's transaction for the `kid_did` notice; the kid's further changes that day keep
+ * it, so the parents are told once a day per wish and Undo takes back the day's change. Anyone else's change clears it:
+ * an undo would overwrite it.
+ */
+export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInput>, today = '', told: (auditId: string) => void = () => undefined): Wish {
   const w = seeWish(db, me, id);
   if (!canEdit(db, me, w)) throw new Refused(403, 'wish_change_not_yours');
   const celebrationId = patch.celebrationId === undefined ? w.celebrationId : patch.celebrationId;
@@ -257,19 +275,45 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
   // refused, never rounded. With no price it changes nothing.
   const price = patch.priceMinor !== undefined ? priced(db, patch.priceMinor, patch.priceCurrency, w)
     : patch.priceCurrency && w.priceMinor !== null ? relabelled(w, patch.priceCurrency) : {};
-  // A kid's change to a listed wish keeps it listed (slice 1.13, ADR 0018): sending it back to a parent hid it from
-  // its givers. The earlier text and the parents' notice come with 4.6b.
-  const state: WishState = w.state;
-  db.update(t.wish).set({
+  const next: WishFields = {
+    ...fieldsOf(w),
     name: patch.name?.trim() ?? w.name,
     link: patch.link === undefined ? w.link : patch.link,
     ...price,
     quantity: patch.quantity ?? w.quantity,
     note: patch.note === undefined ? w.note : patch.note?.trim() || null,
     mostWanted: patch.mostWanted === undefined ? w.mostWanted : patch.mostWanted ? 1 : 0,
-    celebrationId, wasFor: patch.celebrationId === undefined ? w.wasFor : null, state, updatedAt: new Date().toISOString(),
-  }).where(eq(t.wish.id, id)).run();
+    celebrationId, wasFor: patch.celebrationId === undefined ? w.wasFor : null,
+  };
+  const now = new Date().toISOString();
+  // What the kid's parents may undo (slice 4.6b): only a listed wish of the kid's own, changed by the kid; a waiting
+  // one is seen by a parent before anyone else anyway. The kid's change to a waiting wish leaves it as it is.
+  const kidAlone = me.role === 'kid' && me.id === w.personId;
+  const run = kidAlone && w.state === 'listed' && !sameFields(w, next) && startsRun(w.beforeJson, today) ? ulid() : null;
+  const beforeJson = run ? JSON.stringify({ audit: run, day: today, was: fieldsOf(w) } satisfies Before<WishFields>) : kidAlone ? w.beforeJson : null;
+  db.transaction((tx) => {
+    tx.update(t.wish).set({ ...next, state: w.state, beforeJson, updatedAt: now }).where(eq(t.wish.id, id)).run();
+    if (run) {
+      tx.insert(t.audit).values({ id: run, at: now, actorId: me.id, action: 'wish_kid_edited', subjectId: id }).run();
+      told(run);
+    }
+  });
   return getWish(db, id)!;
+}
+
+/**
+ * "Undo" (slice 4.6b): the wish reads again as it did before its kid's change (`before_json`), and that is
+ * cleared. A celebration its person has left since comes back as any time. Audited (`wish_change_undone`). Who may, and
+ * whether the change still stands, is the caller's (notices/kid-did.ts `undoKidDid`).
+ */
+export function undoWishChange(db: Db, me: Person, w: Wish, was: WishFields): Wish {
+  const celebrationId = was.celebrationId !== null && !isIn(db, was.celebrationId, w.personId) ? null : was.celebrationId;
+  const now = new Date().toISOString();
+  db.transaction((tx) => {
+    tx.update(t.wish).set({ ...fieldsOf(was), celebrationId, beforeJson: null, updatedAt: now }).where(eq(t.wish.id, w.id)).run();
+    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_change_undone', subjectId: w.id }).run();
+  });
+  return getWish(db, w.id)!;
 }
 
 /**
@@ -422,12 +466,12 @@ export function approveWish(db: Db, me: Person, id: string): Wish {
 
 /**
  * No to a suggestion or a kid's waiting wish (slice 5.1a, ADR 0019): it keeps its row as state 'declined', with when, by
- * whom, from which state and the optional word for the suggester, and an audit row (4.6b's `kid_did` points at it when
- * a kid said no alone). It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
+ * whom, from which state and the optional word for the suggester, and an audit row (`told` gets it when a kid said no
+ * alone, inside the transaction, for slice 4.6b's `kid_did`). It is gone at once for everyone as a wish; whoever could have said yes or no to it sees it under
  * "Said no" and may bring it back. At most `MAX_DECLINED_SHOWN` are kept per person (the oldest go), so saying no in a
  * loop leaves no more rows than "Said no" lists; the rest go 30 days after the no (`purgeDeclined`).
  */
-export function declineWish(db: Db, me: Person, id: string, word: string | null = null): void {
+export function declineWish(db: Db, me: Person, id: string, word: string | null = null, told: (auditId: string) => void = () => undefined): void {
   const w = seeWish(db, me, id);
   if (!canApprove(db, me, w)) throw new Refused(403, 'wish_decline_not_yours');
   // canApprove is true only for these two states
@@ -437,8 +481,11 @@ export function declineWish(db: Db, me: Person, id: string, word: string | null 
     const tx = asDb(tx0);
     tx.update(t.wish).set({ state: 'declined', declinedFrom, decidedAt: now, decidedBy: me.id, declineWord: word?.trim() || null, updatedAt: now })
       .where(eq(t.wish.id, id)).run();
-    tx.insert(t.audit).values({ id: ulid(), at: now, actorId: me.id, action: 'wish_said_no', subjectId: id }).run();
+    const auditId = ulid();
+    tx.insert(t.audit).values({ id: auditId, at: now, actorId: me.id, action: 'wish_said_no', subjectId: id }).run();
     keepDeclinedWithin(tx, w.personId);
+    // A kid's no to a suggestion for them, alone: their parents are told and may bring it back (slice 4.6b).
+    if (me.role === 'kid' && me.id === w.personId) told(auditId);
   });
 }
 

@@ -327,16 +327,23 @@ export async function leaveForSignOut(url: string, unsubscribe: () => Promise<vo
 
 /**
  * A kid is asked before signing out (slice 1.12; persona review 3.10, a kid on a shared tablet): coming back takes their
- * passkey, or under HomersLab the edge's sign-in, which a parent may have to help with. Anyone else signs out at once.
+ * passkey, or under HomersLab the edge's sign-in, which a parent may have to help with. On a yes their parents are told
+ * first (slice 4.6b, `POST /me/signing-out`: under HomersLab the edge ends the session where Keepsake does not see it),
+ * waiting at most 3 seconds, so a slow answer never keeps a kid signed in. Anyone else signs out at once.
  */
-export function useKidSignOut(): () => Promise<boolean> {
+export function useKidSignOut(tell: () => Promise<unknown> = () => api('/me/signing-out', { method: 'POST' })): () => Promise<boolean> {
   const household = useContext(HouseholdContext)?.household;
   const ask = useConfirm();
-  return async () => !household || household.me.role !== 'kid' || ask({
-    title: t('signOut.kidTitle'),
-    body: household.mode === 'standalone' ? t('signOut.kidBody') : t('signOut.kidBodyEdge', { edge: household.edgeName ?? DEFAULT_EDGE_NAME }),
-    confirm: t('signOut.kidYes'), dismiss: t('signOut.kidNo'),
-  });
+  return async () => {
+    if (!household || household.me.role !== 'kid') return true;
+    const yes = await ask({
+      title: t('signOut.kidTitle'),
+      body: household.mode === 'standalone' ? t('signOut.kidBody') : t('signOut.kidBodyEdge', { edge: household.edgeName ?? DEFAULT_EDGE_NAME }),
+      confirm: t('signOut.kidYes'), dismiss: t('signOut.kidNo'),
+    });
+    if (yes) await Promise.race([tell().catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
+    return yes;
+  };
 }
 
 /** HomersLab: Sign out, a plain link to the edge's sign-out (it works without the app's script too). */

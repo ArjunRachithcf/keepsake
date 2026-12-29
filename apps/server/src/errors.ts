@@ -249,6 +249,8 @@ export const REFUSALS = {
   push_off: 'push is off on this server',
   own_celebration_reminder: 'your own celebrations remind you a week before',
   thanked_already: 'it is thanked for already',
+  no_such_notice: 'no such notice',
+  undo_gone: 'there is nothing to undo any more: it was undone or changed again',
   // add from a link (M5, ADR 0011): never the page's own words
   preview_off: 'adding from a link is off on this server: type the wish instead',
   preview_shop_list: 'Keepsake reads pages only from the shops on its list: type the wish instead',

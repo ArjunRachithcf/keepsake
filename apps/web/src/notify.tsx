@@ -93,10 +93,20 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     case 'target_raised': return { text: t('notice.targetRaised', { name: someone(n.person) }), to: toPerson(n.person) };
     // slice 4.5: someone signed up with a kept person's name; the kept person's page asks whether they are the same
     case 'same_person': return { text: t('notice.samePerson', { account: n.by?.name ?? t('person.someone'), name: someone(n.person) }), to: toPerson(n.person) };
-    // slice 4.6a: to a kid's parents, what the kid did alone (on the kid's page, under "Removed by", it can be put back)
+    // slices 4.6a and 4.6b: to a kid's parents, what the kid did alone; each leads to the kid's page (where a removed
+    // wish is under "Removed by", a declined one under "Said no", and the birthday can be corrected)
     case 'kid_did': {
+      const kid = { kid: someone(n.person) };
+      const to = toPerson(n.person);
       switch (n.did) {
-        case 'removed': return { text: n.wish ? t('notice.kidRemoved', { kid: someone(n.person), wish: n.wish.name }) : t('notice.kidRemovedAny', { kid: someone(n.person) }), to: toPerson(n.person) };
+        case 'removed': return { text: n.wish ? t('notice.kidRemoved', { ...kid, wish: n.wish.name }) : t('notice.kidRemovedAny', kid), to };
+        case 'edited': return { text: !n.wish ? t('notice.kidEditedAny', kid) : n.was ? t('notice.kidRenamed', { ...kid, was: n.was, wish: n.wish.name }) : t('notice.kidEdited', { ...kid, wish: n.wish.name }), to };
+        case 'declined': return { text: n.wish ? t('notice.kidDeclined', { ...kid, wish: n.wish.name }) : t('notice.kidDeclinedAny', kid), to };
+        case 'birthday': return { text: t('notice.kidBirthday', kid), to };
+        case 'profile': return { text: t('notice.kidProfile', kid), to };
+        case 'show_age': return { text: t('notice.kidShowAge', kid), to };
+        case 'thanked': return { text: n.wish ? t('notice.kidThanked', { ...kid, wish: n.wish.name }) : t('notice.kidThankedAny', kid), to };
+        case 'signed_out': return { text: t('notice.kidSignedOut', kid), to };
         case null: return null;
         default: return unknownDid(n.did);
       }
@@ -104,6 +114,39 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     // slice 4.6a: a wish the reader is giving left its kid's list; the kid's page still shows it to them, to give or let go
     case 'claim_lost': return { text: n.wish ? t('notice.claimLost', { name: someone(n.person), wish: n.wish.name }) : t('notice.claimLostAny', { name: someone(n.person) }), to: toPerson(n.person) };
     default: return unknownKind(n.kind);
+  }
+}
+
+/**
+ * What a parent may do from a new `kid_did` notice (slices 4.6a and 4.6b), or null when there is nothing to take back:
+ * put a removed wish back, bring a declined suggestion back (both as on the kid's page), or undo the day's change of a
+ * listed wish or of the profile (`POST /notices/{id}/undo`). `run` does it and gives the toast's words.
+ */
+function kidAction(n: NoticeT, kid: NonNullable<NoticeT['person']>): { text: string; label: string; fine: string; run: () => Promise<string> } | null {
+  const w = n.wish;
+  const names = { kid: kid.name, name: kid.name };
+  switch (n.did) {
+    case 'removed': return !w ? null : {
+      text: t('removed.putBack'), label: t('removed.putBackLabel', { wish: w.name, name: kid.name }), fine: t('notice.fineLabel', { wish: w.name, kid: kid.name }),
+      run: async () => {
+        const back = await api<Wish>(`/wishes/${w.id}/restore`, { method: 'POST' });
+        // one removed while it waited comes back waiting for the reader's yes, as on the kid's page
+        return t(back.state === 'awaiting_parent' ? 'removed.backWaitingToast' : 'removed.backToast', { wish: w.name, name: kid.name });
+      },
+    };
+    case 'declined': return !w ? null : {
+      text: t('saidNo.bringBack'), label: t('saidNo.bringBackLabel', { wish: w.name }), fine: t('notice.fineDeclinedLabel', { wish: w.name, ...names }),
+      run: async () => { await api<Wish>(`/wishes/${w.id}/restore`, { method: 'POST' }); return t('saidNo.backToast', { wish: w.name }); },
+    };
+    case 'edited': return !w ? null : {
+      text: t('notice.undoChange'), label: t('notice.undoChangeLabel', { wish: w.name, ...names }), fine: t('notice.fineChangeLabel', { wish: w.name, ...names }),
+      run: async () => { await api(`/notices/${n.id}/undo`, { method: 'POST' }); return t('notice.undoneToast', { wish: n.was ?? w.name, ...names }); },
+    };
+    case 'profile': return {
+      text: t('notice.undoChange'), label: t('notice.undoProfileLabel', names), fine: t('notice.fineProfileLabel', names),
+      run: async () => { await api(`/notices/${n.id}/undo`, { method: 'POST' }); return t('notice.undoneProfileToast', names); },
+    };
+    default: return null;
   }
 }
 
@@ -167,8 +210,9 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
         };
         // Your own sign-in's reset: call it off while it waits, or confirm it on your new device (Gate routes M1).
         const mine = n.person?.id === me.id && (n.kind === 'reset_asked' || n.kind === 'signin_reset');
-        // A wish your kid removed (slice 4.6a), while the notice is new: put it back, or leave it off ("Fine" marks it seen).
-        const removed = n.kind === 'kid_did' && n.did === 'removed' && n.wish && n.person && !n.read ? { wish: n.wish, kid: n.person } : null;
+        // What your kid did alone, while the notice is new (slices 4.6a and 4.6b): take it back (put a removed wish back,
+        // undo a change, bring a declined suggestion back), or leave it ("Fine" marks it seen).
+        const acted = n.kind === 'kid_did' && n.person && !n.read ? kidAction(n, n.person) : null;
         const lead = <span className="row-lead">{n.celebration ? <Icon name="calendar" className="icon icon-md" />
           : n.person ? <Avatar id={n.person.id} name={n.person.name} /> : <Icon name="bell" className="icon icon-md" />}</span>;
         const text = <span className="row-main"><span className="row-title wrap">{said.text}</span><span className="row-sub">{day(n.on)}</span></span>;
@@ -186,15 +230,14 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
             </li>
           );
         }
-        if (removed) {
-          // seen once it is back: a refusal (a full list) leaves the notice new, and the kid's page can still put it back
-          const putBack = async () => {
+        if (acted) {
+          // seen once it is done: a refusal (a full list, a change undone already) leaves the notice new, and the kid's
+          // page still shows it
+          const act = async () => {
             if (!guard.start()) return;
             try {
-              const back = await api<Wish>(`/wishes/${removed.wish.id}/restore`, { method: 'POST' });
+              toast({ text: await acted.run() });
               follow();
-              // one removed while it waited comes back waiting for the reader's yes, as on the kid's page
-              toast({ text: t(back.state === 'awaiting_parent' ? 'removed.backWaitingToast' : 'removed.backToast', { wish: removed.wish.name, name: removed.kid.name }) });
             } catch (e) { toast({ text: message(e) }); }
             await load();
             focusNext.current = around(n.id);
@@ -204,10 +247,10 @@ export function NoticesGroup({ refresh }: { refresh: number }) {
             <li key={n.id} className="row" data-row={n.id}>
               {lead}{text}
               <span className="row-trail">
-                <button type="button" className="btn btn-sm" aria-label={t('removed.putBackLabel', { wish: removed.wish.name, name: removed.kid.name })} disabled={busy} onClick={() => void putBack()}>{t('removed.putBack')}</button>
+                <button type="button" className="btn btn-sm" aria-label={acted.label} disabled={busy} onClick={() => void act()}>{acted.text}</button>
                 {/* Seen, here at once (`follow`): nothing to load again, which could answer before the mark is in and bring
                     the row back as new (4.6a review, finding 4). */}
-                <button type="button" className="btn btn-sm btn-plain" aria-label={t('notice.fineLabel', { wish: removed.wish.name, kid: removed.kid.name })} disabled={busy} onClick={() => { focusNext.current = around(n.id); follow(); }}>{t('notice.fine')}</button>
+                <button type="button" className="btn btn-sm btn-plain" aria-label={acted.fine} disabled={busy} onClick={() => { focusNext.current = around(n.id); follow(); }}>{t('notice.fine')}</button>
               </span>
             </li>
           );
