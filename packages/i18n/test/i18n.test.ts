@@ -386,11 +386,70 @@ describe('a button\'s longer name starts with the words it shows', () => {
     ['notice.undoChange', 'notice.undoChangeLabel'], ['notice.undoChange', 'notice.undoProfileLabel'],
     ['notice.fine', 'notice.fineChangeLabel'], ['notice.fine', 'notice.fineProfileLabel'],
   ] as const;
-  it.each([en, fr, de])('in $code', (cat) => {
+  it.each([en, fr, de, hi, ml])('in $code', (cat) => {
     const tr = translator(cat, en, { kid: false });
     for (const [shown, name] of pairs) {
       const label = tr.text(name, { kid: 'Ada', name: 'Ada', wish: 'A red kite' }), words = tr.text(shown);
       expect(label.toLowerCase().startsWith(words.toLowerCase()), `${cat.code}: "${label}" starts with "${words}"`).toBe(true);
     }
+  });
+});
+
+// slice 2.6c: Hindi and Malayalam have every one of English's messages, and stay beta until a native reader has read
+// them on the screens (ADR 0015). The register is docs/i18n.md's: Hindi says आप to a grown-up and तुम to a kid,
+// Malayalam നിങ്ങൾ and നീ
+describe('Hindi and Malayalam (slice 2.6c)', () => {
+  const base = (k: string) => k.replace(/@kid$/, '');
+  const messages = (c: Catalogue) => c.messages as Readonly<Record<string, string | undefined>>;
+
+  it('have every English key, English\'s kid variants too, and are still beta, so no browser picks them', () => {
+    for (const c of [hi, ml]) {
+      expect(Object.keys(en.messages).filter((k) => messages(c)[k] === undefined), c.code).toEqual([]);
+      expect(Object.keys(c.messages).filter((k) => en.messages[base(k) as keyof typeof en.messages] === undefined), c.code).toEqual([]);
+      expect(c.beta, c.code).toBe(true);
+      expect([...READY], c.code).not.toContain(c.code);
+    }
+  });
+
+  // "अपने-आप" (by itself) is not आप
+  const hiFormal = /(^|[^\p{L}\p{M}-])आप(का|के|की|को|ने|से|में)?([^\p{L}\p{M}]|$)/u;
+  const mlFormal = /നിങ്ങ/u;
+  it('kid variants never say आप (Hindi) or നിങ്ങൾ (Malayalam)', () => {
+    expect(Object.entries(hi.messages).filter(([k, m]) => k.endsWith('@kid') && hiFormal.test(m ?? '')).map(([k]) => k)).toEqual([]);
+    expect(Object.entries(ml.messages).filter(([k, m]) => k.endsWith('@kid') && mlFormal.test(m ?? '')).map(([k]) => k)).toEqual([]);
+  });
+
+  // French's kid variants mark the messages that speak to the reader; where Hindi or Malayalam says आप or നിങ്ങൾ in
+  // one of them, a kid gets their own
+  it('a message French gives a kid variant has one in Hindi and Malayalam whenever the grown-up\'s wording says आप or നിങ്ങൾ', () => {
+    const frKid = Object.keys(fr.messages).filter((k) => k.endsWith('@kid')).map(base);
+    for (const [c, formal] of [[hi, hiFormal], [ml, mlFormal]] as const) {
+      const missing = frKid.filter((k) => formal.test(messages(c)[k] ?? '') && messages(c)[`${k}@kid`] === undefined);
+      expect(missing, c.code).toEqual([]);
+    }
+  });
+
+  // WCAG 2.5.3 Label in Name, the pairs beyond those every language is checked on above
+  it('a button\'s longer name starts with the words it shows, in the other buttons too', () => {
+    const pairs = [['removed.putBack', 'removed.putBackLabel'], ['removed.putBack', 'removed.putBackLabelSelf'], ['saidNo.bringBack', 'saidNo.bringBackLabel'],
+      ['notice.fine', 'notice.fineLabel'], ['notice.fine', 'notice.fineDeclinedLabel'], ['plus.wish', 'plus.wishFor'], ['plus.suggest', 'plus.suggestFor']] as const;
+    for (const c of [hi, ml]) {
+      const tr = translator(c, en, { kid: false });
+      for (const [short, long] of pairs) {
+        const label = tr.text(long, { wish: 'A red kite', name: 'Ada', kid: 'Léo' }), words = tr.text(short);
+        expect(label.startsWith(words), `${c.code}: "${label}" starts with "${words}"`).toBe(true);
+      }
+    }
+  });
+
+  it('render in their own words, names kept as written', () => {
+    expect(text(hi.messages['wishes.count']!, { n: 1 }, hi.locale)).toBe(': 1 इच्छा');
+    expect(text(hi.messages['wishes.count']!, { n: 3 }, hi.locale)).toBe(': 3 इच्छाएँ');
+    expect(text(ml.messages['wishes.count']!, { n: 3 }, ml.locale)).toBe(': 3 ആഗ്രഹങ്ങൾ');
+    expect(text(hi.messages['lists.whatYouAnd@kid']!, { names: 'Léo' }, hi.locale)).toBe('तुम्हें और Léo को क्या चाहिए');
+    expect(text(ml.messages['lists.whatYouAnd@kid']!, { names: 'Léo' }, ml.locale)).toBe('നീയും Léo എന്നിവരും ആഗ്രഹിക്കുന്നവ');
+    expect(text(hi.messages['notice.kidSignedOut']!, { kid: 'Ada' }, hi.locale)).toBe('Ada ने एक डिवाइस पर Keepsake से साइन आउट किया');
+    expect(text(ml.messages['coming.in']!, { what: 'turns', age: 7, when: 'നാളെ', name: 'Ada' }, ml.locale)).toBe('നാളെ 7 വയസ്സ് തികയും');
+    expect(text(hi.messages['coming.in']!, { what: 'turns', age: 1, when: 'कल', name: 'Ada' }, hi.locale)).toBe('कल 1 साल पूरा');
   });
 });

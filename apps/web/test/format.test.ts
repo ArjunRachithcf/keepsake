@@ -111,13 +111,16 @@ describe('the words around dates, from the catalogue', () => {
   it('a calendar\'s columns start on Monday: two letters in a Latin script, the narrow form in another', async () => {
     expect(await inEach(() => weekHeads().join(' '))).toEqual({ en: 'Mo Tu We Th Fr Sa Su', fr: 'lu ma me je ve sa di', de: 'Mo Di Mi Do Fr Sa So', hi: 'सो मं बु गु शु श र', ml: 'തി ചൊ ബു വ്യാ വെ ശ ഞാ' });
   });
-  it('a kid reads the kid variant, an adult the other; a language without a key shows English', async () => {
+  // a key a language lacks shows English: packages/i18n's i18n.test.ts (Malayalam has every key since slice 2.6c)
+  it('a kid reads the kid variant, an adult the other, in French and in Malayalam', async () => {
     await setLocale('fr');
     expect(t('person.you')).toBe('Vous');
     setReader({ kid: true });
     expect(t('person.you')).toBe('Toi');
     await setLocale('ml');
-    expect([t('person.someone'), t('person.you')]).toEqual(['ഒരാൾ', 'You']);
+    expect([t('person.someone'), t('person.you')]).toEqual(['ഒരാൾ', 'നീ']);
+    setReader({ kid: false });
+    expect(t('person.you')).toBe('നിങ്ങൾ');
   });
   it('sets <html lang dir> with the language', async () => {
     await setLocale('hi');
