@@ -10,6 +10,7 @@ import { useGo } from './router';
 import { Sheet } from './ui';
 import { t, useLocale } from './i18n';
 import { WishForm } from './wish-form';
+import { celebratedOn } from './blocks';
 
 /** `label` is the plus's words and its accessible name; `short`, if any, is what it shows below about 1000 px (1200 px
  *  above the Default text size), where the long label ("Suggest a wish for Ida Vandermeulen") would crowd the tabs
@@ -74,7 +75,8 @@ export function AddingProvider({ children }: { children: ReactNode }) {
   // `forId`: the list it starts on (null: any time); not given, the next celebration's
   const add = useCallback((forId?: string | null) => {
     void api<{ upcoming: Celebration[] }>('/celebrations').then((c) => c.upcoming, () => []).then((all) => {
-      const mine = all.filter((c) => c.people.includes(me.id));
+      // the lists of one's own: the celebrations one is celebrated on (slice 6.1)
+      const mine = all.filter((c) => celebratedOn(c).includes(me.id));
       setSheet({ celebrations: mine, for: forId !== undefined ? forId : mine[0]?.id ?? null });
     });
   }, [me.id]);

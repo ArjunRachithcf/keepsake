@@ -10,7 +10,7 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { goesBy, household, isKeptOrKid, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
-import { canChange, celebrationsOfPerson, clearDays, getCelebration, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
+import { canChange, celebrationsOfPerson, clearDays, getCelebration, joinersOf, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 import { birthdayName } from '../words';
 
@@ -85,9 +85,13 @@ function madeByHand(db: Db, p: Person, day: string): Celebration | undefined {
   return found.find((c) => alone(c) && dayOfYear(c) === day) ?? found.find((c) => alone(c) && theirs(c)) ?? found.find(theirs);
 }
 
-/** A birthday is for one person's gifts: anyone else in it leaves, and keeps their wishes for it, now for any time. */
+/**
+ * A birthday is for one person's gifts: anyone else in it leaves, and keeps their wishes for it, now for any time; its
+ * person is celebrated on it (slice 6.1), whatever they were on the one made by hand.
+ */
 function onlyTheirs(db: Db, c: Celebration, personId: string): void {
   db.delete(t.celebrationPerson).where(and(eq(t.celebrationPerson.celebrationId, c.id), ne(t.celebrationPerson.personId, personId))).run();
+  db.update(t.celebrationPerson).set({ role: 'celebrated' }).where(and(eq(t.celebrationPerson.celebrationId, c.id), eq(t.celebrationPerson.personId, personId))).run();
   db.update(t.wish).set({ celebrationId: null }).where(and(eq(t.wish.celebrationId, c.id), ne(t.wish.personId, personId))).run();
 }
 
@@ -197,10 +201,11 @@ function named(db: Db, c: Celebration, f: () => void, was?: { id: string; name: 
   f();
   if (!own) db.update(t.celebration).set({ name: givenName(db, c) }).where(eq(t.celebration.id, c.id)).run();
 }
-/** A person and their wishes for it, from one birthday to another. */
+/** A person and their wishes for it, from one birthday to another, where it is theirs: they are celebrated on it (slice 6.1). */
 function carry(db: Db, personId: string, from: string, to: string): void {
   db.delete(t.celebrationPerson).where(and(eq(t.celebrationPerson.celebrationId, from), eq(t.celebrationPerson.personId, personId))).run();
-  db.insert(t.celebrationPerson).values({ celebrationId: to, personId }).onConflictDoNothing().run();
+  db.insert(t.celebrationPerson).values({ celebrationId: to, personId, role: 'celebrated' })
+    .onConflictDoUpdate({ target: [t.celebrationPerson.celebrationId, t.celebrationPerson.personId], set: { role: 'celebrated' } }).run();
   db.update(t.wish).set({ celebrationId: to }).where(and(eq(t.wish.celebrationId, from), eq(t.wish.personId, personId))).run();
 }
 
@@ -331,11 +336,15 @@ export function dropBirthday(db: Db, personId: string): void {
  * A change to a celebration that is someone's birthday: it stays yearly, nobody else joins it (their own wishes would),
  * and its day is their birthdate, which its host or an admin does not change here.
  */
-export function checkBirthdayStays(db: Db, id: string, patch: { date?: string; recurrence?: string; people?: string[] }): void {
+export function checkBirthdayStays(db: Db, id: string, patch: { date?: string; recurrence?: string; people?: string[]; joins?: string[] }): void {
   const c = getCelebration(db, id);
   const of = c?.birthdayOf;
   if (!of) return;
   if (patch.date && patch.date.slice(5) !== dayOfYear(c)) throw new Refused(409, 'birthday_day_theirs');
   const now = peopleOf(db, id);
   if (patch.recurrence === 'none' || (patch.people && (birthdaysIn(db, c).some((b) => !patch.people!.includes(b.birthdayOf!)) || patch.people.some((p) => !now.includes(p))))) throw new Refused(409, 'birthday_stays');
+  // Whose birthday it is is celebrated, anyone else on it joins in (slice 6.1): nobody changes that by hand.
+  const joining = new Set(joinersOf(db, id));
+  const sent = new Set(patch.joins);
+  if (patch.joins && (sent.size !== joining.size || [...sent].some((p) => !joining.has(p)))) throw new Refused(409, 'birthday_stays');
 }

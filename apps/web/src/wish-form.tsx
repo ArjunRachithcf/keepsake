@@ -7,7 +7,7 @@ import { api, message, type Celebration, type Draw, type LinkPreview, type Perso
 import { currencyName, currencyOf, eitherOf, host, isBigAmount, parseMoney, shortMoney, toMoneyText, withoutMark } from './format';
 import { CurrencyList } from './currency-pick';
 import { decidersOf, keptOrKid, useHousehold, type Who } from './household';
-import { isOwnDayOf } from './blocks';
+import { celebratedOn, isOwnDayOf } from './blocks';
 import { Icon, PopStar } from './icons';
 import { OpeningPicture, ownPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
@@ -192,7 +192,8 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   // "More lists…" leaves as the rest come in: the focus goes to the first of the lists rather than to the page
   const picks = useRef<HTMLDivElement>(null);
   useEffect(() => { if (allLists) picks.current?.querySelector('button')?.focus(); }, [allLists]);
-  const theirs = celebrations.filter((c) => c.people.includes(personId));
+  // only a celebrated person has a list for it (slice 6.1): one they join in is not offered
+  const theirs = celebrations.filter((c) => celebratedOn(c).includes(personId));
   const offered = used && !allLists ? theirs.filter((c) => used.includes(c.id) || isOwnDayOf(c, personId) || c.id === forId) : theirs;
   const forOptions = [...offered.map((c) => ({ id: c.id, label: c.name })), { id: '', label: t('person.anyTime') }];
   const forName = forOptions.find((o) => o.id === forId)?.label ?? t('person.anyTime');

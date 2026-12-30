@@ -249,15 +249,22 @@ describe('one\'s own birthday is said to them', () => {
   });
   it('one\'s own list page adds "a wish for your birthday"; someone else\'s keeps its name; in French too', async () => {
     const annes = birthday('c_anne', 'p_anne', 'Anne’s birthday');
-    const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { daysUntil: 100, nextDate: '2027-04-05', ownDate: '2027-04-05' });
-    routes = { '/home': { ...home(annes), celebrations: [annes, leos] } };
+    // Anne and Léo made theirs one: Keepsake names it, and it is not "your birthday" (it is two people's)
+    const ours = birthday('c_leo', 'p_leo', 'Anne and Léo’s birthday', { daysUntil: 100, nextDate: '2027-04-05', ownDate: '2027-04-05', people: ['p_leo', 'p_anne'], celebrated: ['p_leo', 'p_anne'], birthdays: [{ personId: 'p_leo', turns: 30 }, { personId: 'p_anne', turns: 27 }] });
+    routes = { '/home': { ...home(annes), celebrations: [annes, ours] } };
     let page = await show(h(MyWishes, { list: 'c_anne' }));
     expect(page).toContain('Your birthday, ');
     expect(page).toContain('Add a wish for your birthday');
     expect(page).not.toContain('Add a wish for Anne’s birthday');
     fresh();
     page = await show(h(MyWishes, { list: 'c_leo' }));
-    expect(page).toContain('Add a wish for Léo’s birthday');
+    expect(page).toContain('Add a wish for Anne and Léo’s birthday');
+    fresh();
+    // someone else's birthday Anne only joins in (its draw kept her on it, slice 6.1): no list of hers for it
+    const leos = birthday('c_leo', 'p_leo', 'Léo’s birthday', { daysUntil: 100, nextDate: '2027-04-05', ownDate: '2027-04-05', people: ['p_leo', 'p_anne'], celebrated: ['p_leo'] });
+    routes = { '/home': { ...home(annes), celebrations: [annes, leos] } };
+    page = await show(h(MyWishes, { list: 'c_leo' }));
+    expect(page).not.toContain('Léo’s birthday');
     fresh();
     await setLocale('fr');
     const fr = birthday('c_anne', 'p_anne', 'L’anniversaire d’Anne');

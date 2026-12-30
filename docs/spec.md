@@ -534,7 +534,9 @@ Amends §8 2026-11-25 (M2): kids still see no claims or shares and do not claim.
 
 Amends §3 Celebration "Recurring ones ... come back each year".
 
-- A celebration says **who is celebrated** and who joins in; only the celebrated have a list for it.
+- A celebration says **who is celebrated** and who joins in; only the celebrated have a list for it (6.1). Whoever
+  joins in gives, may be in its draw and sees it. Switching someone to "joins in" asks first and turns their wishes for
+  it into any-time ones. A birthday's own people are celebrated; anyone else a draw kept on one joins in.
 - A yearly celebration may move ("Every year, the date moves"): Easter, Mother's Day, a festival that follows a lunar
   calendar. Its date comes, in order, from the host's own entry, the public holiday calendar of the server's country
   and the countries admins add (when egress is on), computed rules, a shipped table, and otherwise the host is asked

@@ -10,6 +10,7 @@ import { Chips, Field, Group, Link, Notice, Sheet, useConfirm, useBusy } from '.
 import { WishForm } from './wish-form';
 import { rich, t } from './i18n';
 import { useHousehold, type Deciders } from './household';
+import { celebratedOn } from './blocks';
 
 /**
  * A kid's questions go to the kid's parents (the admins while the kid has none), who answer them; the kid never sees
@@ -374,7 +375,7 @@ function KidWish({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    api<Celebrations>('/celebrations').then((r) => { if (live) setCs(r.upcoming.filter((c) => c.people.includes(q.for.id))); }, (e) => { if (live) setError(message(e)); });
+    api<Celebrations>('/celebrations').then((r) => { if (live) setCs(r.upcoming.filter((c) => celebratedOn(c).includes(q.for.id))); }, (e) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [q.for.id]);
   if (error) return <Notice kind="error">{error}</Notice>;

@@ -15,7 +15,7 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, editCelebration, getCelebration, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, editCelebration, getCelebration, joinersOf, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
@@ -923,6 +923,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (!canChange(by, was)) throw new Refused(403, 'celebration_change_not_yours');
         // The form sends back the people it was shown: whom the caller does not see stays in it (review of 4.1b, 1).
         if (patch.people) patch = { ...patch, people: keepUnseen(db, by, patch.people, peopleOf(db, id)) };
+        // and who joins in among them (slice 6.1): whom the caller does not see keeps the role they had
+        if (patch.joins) patch = { ...patch, joins: keepUnseen(db, by, patch.joins, joinersOf(db, id)) };
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);

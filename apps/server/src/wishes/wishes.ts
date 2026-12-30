@@ -31,7 +31,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { sameFigure } from '../money/currencies';
-import { getCelebration, isIn } from '../celebrations/celebrations';
+import { getCelebration, isCelebrated } from '../celebrations/celebrations';
 import { coCelebrant, sees } from '../household/circles';
 import { asThePerson, stampCurrency, getPerson, keeps, keepsFor, managesKid, mustGetPerson, type Person } from '../household/people';
 import { afterKidChange, keptAfter, stillChanged, toTell, undone, type Before, type Parts } from '../notices/before';
@@ -235,7 +235,7 @@ export function allWaiting(db: Db): Wish[] {
 }
 
 function checkFor(db: Db, personId: string, celebrationId: string | null): void {
-  if (celebrationId !== null && !isIn(db, celebrationId, personId)) throw new Refused(400, 'wish_celebration');
+  if (celebrationId !== null && !isCelebrated(db, celebrationId, personId)) throw new Refused(400, 'wish_celebration');
 }
 
 /**
@@ -406,7 +406,7 @@ export function editWish(db: Db, me: Person, id: string, patch: Partial<WishInpu
  */
 export function undoWishChange(db: Db, me: Person, w: Wish, b: Before<WishFields>): Wish {
   const was = undone(b, fieldsOf(w), WISH_PARTS);
-  const celebrationId = was.celebrationId !== null && !isIn(db, was.celebrationId, w.personId) ? null : was.celebrationId;
+  const celebrationId = was.celebrationId !== null && !isCelebrated(db, was.celebrationId, w.personId) ? null : was.celebrationId;
   const now = new Date().toISOString();
   db.transaction((tx) => {
     tx.update(t.wish).set({ ...was, celebrationId, beforeJson: null, updatedAt: now }).where(eq(t.wish.id, w.id)).run();
@@ -561,7 +561,7 @@ export function restoreWish(db: Db, me: Person, id: string): Wish {
   // Only one listed under "Removed by": past the 100 most recent, one with no gift has gone (`keepRemovedWithin`).
   if (!w || !removedFor(db, me, w.personId).some((x) => x.id === id)) throw new Refused(404, 'no_such_wish');
   checkRoom(db, w.personId);
-  const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
+  const celebrationId = w.celebrationId !== null && !isCelebrated(db, w.celebrationId, w.personId) ? null : w.celebrationId;
   const state = mustGetPerson(db, w.personId).role === 'kid' ? w.removedFrom ?? 'listed' : 'listed';
   const now = new Date().toISOString();
   db.transaction((tx) => {
@@ -720,7 +720,7 @@ export function declinedFor(db: Db, me: Person, personIds?: string[], now: Date 
 function bringBack(db: Db, me: Person, w: Wish): Wish {
   const state: WishState = w.declinedFrom ?? 'suggested';
   if (state !== 'suggested') checkRoom(db, w.personId);
-  const celebrationId = w.celebrationId !== null && !isIn(db, w.celebrationId, w.personId) ? null : w.celebrationId;
+  const celebrationId = w.celebrationId !== null && !isCelebrated(db, w.celebrationId, w.personId) ? null : w.celebrationId;
   const now = new Date().toISOString();
   db.transaction((tx) => {
     tx.update(t.wish).set({

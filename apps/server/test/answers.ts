@@ -72,7 +72,8 @@ export function copyRows(from: Db, to: Database.Database, dir: string): void {
       const theirs = new Set((to.prepare(`select name from pragma_table_info(?, 'src')`).all(name) as { name: string }[]).map((c) => c.name));
       const cols = (to.prepare(`select name from pragma_table_info(?, 'main')`).all(name) as { name: string }[]).map((c) => c.name).filter((c) => theirs.has(c));
       const list = cols.map((c) => `"${c}"`).join(', ');
-      to.exec(`INSERT INTO main."${name}" (${list}) SELECT ${list} FROM src."${name}"`);
+      // in the order the rows were made (a SELECT of some columns may read them from an index, in its order instead)
+      to.exec(`INSERT INTO main."${name}" (${list}) SELECT ${list} FROM src."${name}" ORDER BY rowid`);
     }
   })();
   to.exec('DETACH DATABASE src');
@@ -118,6 +119,8 @@ export const SINCE_0017: Record<string, string[]> = {
   claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
   // answers (0033): whom an answer is for and when it was changed, empty on every row it finds
   question: ['answer_to', 'answer_edited_at'],
+  // celebrated (0034): who is celebrated and who joins in (its own test in migrations.contract.test.ts)
+  celebration_person: ['role'],
 };
 
 /** Every answer a GET gives each seeded person and Sam's guest (pictures left out: they hold no amount or state). */
@@ -267,6 +270,9 @@ export function sinceSnapshot(snapshot: string): string {
     // whoever reads it (after `showAge`): nobody chose one in `seeded`.
     if ('timeZoneAuto' in o && 'kidNotices' in o && 'showAge' in o && !('displayName' in o)) o.displayName = null;
     if ('setsBirthday' in o && 'showAge' in o && !('displayName' in o)) after(o, 'showAge', 'displayName', null);
+    // Slice 6.1: a celebration says who of its people is celebrated (after `people`): everyone in `seeded`, where no
+    // birthday keeps anyone else for its draw.
+    if ('canSplit' in o && 'people' in o && 'toApprove' in o && !('celebrated' in o)) after(o, 'people', 'celebrated', o.people);
     Object.values(o).forEach(walk);
   };
   const all = JSON.parse(snapshot) as Record<string, unknown>;

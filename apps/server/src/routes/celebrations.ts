@@ -5,7 +5,7 @@ import { Refused } from '../errors';
 import type { Router } from '../router';
 import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, nullableZone, object, oneOf, plainText, type Body } from '../validate';
 
-const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'timeZone'];
+const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'timeZone'];
 const RECURRENCES = ['none', 'yearly'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
@@ -20,6 +20,8 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
     poster: oneOf(b, 'poster', POSTERS, { required }),
     recurrence: oneOf(b, 'recurrence', RECURRENCES, { required }),
     people,
+    // Who of them joins in (slice 6.1): left out, everyone already on it keeps their role and anyone new is celebrated.
+    joins: ids(b, 'joins', { max: 100 }),
     // Its own zone (slice 3.8): null is the household's. Never filled in from its host's here: the form shows it first.
     timeZone: nullableZone(b, 'timeZone'),
   };

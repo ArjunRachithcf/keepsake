@@ -11,7 +11,7 @@ import { useAdding, useSomeoneChoice } from '../adding';
 import { api, DEFAULT_EDGE_NAME, type Celebration, type Family as Lines, type FamilyPerson, type Person, type PersonPage, type Profile } from '../api';
 import { Icon } from '../icons';
 import { useGo } from '../router';
-import { Block, comingLine, freeText, isOwnDayOf, type Tone } from '../blocks';
+import { Block, celebratedOn, comingLine, freeText, isOwnDayOf, type Tone } from '../blocks';
 import { eitherOf, listOf } from '../format';
 import { decidersOf, parentNames, useHousehold, useMyDay } from '../household';
 import { rich, t } from '../i18n';
@@ -27,7 +27,8 @@ const SIZES = [96, 64, 48, 38];
 /** Someone's next day: their own (their birthday, or a celebration of them alone) if one is coming, else the next
  *  celebration they are in; the server's `GET /family` picks the same one to count. */
 export function nextOf(id: string, upcoming: Celebration[]): Celebration | undefined {
-  const theirs = upcoming.filter((c) => c.people.includes(id));
+  // the days they are celebrated on (slice 6.1), as the server's `family` reads them
+  const theirs = upcoming.filter((c) => celebratedOn(c).includes(id));
   return theirs.find((c) => isOwnDayOf(c, id)) ?? theirs[0];
 }
 

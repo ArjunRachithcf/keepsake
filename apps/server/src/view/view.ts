@@ -24,7 +24,7 @@ import { DEFAULT_EDGE_NAME, type Config } from '../config';
 import type { Db } from '../db/open';
 import { openInvite } from '../auth/invites';
 import { passkeysOf, resetNotBefore } from '../auth/passkeys';
-import { canChange, allCelebrations, getCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
+import { canChange, allCelebrations, getCelebration, celebratedByCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, dayOfYear, lastTime, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
 import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
@@ -602,6 +602,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const listOf = (personId: string, f: ListFor) => onList(present(seen(wishesOf(db, [personId]))), f).sort(byPosition).map(wish);
 
   const celebrationPeople = lazy(() => peopleByCelebration(db));
+  /** Who is celebrated on each celebration (slice 6.1): only they have a list for it. */
+  const celebratedPeople = lazy(() => celebratedByCelebration(db));
   /** Whether the viewer sees a celebration (slice 4.1b): the one rule data.ts's writes ask too (celebrations/seen.ts). */
   const seesCelebration = (c: Celebration): boolean => seesCelebrationRule(db, viewer, c, { seen: seenIds(), people: celebrationPeople().get(c.id) ?? [] });
   /** A celebration the viewer sees, or the 404 of a missing one (whether it exists or not). */
@@ -717,6 +719,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: ageOn(b, on) })),
       sameDay: sameDay(db, viewer, c).filter(seenTogether).map(together), canSplit: maySplit(db, viewer, c), host: ref(c.hostId),
       people: (celebrationPeople().get(c.id) ?? []).filter((id) => seesPerson(id) || co.has(id)),
+      celebrated: (celebratedPeople().get(c.id) ?? []).filter((id) => seesPerson(id) || co.has(id)),
       toApprove: approvals.filter(({ w }) => w.celebrationId === c.id).length,
       canEdit: canChange(viewer, c),
       draw: drawSummary(c),
@@ -764,8 +767,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     const aside = new Set(removed.map((w) => w.id));
     return listOf(p.id, f).filter((w) => !aside.has(w.id));
   };
-  /** A celebration's lists as its page shows them: its people the viewer sees and its co-celebrants (`coSeen`), by name. */
-  const listsOn = (c: Celebration, co: ReadonlyMap<string, Person>): api.PersonList[] => (celebrationPeople().get(c.id) ?? [])
+  /**
+   * A celebration's lists as its page shows them: its celebrated people (slice 6.1: whoever joins in has no list for it)
+   * the viewer sees and its co-celebrants (`coSeen`), by name.
+   */
+  const listsOn = (c: Celebration, co: ReadonlyMap<string, Person>): api.PersonList[] => (celebratedPeople().get(c.id) ?? [])
     .flatMap((pid) => { const p = people().get(pid) ?? co.get(pid); return p ? [p] : []; })
     .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
     .map((p) => {
@@ -784,10 +790,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const row = mustSeeCelebration(c.id);
       return { celebration: c, counts: viewer.role === 'kid' ? null : sum(listsOn(row, coSeen(row)).map((l) => l.counts)) };
     });
-  /** Someone's own day on it: their birthday (a shared one too), or a celebration of them alone (the web's `isOwnDayOf`). */
-  const ownDayOf = (c: api.Celebration, personId: string) => c.birthdays.some((b) => b.personId === personId) || (c.people.length === 1 && c.people[0] === personId);
-  /** Whether a celebration is someone else's: one whose only birthday, or only person, is the viewer's is not. */
-  const othersDay = (c: api.Celebration) => (c.birthdays.length ? c.birthdays.some((b) => b.personId !== viewer.id) : c.people.some((id) => id !== viewer.id));
+  /**
+   * Someone's own day on it: their birthday (a shared one too), or a celebration where they alone are celebrated (slice
+   * 6.1; the web's `isOwnDayOf`).
+   */
+  const ownDayOf = (c: api.Celebration, personId: string) => c.birthdays.some((b) => b.personId === personId) || (c.celebrated.length === 1 && c.celebrated[0] === personId);
+  /** Whether a celebration is someone else's: one whose only birthday, or only celebrated person, is the viewer's is not. */
+  const othersDay = (c: api.Celebration) => (c.birthdays.length ? c.birthdays.some((b) => b.personId !== viewer.id) : c.celebrated.some((id) => id !== viewer.id));
 
   // Questions (ADR 0008): what the viewer may see, the asker never (only `mine`, about the viewer themselves) but a named
   // question's, to those who answer for its person (ADR 0019).
@@ -1321,9 +1330,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const asking = new Set(asksFor(db, viewer).filter(seenTogether).flatMap((s) => birthdaysIn(db, s.other).map((b) => b.birthdayOf!)));
       return answer({
         people: [...people().values()].filter((p) => p.id !== viewer.id).map((p) => {
-          const theirs = coming.filter((c) => c.people.includes(p.id));
-          // The soonest day they are in, their own on a tie: what a giver can do now, so a birthday weeks away never
-          // hides the Christmas before it (review of 5.2, 1).
+          const theirs = coming.filter((c) => c.celebrated.includes(p.id));
+          // The soonest day they are celebrated on (slice 6.1: one they join in has no list of theirs), their own on a
+          // tie: what a giver can do now, so a birthday weeks away never hides the Christmas before it (review of 5.2, 1).
           const next = theirs.find((c) => ownDayOf(c, p.id) && c.nextDate === theirs[0]!.nextDate) ?? theirs[0] ?? null;
           const shown = lazy(() => pageWishes(p, next ? { celebration: next.id } : 'any'));
           const joined = all.find((c) => c.birthdays.length > 1 && c.birthdays.some((b) => b.personId === p.id));

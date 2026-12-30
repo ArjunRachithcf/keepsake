@@ -8,11 +8,18 @@ import { t } from './i18n';
 import { Link } from './ui';
 
 export type Tone = 'deep' | 'teal' | 'violet' | 'soft';
-/** Someone's own day: a birthday (a shared one too), or a celebration of one person. */
-export const isOwnDay = (c: Pick<Celebration, 'people' | 'birthdays'>) => c.birthdays.length > 0 || c.people.length === 1;
-/** This person's own day: their birthday (a shared one too), or a celebration of them alone; never someone else's. */
-export const isOwnDayOf = (c: Pick<Celebration, 'people' | 'birthdays'>, personId: string) =>
-  c.birthdays.some((b) => b.personId === personId) || (c.people.length === 1 && c.people[0] === personId);
+/** A celebration as far as who is on it goes. */
+export type OnIt = Pick<Celebration, 'people'> & Partial<Pick<Celebration, 'celebrated'>>;
+/**
+ * Who is celebrated on it (slice 6.1): only they have a list for it; the others join in. A server from before says only
+ * who is on it, and every one of them was celebrated then.
+ */
+export const celebratedOn = (c: OnIt): string[] => c.celebrated ?? c.people;
+/** Someone's own day: a birthday (a shared one too), or a celebration where one person is celebrated (slice 6.1). */
+export const isOwnDay = (c: OnIt & Pick<Celebration, 'birthdays'>) => c.birthdays.length > 0 || celebratedOn(c).length === 1;
+/** This person's own day: their birthday (a shared one too), or a celebration where they alone are celebrated; never someone else's. */
+export const isOwnDayOf = (c: OnIt & Pick<Celebration, 'birthdays'>, personId: string) =>
+  c.birthdays.some((b) => b.personId === personId) || (celebratedOn(c).length === 1 && celebratedOn(c)[0] === personId);
 /** The age this person turns on it, if it is their birthday and the year is known. */
 export const turning = (c: Pick<Celebration, 'birthdays'>, personId: string) => c.birthdays.find((b) => b.personId === personId)?.turns ?? null;
 /** "Turns 42", or "Robin turns 42, Sam 40" on a shared birthday; empty when no year is known. */
@@ -49,15 +56,18 @@ export function turnsToday(c: Pick<Celebration, 'ownDate' | 'birthdays'>, meId: 
 }
 /** A celebration's name as its reader reads it: "Your birthday" for their own that Keepsake names, any other as it is. */
 export const nameFor = (c: Pick<Celebration, 'name' | 'autoName' | 'birthdays'>, meId: string) => (c.autoName && isOwnBirthday(c, meId) ? t('birthday.yours') : c.name);
-/** Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's own day. */
-export function listsWords(c: Pick<Celebration, 'name' | 'people' | 'birthdays'> & Partial<Pick<Celebration, 'autoName'>>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
+/**
+ * Whose lists a celebration has, over them and on the way there: "everyone's" only where it is more than one person's
+ * own day. Only the celebrated have one (slice 6.1): whoever joins in is not named.
+ */
+export function listsWords(c: OnIt & Pick<Celebration, 'name' | 'birthdays'> & Partial<Pick<Celebration, 'autoName'>>, meId: string, name: (id: string) => string): { title: string; footer: string; go: string } {
   if (!isOwnDay(c)) return { title: t('lists.everyone'), footer: t('lists.everyoneFoot'), go: t('lists.seeEveryone', { name: c.name }) };
-  const mine = c.people.includes(meId);
+  const mine = celebratedOn(c).includes(meId);
   // the reader first, decided by id (a person named "you" is not the reader)
-  const names = listOf(c.people.filter((p) => p !== meId).map(name));
+  const names = listOf(celebratedOn(c).filter((p) => p !== meId).map(name));
   return {
-    title: !mine ? t('lists.what', { names }) : c.people.length === 1 ? t('lists.whatYou') : t('lists.whatYouAnd', { names }),
-    footer: t(mine && c.people.length === 1 ? 'lists.footYours' : 'lists.foot'),
+    title: !mine ? t('lists.what', { names }) : celebratedOn(c).length === 1 ? t('lists.whatYou') : t('lists.whatYouAnd', { names }),
+    footer: t(mine && celebratedOn(c).length === 1 ? 'lists.footYours' : 'lists.foot'),
     go: mine ? (c.autoName && isOwnBirthday(c, meId) ? t('birthday.see') : t('lists.see', { name: c.name })) : t('lists.seeWhat', { names }),
   };
 }
@@ -78,7 +88,7 @@ export function freeText(c: GiftCounts | null, day = true): string | null {
   return c.total === 0 ? t(day ? 'year.noWishes' : 'person.count', { n: 0 }) : c.free === 0 ? t('family.allTaken') : t('family.free', { free: c.free, total: c.total });
 }
 /** Colours for celebrations in their order: own days violet, the others deep and teal in turn. */
-export function tones(list: Pick<Celebration, 'id' | 'people' | 'birthdays'>[]): Map<string, Tone> {
+export function tones(list: (OnIt & Pick<Celebration, 'id' | 'birthdays'>)[]): Map<string, Tone> {
   let n = 0;
   return new Map(list.map((c) => [c.id, isOwnDay(c) ? 'violet' : n++ % 2 ? 'teal' : 'deep']));
 }

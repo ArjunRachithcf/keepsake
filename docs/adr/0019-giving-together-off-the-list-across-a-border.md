@@ -511,6 +511,37 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
 - **State icons for kids**: the star (most wanted, as before), the hourglass on a kid's own wish waiting for a yes,
   and the present on what they received.
 
+## As built in 6.1
+
+- **Data.** `celebration_person.role` (migration 0035 `celebrated`), `celebrated` or `joins`, checked in TypeScript
+  (`CELEBRATION_ROLES`) as columns added by ALTER TABLE are; a new row is `celebrated` unless it says otherwise.
+  Backfill as decided: `joins` for anyone on a birthday who is neither its own person nor the person of a birthday
+  merged into it (only a draw kept them there, migration 0009), `celebrated` for every other row. The same migration
+  makes those joiners' wishes for that birthday any-time wishes (claims kept, ADR 0007), so that a list is never
+  holding a wish its person no longer has a list for (an edit would otherwise be refused); a gift for an any-time wish
+  still counts for their next day, which is that birthday when it comes first.
+- **Contract.** `Celebration.celebrated` (who of `people` is celebrated, the same people the reader sees);
+  `CelebrationInput.joins` and `CelebrationPatch.joins` (who of `people` joins in). Left out, everyone already on it
+  keeps their role and anyone new is celebrated, so a cached page that sends only `people` changes nobody's role.
+  Refusals: `joins_in_people` (someone joining is not among its people), `celebrated_at_least_one` (everyone would
+  only join in, also when the only one celebrated is taken out); on a birthday any change to who joins is
+  `birthday_stays` (its own people are celebrated, nobody is added to one). Whom the caller does not see keeps the role
+  they had (`keepUnseen`, as for `people`).
+- **Where "a list for it" is read.** A wish (`checkFor`), an off-list gift and an import row are for a celebration only
+  when their person is celebrated on it; Undo, "Bring back" and a restored removed wish come back as any time otherwise.
+  `celebrationPage.lists` lists the celebrated only; the Family tab's next day for a person is the soonest they are
+  celebrated on; "someone's own day" (`ownDayOf`, home's "Coming up") counts the celebrated. On the web: home's lists,
+  "Which list is it for?" (wish form, the plus, a kid's question answered with a wish), the off-list day, the
+  celebration page's "add a wish" and its lists' heading follow `celebrated` (`celebratedOn`, which reads `people` from
+  a server before 6.1, when everyone was celebrated).
+- **Not changed.** Being on a celebration still decides who sees it, its year and calendar entries, reminders, its
+  draw, the co-celebrant grant, and the occasion an any-time wish's gift counts for (`occasionOf`, and the web's
+  "likely given on" line): a joiner's any-time gift near a celebration they join counts for it, as before. Whether
+  that should follow `celebrated` too (a kid joining in on Mother's Day) is left open for the owner.
+- **The form** groups "Who is celebrated" (with the Everyone, Adults only, Kids only chips) and "Who joins in"; a person
+  is in one at most. Switching someone celebrated before to "joins in" asks first ("{name} joins in?") and says their
+  wishes for it stay, for any time. A birthday's form shows neither, as before.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

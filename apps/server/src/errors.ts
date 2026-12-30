@@ -91,7 +91,7 @@ export const REFUSALS = {
   wish_remove_not_yours: 'this wish is not yours to remove',
   wish_approve_not_yours: 'this wish is not yours to approve',
   wish_decline_not_yours: 'this wish is not yours to decline',
-  wish_celebration: 'celebrationId: a celebration this person is part of, or null for any time',
+  wish_celebration: 'celebrationId: a celebration this person is celebrated on, or null for any time',
   no_currency_yet: 'the household has no currency yet: an admin sets it first',
   price_not_in_currency: 'priceCurrency: that currency cannot write this price as it is (a fraction it does not use, or too big)',
   list_full: 'a list holds at most 300 wishes',
@@ -108,6 +108,9 @@ export const REFUSALS = {
   date_day: 'date: a day, YYYY-MM-DD',
   people_at_least_one: 'people: at least one person',
   people_not_in_household: 'people: someone is not in the household',
+  // who is celebrated (slice 6.1): those who join in are some of its people, and someone is celebrated
+  joins_in_people: 'joins: some of its people',
+  celebrated_at_least_one: 'someone is celebrated: not everyone joins in',
   birthdate_theirs: 'only they set their own birthdate',
   // no longer sent since the year became optional (slice 4.3): kept, as a code is never reused and a cached page knows it
   birthday_whole_date: 'birthday: a whole date, YYYY-MM-DD',
@@ -293,7 +296,7 @@ export type Code = keyof typeof REFUSALS;
 /** The request fields a refusal may name. */
 export const FIELDS = [
   'name', 'role', 'currency', 'managerIds', 'sizes', 'likes', 'pleaseNo', 'wishIds', 'personId', 'link', 'priceMinor', 'priceCurrency',
-  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'holdForMe', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
+  'quantity', 'note', 'image', 'allowed', 'ticket', 'celebrations', 'birthdays', 'giftDays', 'mostWanted', 'holdForMe', 'celebrationId', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'with', 'birthday', 'option', 'answer', 'token', 'label', 'lasts', 'opens',
   'targetMinor', 'myShareMinor', 'amountMinor', 'state', 'giveOn', 'named', 'how', 'arrived',
   'exclusions', 'kidsDraw', 'notLastYear', 'budgetMinor', 'budgetCurrency', 'drawTogetherAt', 'revealOn',
   'text', 'csv', 'occasions', 'confirmName',

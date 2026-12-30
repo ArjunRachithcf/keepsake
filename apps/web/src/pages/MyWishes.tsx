@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { ageToday, Block, freeText, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
+import { ageToday, Block, celebratedOn, freeText, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, countedIn, Orbs } from '../countdown';
 import { day, inDays, listOf, shortMoney } from '../format';
 import { useHousehold, useMyDay } from '../household';
@@ -32,16 +32,18 @@ export function andMore(names: string[], shown = 2): string {
 }
 
 interface List { id: string; title: string; add: string; tone: Tone; wishes: Wish[] }
-/** Your wishes by list: each celebration you are in, what is left of earlier ones, and any time (always last). Given
- *  the reader's id, their own birthday's list is "Your birthday, 4 March", and its add row says "your birthday" too. */
+/** Your wishes by list: each celebration you are celebrated on (slice 6.1: one you join in has no list of yours), what
+ *  is left of earlier ones, and any time (always last). Given the reader's id, their own birthday's list is "Your
+ *  birthday, 4 March", and its add row says "your birthday" too. */
 export function listsOf(home: Pick<Home, 'celebrations' | 'wishes'>, meId?: string): List[] {
-  const tone = tones(home.celebrations);
-  const known = new Set(home.celebrations.map((c) => c.id));
+  const celebrations = meId ? home.celebrations.filter((c) => celebratedOn(c).includes(meId)) : home.celebrations;
+  const tone = tones(celebrations);
+  const known = new Set(celebrations.map((c) => c.id));
   // a newer server's wish state is in no list (slice 0.8); the order sent back still holds every wish (`put`)
   const wishes = knownWishes(home.wishes);
   const earlier = wishes.filter((w) => w.celebrationId && !known.has(w.celebrationId));
   return [
-    ...home.celebrations.map((c) => ({ id: c.id, title: titled(c, meId), add: meId && nameFor(c, meId) !== c.name ? t('birthday.addWish') : t('plus.wishFor', { name: c.name }), tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
+    ...celebrations.map((c) => ({ id: c.id, title: titled(c, meId), add: meId && nameFor(c, meId) !== c.name ? t('birthday.addWish') : t('plus.wishFor', { name: c.name }), tone: tone.get(c.id)!, wishes: wishes.filter((w) => w.celebrationId === c.id) })),
     ...(earlier.length ? [{ id: 'earlier', title: t('wishes.earlier'), add: '', tone: 'teal' as const, wishes: earlier }] : []),
     { id: 'any', title: t('wishes.anyTime'), add: t('wishes.addAnyTime'), tone: 'soft', wishes: wishes.filter((w) => !w.celebrationId) },
   ];
