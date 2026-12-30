@@ -2083,6 +2083,23 @@ const messages = {
   'thanks.hint': 'It goes to everyone who gave it, also those who kept it a surprise. You will not learn who they are. Once sent, it stays.',
   'thanks.hint@kid': 'It goes to everyone who gave it, even the ones who kept it a surprise. You won’t find out who they are. Once it’s sent, it stays.',
   'thanks.send': 'Send',
+  // slice 5.7 (pictures first): a thank-you's photo or drawing (notify.tsx ThankYou, picture.tsx ThanksPicture)
+  'thanks.pictureAdd': 'Add a photo or drawing<sr> to your thank-you for {wish}</sr>',
+  'thanks.pictureAnother': 'Another photo or drawing<sr> for your thank-you for {wish}</sr>',
+  'thanks.pictureAddPlain': 'Add a photo or drawing',
+  'thanks.pictureAnotherPlain': 'Another photo or drawing',
+  'thanks.pictureAlt': 'The photo or drawing sent with the thank-you',
+  // "Show {kid} their list" (pages/Show.tsx), and the pictures on a kid's list that open large (picture.tsx)
+  'show.open': 'Show {name} their list',
+  'show.title': '{name}’s wishes',
+  'show.none': 'No wishes yet.',
+  'show.waiting': 'Waiting for a yes',
+  'show.leave': 'Hold for two seconds to go back',
+  'picture.open': 'Open the picture of {wish}',
+  // a kid's wish form asks for a photo first (wish-form.tsx)
+  'wishForm.takePhoto': 'Take a photo',
+  'wishForm.photoFirst': 'A picture says what it is, even to someone who can’t read yet.',
+  'wishForm.saidOr': 'Or paste a link, or say it in your own words',
   // ---- blocks.tsx
   // whose lists a celebration has (blocks.tsx listsWords): over them, and on the way there; {names} is "Robin and Sam"
   'lists.everyone': 'Everyone’s lists',

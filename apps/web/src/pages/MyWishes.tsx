@@ -21,6 +21,7 @@ import { WishForm } from '../wish-form';
 import { HomeAnswers, HomeQuestions } from '../questions';
 import { t } from '../i18n';
 import { NoticesGroup, ThankYou } from '../notify';
+import { ThanksPicture } from '../picture';
 import { inPlaces, moved, useReorder } from '../reorder';
 import { isFresh, isWrapped, keepUnwrapped, Unwrap, unwrapped, useFrom } from '../unwrap';
 
@@ -172,6 +173,8 @@ export function MyWishes({ list: open }: { list?: string }) {
                   <li key={x.id} className="row"><span className="row-main">
                     <span className="row-title wrap">{t('wishes.thanked', { name: x.from?.name || t('person.someone'), text: x.text })}</span>
                     <span className="row-sub wrap">{[x.wish.name, day(x.on), x.by ? t('wishes.writtenBy', { name: x.by.name }) : null].filter(Boolean).join(' · ')}</span>
+                    {/* its photo or drawing, if it came with one (slice 5.7) */}
+                    <ThanksPicture wishId={x.wish.id} picture={x.picture} />
                   </span></li>
                 ))}
               </ul>
@@ -349,10 +352,12 @@ function ComingUpGroup({ coming, meId }: { coming: Home['comingUp']; meId: strin
 
 function ReceivedRow({ x, onChanged }: { x: Home['thanks'][number]; onChanged: () => void }) {
   const from = useFrom();
+  const { me } = useHousehold();
   return (
     <li className="row" data-row={`t-${x.wish.id}`}>
       <span className="row-main">
-        <span className="row-title wrap">{x.wish.name}</span>
+        {/* a kid reads what they have by its icon too (slice 5.7): the present */}
+        <span className="row-title wrap">{me.role === 'kid' && <Icon name="gift" className="icon ks-state-icon" />}{x.wish.name}</span>
         <span className="row-sub wrap">{from(x)}</span>
         <ThankYou thanks={x} onChanged={onChanged} />
       </span>

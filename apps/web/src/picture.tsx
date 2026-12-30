@@ -1,6 +1,6 @@
 // A wish's picture (ADR 0013): in its row, and taken, chosen or taken off in its form. Whatever it was, the shop's or a
 // photo, this device draws it anew, small, on white: only that copy is sent, so nothing hidden in a photo leaves.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, message, type Picture, type PictureInput } from './api';
 import { t } from './i18n';
 
@@ -10,49 +10,71 @@ const LONGEST = 130_000;
 
 /** Pictures already asked for, by their name (another with each picture), so a list drawn again asks nothing. */
 const kept = new Map<string, Promise<string>>();
-function pictureOf(id: string, name: string, guest?: boolean): Promise<string> {
-  const key = `${guest ? 'g' : ''}${name}`;
+function fetchOnce(key: string, url: string): Promise<string> {
   let p = kept.get(key);
   if (!p) {
-    p = api<Picture>(`${guest ? '/guest' : ''}/wishes/${id}/picture`).then((x) => x.image);
+    p = api<Picture>(url).then((x) => x.image);
     kept.set(key, p);
     p.catch(() => kept.delete(key));
     if (kept.size > 400) kept.delete(kept.keys().next().value!);
   }
   return p;
 }
+const pictureOf = (id: string, name: string, guest?: boolean): Promise<string> => fetchOnce(`${guest ? 'g' : ''}${name}`, `${guest ? '/guest' : ''}/wishes/${id}/picture`);
 
-/** The picture once it is near the screen; undefined until then, null when it did not come. */
-function useWishPicture(id: string, name: string | null, guest?: boolean) {
-  const box = useRef<HTMLSpanElement>(null);
-  const [got, setGot] = useState<{ name: string; image: string | null } | null>(null);
+/** A picture once it is near the screen (`key` names it; null: none to fetch); undefined until then, null when it did not come. */
+function useNearPicture(key: string | null, url: string) {
+  const box = useRef<HTMLElement>(null);
+  const [got, setGot] = useState<{ key: string; image: string | null } | null>(null);
   useEffect(() => {
     const el = box.current;
-    if (!name || !el) return;
+    if (!key || !el) return;
     let live = true;
     const look = new IntersectionObserver((es) => {
       if (!es.some((e) => e.isIntersecting)) return;
       look.disconnect();
-      pictureOf(id, name, guest).then((image) => { if (live) setGot({ name, image }); }, () => { if (live) setGot({ name, image: null }); });
+      fetchOnce(key, url).then((image) => { if (live) setGot({ key, image }); }, () => { if (live) setGot({ key, image: null }); });
     }, { rootMargin: '300px' });
     look.observe(el);
     return () => { live = false; look.disconnect(); };
-  }, [id, name, guest]);
-  return { box, image: got && got.name === name ? got.image : undefined };
+  }, [key, url]);
+  return { box, image: got && got.key === key ? got.image : undefined };
 }
+const useWishPicture = (id: string, name: string | null, guest?: boolean) => useNearPicture(name && `${guest ? 'g' : ''}${name}`, `${guest ? '/guest' : ''}/wishes/${id}/picture`);
 
-/** Beside a wish: its picture, else its first letter. The name beside it says what it is. */
-export function WishPicture({ wish, guest }: { wish: { id: string; name: string; picture: string | null }; guest?: boolean }) {
+/**
+ * Beside a wish: its picture, else its first letter. The name beside it says what it is. `onOpen` (a kid's list their
+ * keeper reads, slice 5.7): a picture there is a button that opens it large.
+ */
+export function WishPicture({ wish, guest, onOpen }: { wish: { id: string; name: string; picture: string | null }; guest?: boolean; onOpen?: () => void }) {
   const { box, image } = useWishPicture(wish.id, wish.picture, guest);
   const waiting = wish.picture !== null && image === undefined;
-  return <span className={`ks-pic${image || waiting ? '' : ' is-blank'}`} aria-hidden="true" ref={box}>{image ? <img src={image} alt="" /> : waiting ? null : [...wish.name.trim()][0]?.toUpperCase()}</span>;
+  if (onOpen && wish.picture !== null && image !== null) {
+    return <button type="button" className="ks-pic is-opens" ref={box as RefObject<HTMLButtonElement | null>} onClick={onOpen} aria-label={t('picture.open', { wish: wish.name })}>{image && <img src={image} alt="" />}</button>;
+  }
+  return <span className={`ks-pic${image || waiting ? '' : ' is-blank'}`} aria-hidden="true" ref={box as RefObject<HTMLSpanElement | null>}>{image ? <img src={image} alt="" /> : waiting ? null : [...wish.name.trim()][0]?.toUpperCase()}</span>;
 }
 
 /** A wish's picture large, in its read-only detail (slice 4.9); nothing where it has none or it did not come. */
-export function WishPictureLarge({ wish }: { wish: { id: string; name: string; picture: string | null } }) {
+export function WishPictureLarge({ wish, className = '' }: { wish: { id: string; name: string; picture: string | null }; className?: string }) {
   const { box, image } = useWishPicture(wish.id, wish.picture);
   if (!wish.picture || image === null) return null;
-  return <span className={`ks-pic-big${image ? '' : ' is-waiting'}`} aria-hidden="true" ref={box}>{image && <img src={image} alt="" />}</span>;
+  return <span className={`ks-pic-big${image ? '' : ' is-waiting'}${className ? ` ${className}` : ''}`} aria-hidden="true" ref={box as RefObject<HTMLSpanElement | null>}>{image && <img src={image} alt="" />}</span>;
+}
+
+/**
+ * A thank-you's photo or drawing (slice 5.7), large, once it is near the screen: what it shows is part of what is said, so
+ * it is named for a screen reader. Nothing without one, or when it did not come.
+ */
+export function ThanksPicture({ wishId, picture, onDrop }: { wishId: string; picture: string | undefined; onDrop?: () => void }) {
+  const { box, image } = useNearPicture(picture ? `t${picture}` : null, `/wishes/${wishId}/thanks/picture`);
+  if (!picture || image === null) return null;
+  return (
+    <span className={`ks-pic-big is-thanks${image ? '' : ' is-waiting'}`} ref={box as RefObject<HTMLSpanElement | null>}>
+      {image && <img src={image} alt={t('thanks.pictureAlt')} />}
+      {onDrop && <button type="button" onClick={onDrop}>{t('picture.takeOff')}</button>}
+    </span>
+  );
 }
 
 /** Draws a picture anew: at most SIDE a side, on white, as a JPEG small enough to keep. */

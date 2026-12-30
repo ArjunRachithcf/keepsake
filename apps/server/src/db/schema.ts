@@ -987,6 +987,17 @@ export const thankYou = sqliteTable('thank_you', {
   day: text('day').notNull(),
 }, (t) => [uniqueIndex('thank_you_wish').on(t.wishId)]);
 
+/**
+ * A thank-you's one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019): a small JPEG its writer's device drew,
+ * kept and cleaned as a wish's picture is (wishes/pictures.ts), apart from the thank-you so that lists stay light. `id`
+ * is new with each picture, so a device asks again for a changed one; it goes with its thank-you.
+ */
+export const thankYouPicture = sqliteTable('thank_you_picture', {
+  thankYouId: text('thank_you_id').primaryKey().references(() => thankYou.id, { onDelete: 'cascade' }),
+  id: text('id').notNull(),
+  jpeg: blob('jpeg', { mode: 'buffer' }).notNull(),
+});
+
 /** The days a job ran (the morning batch, ADR 0010), so a restart after 08:00 runs it once and only once. */
 /**
  * A change that tells someone, kept until the push queue's tick has made its notices (ADR 0010; PR #12 review, N-M1):

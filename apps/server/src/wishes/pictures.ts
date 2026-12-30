@@ -61,7 +61,11 @@ export function cleanJpeg(b: Buffer): Buffer | null {
 }
 
 const HEAD = 'data:image/jpeg;base64,';
-const jpegIn = (image: string): Buffer | null => (image.startsWith(HEAD) && /^[A-Za-z0-9+/]+={0,2}$/.test(image.slice(HEAD.length)) ? cleanJpeg(Buffer.from(image.slice(HEAD.length), 'base64')) : null);
+/** A picture sent as a data address, cleaned (`cleanJpeg`); null when it is not one small JPEG. A thank-you's too (slice 5.7). */
+export const jpegIn = (image: string): Buffer | null => (image.startsWith(HEAD) && /^[A-Za-z0-9+/]+={0,2}$/.test(image.slice(HEAD.length)) ? cleanJpeg(Buffer.from(image.slice(HEAD.length), 'base64')) : null);
+
+/** A kept JPEG as the data address it is sent as. */
+export const asAddress = (jpeg: Buffer): string => HEAD + jpeg.toString('base64');
 
 /** Whether this person may add photos of their own: a grown-up; a kid, when a parent lets them. */
 export const mayAddPhotos = (p: Person) => p.role !== 'kid' || p.ownPhotos === 1;
@@ -101,7 +105,7 @@ export function dropPicture(db: Db, me: Person, wishId: string): void {
 /** A wish's picture as an address that is the picture itself (the page allows no other kind); null without one. */
 export function pictureOf(db: Db, wishId: string): string | null {
   const p = db.select().from(t.wishPicture).where(eq(t.wishPicture.wishId, wishId)).get();
-  return p ? HEAD + p.jpeg.toString('base64') : null;
+  return p ? asAddress(p.jpeg) : null;
 }
 
 // ---- a shop's picture, on its way to the device that draws it

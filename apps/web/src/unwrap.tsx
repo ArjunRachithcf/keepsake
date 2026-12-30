@@ -1,12 +1,13 @@
 // What you received comes wrapped: a tap sends the ribbon off, opens the paper and the gift springs out. Which ones are
 // open is kept on this device only (the server never hears of it): on another device they are still in their paper. A
-// gift thanked for, and one from more than two weeks ago, is simply there.
+// gift thanked for, and one from more than two weeks ago, is simply there. Opened, it shows its picture (slice 5.7).
 import { useEffect, useRef, useState } from 'react';
 import type { Home } from './api';
 import { listOf, houseToday } from './format';
 import { useHousehold } from './household';
 import { play, SPRING, still } from './motion';
 import { ThankYou } from './notify';
+import { WishPictureLarge } from './picture';
 import { t, useLocale } from './i18n';
 
 type Thanks = Home['thanks'][number];
@@ -74,6 +75,8 @@ export function Unwrap({ gifts, current, onOpen, onNext, onAll, onChanged }: { g
       {current ? (
         <div ref={inner} className="ks-unwrapped">
           <p className="ks-block-title">{from(x)}</p>
+          {/* the gift's picture (slice 5.7): a child who does not read yet sees what came out of the paper */}
+          <WishPictureLarge wish={x.wish} className="is-unwrapped" />
           <p className="ks-draw-title" ref={name} tabIndex={-1}>{x.wish.name}</p>
           <ThankYou thanks={x} onChanged={onChanged} />
           {gifts.length > 0 && <button type="button" className="btn" onClick={() => { onNext(); requestAnimationFrame(() => tap.current?.focus({ preventScroll: true })); }}>{t('unwrap.next')}</button>}

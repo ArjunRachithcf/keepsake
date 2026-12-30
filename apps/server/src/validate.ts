@@ -287,10 +287,21 @@ export function calendarShows(body: unknown): { celebrations: boolean; birthdays
 }
 
 /** A wish's picture as the adder's device drew it, and the ticket of the shop's picture it was drawn from (none: a photo of their own). */
-export function picture(body: unknown): { image: string; ticket: string | null } {
-  const b = object(body, ['image', 'ticket']);
+/** A picture of 100 KB (wishes/pictures.ts), as the text it is sent as: the body limit of the routes that take one. */
+export const PICTURE_BODY = 140 * 1024;
+
+/** A picture sent to be kept: a wish's, from a shop (its ticket) or one's own; a thank-you's (`shop` false) one's own only. */
+export function picture(body: unknown, shop = true): { image: string; ticket: string | null } {
+  const b = object(body, shop ? ['image', 'ticket'] : ['image']);
   if (typeof b.image !== 'string') throw new Refused(400, 'image_jpeg');
   return { image: b.image, ticket: text(b, 'ticket', 40) ?? null };
+}
+
+/** A thank-you's words (at most 500 characters) and, if the device sends one, its photo or drawing (slice 5.7). */
+export function thanksInput(body: unknown): { text: string; image?: string } {
+  const b = object(body, ['text', 'image']);
+  if (b.image !== undefined && typeof b.image !== 'string') throw new Refused(400, 'image_jpeg');
+  return { text: text(b, 'text', 500, { required: true })!, ...(typeof b.image === 'string' ? { image: b.image } : {}) };
 }
 
 /** How long a guest link works and how often it opens; what is not said is as usual (guests/guests.ts USUAL). */

@@ -1498,6 +1498,62 @@ dialog.ks-dialog .sheet { overflow: clip; }
 }
 @media (prefers-reduced-motion: reduce) { .ks-pic img, .ks-pic-big img { animation: none; } }
 
+/* ======================================================================== pictures first (slice 5.7) */
+/* a kid's list as their keeper reads it: the picture as tall as the row (68 px elsewhere), a button that opens it large */
+.ks-page .row.ks-wish.is-big-pic { grid-template-columns: 112px minmax(0, 1fr) auto; min-height: 132px; }
+.ks-page .row.ks-wish.is-big-pic > .ks-pic { width: 112px; height: 112px; border-radius: 26px; font-size: 2.5rem; }
+button.ks-pic { padding: 0; border: 0; color: inherit; font: inherit; cursor: zoom-in; }
+button.ks-pic:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .ks-page .row.ks-wish.is-big-pic { grid-template-columns: 96px minmax(0, 1fr) auto; min-height: 116px; }
+  .ks-page .row.ks-wish.is-big-pic > .ks-pic { width: 96px; height: 96px; border-radius: 22px; }
+}
+@media (max-width: 360px) {
+  .ks-page .row.ks-wish.is-big-pic { grid-template-columns: 72px minmax(0, 1fr) auto; min-height: 92px; }
+  .ks-page .row.ks-wish.is-big-pic > .ks-pic { width: 72px; height: 72px; border-radius: 18px; font-size: 1.75rem; }
+}
+/* opened large in its sheet; on the unwrap card; with a thank-you */
+.ks-pic-big.is-tall { height: min(64vh, 560px); margin: 0; }
+.ks-pic-big.is-unwrapped { width: min(100%, 320px); height: 220px; margin: 14px auto; }
+.ks-pic-big.is-thanks { width: min(100%, 360px); height: 220px; margin: 10px 0; }
+.ks-state-icon { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; margin-inline-end: 6px; }
+/* a kid's wish form: "Take a photo" first */
+.ks-photo-first { margin-bottom: 18px; }
+.ks-photo-first .ks-pic-big { margin-top: 0; }
+.ks-photo-take { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 168px; margin-bottom: 10px; border: 2px dashed currentColor; border-radius: 26px; background: var(--k-key); color: inherit; font: inherit; font-size: 1.125rem; font-weight: 600; cursor: pointer; }
+.ks-photo-take .icon { width: 2rem; height: 2rem; }
+.ks-photo-take:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+
+/* "Show {kid} their list": the whole screen, big pictures and names, a corner held to leave */
+.ks-show { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: calc(16px + env(safe-area-inset-top)) max(var(--k-side), env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--k-side), env(safe-area-inset-left)); color: var(--k-ink); }
+.ks-show-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.ks-show-head h1 { margin: 0; font-size: 2.25rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: break-word; }
+.ks-show-head h1:focus { outline: none; }
+.ks-show-none { font-size: 1.375rem; color: var(--k-mute); }
+.ks-show-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 22px; margin: 0; padding: 0; list-style: none; }
+.ks-show-card { min-width: 0; }
+.ks-show-card .ks-pic { width: 100%; height: auto; aspect-ratio: 1; border-radius: 32px; background: #FFFFFF; font-size: 6rem; box-shadow: var(--k-lift); }
+.ks-show-card .ks-pic.is-blank { background: var(--k-soft); color: var(--k-on-soft); }
+.ks-show-card .ks-pic img { object-fit: contain; }
+.ks-show-card.is-waiting .ks-pic { opacity: 0.7; }
+.ks-show-name { display: flex; align-items: center; gap: 8px; margin: 14px 4px 0; font-size: 1.5rem; line-height: 1.2; font-weight: 700; overflow-wrap: break-word; hyphens: auto; }
+.ks-show-name .ks-star { width: 1.4rem; height: 1.4rem; flex: none; }
+.ks-show-state { display: inline-flex; color: var(--k-mute); }
+.ks-show-leave { position: relative; display: grid; place-items: center; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--k-key); color: inherit; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ks-show-leave > .icon { width: 1.25rem; height: 1.25rem; }
+.ks-show-leave > svg:not(.icon) { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ks-show-ring { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 119.4; stroke-dashoffset: 119.4; }
+.ks-show-leave.is-holding .ks-show-ring { stroke-dashoffset: 0; transition: stroke-dashoffset 2s linear; }
+.ks-show-leave:focus-visible { outline: 3px solid var(--k-link); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .ks-show-head h1 { font-size: 1.75rem; }
+  .ks-show-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 16px; }
+  .ks-show-card .ks-pic { border-radius: 24px; font-size: 4rem; }
+  .ks-show-name { font-size: 1.25rem; }
+}
+/* still under reduced motion: the ring shows it is held, all at once; the hold itself is what keeps a tap from leaving */
+@media (prefers-reduced-motion: reduce) { .ks-show-leave.is-holding .ks-show-ring { transition: none; } }
+
 /* ------------------------------------------------------------------ starting a celebration: the plus's question, the
    year's own slot, the front page when nothing is planned, groups ticked in one tap, and where a new one lands */
 .ks-ask { display: grid; gap: 10px; }
@@ -1592,6 +1648,7 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-draw-name .ks-large,
   .ks-year-head .ks-step-title,
   .ks-auth .ks-auth-title,
+  .ks-show-head h1,
   .tab
 ):is(:lang(hi), :lang(ml)) { line-height: 1.3; }
 :is(
@@ -1710,7 +1767,8 @@ dialog.ks-dialog .sheet { overflow: clip; }
   .ks-page .ks-part .group-head h3,
   .ks-wish-detail-meta,
   .ks-wish-detail-note,
-  .ks-wish-detail .hint
+  .ks-wish-detail .hint,
+  .ks-show-name
 ):is(:lang(hi), :lang(ml)) { line-height: 1.5; }
 
 /* Circles (slice 4.2): a circle's sheet, one field under another; the first-run offer of a home; where parcels go keeps

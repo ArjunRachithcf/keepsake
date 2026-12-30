@@ -9,7 +9,7 @@ import { CurrencyList } from './currency-pick';
 import { decidersOf, keptOrKid, useHousehold, type Who } from './household';
 import { isOwnDayOf } from './blocks';
 import { Icon, PopStar } from './icons';
-import { OpeningPicture, PictureField, shopPicture, type Chosen } from './picture';
+import { OpeningPicture, ownPicture, PictureField, shopPicture, type Chosen } from './picture';
 import { CountUp, Typed } from './typed';
 import { linkIn, nameInLink } from './shop-link';
 import { Level, Notice, StepRow, Switch, useBusy, useConfirm, useSheetBack } from './ui';
@@ -205,6 +205,16 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
   const about = !wish && !keeps ? suggestionAbout(owner, personId, household.people, me.id, who, me)
     : !wish && mine && me.role === 'kid' ? t('wishForm.kidFirst') : null;
 
+  // A kid's list (slice 5.7, pre-readers): the picture comes first, a photo taken on step 1, so most of a small child's
+  // wishes have one and the letter is the exception; for whoever keeps the list (the kid too, when allowed photos).
+  const pictureFirst = !wish && !answering && owner?.role === 'kid' && keeps && me.ownPhotos;
+  const camera = useRef<HTMLInputElement>(null);
+  const [taking, setTaking] = useState(false);
+  const takePhoto = async (f: File) => {
+    setTaking(true); setError(null);
+    try { setPicture(await ownPicture(f)); } catch (e) { setError(message(e)); } finally { setTaking(false); }
+  };
+
   const move = (to: 1 | 2) => { stepped.current = true; setError(null); setStep(to); };
   useSheetBack(step === 2 && !wish ? () => move(1) : null);
   // a new step starts at its top, and a screen reader hears its heading
@@ -267,7 +277,8 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
     if (!guard.start()) return; setError(null);
     try { await api(`/wishes/${wish.id}`, { method: 'DELETE' }); onDone(); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
-  const submit = (e: React.FormEvent) => { e.preventDefault(); if (step === 1) { if (said.trim()) move(2); } else void save(); };
+  // with a photo taken first, step 2 asks for its name
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (step === 1) { if (said.trim() || (pictureFirst && picture)) move(2); } else void save(); };
 
   if (step === 1) {
     const reading = read?.state === 'reading';
@@ -276,7 +287,16 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
         <div className="ks-step">
           <h3 className="ks-step-title" ref={head} tabIndex={-1}>{mine ? t('wishForm.whatYou') : t('wishForm.whatThey', { name: who(personId).name })}</h3>
           {about && <p className="ks-step-sub">{about}</p>}
-          <label className="ks-step-label" htmlFor={`${id}-said`}>{t('wishForm.said')}</label>
+          {pictureFirst && !pasted && (
+            <div className="ks-photo-first">
+              {picture ? <OpeningPicture image={picture.image} onDrop={() => setPicture(null)} dropLabel={t('picture.takeOff')} />
+                : <button type="button" className="ks-photo-take" disabled={taking} onClick={() => camera.current?.click()}><Icon name="plus" /><span>{taking ? t('picture.looking') : t('wishForm.takePhoto')}</span></button>}
+              <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void takePhoto(f); }} />
+              <p className="ks-step-hint">{t('wishForm.photoFirst')}</p>
+              {error && <p className="ks-step-hint" role="alert">{error}</p>}
+            </div>
+          )}
+          <label className="ks-step-label" htmlFor={`${id}-said`}>{t(pictureFirst && !pasted ? 'wishForm.saidOr' : 'wishForm.said')}</label>
           <textarea className="ks-box is-link" id={`${id}-said`} rows={3} value={said} maxLength={2000} autoComplete="off" autoCapitalize="sentences"
             onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
           <div role="status">
@@ -297,7 +317,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
             ) : <p className="ks-step-hint ks-found">{t('wishForm.lookingAt', { host: host(pasted) })}</p>)}
           </div>
         </div>
-        <Level><button type="submit" className="ks-cta" disabled={!said.trim()}><span>{t('wishForm.next')}</span><small>{t('wishForm.step', { n: 1, total: 2 })}</small></button></Level>
+        <Level><button type="submit" className="ks-cta" disabled={!said.trim() && !(pictureFirst && picture)}><span>{t('wishForm.next')}</span><small>{t('wishForm.step', { n: 1, total: 2 })}</small></button></Level>
       </form>
     );
   }

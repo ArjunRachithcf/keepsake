@@ -29,6 +29,7 @@ import { AddRow, Chips, Group, morePart, Notice, PageHead, Part, Sheet, Switch, 
 import { Loading } from '../logo';
 import { knownWishes, WishDetail, WishRow } from '../wish';
 import { SaidNoGroup } from '../said-no';
+import { WishPictureLarge } from '../picture';
 import { WishForm } from '../wish-form';
 import { AskSheet, IdeasGroup, knownQuestions, QuestionsGroup } from '../questions';
 import { RemindMe } from '../notify';
@@ -62,7 +63,7 @@ function Someone({ id }: { id: string }) {
   const [page, setPage] = useRows<PersonPage>();
   const [all, setAll] = useState<Celebration[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | { detail: Wish } | 'profile' | 'birthday' | null>(null);
+  const [sheet, setSheet] = useState<{ wish?: Wish; for?: string | null } | { detail: Wish } | { picture: Wish } | 'profile' | 'birthday' | null>(null);
   // a kid's note begun from a wish's detail (slice 4.9): its words, and a count that tells each press from the last
   const [making, setMaking] = useState<{ text: string; n: number } | null>(null);
   // "More for givers" opens on a phone when something in it waits for the reader (4.9 review, finding 2): a notice of an
@@ -208,7 +209,11 @@ function Someone({ id }: { id: string }) {
     ),
   ].filter(Boolean);
   const sheetTitle = sheet === 'birthday' ? t('person.birthdayOf', { name }) : sheet === 'profile' ? t('profile.title')
-    : sheet && 'detail' in sheet ? sheet.detail.name : sheet?.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name }) : t('plus.suggestFor', { name });
+    : sheet && 'detail' in sheet ? sheet.detail.name : sheet && 'picture' in sheet ? sheet.picture.name
+      : sheet?.wish ? t('wishes.change') : page.keeps ? t('person.aWishFor', { name }) : t('plus.suggestFor', { name });
+  // a kid's list as whoever keeps them reads it (slice 5.7): pictures as tall as the rows, each opening large, and
+  // "Show {name} their list", full screen, to hand the phone to the kid
+  const forKid = page.keeps && p.role === 'kid';
 
   return (
     <>
@@ -230,11 +235,12 @@ function Someone({ id }: { id: string }) {
         <div>
           {/* who sees what is getting given, said before the list (slice 1.8): to givers and to a kid */}
           <p className="ks-privacy"><Icon name="shield" />{t('person.privacy', { name })}</p>
+          {forKid && listed.length > 0 && <div className="ks-buttons ks-show-open"><button type="button" className="btn btn-block" onClick={() => go(`/show/${p.id}`)}>{t('show.open', { name })}</button></div>}
           {chips.length > 2 && <Chips label={t('person.chipsLabel', { name })} value={chosen} options={chips} onChange={setChip} />}
           <Group label={current ? t('person.listFor', { name, list: current.name }) : chosen === 'any' ? t('person.listAnyTime', { name }) : t('person.list', { name })}>
             {listed.length === 0 && <li className="row"><span className="row-sub">{t('person.noWishes')}</span></li>}
             {/* a kid gives nothing here and sees no gifts (spec §8): each of their rows opens the wish to read (slice 4.9) */}
-            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} onOpen={me.role === 'kid' ? (x) => setSheet({ detail: x }) : undefined} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
+            {wishes.map((w) => <WishRow key={w.id} wish={w} celebrations={all} onChanged={load} onEdit={(x) => setSheet({ wish: x })} onOpen={me.role === 'kid' ? (x) => setSheet({ detail: x }) : undefined} onPicture={forKid ? (x) => setSheet({ picture: x }) : undefined} showFor={chosen === 'all' || (chosen !== 'any' && w.celebrationId === null)} />)}
             <AddRow label={addLabel} onClick={suggest} />
           </Group>
           {/* "I'm bringing something else" (slice 5.5): what grown-ups bring them off the list, never shown to them or a kid */}
@@ -266,11 +272,12 @@ function Someone({ id }: { id: string }) {
 
       </div>
       {canAsk && <AskSheet name={name} kid={kidAnswers} canSign url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
-      <Sheet full={typeof sheet === 'object' && sheet !== null && !('detail' in sheet)} title={sheetTitle} open={sheet !== null} onClose={() => setSheet(null)} onGone={() => { afterSheet.current?.(); afterSheet.current = null; }}>
+      <Sheet full={typeof sheet === 'object' && sheet !== null && !('detail' in sheet) && !('picture' in sheet)} title={sheetTitle} open={sheet !== null} onClose={() => setSheet(null)} onGone={() => { afterSheet.current?.(); afterSheet.current = null; }}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}
         {sheet && typeof sheet === 'object' && 'detail' in sheet && <WishDetail wish={sheet.detail} celebrations={all} name={name} onMaking={() => { const text = sheet.detail.name; afterSheet.current = () => setMaking((m) => ({ text, n: (m?.n ?? 0) + 1 })); setSheet(null); }} />}
-        {sheet && typeof sheet === 'object' && !('detail' in sheet) && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
+        {sheet && typeof sheet === 'object' && 'picture' in sheet && <WishPictureLarge wish={sheet.picture} className="is-tall" />}
+        {sheet && typeof sheet === 'object' && !('detail' in sheet) && !('picture' in sheet) && <WishForm personId={p.id} wish={sheet.wish} celebrations={all} initialFor={sheet.for} used={listed.map((w) => w.celebrationId).filter((x): x is string => x !== null)} onDone={() => { setSheet(null); void load(); }} />}
       </Sheet>
     </>
   );

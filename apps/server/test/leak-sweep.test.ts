@@ -65,6 +65,22 @@ describe('the leak sweep', () => {
     }
   }, 60_000);
 
+  it('a thank-you\'s picture of circle B is there to read in B, so the sweep reads it across circles as one that is (5.7 review)', async () => {
+    const db = twoCircles();
+    const built = await buildApp(standalone(), db, {});
+    await built.app.ready();
+    try {
+      const get = (who: string, wish: string) => built.app.inject({ method: 'GET', url: `/api/wishes/${wish}/thanks/picture`, headers: { origin: ORIGIN, cookie: sessionCookie(db, who) } });
+      for (const who of ['p_kai', 'p_quinn', 'p_uma']) expect((await get(who, 'w_kai_crayons')).statusCode, who).toBe(200);
+      for (const who of ['p_sam', 'p_robin', 'p_mia']) {
+        const [r, none] = [await get(who, 'w_kai_crayons'), await get(who, 'w_nobody')];
+        expect([r.statusCode, r.body], who).toEqual([none.statusCode, none.body]);
+      }
+    } finally {
+      await built.app.close();
+    }
+  }, 60_000);
+
   it('every leak listed is still found (a closed one comes off the list)', () => {
     expect([...listed].filter((k) => !seen.has(k))).toEqual([]);
   });

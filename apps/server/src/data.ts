@@ -60,7 +60,7 @@ import { suggestionApprovedTold, suggestionDeclinedTold, UNDO_GRACE_MS, wishAppr
 import { due, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
-import { thankRecipients, writeThanks } from './thanks/thanks';
+import { dropThanksPicture, setThanksPicture, thankRecipients, writeThanks } from './thanks/thanks';
 import { dropPicture, fetchPicture, letPhotos, setPicture, shopPictures } from './wishes/pictures';
 import { previewLink, shopRules } from './wishes/preview';
 import * as t from './db/schema';
@@ -823,16 +823,19 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     /** Thank-yous (thanks/thanks.ts): the givers are told; who they are never comes back. Returns the wish's id. */
     thanks: {
-      say: (r: Req, wishId: string, text: string) => {
+      say: (r: Req, wishId: string, text: string, image?: string) => {
         const by = me(r);
         atomically(() => {
-          const id = writeThanks(db, by, wishId, text, day(), cfg.timezone);
+          const id = writeThanks(db, by, wishId, text, day(), cfg.timezone, image);
           tellLater('thanked', id);
           // A kid's own thank-you tells their parents (slice 4.6b), the same whoever gave.
           if (by.role === 'kid') kidDidLater(kidActed(db, by, 'kid_thanked', id));
         });
         return wishId;
       },
+      /** Its photo or drawing (slice 5.7), added, changed or taken off after the words by a grown-up; nobody is told again. */
+      picture: (r: Req, wishId: string, image: string) => setThanksPicture(db, me(r), wishId, image, day(), cfg.timezone),
+      dropPicture: (r: Req, wishId: string) => dropThanksPicture(db, me(r), wishId, day(), cfg.timezone),
     },
     /** Notices and "Remind me" (ADR 0010): the caller's own only. */
     notices: {

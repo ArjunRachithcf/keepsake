@@ -531,6 +531,21 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /people/{personId}/show:
+    parameters:
+      - { $ref: '#/components/parameters/personId' }
+    get:
+      tags: [household]
+      operationId: showList
+      summary: '"Show {kid} their list" (slice 5.7): the kid''s list built as the kid sees it, then pictures and names only, for a parent to hand the phone over'
+      description: 'Their keepers only: a kid''s parents, the admins while none is set (403 `show_keepers` to anyone else who sees the kid; 404 to whoever does not). What is on the list and what waits for a parent''s yes, in the kid''s order. Never a gift, price, note, link or giver.'
+      responses:
+        '200':
+          description: The kid's list, pictures and names only
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShowList' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /people/{personId}/managers:
     parameters:
       - { $ref: '#/components/parameters/personId' }
@@ -2410,6 +2425,46 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /wishes/{wishId}/thanks/picture:
+    parameters:
+      - { $ref: '#/components/parameters/wishId' }
+    put:
+      tags: [notices]
+      operationId: setThanksPicture
+      summary: 'A thank-you''s one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019), added or changed after its words: a small JPEG the caller''s device drew, kept and cleaned as a wish''s picture. A grown-up who may write the thank-you (its person, a kid''s parent): a kid sends theirs with the words (`writeThanks`, with a parent''s leave to add photos), and after them is refused 403 `thanks_picture_parent`, as their parents were told of the thank-you once with what it carried; nobody is told again'
+      description: 'A gift the caller may not thank for, or one not thanked for yet, is a 404, as for none.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ThanksPictureInput' } } }
+      responses:
+        '200':
+          description: The received gift with its thank-you
+          content: { application/json: { schema: { $ref: '#/components/schemas/Thanks' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [notices]
+      operationId: getThanksPicture
+      summary: 'A thank-you''s photo or drawing, as a data address, to whoever reads the thank-you: its person, a kid''s parents and its givers'
+      responses:
+        '200':
+          description: The picture
+          content: { application/json: { schema: { $ref: '#/components/schemas/Picture' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [notices]
+      operationId: removeThanksPicture
+      summary: 'Takes a thank-you''s photo or drawing off (a grown-up who may write it; a kid is refused 403 `thanks_picture_parent`); nothing changes when it has none'
+      description: 'A gift the caller may not thank for, or one not thanked for yet, is a 404, as for none, before the 403.'
+      responses:
+        '204': { description: Taken off }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /link-preview/picture:
     post:
       tags: [wishes]
@@ -3373,6 +3428,7 @@ components:
                 text: { type: string }
                 on: { $ref: '#/components/schemas/Day' }
                 by: { anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+                picture: { type: string, description: 'Its photo or drawing''s name, another with each picture (GET /wishes/{wishId}/thanks/picture has it; slice 5.7); absent without one' }
             - { type: 'null' }
 
     ThankedYou:
@@ -3387,6 +3443,7 @@ components:
         by: { description: 'A kid''s parent who wrote it for the kid, else null', anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
         text: { type: string }
         on: { $ref: '#/components/schemas/Day' }
+        picture: { type: string, description: 'Its photo or drawing''s name, another with each picture (GET /wishes/{wishId}/thanks/picture has it; slice 5.7); absent without one' }
 
     ThanksInput:
       type: object
@@ -3394,6 +3451,13 @@ components:
       required: [text]
       properties:
         text: { type: string, minLength: 1, maxLength: 500 }
+        image: { type: string, maxLength: 134000, description: 'Its one photo or drawing (slice 5.7): a JPEG of at most 100 KB and 1024 pixels a side, as a data address, drawn anew on the device; a kid''s only when a parent lets them add photos (403 `own_photos_parent`)' }
+    ThanksPictureInput:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { type: string, maxLength: 134000, description: 'A JPEG of at most 100 KB and 1024 pixels a side, as a data address' }
 
     Notice:
       description: 'A pointer to something new (ADR 0010): question, its person''s question reached them (a kid''s: their parents); answered, the caller''s question was answered; draw, names drawn (or drawn again, or cleared); remind, a celebration coming (person: whose, for "Remind me"); reveal, a draw''s pairs show; say_thanks, gifts reached the caller; thanked, someone thanked the caller (person: whose gift)'
@@ -3518,6 +3582,25 @@ components:
       properties:
         url: { type: string, maxLength: 2000 }
 
+    ShowList:
+      description: '"Show {kid} their list" (slice 5.7): the kid''s own list as they see it, pictures and names only'
+      type: object
+      additionalProperties: false
+      required: [person, wishes]
+      properties:
+        person: { $ref: '#/components/schemas/PersonRef' }
+        wishes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, picture, mostWanted, waiting]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              name: { type: string }
+              picture: { type: [string, 'null'], description: 'Its picture''s name (GET /wishes/{wishId}/picture has it); null without one' }
+              mostWanted: { type: boolean }
+              waiting: { type: boolean, description: 'The kid''s own wish waiting for a parent''s yes' }
     Picture:
       type: object
       additionalProperties: false

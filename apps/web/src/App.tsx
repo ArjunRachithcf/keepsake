@@ -13,6 +13,7 @@ import { HouseholdPage } from './pages/HouseholdPage';
 import { MyWishes } from './pages/MyWishes';
 import { Person } from './pages/Person';
 import { You } from './pages/You';
+import { Show } from './pages/Show';
 import { Enrol, SignIn, takeToken, Welcome } from './pages/SignIn';
 import { Guest } from './pages/Guest';
 import { Nav, pathOf, place, useRouter, type Route } from './router';
@@ -42,7 +43,7 @@ export function App() {
 
 function Keepsake() {
   useLocale();
-  const { route, path, arrival, go, replace } = useRouter();
+  const { route, path, arrival, go, replace, backThen } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -107,6 +108,16 @@ function Keepsake() {
   }
 
   const shown: Route = notAdmin ? { tab: 'family' } : ownPage ? { tab: 'you' } : route;
+  // "Show {kid} their list" (slice 5.7): the whole screen, no tab bar, no account; left by holding its corner
+  if (shown.tab === 'show') {
+    return (
+      <Nav.Provider value={go}>
+        <HouseholdContext.Provider value={{ household, reload }}>
+          <Show key={shown.person} id={shown.person} arrival={arrival} leave={(how, to) => { if (how === 'back') history.go(-2); else if (how === 'over') backThen(to); else replace(to); }} />
+        </HouseholdContext.Provider>
+      </Nav.Provider>
+    );
+  }
   return (
     <Nav.Provider value={go}>
       <HouseholdContext.Provider value={{ household, reload }}>

@@ -330,6 +330,12 @@ or add a photo of their own instead. Lists show it small beside the wish, or the
 Keepsake keeps its own small copy without a photo's hidden details; whoever sees the wish sees it. A kid adds photos of
 their own only when a parent lets them. ADR 0013.
 
+**Pictures first** (slice 5.7, ADR 0019). A grown-up who keeps a small child's list can "Show {name} their list": the
+whole screen with each wish as a big picture and its name, built as the child sees their list, so it shows no gift,
+price, note or giver; it is left by holding its corner for two seconds. On the child's page their pictures are larger
+and open large, the child's wish form asks for a photo first, the unwrap card shows the gift's picture, a thank-you may
+carry one photo or drawing, and a kid reads a waiting wish by an hourglass and what they received by a present.
+
 **Starting a celebration** (approved by the user on mockups, 2026-12-25). It has a place where it will appear: a slot
 under "Together" on the Year, beside "Birthdays come by themselves". The plus makes a celebration there; on the front
 page and the family's it asks "a wish or a celebration?"; on a list, a person or a celebration it stays the page's own
