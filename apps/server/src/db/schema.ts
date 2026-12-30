@@ -204,6 +204,8 @@ export const invite = sqliteTable('invite', {
  */
 export const RECURRENCES = ['none', 'yearly', 'movable'] as const;
 export type Recurrence = (typeof RECURRENCES)[number];
+/** Where the offer to let a yearly one's date move stands (`celebration.festival_offer`, slice 6.2b). */
+export const FESTIVAL_OFFERS = ['due', 'asked', 'kept'] as const;
 
 /** A date gifts are given for (spec §3, ADR 0007). A yearly one comes back on the same day each year. */
 export const celebration = sqliteTable('celebration', {
@@ -231,6 +233,19 @@ export const celebration = sqliteTable('celebration', {
    * The celebration's own, never its host's: the form starts it at the host's zone, shown before saving.
    */
   timeZone: text('time_zone'),
+  /**
+   * A movable one's festival (slice 6.2b, ADR 0019): a key of packages/contracts festivals.ts, whose computed rule or
+   * shipped table gives each year's date its host has not given (celebrations/dates.ts `dateIn`). Null: its host gives
+   * every date. A key this release does not know gives none. Null for one that is not movable.
+   */
+  festival: text('festival'),
+  /**
+   * The offer to let a yearly one's date move (slice 6.2b): `due` for every yearly one there was when 6.2b came (the
+   * migration), which the morning batch checks once; `asked` when its name and date matched a festival and its host
+   * was asked; `kept` when its host chose to keep its date. Null: never asked (and never to be). Checked in TypeScript
+   * (FESTIVAL_OFFERS), as columns added by ALTER TABLE are.
+   */
+  festivalOffer: text('festival_offer', { enum: FESTIVAL_OFFERS }),
 }, (t) => [
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),
@@ -944,8 +959,10 @@ export const nickname = sqliteTable('nickname', {
  * person, at the next tick (the set told is the same whoever asked); a named question's `question` goes at the next
  * tick too, as it is delivered at once. `date_needed` (slice 6.2a, ADR 0019): a celebration whose date moves has none
  * for its next time, to its host (the admins when it has none), at the morning batch about 60 days ahead.
+ * `festival_offer` (slice 6.2b): a yearly celebration that was there when 6.2b came looks like a festival whose date
+ * moves (its name and date match one), to its host (the admins when it has none), once, at the morning batch.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with', 'answer_posted', 'date_needed'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with', 'answer_posted', 'date_needed', 'festival_offer'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

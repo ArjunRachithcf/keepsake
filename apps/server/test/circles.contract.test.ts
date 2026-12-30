@@ -40,7 +40,7 @@ describe('circles', () => {
   it('keeps every row and every answer of the release before, and puts everyone in one circle that takes new people', async () => {
     const { db, before, done } = migrated();
     try {
-      expect(everyRow(db.$client, { circle: ['*'], circle_member: ['*'], celebration: ['time_zone'], wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json', 'was_suggestion', 'hold_for'], person: ['kept', 'join_candidate_of'], profile: ['before_json'], claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'], question: ['answer_to', 'answer_edited_at'], celebration_person: ['role'] })).toEqual(before); // celebration_zone (0023), suggestions (0024), kept_people (0025), kid_acts (0026), was_suggestion (0028), hold_for (0029), claims_more (0031), answers (0033) and celebrated (0034) came after
+      expect(everyRow(db.$client, { circle: ['*'], circle_member: ['*'], celebration: ['time_zone', 'festival', 'festival_offer'], wish: ['decided_at', 'decided_by', 'decline_word', 'declined_from', 'before_json', 'was_suggestion', 'hold_for'], person: ['kept', 'join_candidate_of'], profile: ['before_json'], claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'], question: ['answer_to', 'answer_edited_at'], celebration_person: ['role'] })).toEqual(before); // celebration_zone (0023), suggestions (0024), kept_people (0025), kid_acts (0026), was_suggestion (0028), hold_for (0029), claims_more (0031), answers (0033) celebrated (0034) and festival (0037) came after
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       const circles = db.select().from(t.circle).all();
       // As old as the household: its first person's arrival (a new install: the release's day, below).

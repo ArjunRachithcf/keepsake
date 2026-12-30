@@ -15,7 +15,7 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, checkCelebratedShown, checkReplaces, editCelebration, getCelebration, joinersOf, keepUnseenJoins, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput, type CelebrationPatch } from './celebrations/celebrations';
+import { addCelebration, canChange, checkCelebratedShown, checkReplaces, editCelebration, getCelebration, joinersOf, keepDate, keepUnseenJoins, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput, type CelebrationPatch } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
@@ -965,6 +965,8 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
           settled(0);
         });
       },
+      /** "Keep it on this date" (slice 6.2b): the offer to let a yearly one's date move is answered, and not made again. */
+      keepDate: (r: Req, id: string) => keepDate(db, onCelebration(r, id), id),
       /**
        * The day to celebrate on (celebrations/days.ts): asked, picked, dropped. Its draws only move later, as when its
        * date changes, and a move is audited; whoever it concerns is told, never whom it is hidden from.

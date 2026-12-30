@@ -200,6 +200,7 @@ export const REFUSALS = {
   movable_once_past: 'a celebration whose date moves becomes a one-off only on a day still to come',
   movable_page_old: 'this page was loaded before this celebration\'s date could move: reload it to change it',
   movable_replaces_gone: 'the date this corrects is not one of its dates any more: reload the page and try again',
+  festival_unknown: 'festival: one Keepsake knows, or null',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
   draw_too_few: 'a draw needs at least 4 people',

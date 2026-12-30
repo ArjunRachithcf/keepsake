@@ -27,7 +27,7 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, celebratedByCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, dayOfYear, lastTime, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
-import { addDays, dateNeeded, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
+import { addDays, dateNeeded, daysBetween, looksLikeFestival, nextDay, occurrence, sourceIn, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { answersSame, askedAbout } from '../household/kept';
@@ -693,6 +693,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     if (shown.length === ids.length && !shown.some((id) => callNames().has(id))) return n;
     return { name: birthdayName(lang, shown.map((id) => callNames().get(id) ?? goesBy(people().get(id)!))), autoName: true };
   };
+  /** The festival a yearly celebration's host was asked to let it follow (slice 6.2b), while that still stands. */
+  const festivalOffer = (c: Celebration): string | null => (c.festivalOffer === 'asked' ? looksLikeFestival(c, houseDay) : null);
   /**
    * A celebration as the viewer sees it: its people, plans, birthdays and draw counted after leaving out whom they do
    * not see (slice 4.1b). `co`: on its page, its co-celebrants too (`coSeen`), with no age.
@@ -716,6 +718,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // on the household's day, as the refusals (`movable_date_needed`) and the morning's ask decide it, so that what the
       // form sends for it agrees with the server; a viewer whose own day is ahead may see it past a day before it is asked for
       poster: c.poster, recurrence: c.recurrence, dateNeeded: dateNeeded(shown, houseDay),
+      // its festival, and where its own day the next time comes from (slice 6.2b): none while that is not given
+      festival: c.recurrence === 'movable' ? c.festival : null,
+      dateSource: dateNeeded(shown, houseDay) ? null : sourceIn(shown, Number(on.slice(0, 4))),
+      // the offer to let a yearly one's date move, to whoever may answer it, while it stands
+      festivalOffer: canChange(viewer, c) ? festivalOffer(c) : null,
       // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
       // (`readsAge`, slice 4.3)
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: ageOn(b, on) })),
@@ -993,6 +1000,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       case 'date_needed': {
         const c = getCelebration(db, n.subjectId);
         return c && seesCelebration(c) && canChange(viewer, c) && dateNeeded(c, houseDay) ? [{ ...base, celebration: { id: c.id, name: celebrationName(c) } }] : [];
+      }
+      // "This looks like Easter. Let the date move?" (slice 6.2b): to whoever may answer it, while the offer stands.
+      case 'festival_offer': {
+        const c = getCelebration(db, n.subjectId);
+        return c && seesCelebration(c) && canChange(viewer, c) && festivalOffer(c) ? [{ ...base, celebration: { id: c.id, name: celebrationName(c) } }] : [];
       }
       // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so. The plans are the
       // household's time's, which the notice is about (ADR 0017), whatever the viewer's own day.

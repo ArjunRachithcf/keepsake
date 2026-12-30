@@ -100,7 +100,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   startGroupGift: { wishId: 'w_mia_bike' }, editGroupGift: { wishId: 'w_mia_bike' }, endGroupGift: { wishId: 'w_mia_bike' },
   chipIn: { wishId: 'w_sam_pan' }, withdrawShare: { wishId: 'w_sam_pan' },
   readCalendar: { token: CALENDAR_TOKEN }, celebrationFile: { celebrationId: 'c_xmas' },
-  getCelebration: { celebrationId: 'c_xmas' }, editCelebration: { celebrationId: 'c_xmas' }, removeCelebration: { celebrationId: 'c_old' },
+  getCelebration: { celebrationId: 'c_xmas' }, editCelebration: { celebrationId: 'c_xmas' }, keepDate: { celebrationId: 'c_xmas' }, removeCelebration: { celebrationId: 'c_old' },
   mergeBirthdays: { celebrationId: 'c_b2' }, dropBirthdayAsk: { celebrationId: 'c_b2', otherId: 'c_b1' }, splitBirthdays: { celebrationId: 'c_b3' }, // withM4()
   askDays: { celebrationId: 'c_b3' }, pickDay: { celebrationId: 'c_b2' }, answerDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, remindDays: { celebrationId: 'c_b1', planId: 'dp_b1' }, dropDay: { celebrationId: 'c_b1', planId: 'dp_b1' },
   // withDraws(): Christmas has a draw (Alex hosts it; Alex, Sam, Robin, Mia); the cousins' exchange has none yet

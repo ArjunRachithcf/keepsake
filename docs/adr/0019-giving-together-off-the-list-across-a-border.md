@@ -613,6 +613,58 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   (3.4 H); Christmas, birthdays, anniversaries, name days and Vishu "on this date"; any other name once. 6.2b's festival
   table replaces the guess with the date itself.
 
+## As built in 6.2b
+
+- **The festival table** is `packages/contracts/src/festivals.ts`, shared by the server and the form: one entry per
+  festival key, each with where it is written. Computed rules (any year from 1900 to 2200): Easter (the Gregorian
+  computus) and the days counted from it (Good Friday, Easter Monday, Ascension, Pentecost, Whit Monday, Mothering
+  Sunday, Germany's Vatertag on Ascension), Orthodox Easter (the Julian computus as a Gregorian date), Mother's Day on
+  the second Sunday of May (Switzerland, Germany, the United States, India…) and France's (the last Sunday of May, the
+  first of June when that is Pentecost: Code de l'action sociale et des familles, art. R215-1), Father's Day (the third
+  Sunday of June; Switzerland's first), Thanksgiving (US and Canada). The shipped table, 2021 to 2031, each festival
+  with its source and the day it was read (2026-12-30): Diwali, Holi, Raksha Bandhan, Onam (Thiruvonam), Lunar New
+  Year (timeanddate.com, which marks some as preliminary; Diwali 2027, 2028, 2029 and 2031 also checked against
+  drikpanchang.com, and 2027-10-29 and 2028-10-17 by hand before), Hanukkah 2026 to 2031 (hebcal.com: the evening the
+  first candle is lit). Eid al-Fitr and Eid al-Adha are left out: their dates follow the moon as seen, a day apart from
+  one country to the next, so a table would be wrong somewhere; the host gives them (or 6.2c's public calendar does).
+  Carnival is left out too: Basel, Lucerne, the Rhineland and Mardi Gras keep different days. A year the table does not
+  hold gives no date, and the host is asked as in 6.2a.
+- **Migration `festival` (0037)**: `celebration.festival` (a key; null: the host gives every date) and
+  `celebration.festival_offer` (`due`, `asked`, `kept` or null, checked in TypeScript as ALTER TABLE columns are). The
+  festival is stored only for a movable one; a key the release does not know is 400 `festival_unknown`, and one read
+  from a later release's database gives no date (its host is asked).
+- **The one function** stays `dateIn`: a movable one's date in a year is the date kept for that year, else its first
+  date in its first year, else its festival's (`festivalDate`). `sourceIn` says where it came from, in the owner's order
+  (`host`, `calendar` from 6.2c, `rule`, `table`), as `Celebration.dateSource` for its date next time, and the page
+  reads "every year on Easter, its date worked out by Keepsake". Past the table's end, `nextDate` falls back to the last
+  date the table gave (so the page shows that, and the host is asked 60 days before the same day a year on).
+- **Fixing**: the morning batch keeps a festival's computed date as that year's (`celebration_date` with the source it
+  had) once it is within 60 days or a draw exists for its year (`fixDates`), so a later release's table, or 6.2c's
+  calendar, never moves a day the family is planning for. The host's own entry always wins. The host's dates are
+  `host` whatever they are, the date the form filled in from the festival included: the form sends no date when it is
+  the one shown (or the one a new festival filled in), so a computed date stays computed.
+- **Another festival** (or none, or one) on a movable one: the dates the last one fixed that are still to come go (the
+  host's, and those that came, stay), every day plan is cleared as for any change of its days, and a drawn draw's day
+  only moves later (409 `drawn_celebration_later_only`), through `datedAfter` as before.
+- **Form**: under "Every year, the date moves", "Which festival" lists every festival in the reader's language and
+  "Another: I give each year's date". While untouched, the name chooses it (`festivalFor`: the five languages; a date
+  typed chooses between two that share a name, "Fête des mères" on the second Sunday of May being Switzerland's), and a
+  festival chosen fills the date with its next one while the date is empty or was filled in. The hint says Keepsake
+  works out its date, or knows the table's dates until a year. 6.2a's name guess stays for festivals not in the table
+  (Eid, Carnival…), which come back "the date moves" with the host giving each date.
+- **Existing celebrations**: the migration marks every yearly celebration there is, but birthdays, `due`; the first
+  morning batch checks each once and, where its name says a festival and its date fell on that festival's date in a
+  year since its first (ten at most), tells its host, the admins when it has none or its host is now a kid
+  (`festival_offer`, "{celebration} looks like a festival whose date moves. Let it move?"), and marks it `asked`; the
+  rest are never asked. One made from 6.2b on is never asked: its form chose. The celebration's page shows whoever may
+  change it "This looks like Easter. Let the date move?" with "Let the date move" (a `PATCH` with recurrence movable
+  and the festival: its first date stays its host's, the next ones are the festival's) and "Keep it on this date"
+  (`DELETE /celebrations/{id}/festival-offer`, `kept`, not asked again). The offer and its notice stand only while the
+  celebration still looks like that festival (renamed, it goes). Nothing is converted silently.
+- **Not in 6.2b**: public calendars and their source line by country (6.2c); presets named from the same table (6.3).
+  A festival that falls twice in one calendar year still keeps one date that year (6.2a's limit); none in the table
+  does.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

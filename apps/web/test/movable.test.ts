@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 // Movable dates (slice 6.2a): the celebration form's "Once · Every year on this date · Every year, the date moves", what
-// a date typed in the past becomes, a movable one edited from its date next time, and the notice asking for it.
+// a date typed in the past becomes, a movable one edited from its date next time, and the notice asking for it. Slice
+// 6.2b: the festival it follows (chosen by its name, or picked), the date it fills in, and the offer to let one move.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Household, Notice } from '../src/api';
 import { CelebrationForm } from '../src/celebration-form';
+import { moreLine } from '../src/pages/Celebrations';
 import { HouseholdContext } from '../src/household';
 import { noticeText } from '../src/notify';
 import { ConfirmHost } from '../src/ui';
@@ -70,7 +72,9 @@ describe('the celebration form', () => {
     render(h(CelebrationForm, { onDone: () => undefined }));
     await press('Easter');
     expect(pressed()).toEqual(['Every year, the date moves']);
-    expect(page()).toContain('Like Easter or Diwali');
+    // its festival too (slice 6.2b): Keepsake works out its date, and fills in the next
+    expect(page()).toContain('Keepsake works out the date of Easter each year');
+    expect(dateField().value).toBe('2027-03-28');
     await press('Christmas');
     expect(pressed()).toEqual(['Every year on this date']);
     set(document.querySelector<HTMLInputElement>('input.input')!, 'Diwali at home');
@@ -150,7 +154,88 @@ describe('the celebration form', () => {
   });
 });
 
+const festivalPick = () => document.getElementById([...document.querySelectorAll('label')].find((l) => l.textContent === 'Which festival')!.htmlFor) as HTMLSelectElement;
+const choose = (el: HTMLSelectElement, v: string) => act(() => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); });
+const submit = async () => { await act(async () => { dateField().closest('form')!.requestSubmit(); }); await wait(5); };
+
+describe('the festival it follows (slice 6.2b)', () => {
+  it('comes from its name, the date typed choosing between two that share one, and is sent', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    set(dateField(), '2027-05-09');
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Fête des mères');
+    expect(pressed()).toEqual(['Every year, the date moves']);
+    // the second Sunday of May, as typed: the Swiss one, not France's
+    expect(festivalPick().value).toBe('mothers_day');
+    expect(dateField().value).toBe('2027-05-09');
+    await submit();
+    expect(calls.filter((c) => c.method === 'POST').at(-1)!.body).toMatchObject({ name: 'Fête des mères', date: '2027-05-09', recurrence: 'movable', festival: 'mothers_day' });
+  });
+
+  it('picked by hand fills in its next date, says until when Keepsake knows a table\'s, and none chosen gives each year\'s', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Lights at grandma’s');
+    await press('Every year, the date moves');
+    expect(festivalPick().value).toBe('');
+    expect(page()).toContain('Like Easter or Diwali');
+    choose(festivalPick(), 'diwali');
+    expect(dateField().value).toBe('2027-10-29');
+    expect(page()).toContain('Keepsake knows the dates of Diwali until 2031, then asks you for each one.');
+    // a date typed stays when another festival is picked
+    set(dateField(), '2027-10-28');
+    choose(festivalPick(), 'onam');
+    expect(dateField().value).toBe('2027-10-28');
+    choose(festivalPick(), '');
+    await submit();
+    expect(calls.filter((c) => c.method === 'POST').at(-1)!.body).toMatchObject({ date: '2027-10-28', recurrence: 'movable', festival: null });
+  });
+
+  it('a past date typed says its festival\'s next one, and a one-off sends no festival', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Easter');
+    set(dateField(), '2026-04-05');
+    expect(page()).toContain('Next on 28 Mar 2027.');
+    await press('Once');
+    await submit();
+    expect(calls.filter((c) => c.method === 'POST').at(-1)!.body).toMatchObject({ recurrence: 'none', festival: null });
+  });
+
+  it('edited, keeps a date Keepsake works out its festival\'s: nothing sent for it, nor when another festival fills in its own', async () => {
+    const easter = { id: 'c_e', name: 'Easter', date: '2026-04-05', ownDate: '2027-03-28', nextDate: '2027-03-28', recurrence: 'movable', festival: 'easter', dateSource: 'rule', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    render(h(CelebrationForm, { celebration: easter, onDone: () => undefined }));
+    expect(festivalPick().value).toBe('easter');
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Easter at the lake');
+    await submit();
+    let patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(patch).toMatchObject({ name: 'Easter at the lake', festival: 'easter' });
+    expect(patch).not.toHaveProperty('date');
+    choose(festivalPick(), 'orthodox_easter');
+    expect(dateField().value).toBe('2027-05-02');
+    await submit();
+    patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(patch).toMatchObject({ festival: 'orthodox_easter' });
+    expect(patch).not.toHaveProperty('date');
+    // a date typed for one year is its host's own
+    set(dateField(), '2027-04-04');
+    await submit();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toMatchObject({ date: '2027-04-04', replacesDate: '2027-03-28', festival: 'orthodox_easter' });
+  });
+
+  it('is named under its day, with where its date comes from', () => {
+    const c = { place: null, recurrence: 'movable', host: null, festival: 'easter', dateSource: 'rule' } as unknown as Celebration;
+    expect(moreLine(c, '', 'p_anne')).toBe('Every year on Easter, its date worked out by Keepsake');
+    expect(moreLine({ ...c, festival: 'diwali', dateSource: 'table' }, '', 'p_anne')).toBe('Every year on Diwali, its date from Keepsake’s festival table');
+    expect(moreLine({ ...c, dateSource: 'host' }, '', 'p_anne')).toBe('Every year on Easter');
+    // a festival this page does not know reads as none
+    expect(moreLine({ ...c, festival: 'carnival_basel' }, '', 'p_anne')).toBe('Every year, on a date that moves');
+  });
+});
+
 describe('the notice', () => {
+  it('offers to let a yearly one that looks like a festival move (slice 6.2b)', () => {
+    const n = { id: 'n2', kind: 'festival_offer', on: '2027-01-02', read: false, celebration: { id: 'c_e', name: 'Easter' }, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null } as Notice;
+    expect(noticeText(n, () => false)).toMatchObject({ text: 'Easter looks like a festival whose date moves. Let it move?', to: '/celebrations/c_e' });
+  });
+
   it('asks its host for the next date, and leads to its page', () => {
     const n = { id: 'n1', kind: 'date_needed', on: '2027-01-02', read: false, celebration: { id: 'c_holi', name: 'Holi' }, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null } as Notice;
     expect(noticeText(n, () => false)).toMatchObject({ text: 'When is Holi next? Add its date.', to: '/celebrations/c_holi' });
