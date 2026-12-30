@@ -334,6 +334,8 @@ export const hi: Catalogue<Messages> = {
     'refusal.birthday_has_come@kid': 'वह दिन अभी आया नहीं है: साल जाँचो।',
     'refusal.movable_date_needed': 'पहले अगली बार की तारीख़ जोड़ें।',
     'refusal.movable_once_past': 'इसे एक बार का बनाने के लिए आने वाली कोई तारीख़ दें।',
+    'refusal.movable_page_old': 'यह पेज इस उत्सव के लिए पुराना हो गया है। पेज फिर से खोलें, फिर अपना बदलाव करें।',
+    'refusal.movable_replaces_gone': 'वह तारीख़ इस बीच बदल गई है। पेज फिर से खोलें, फिर अपना बदलाव करें।',
     'refusal.signed_out': 'आपका सेशन ख़त्म हो गया है। नए टैब में फिर से साइन इन करें, फिर यह दोबारा करें।',
     'refusal.signed_out@kid': 'तुम्हारा सेशन ख़त्म हो गया है। नए टैब में फिर से साइन इन करो, फिर यह दोबारा करो।',
     'refusal.no_such_person': 'यह व्यक्ति अब यहाँ नहीं है।',

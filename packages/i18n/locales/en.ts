@@ -418,6 +418,8 @@ const messages = {
   'refusal.birthday_has_come': 'That day has not come yet: check the year.',
   'refusal.movable_date_needed': 'Add its date for next time first.',
   'refusal.movable_once_past': 'To make it a one-off, give it a date still to come.',
+  'refusal.movable_page_old': 'This page is out of date for this celebration. Read the page again, then make your change.',
+  'refusal.movable_replaces_gone': 'That date has changed since. Read the page again, then make your change.',
   // a session that ended under a page (standalone: the server's signed_out; under HomersLab: the edge's redirect on a
   // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
   'refusal.signed_out': 'You’ve been signed out. Sign in again in a new tab, then try this again.',

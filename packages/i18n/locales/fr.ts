@@ -334,6 +334,8 @@ export const fr: Catalogue<Messages> = {
     'refusal.birthday_has_come@kid': 'Ce jour n’est pas encore arrivé\u00a0: vérifie l’année.',
     'refusal.movable_date_needed': 'Ajoutez d’abord sa date pour la prochaine fois.',
     'refusal.movable_once_past': 'Pour en faire une fête unique, donnez-lui une date encore à venir.',
+    'refusal.movable_page_old': 'Cette page n’est plus à jour pour cette fête. Relisez la page, puis refaites votre modification.',
+    'refusal.movable_replaces_gone': 'Cette date a changé entre-temps. Relisez la page, puis refaites votre modification.',
     'refusal.signed_out': 'Votre session a pris fin. Reconnectez-vous dans un nouvel onglet, puis réessayez.',
     'refusal.signed_out@kid': 'Ta session a pris fin. Reconnecte-toi dans un nouvel onglet, puis réessaie.',
     'refusal.no_such_person': 'Cette personne n’est plus là.',

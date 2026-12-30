@@ -3549,8 +3549,10 @@ export interface components {
         };
         CelebrationPatch: {
             name?: string;
-            /** @description Its first date. A movable one (slice 6.2a): its date in that year, which this adds or corrects; its other years stay, and its first date is the earliest it has. One becoming movable keeps only this date (else its first date) */
+            /** @description Its first date. A movable one (slice 6.2a): its date in that year, which this adds or corrects; its other years stay (but the one `replacesDate` names), and its first date is the earliest it has. One becoming movable keeps only this date (else its first date). One no longer movable made a one-off on its first date leaves this out: sent with `recurrence: none`, the first date is what a page from before 6.2a sends when it only renames one (409 `movable_page_old`), and a one-off's day is still to come (409 `movable_once_past`) */
             date?: components["schemas"]["Day"];
+            /** @description A movable one that stays movable (review of 6.2a): the date of its own that `date` corrects, the one its form showed; when that is in another year, that year's date goes (so a year typed wrong, or a first date moved later, is corrected). Only with `date` (400 `replaces_date_day`); a date that is not one of its own any more is 409 `movable_replaces_gone`. Ignored for any other change. */
+            replacesDate?: components["schemas"]["Day"];
             place?: string | null;
             poster?: components["schemas"]["Poster"];
             recurrence?: components["schemas"]["Recurrence"];

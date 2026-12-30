@@ -60,10 +60,10 @@ const yearOf = (day: string) => Number(day.slice(0, 4));
 
 /**
  * A celebration's own date in a year (ADR 0019, slice 6.2a): the one function every date of a celebration comes from,
- * directly or through `nextDate` below (test/dates-callers.test.ts lists who calls them). A one-off has its date in
- * its year only; a yearly one comes back on the same day (29 February on 28 February in other years); a movable one
- * has the date given for that year, and none while nobody has given it (then its host is asked, `date_needed`). Never
- * before its first date.
+ * directly or through `nextDate` below (test/dates-callers.contract.test.ts lists who calls them). A one-off has its
+ * date in its year only; a yearly one comes back on the same day (29 February on 28 February in other years); a
+ * movable one has the date given for that year, and none while nobody has given it (then its host is asked,
+ * `date_needed`). Never before its first date.
  */
 export function dateIn(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, year: number): string | null {
   const first = yearOf(c.date);
@@ -144,7 +144,8 @@ export const nextDay = (c: Dated, from: string): string => occurrence(c, from).d
 /**
  * `nextDay`, but for a movable celebration whose next date is not given yet its likely next date (`likelyDate`), which
  * is never past: the day a gift for it counts for (gifts/gifts.ts), so that one given meanwhile stays hidden from its
- * person until then (review of 6.2a), and never moves earlier once kept.
+ * person until then (review of 6.2a). It is a guess, never kept with a gift (gifts.ts `keptOccasion`): the real date,
+ * once given, counts instead, earlier or later.
  */
 export const likelyDay = (c: Dated, from: string): string => (dateNeeded(c, from) ? likelyDate(c, from) : nextDay(c, from));
 

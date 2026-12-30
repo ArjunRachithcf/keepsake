@@ -128,6 +128,17 @@ export function occasionOf(w: WishFor, on: string, cal: Calendar): { celebration
 }
 
 /**
+ * The occasion's day kept when a gift is given (`occasion_on`), so its reveal only moves later from there: `occasionOf`,
+ * but none for a movable celebration whose next date is not given yet. Its likely date is a guess, and the real one,
+ * once its host gives it, may come earlier (a festival moves by weeks): the gift then counts for that (review of 6.2a, 2).
+ */
+export function keptOccasion(w: WishFor, on: string, cal: Calendar): string | null {
+  const c = w.celebrationId ? cal.byId.get(w.celebrationId) : undefined;
+  if (c && dateNeeded(c, minusDays(on, LATE_DAYS))) return null;
+  return occasionOf(w, on, cal).date;
+}
+
+/**
  * The day a given gift's occasion is read from (`occasionOf`): the day it was given, or the occasion kept then when that
  * came first. A gift given after the day it was for (a "Yes, given" or a parcel that arrived late, slice 5.3) stays for
  * that day: read from the day it was given, an any-time wish's occasion would be its person's next celebration.
@@ -285,7 +296,7 @@ function settleDue(db: Db, today: string, zone: string): void {
       // wish is put back (computeRevealed).
       const w = tx.select().from(t.wish).where(eq(t.wish.id, c.wishId)).get()!;
       // updated_at too: a gift given since the names were drawn holds a re-draw back (draws.ts giftBought).
-      tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: occasionOf(w, c.giveOn!, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+      tx.update(t.claim).set({ state: 'given', givenOn: c.giveOn, occasionOn: keptOccasion(w, c.giveOn!, cal), updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
   });
 }
@@ -310,7 +321,7 @@ function settleBrought(db: Db, today: string, zone: string): void {
   if (!due.length) return;
   db.transaction((tx) => {
     for (const { c, w, day } of due) {
-      tx.update(t.claim).set({ state: 'given', givenOn: day, occasionOn: occasionOf(w, day, cal).date, updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
+      tx.update(t.claim).set({ state: 'given', givenOn: day, occasionOn: keptOccasion(w, day, cal), updatedAt: ts() }).where(eq(t.claim.id, c.id)).run();
     }
   });
 }
@@ -413,9 +424,9 @@ const listed = (w: Wish) => {
   if (w.state !== 'listed' || w.removedAt !== null) throw new Refused(409, 'listed_only');
 };
 const overNow = (db: Db, w: Wish, g: Given, today: string) => isOver(w, g, calendarOf(db), today);
-/** Marked given today: the occasion's day as it is now is kept, so the reveal can only move later from here. */
+/** Marked given today: the occasion's day as it is now is kept (`keptOccasion`), so the reveal can only move later from here. */
 export const givenFields = (db: Db, w: Wish, given: boolean, today: string) =>
-  (given ? { givenOn: today, occasionOn: occasionOf(w, today, calendarOf(db)).date } : { givenOn: null, occasionOn: null });
+  (given ? { givenOn: today, occasionOn: keptOccasion(w, today, calendarOf(db)) } : { givenOn: null, occasionOn: null });
 /**
  * A claim marked given today (slice 5.3), as `givenFields`; but once its day (`dueDay`) has passed, with no day of its
  * giver's, for that day ("Yes, given" to "Still giving it?", a parcel said to have arrived late): the occasion kept is
@@ -427,7 +438,7 @@ function claimGivenFields(db: Db, w: Wish, c: Claim, today: string, zone: string
   if (c.giveOn === null) {
     const cal = calendarOf(db);
     const day = dueDay(w, claimedOn(c, today, zone), cal);
-    if (day !== null && day < today) return { givenOn: today, occasionOn: occasionOf(w, day, cal).date ?? day };
+    if (day !== null && day < today) return { givenOn: today, occasionOn: keptOccasion(w, day, cal) ?? day };
   }
   return givenFields(db, w, true, today);
 }

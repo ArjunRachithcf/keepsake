@@ -709,7 +709,7 @@ export function drawsMoved(db: Db, c: Celebration, patch: DatesPatch & Pick<Date
   // Other days of its own: the one chosen for this once goes (celebrations.ts clearDays), but where a movable one is
   // given another year's date.
   const which = changedDays(c, patch);
-  const keeps = which === 'none' || (typeof which === 'number' && (!c.movedFor || Number(c.movedFor.slice(0, 4)) !== which));
+  const keeps = which === 'none' || (which !== 'all' && (!c.movedFor || !which.includes(Number(c.movedFor.slice(0, 4)))));
   const next: Dated = { ...datedAfter(c, patch), ...(keeps ? { movedFor: c.movedFor, movedTo: c.movedTo } : {}),
     ...(patch.movedFor !== undefined ? { movedFor: patch.movedFor } : {}), ...(patch.movedTo !== undefined ? { movedTo: patch.movedTo } : {}) };
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);

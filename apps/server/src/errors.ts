@@ -106,6 +106,7 @@ export const REFUSALS = {
   celebration_change_not_yours: 'only its host or an admin changes a celebration',
   celebration_remove_not_yours: 'only its host or an admin removes a celebration',
   date_day: 'date: a day, YYYY-MM-DD',
+  replaces_date_day: 'replacesDate: a day, YYYY-MM-DD, sent with the date that replaces it',
   people_at_least_one: 'people: at least one person',
   people_not_in_household: 'people: someone is not in the household',
   // who is celebrated (slice 6.1): those who join in are some of its people, and someone is celebrated
@@ -197,6 +198,8 @@ export const REFUSALS = {
   draw_day_has_come: 'its day has come: the draw stays as it is',
   movable_date_needed: 'its date for the next time is not set yet: set it first',
   movable_once_past: 'a celebration whose date moves becomes a one-off only on a day still to come',
+  movable_page_old: 'this page was loaded before this celebration\'s date could move: reload it to change it',
+  movable_replaces_gone: 'the date this corrects is not one of its dates any more: reload the page and try again',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
   draw_too_few: 'a draw needs at least 4 people',

@@ -30,6 +30,11 @@ export interface CelebrationInput {
   /** Its own IANA zone (slice 3.8, ADR 0017), as validate.ts resolves it; null: the household's. */
   timeZone: string | null;
 }
+/**
+ * A change of a celebration. `replacesDate`: a movable one that stays movable, the date of its own this `date`
+ * corrects (the one its form showed, review of 6.2a): when that is in another year, that year's date goes.
+ */
+export type CelebrationPatch = Partial<CelebrationInput> & { replacesDate?: string };
 
 /**
  * A celebration's own zone as stored: null when it is the household's (`houseZone`, KEEPSAKE_TZ), so that one in the
@@ -185,12 +190,28 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZon
 
 const yearOf = (day: string) => Number(day.slice(0, 4));
 
-/** What a change of a celebration's days says: its date, how it comes back. */
-export type DatesPatch = { date?: string; recurrence?: t.Recurrence };
+/** What a change of a celebration's days says: its date, how it comes back, and the date it corrects (`CelebrationPatch`). */
+export type DatesPatch = { date?: string; recurrence?: t.Recurrence; replacesDate?: string };
 /**
- * A celebration's days after a change (slice 6.2a): a movable one given a date adds or corrects that year's, and its
- * first date is the earliest it has; one becoming movable starts from the date given (else its first date) alone;
- * one no longer movable drops its years.
+ * The year whose date a change of a movable one drops (review of 6.2a): the year of the date it corrects
+ * (`replacesDate`), when the new date is in another year. Null for any other change. `checkReplaces` has checked it.
+ */
+function droppedYear(c: Pick<Celebration, 'recurrence'>, patch: DatesPatch): number | null {
+  if (c.recurrence !== 'movable' || (patch.recurrence ?? c.recurrence) !== 'movable' || patch.date === undefined || patch.replacesDate === undefined) return null;
+  return yearOf(patch.replacesDate) === yearOf(patch.date) ? null : yearOf(patch.replacesDate);
+}
+/**
+ * A movable one's `replacesDate` names one of its own dates (the one the form showed): else the page is behind it
+ * (409 `movable_replaces_gone`). Only read for one that stays movable and is given a date.
+ */
+export function checkReplaces(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): void {
+  if (patch.replacesDate === undefined || c.recurrence !== 'movable' || (patch.recurrence ?? c.recurrence) !== 'movable' || patch.date === undefined) return;
+  if (dateIn(c, yearOf(patch.replacesDate)) !== patch.replacesDate) throw new Refused(409, 'movable_replaces_gone');
+}
+/**
+ * A celebration's days after a change (slice 6.2a): a movable one given a date adds or corrects that year's (and drops
+ * the year of the date it replaces, `replacesDate`, when that is another), and its first date is the earliest it has;
+ * one becoming movable starts from the date given (else its first date) alone; one no longer movable drops its years.
  */
 export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): Pick<Dated, 'date' | 'recurrence'> & { years: Years } {
   const recurrence = patch.recurrence ?? c.recurrence;
@@ -198,17 +219,24 @@ export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>
   if (recurrence !== 'movable') return { date, recurrence, years: {} };
   if (c.recurrence !== 'movable') return { date, recurrence, years: { [yearOf(date)]: date } };
   if (patch.date === undefined) return { date: c.date, recurrence, years: c.years };
-  const years = { ...c.years, [yearOf(c.date)]: dateIn(c, yearOf(c.date))!, [yearOf(patch.date)]: patch.date };
+  const years: Record<number, string> = { ...c.years, [yearOf(c.date)]: dateIn(c, yearOf(c.date))! };
+  const gone = droppedYear(c, patch);
+  if (gone !== null) delete years[gone];
+  years[yearOf(patch.date)] = patch.date;
   return { date: Object.values(years).sort()[0]!, recurrence, years };
 }
 /**
  * Which of its days a change gives other days of its own: none, every one, or, a movable one given a date (slice
- * 6.2a), only that year's.
+ * 6.2a), only that year's (and the year whose date it replaces).
  */
-export function changedDays(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): 'none' | 'all' | number {
+export function changedDays(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): 'none' | 'all' | number[] {
   if (patch.recurrence !== undefined && patch.recurrence !== c.recurrence) return 'all';
   if (patch.date === undefined) return 'none';
-  if (c.recurrence === 'movable') return dateIn(c, yearOf(patch.date)) === patch.date ? 'none' : yearOf(patch.date);
+  if (c.recurrence === 'movable') {
+    const gone = droppedYear(c, patch);
+    const years = [...(gone === null ? [] : [gone]), ...(dateIn(c, yearOf(patch.date)) === patch.date ? [] : [yearOf(patch.date)])];
+    return years.length ? years : 'none';
+  }
   return patch.date === c.date ? 'none' : 'all';
 }
 
@@ -236,9 +264,10 @@ export function clearDays(db: Db, id: string, year?: number): void {
   db.update(t.celebration).set({ movedFor: null, movedTo: null }).where(and(eq(t.celebration.id, id), sql`substr(${t.celebration.movedFor}, 1, 4) = ${String(year)}`)).run();
 }
 
-export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>, houseZone: string): Celebration {
+export function editCelebration(db: Db, me: Person, id: string, patch: CelebrationPatch, houseZone: string): Celebration {
   const c = mustGetCelebration(db, id);
   if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
+  checkReplaces(c, patch);
   const was = rolesOf(db, id);
   const people = patch.people ? checkPeople(db, me, patch.people, [...was.keys()]) : patch.joins ? [...was.keys()] : null;
   const joins = people ? checkJoins(people, patch.joins, was) : null;
@@ -255,7 +284,8 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Partial<C
       timeZone: patch.timeZone === undefined ? c.timeZone : ownZone(patch.timeZone, houseZone),
     }).where(eq(t.celebration.id, id)).run();
     writeYears(tx as unknown as Db, id, c.years, days.years);
-    if (which !== 'none') clearDays(tx as unknown as Db, id, which === 'all' ? undefined : which);
+    if (which === 'all') clearDays(tx as unknown as Db, id);
+    else if (which !== 'none') for (const year of which) clearDays(tx as unknown as Db, id, year);
     if (people && joins) {
       tx.delete(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, id)).run();
       for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p, role: joins.has(p) ? 'joins' : 'celebrated' }).run();

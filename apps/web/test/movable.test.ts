@@ -89,6 +89,31 @@ describe('the celebration form', () => {
     expect(save.disabled).toBe(true);
   });
 
+  it('sends the date its date next time corrects, and leaves its first date out when it becomes a one-off on it (review of 6.2a)', async () => {
+    const lantern = { id: 'c_lw', name: 'Lantern walk', date: '2027-12-20', ownDate: '2027-12-20', nextDate: '2027-12-20', recurrence: 'movable', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    const submit = async () => { await act(async () => { dateField().closest('form')!.requestSubmit(); }); await wait(5); };
+    render(h(CelebrationForm, { celebration: lantern, onDone: () => undefined }));
+    // a year typed wrong, corrected: the server drops that year's date
+    set(dateField(), '2026-12-28');
+    await submit();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toMatchObject({ date: '2026-12-28', replacesDate: '2027-12-20', recurrence: 'movable' });
+    // unchanged: no date it corrects
+    set(dateField(), '2027-12-20');
+    await submit();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).not.toHaveProperty('replacesDate');
+    // a one-off on its first date: that date is left out, as only a page from before 6.2a sends it with `none`
+    await press('Once');
+    await submit();
+    const once = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(once).toMatchObject({ name: 'Lantern walk', recurrence: 'none' });
+    expect(once).not.toHaveProperty('date');
+    expect(once).not.toHaveProperty('replacesDate');
+    // a one-off on another day: sent
+    set(dateField(), '2027-01-09');
+    await submit();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toMatchObject({ date: '2027-01-09', recurrence: 'none' });
+  });
+
   it('names how often it comes by its visible label and hint', () => {
     render(h(CelebrationForm, { onDone: () => undefined }));
     const group = document.querySelector<HTMLElement>('.ks-chips[role="group"]')!;

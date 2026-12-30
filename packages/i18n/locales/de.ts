@@ -306,6 +306,8 @@ export const de: Catalogue<Messages> = {
     'refusal.birthday_has_come': 'Dieser Tag ist noch nicht gekommen: Prüf das Jahr.',
     'refusal.movable_date_needed': 'Trag zuerst das Datum für das nächste Mal ein.',
     'refusal.movable_once_past': 'Damit es einmalig wird, gib ihm ein Datum, das noch kommt.',
+    'refusal.movable_page_old': 'Diese Seite ist für diese Feier nicht mehr aktuell. Lade die Seite neu und ändere es dann noch einmal.',
+    'refusal.movable_replaces_gone': 'Dieses Datum hat sich inzwischen geändert. Lade die Seite neu und ändere es dann noch einmal.',
     'refusal.signed_out': 'Du wurdest abgemeldet. Melde dich in einem neuen Tab wieder an und versuch es dann noch einmal.',
     'refusal.no_such_person': 'Diese Person ist nicht mehr hier.',
     'refusal.no_such_circle': 'Diesen Kreis gibt es nicht mehr.',

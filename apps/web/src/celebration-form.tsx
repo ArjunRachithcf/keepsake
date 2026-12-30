@@ -2,7 +2,7 @@
 // one or a group at a time, and for a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
 import { currentZone } from '@keepsake/contracts';
-import { api, message, type Celebration, type CelebrationInput, type Person, type Recurrence } from './api';
+import { api, message, type Celebration, type CelebrationInput, type CelebrationPatch, type Person, type Recurrence } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
 import { ZoneOptions } from './account';
 import { mediumDate, nextOn, houseToday, placeName, zoneName } from './format';
@@ -149,6 +149,18 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   // A movable one whose next date is missing, kept so: saved without a date (its other changes stand; review of 6.2a).
   const keepsNoDate = celebration?.recurrence === 'movable' && repeats === 'movable' && !date;
+  /**
+   * What a change sends of its date (review of 6.2a): a birthday none; a movable one kept so with its date missing none;
+   * one no longer movable none when it stays on its first date (only a page from before 6.2a sends that, which the
+   * server refuses); a movable one whose date next time is corrected, the date it shows (`replacesDate`), so that its
+   * year's date goes when the new one is in another year.
+   */
+  const dateOfChange = (c: Celebration): CelebrationPatch => {
+    if (birthday || keepsNoDate) return { date: undefined };
+    if (c.recurrence === 'movable' && repeats !== 'movable' && date === c.date) return { date: undefined };
+    if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate) return { date, replacesDate: c.ownDate };
+    return { date };
+  };
   const groups = groupsOf(household.people);
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
@@ -160,7 +172,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined, joins: undefined } : keepsNoDate ? { ...body, date: undefined } : body })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {

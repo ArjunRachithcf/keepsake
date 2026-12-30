@@ -122,6 +122,30 @@ describe('a celebration whose date moves', () => {
     expect((await send('sam', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-10' })).status).toBe(403);
   });
 
+  it('drops the year of the date its form corrects, so a year typed wrong goes and its first date may move later (review of 6.2a, 3)', async () => {
+    const { db, send } = await start();
+    // made on the wrong year, then corrected as the form sends it: next year's date goes, and the ask for it will come
+    const c = await add(send, 'Lantern walk', '2027-12-20');
+    const fixed = await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2026-12-20', replacesDate: '2027-12-20' });
+    expect(fixed.body).toMatchObject({ date: '2026-12-20', nextDate: '2026-12-20' });
+    expect(years(db, c.id)).toEqual(['2026 2026-12-20 host']);
+    // its first date, still to come, moves a year later
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-09', replacesDate: '2026-12-20' })).body).toMatchObject({ date: '2027-12-09', nextDate: '2027-12-09' });
+    expect(years(db, c.id)).toEqual(['2027 2027-12-09 host']);
+    // the same year's date: corrected, as without it; without it another year's is added, as before
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-10', replacesDate: '2027-12-09' });
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2028-11-26' });
+    expect(years(db, c.id)).toEqual(['2027 2027-12-10 host', '2028 2028-11-26 host']);
+    // a date that is not one of its own any more (a page behind it), or one without the date that replaces it
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2029-11-15', replacesDate: '2028-11-25' })).body).toEqual(refusal('movable_replaces_gone'));
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Lanterns', replacesDate: '2028-11-26' })).body).toEqual(refusal('replaces_date_day'));
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2029-11-15', replacesDate: 'soon' })).body).toEqual(refusal('replaces_date_day'));
+    expect(years(db, c.id)).toEqual(['2027 2027-12-10 host', '2028 2028-11-26 host']);
+    // ignored by a change that leaves it no longer movable
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-10', recurrence: 'yearly', replacesDate: '2030-01-01' })).body).toMatchObject({ recurrence: 'yearly', date: '2027-12-10' });
+    expect(years(db, c.id)).toEqual([]);
+  });
+
   it('keeps who is celebrated and who joins in (slice 6.1) when its host gives a year\'s date', async () => {
     const { db, send } = await start();
     const made = await send('alex', 'POST', '/celebrations', { name: 'Lantern walk', date: '2026-12-20', poster: 'gold', recurrence: 'movable', people: ['p_alex', 'p_sam', 'p_robin'], joins: ['p_robin'] });
@@ -206,11 +230,27 @@ describe('a celebration whose date moves', () => {
     const { db, send } = await start();
     const c = await add(send, 'Holi', '2026-03-03');
     await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-22' });
-    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Holi!', date: '2026-03-03', recurrence: 'none' })).body).toEqual(refusal('movable_once_past'));
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Holi!', date: '2026-03-03', recurrence: 'none' })).body).toEqual(refusal('movable_page_old'));
     expect(years(db, c.id)).toEqual(['2026 2026-03-03 host', '2027 2027-03-22 host']);
     expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { recurrence: 'none' })).body).toEqual(refusal('movable_once_past'));
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2026-11-01', recurrence: 'none' })).body).toEqual(refusal('movable_once_past'));
     const once = await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-22', recurrence: 'none' });
     expect(once.body).toMatchObject({ recurrence: 'none', date: '2027-03-22' });
+    expect(years(db, c.id)).toEqual([]);
+  });
+
+  it('stays movable when a page from before 6.2a renames it with its first date still to come (review of 6.2a, 1)', async () => {
+    const { db, send } = await start();
+    const c = await add(send, 'Lantern walk', '2026-12-20');
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-09' });
+    // what the old form sends: every field, "Every year" unticked since it is not `yearly`, and the first date
+    const old = { name: 'Lantern walk!', date: '2026-12-20', place: null, poster: 'gold', recurrence: 'none', people: ['p_alex', 'p_sam', 'p_robin'], timeZone: null };
+    const r = await send('alex', 'PATCH', `/celebrations/${c.id}`, old);
+    expect([r.status, r.body]).toEqual([409, refusal('movable_page_old')]);
+    expect(getCelebration(db, c.id)).toMatchObject({ name: 'Lantern walk', recurrence: 'movable' });
+    expect(years(db, c.id)).toEqual(['2026 2026-12-20 host', '2027 2027-12-09 host']);
+    // the form of 6.2a makes it a one-off on its first date by leaving that date out, or on another day to come
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { ...old, date: undefined })).body).toMatchObject({ name: 'Lantern walk!', recurrence: 'none', date: '2026-12-20' });
     expect(years(db, c.id)).toEqual([]);
   });
 
@@ -228,7 +268,8 @@ describe('a celebration whose date moves', () => {
     expect(askOf(wish('w_colours'), claim('w_colours'), calendarOf(db), '2026-11-27', 'UTC')).toBeNull();
     // given now: for the same day next year, so hidden from Sam until then
     expect((await send('alex', 'PATCH', '/wishes/w_colours/claim', { state: 'given' })).status).toBe(200);
-    expect(claim('w_colours')).toMatchObject({ state: 'given', occasionOn: '2027-03-03' });
+    // its likely date is not kept with it: a guess (review of 6.2a, 2)
+    expect(claim('w_colours')).toMatchObject({ state: 'given', occasionOn: null });
     expect(revealed(db, '2026-11-27', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(false);
     // its date given (later): the gift waits for it; the other claim is asked about after it
     await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-14' });
@@ -236,6 +277,21 @@ describe('a celebration whose date moves', () => {
     expect(revealed(db, '2027-03-15', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(true);
     expect(askOf(wish('w_kite'), claim('w_kite'), calendarOf(db), '2027-03-14', 'UTC')).toBeNull();
     expect(askOf(wish('w_kite'), claim('w_kite'), calendarOf(db), '2027-03-15', 'UTC')).toMatchObject({ kind: 'still_giving', on: '2027-03-14' });
+  });
+
+  it('gives a gift for it to its person after its real date when that comes earlier than the likely one (review of 6.2a, 2)', async () => {
+    const { db, send } = await start();
+    const c = await add(send, 'Holi', '2026-03-03', ['p_alex', 'p_sam']);
+    const NOW = '2026-11-26T00:00:00.000Z';
+    db.insert(t.wish).values({ id: 'w_colours', personId: 'p_sam', name: 'Colours', state: 'listed', position: 5, addedBy: 'p_sam', createdAt: NOW, updatedAt: NOW, celebrationId: c.id, wasSuggestion: 0 }).run();
+    expect((await send('alex', 'PUT', '/wishes/w_colours/claim', { quantity: 1 })).status).toBe(200);
+    expect((await send('alex', 'PATCH', '/wishes/w_colours/claim', { state: 'given' })).status).toBe(200);
+    // hidden until its likely date while the real one is missing
+    expect(revealed(db, '2027-02-21', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(false);
+    // its host gives a date before it: Sam has it from the day after that date, not twelve days later
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-02-20' });
+    expect(revealed(db, '2027-02-20', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(false);
+    expect(revealed(db, '2027-02-21', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(true);
   });
 
   it('ends a share link a week after its date, and not after a date missing (review of 6.2a)', async () => {
