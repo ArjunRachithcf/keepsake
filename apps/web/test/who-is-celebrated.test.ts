@@ -128,6 +128,20 @@ describe('the form: who is celebrated, who joins in', () => {
     expect(box('Who is celebrated', 'Léo').checked).toBe(false);
   });
 
+  it('"Only you for now" counts only the celebrated: the reader alone, joining in, is told to tick someone celebrated instead', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    expect(box('Who is celebrated', 'Anne').checked).toBe(true);
+    expect(page()).toContain('Only you for now: nobody else can put wishes on it.');
+    await tick('Who joins in', 'Anne');
+    expect(page()).toContain('Tick at least one person who is celebrated.');
+    expect(page()).not.toContain('Only you for now');
+    // celebrated alone with someone joining in: still the only one who can put wishes on it
+    await tick('Who is celebrated', 'Anne');
+    await tick('Who joins in', 'Léo');
+    expect(page()).toContain('Only you for now: nobody else can put wishes on it.');
+    expect(page()).not.toContain('Tick at least one person who is celebrated.');
+  });
+
   it('reads in French', async () => {
     await setLocale('fr');
     render(h(CelebrationForm, { celebration: celebration(), onDone: () => undefined }));

@@ -206,7 +206,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
             <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={celebrated.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => void tick(p, 'celebrated', on)} />
           ))}
         </span>
-        {same(people, [me.id]) && household.people.length > 1 && <p className="hint">{t('celebrationForm.onlyYou')}</p>}
+        {same(celebrated, [me.id]) && household.people.length > 1 && <p className="hint">{t('celebrationForm.onlyYou')}</p>}
         {people.length > 0 && celebrated.length === 0 && <p className="hint">{t('celebrationForm.someoneCelebrated')}</p>}
       </fieldset>
       {household.people.length > 1 && <fieldset className="ks-checks">

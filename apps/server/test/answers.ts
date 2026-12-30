@@ -119,7 +119,7 @@ export const SINCE_0017: Record<string, string[]> = {
   claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
   // answers (0033): whom an answer is for and when it was changed, empty on every row it finds
   question: ['answer_to', 'answer_edited_at'],
-  // celebrated (0034): who is celebrated and who joins in (its own test in migrations.contract.test.ts)
+  // celebrated (0035): who is celebrated and who joins in (its own test in migrations.contract.test.ts)
   celebration_person: ['role'],
 };
 
