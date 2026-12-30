@@ -578,7 +578,9 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   it. Its host (the admins when it has none, or when its host is now a
   kid, as for its draw) gets `date_needed` at the morning batch 60 days before that likely date (a festival moves by
   weeks), once each time; the notice and the page ask only while the date is missing. Celebrated early "this once"
-  with no later date given, it has been from the day after its moved day, not its own.
+  with no later date given, it has been from the day after its moved day, not its own. A later year's date given
+  never skips a year nobody gave: while this year's likely day is still to come and its date is missing, it reads as
+  past and its host is asked, as above (a year typed wrong while the date was missing).
 - **The host's own entry** is the celebration's `date`: `POST /celebrations` with `recurrence: movable` stores that
   year's date; `PATCH /celebrations/{id}` with a `date` adds or corrects the date of that date's year (the other years
   stay; the first date is the earliest). With `replacesDate`, the date the form showed (its date next time), that
@@ -602,7 +604,12 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   time, without `RRULE`.
 - **Form**: "Once · Every year on this date · Every year, the date moves" as chips; a date typed in the past says what
   it becomes ("Next on {date}." for a yearly one; for a movable one that Keepsake will ask for the next). Editing a
-  movable one shows its date next time (empty while it is missing), and its page asks its host to add it.
+  movable one shows its date next time (empty while it is missing), and its page asks its host to add it. While a new
+  one's choice is untouched, its name chooses: a festival whose date moves (Easter, the form's own chip, Pentecost and
+  Carnival, Diwali, Holi, Eid, Hanukkah, Onam, Mother's and Father's Day, Thanksgiving, in the five languages) "the date
+  moves", so its host types this year's date and is asked for the next instead of a fixed date repeating silently
+  (3.4 H); Christmas, birthdays, anniversaries, name days and Vishu "on this date"; any other name once. 6.2b's festival
+  table replaces the guess with the date itself.
 
 ## Consequences
 

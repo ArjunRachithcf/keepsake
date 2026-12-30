@@ -713,6 +713,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, ...namingOf(c), date: firstDate(c), nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
+      // on the household's day, as the refusals (`movable_date_needed`) and the morning's ask decide it, so that what the
+      // form sends for it agrees with the server; a viewer whose own day is ahead may see it past a day before it is asked for
       poster: c.poster, recurrence: c.recurrence, dateNeeded: dateNeeded(shown, houseDay),
       // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
       // (`readsAge`, slice 4.3)

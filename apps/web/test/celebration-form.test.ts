@@ -1,6 +1,11 @@
 // Starting a celebration: whom one tap ticks (each group named by its catalogue key, slice 2.4).
 import { describe, expect, it } from 'vitest';
-import { groupsOf, isYearly, namesBirthday, ownZone, zoneHintOf } from '../src/celebration-form';
+import { de } from '@keepsake/i18n/locales/de';
+import { fr } from '@keepsake/i18n/locales/fr';
+import { hi } from '@keepsake/i18n/locales/hi';
+import { ml } from '@keepsake/i18n/locales/ml';
+import { en } from '@keepsake/i18n';
+import { groupsOf, namesBirthday, ownZone, repeatsOf, zoneHintOf } from '../src/celebration-form';
 
 const p = (id: string, role: 'admin' | 'adult' | 'kid' = 'adult') => ({ id, role });
 describe('ticking a group', () => {
@@ -27,9 +32,35 @@ describe('a name that says a birthday, which Keepsake makes by itself', () => {
       'Anniversaire de mariage d’Anne et Robin', 'Anniversaire', 'Anniversaire de Mamie', 'Anniversaire d’Adam',
       'Notre anniversaire', 'Leur anniversaire', 'Votre anniversaire', 'Mon anniversaire de mariage', 'Son anniversaire de rencontre', 'Mon anniversaire d’adoption']) expect(namesBirthday(n, family), n).toBe(false);
   });
+});
+
+describe('how often a new celebration comes back, as its name is typed (review of 6.2a)', () => {
   it('a name comes back each year however its accent is typed', () => {
-    for (const n of ['Noël', 'Noe\u0308l', 'Pâques', 'Pa\u0302ques', 'Père Noël secret', 'Anniversaire de noces']) expect(isYearly(n), n).toBe(true);
-    expect(isYearly('Pendaison de crémaillère')).toBe(false);
+    for (const n of ['Noël', 'Noe\u0308l', 'Père Noël secret', 'Anniversaire de noces', 'Name day', 'Vishu', 'വിഷു', 'क्रिसमस']) expect(repeatsOf(n), n).toBe('yearly');
+    expect(repeatsOf('Pendaison de crémaillère')).toBe('none');
+    expect(repeatsOf('  ')).toBe('yearly');
+  });
+  it('a festival whose date moves is never "every year on this date", however its accent is typed', () => {
+    for (const n of ['Easter', 'Orthodox Easter', 'Pâques', 'Pa\u0302ques', 'Ostern', 'Pfingsten', 'Diwali', 'Eid al-Fitr', 'Eid-ul-Adha', 'Holi', 'Hanukkah', 'Chanukah', 'Onam',
+      'Mother’s Day', "Mother's day", 'Mothers Day', 'Fête des mères', 'Fete des meres', 'Muttertag', 'Father’s Day', 'Thanksgiving', 'Lunar New Year', 'Pessach', 'Raksha Bandhan',
+      'ईस्टर', 'दिवाली', 'होली की पार्टी', 'ईद', 'ഈസ്റ്റർ', 'ഓണം', 'ദീപാവലി']) expect(repeatsOf(n), n).toBe('movable');
+  });
+  it('a Latin festival counts only as a whole word: a holiday is not Holi, Heidi is not Eid, Eastern is not Easter', () => {
+    expect(repeatsOf('Summer holidays')).toBe('none');
+    expect(repeatsOf('Heidi’s farewell')).toBe('none');
+    expect(repeatsOf('Eastern trip')).toBe('none');
+    expect(repeatsOf('Christmas at the Holiday Inn')).toBe('yearly');
+  });
+  it('someone\'s own day stays on its date whatever festival its name also says', () => {
+    for (const n of ['Ada’s birthday at Easter', 'Anniversaire de Léo à Pâques', 'Wedding anniversary at Diwali', 'होली पर जन्मदिन']) expect(repeatsOf(n), n).toBe('yearly');
+  });
+  it('each language\'s own chips: Christmas and Secret Santa every year on this date, Easter every year with its date moving', () => {
+    for (const c of [en, fr, de, hi, ml]) {
+      const m = c.messages as Record<string, string>;
+      expect(repeatsOf(m['celebrationForm.christmas']!), c.code).toBe('yearly');
+      expect(repeatsOf(m['celebrationForm.secretSanta']!), c.code).toBe('yearly');
+      expect(repeatsOf(m['celebrationForm.easter']!), c.code).toBe('movable');
+    }
   });
 });
 

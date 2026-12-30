@@ -22,15 +22,32 @@ export function groupsOf(people: Pick<Person, 'id' | 'role'>[]): { label: Messag
   return of(true).length && of(false).length ? [all, { label: 'celebrationForm.adults', ids: of(false) }, { label: 'celebrationForm.kids', ids: of(true) }] : [all];
 }
 
-/**
- * Names that come back each year, in the languages Keepsake is written in (a name is typed in the family's language):
- * English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding anniversary alike.
- */
-const YEARLY = /birthday|christmas|xmas|easter|secret santa|anniversary|name day|hanukkah|diwali|eid|anniversaire|noël|p[âa]ques|père noël secret|geburtstag|weihnachten|ostern|wichteln|namenstag|जन्मदिन|दिवाली|होली|ईद|പിറന്നാൾ|ഓണം|ക്രിസ്മസ്|വിഷു/iu;
 /** A name compared as typed: one way to write an accent (NFC), lower case, single spaces. */
 const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
-/** Whether a name comes back each year, as the form ticks "every year" while it is typed. */
-export const isYearly = (name: string) => YEARLY.test(plain(name));
+/**
+ * Names that come back each year on the same date, in the languages Keepsake is written in (a name is typed in the
+ * family's language): English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding
+ * anniversary alike. Vishu keeps its day (14 or 15 April), so it is here.
+ */
+const YEARLY = /birthday|christmas|xmas|secret santa|anniversary|name day|anniversaire|noël|père noël secret|geburtstag|weihnachten|wichteln|namenstag|vishu|जन्मदिन|क्रिसमस|सीक्रेट सांता|പിറന്നാൾ|ക്രിസ്മസ്|സീക്രട്ട് സാന്റ|വിഷു/u;
+/**
+ * Names whose date moves from year to year (spec §17, review of 6.2a): Easter and what hangs on it, the lunar and
+ * lunisolar festivals, and the days set as "the second Sunday of May". A Latin word counts only as a whole word, so a
+ * holiday is not Holi and Heidi is not Eid; Devanagari and Malayalam ones also as the start of a word with its endings.
+ */
+const MOVABLE = /(?<!\p{L})(?:easter|p[âa]ques?|ostern|pentecost|whitsun|pentec[ôo]te|pfingsten|carnival|carnaval|karneval|fasnacht|fasching|diwali|deepavali|holi|eid|ramadan|navratri|raksha ?bandhan|rakhi|karva chauth|onam|hanukk?ah|chanukk?ah|passover|pess?a[ck]?h|rosh hashanah?|lunar new year|chinese new year|nouvel an chinois|chinesisches neujahr|mother['’]?s? day|f[êe]te des m[èe]res|muttertag|father['’]?s? day|f[êe]te des p[èe]res|vatertag|thanksgiving)(?![\p{L}\p{M}])|ईस्टर|दिवाली|दीपावली|होली|ईद|रक्षा ?बंधन|राखी|नवरात्रि|करवा चौथ|मदर्स डे|मातृ दिवस|ഈസ്റ്റർ|ദീപാവലി|ഓണം|ഹോളി|ഈദ്|റംസാൻ|ബക്രീദ്/u;
+/** Someone's or a couple's own day, on its date whatever festival its name also says ("Ada's birthday at Easter"). */
+const OWN_DAY = /birthday|anniversary|anniversaire|name day|geburtstag|namenstag|जन्मदिन|പിറന്നാൾ/u;
+/**
+ * How often a new celebration comes back, as the form chooses while its name is typed and its choice is not touched:
+ * someone's own day on its date, then a festival that moves ("Easter" never repeats on this year's date), then one on
+ * a fixed date; a name that says none of them once, nothing typed yet every year.
+ */
+export function repeatsOf(name: string): Recurrence {
+  const n = plain(name);
+  if (n === '' || OWN_DAY.test(n)) return 'yearly';
+  return MOVABLE.test(n) ? 'movable' : YEARLY.test(n) ? 'yearly' : 'none';
+}
 /** Words that only ever say "birthday". */
 const BIRTHDAY = /birthday|geburtstag|जन्मदिन|പിറന്നാൾ/u;
 /**
@@ -145,7 +162,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   const call = (n: string) => {
     setName(n);
-    if (!touchedYearly) setRepeats(isYearly(n) || n.trim() === '' ? 'yearly' : 'none');
+    if (!touchedYearly) setRepeats(repeatsOf(n));
   };
   // A movable one whose next date is missing, kept so: saved without a date (its other changes stand; review of 6.2a).
   const keepsNoDate = celebration?.recurrence === 'movable' && repeats === 'movable' && !date;

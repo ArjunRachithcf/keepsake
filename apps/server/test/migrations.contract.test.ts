@@ -742,7 +742,7 @@ describe('migrations', () => {
       expect(() => add(2028, '2027-04-16')).toThrow(/CHECK constraint failed: celebration_date_year/);
       expect(() => add(2028, '2028-04-16', 'guess')).toThrow(/CHECK constraint failed: celebration_date_source/);
       expect(() => add(2028, '2028-04-16', 'host', 'nothing')).toThrow(/FOREIGN KEY/);
-      for (const source of ['calendar', 'rule', 'table']) add(2029 + ['calendar', 'rule', 'table'].indexOf(source), `${2029 + ['calendar', 'rule', 'table'].indexOf(source)}-04-01`, source);
+      ['calendar', 'rule', 'table'].forEach((source, i) => add(2029 + i, `${2029 + i}-04-01`, source));
       now.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run();
       now.prepare("delete from celebration where id = 'c1'").run();
       expect(now.prepare('select count(*) n from celebration_date').get()).toEqual({ n: 0 });

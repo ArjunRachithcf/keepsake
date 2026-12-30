@@ -44,6 +44,20 @@ describe('the one function', () => {
     expect(dateNeeded({ date: '2024-12-24', recurrence: 'yearly' }, '2026-12-25')).toBe(false);
   });
 
+  it('never skips a year nobody gave for a later one given, while that year\'s likely day is still to come (review of 6.2a)', () => {
+    const skipped: Dated = { date: '2026-04-05', recurrence: 'movable', years: { 2026: '2026-04-05', 2028: '2028-04-16' } };
+    // 2027's date is missing and its likely day (5 April) is to come: it reads as past and its host is asked
+    expect(nextDate(skipped, '2027-01-01')).toBe('2026-04-05');
+    expect(dateNeeded(skipped, '2027-01-01')).toBe(true);
+    expect(askDateOn(skipped, '2027-01-01')).toBe('2027-02-04');
+    expect(likelyDay(skipped, '2027-01-01')).toBe('2027-04-05');
+    // that likely day has gone: 2028's counts
+    expect(nextDate(skipped, '2027-04-06')).toBe('2028-04-16');
+    expect(dateNeeded(skipped, '2027-04-06')).toBe(false);
+    // read in 2026 after its date, 2027 is next year: nothing changes
+    expect(nextDate({ ...skipped, years: { 2026: '2026-04-05', 2027: '2027-03-28' } }, '2026-11-26')).toBe('2027-03-28');
+  });
+
   it('moves a movable one\'s day this once as a yearly one\'s', () => {
     const moved: Dated = { ...EASTER, movedFor: '2027-03-28', movedTo: '2027-04-04' };
     expect(occurrence(moved, '2027-03-30')).toEqual({ on: '2027-03-28', day: '2027-04-04' });

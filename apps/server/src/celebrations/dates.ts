@@ -80,7 +80,9 @@ const lastDate = (c: Pick<Dated, 'date' | 'years'>, from: string): string =>
 /**
  * The celebration's next own date on or after `from`: its date, or for one that comes back its next return (never
  * before its first date). A movable one whose next date nobody has given yet: the last it had, before `from`, so it
- * reads as past until its host gives the next (`dateNeeded`).
+ * reads as past until its host gives the next (`dateNeeded`). That includes this year's date missing while its likely
+ * day (the same day as its last, a year on) is still to come, even when a later year's is given: a later date never
+ * skips a year nobody gave (review of 6.2a, a year typed wrong).
  */
 export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: string): string {
   if (c.recurrence === 'none' || c.date >= from) return c.date;
@@ -88,6 +90,7 @@ export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: 
   for (const y of [year, year + 1]) {
     const d = dateIn(c, y);
     if (d && d >= from) return d;
+    if (!d && y === year && c.recurrence === 'movable' && onYear(lastDate(c, from), year) >= from) break;
   }
   return lastDate(c, from);
 }

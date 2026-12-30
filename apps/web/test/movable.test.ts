@@ -66,6 +66,20 @@ describe('the celebration form', () => {
     expect(calls.filter((c) => c.method === 'POST')).toMatchObject([{ url: '/api/celebrations', body: { name: 'Lantern walk', date: '2026-03-03', recurrence: 'movable' } }]);
   });
 
+  it('its own Easter chip chooses "the date moves", Christmas "on this date", and a choice made by hand stays (review of 6.2a)', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    await press('Easter');
+    expect(pressed()).toEqual(['Every year, the date moves']);
+    expect(page()).toContain('Like Easter or Diwali');
+    await press('Christmas');
+    expect(pressed()).toEqual(['Every year on this date']);
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Diwali at home');
+    expect(pressed()).toEqual(['Every year, the date moves']);
+    await press('Once');
+    await press('Easter');
+    expect(pressed()).toEqual(['Once']);
+  });
+
   it('edits a movable one from its date next time, empty while it is not in', async () => {
     const holi = { id: 'c_holi', name: 'Holi', date: '2026-03-03', ownDate: '2027-03-22', nextDate: '2027-03-22', recurrence: 'movable', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
     render(h(CelebrationForm, { celebration: holi, onDone: () => undefined }));
