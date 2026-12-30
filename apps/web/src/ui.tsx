@@ -174,11 +174,12 @@ export function Link({ to, className, children, onFollow, ...rest }: { to: strin
   );
 }
 
-export function Chips<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: { id: T; label: string}[]; onChange: (v: T) => void;
+/** `labelledBy`: a visible label's id, named instead of `label`; `describedBy`: a hint's id. */
+export function Chips<T extends string>({ label, value, options, onChange, labelledBy, describedBy }: {
+  label: string; value: T; options: { id: T; label: string}[]; onChange: (v: T) => void; labelledBy?: string; describedBy?: string;
 }) {
   return (
-    <div className="ks-chips" role="group" aria-label={label}>
+    <div className="ks-chips" role="group" aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} aria-describedby={describedBy}>
       {options.map((o) => (
         <button key={o.id} type="button" className="chip" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           <Icon name="check" className="icon chip-check" />

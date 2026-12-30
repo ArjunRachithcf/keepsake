@@ -147,6 +147,8 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     setName(n);
     if (!touchedYearly) setRepeats(isYearly(n) || n.trim() === '' ? 'yearly' : 'none');
   };
+  // A movable one whose next date is missing, kept so: saved without a date (its other changes stand; review of 6.2a).
+  const keepsNoDate = celebration?.recurrence === 'movable' && repeats === 'movable' && !date;
   const groups = groupsOf(household.people);
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
@@ -158,7 +160,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined, joins: undefined } : body })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined, joins: undefined } : keepsNoDate ? { ...body, date: undefined } : body })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
@@ -197,11 +199,11 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       </Field>
       {/* a birthday stays yearly, and theirs */}
       {!birthday && <div className="field">
-        <span className="field-label">{t('celebrationForm.repeats')}</span>
-        <Chips label={t('celebrationForm.repeats')} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
+        <span className="field-label" id={`${id}-r`}>{t('celebrationForm.repeats')}</span>
+        <Chips label={t('celebrationForm.repeats')} labelledBy={`${id}-r`} describedBy={`${id}-r-hint`} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
           { id: 'none', label: t('celebrationForm.once') }, { id: 'yearly', label: t('celebrationForm.yearly') }, { id: 'movable', label: t('celebrationForm.moves') },
         ]} />
-        <p className="hint">{t(repeats === 'movable' ? 'celebrationForm.movesHint' : yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>
+        <p className="hint" id={`${id}-r-hint`}>{t(repeats === 'movable' ? 'celebrationForm.movesHint' : yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>
       </div>}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
         : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
@@ -240,7 +242,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || celebrated.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || (!date && !keepsNoDate) || celebrated.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
     </form>
   );
 }

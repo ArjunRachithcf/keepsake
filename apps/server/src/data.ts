@@ -931,6 +931,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);
         if (patch.people || patch.joins) checkCelebratedShown(db, id, patch, (p) => seen.has(p) || coCelebrant(db, by, p, was, day()));
+        // One whose date moves (slice 6.2a) is not made a one-off on a day that has passed: its years and wishes would
+        // go at once. A page loaded before 6.2a (left open, or cached) sends exactly that when it only renames one.
+        if (was.recurrence === 'movable' && patch.recurrence === 'none' && (patch.date ?? was.date) < day()) throw new Refused(409, 'movable_once_past');
         // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
         // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
         if (patch.name !== undefined && isGivenName(db, id, patch.name, seen, callNamesOf(db, by.id))) patch = { ...patch, name: undefined };

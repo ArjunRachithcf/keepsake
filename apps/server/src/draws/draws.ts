@@ -21,7 +21,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused, type Code } from '../errors';
 import { canChange, mustGetCelebration, peopleOf, type Celebration, changedDays, datedAfter, withYears, type DatesPatch } from '../celebrations/celebrations';
-import { dateIn, dateNeeded, daysBetween, occurrence, type Dated } from '../celebrations/dates';
+import { dateNeeded, dayInYear, daysBetween, occurrence, type Dated } from '../celebrations/dates';
 import { stampCurrency, getPerson, type Person } from '../household/people';
 import { sameFigure } from '../money/currencies';
 import { keepUnseen, seenBy } from '../household/circles';
@@ -61,11 +61,14 @@ const ts = () => new Date().toISOString();
 
 /** The year of the celebration's next day on or after `today`: the year a new draw is for. */
 export const drawYear = (c: Celebration, today: string) => Number(occurrence(c, today).on.slice(0, 4));
-/** The celebration's day in the draw's year, as the celebration is now. */
-export const dayOf = (c: Dated, year: number) => {
+/**
+ * The celebration's day in the draw's year, as the celebration is now (celebrations/dates.ts `dayInYear`): a year
+ * before its first date too, as one whose first date was moved on since, and for a movable one with no date for that
+ * year (its years dropped, or its first date moved on) the day the draw kept (`kept`).
+ */
+export const dayOf = (c: Dated, year: number, kept: string | null = null) => {
   if (c.recurrence === 'none') return c.date;
-  // A movable one has a date in every year it was drawn for (one is never taken away, celebrations.ts).
-  const on = dateIn(c, year) ?? c.date;
+  const on = dayInYear(c, year, kept);
   return c.movedFor === on && c.movedTo ? c.movedTo : on;
 };
 /**
@@ -73,7 +76,7 @@ export const dayOf = (c: Dated, year: number) => {
  * moves later (review H2).
  */
 export const occasionOf = (c: Dated, d: Pick<Draw, 'year' | 'occasionOn'>) => {
-  const now = dayOf(c, d.year);
+  const now = dayOf(c, d.year, d.occasionOn);
   return d.occasionOn && d.occasionOn > now ? d.occasionOn : now;
 };
 /** Its day has come: from then on only the reveal date changes. */
@@ -712,9 +715,10 @@ export function drawsMoved(db: Db, c: Celebration, patch: DatesPatch & Pick<Date
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);
   for (const d of drawn) {
     if (dayHasCome(c, d, today)) continue;
-    if (dayOf(next, d.year) < occasionOf(c, d)) throw new Refused(409, 'drawn_celebration_later_only');
+    if (dayOf(next, d.year, d.occasionOn) < occasionOf(c, d)) throw new Refused(409, 'drawn_celebration_later_only');
   }
-  return drawn.filter((d) => dayOf(next, d.year) !== dayOf(c, d.year)).map((d) => d.id);
+  // Those whose day moves: one whose kept day holds whatever the change (a past year's, say) does not (review of 6.2a).
+  return drawn.filter((d) => occasionOf(next, d) !== occasionOf(c, d)).map((d) => d.id);
 }
 export function auditMoves(db: Db, me: Person, drawIds: string[]): void {
   for (const id of drawIds) audit(db, me.id, 'draw_moved', id);

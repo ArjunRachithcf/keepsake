@@ -4,7 +4,11 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
-import { askDateOn, dateIn, dateNeeded, nextDate, occurrence, type Dated } from '../src/celebrations/dates';
+import { askDateOn, dateIn, dateNeeded, dayInYear, likelyDay, nextDate, occurrence, type Dated } from '../src/celebrations/dates';
+import { getCelebration } from '../src/celebrations/celebrations';
+import { dayOf, isRevealed } from '../src/draws/draws';
+import { askOf, calendarOf, revealed } from '../src/gifts/gifts';
+import { usualEnd } from '../src/guests/guests';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { refusal } from '../src/errors';
@@ -45,6 +49,39 @@ describe('the one function', () => {
     expect(occurrence(moved, '2027-03-30')).toEqual({ on: '2027-03-28', day: '2027-04-04' });
     expect(dateNeeded(moved, '2027-04-04')).toBe(false);
     expect(dateNeeded(moved, '2027-04-05')).toBe(true);
+  });
+
+  it('has been, moved earlier this once with no later date, from the day after its moved day (review of 6.2a)', () => {
+    const moved: Dated = { ...EASTER, movedFor: '2027-03-28', movedTo: '2027-03-21' };
+    expect(occurrence(moved, '2027-03-21')).toEqual({ on: '2027-03-28', day: '2027-03-21' });
+    expect(dateNeeded(moved, '2027-03-21')).toBe(false);
+    // celebrated: not coming again on its own day, and its next date asked for as after 28 March
+    for (const from of ['2027-03-22', '2027-03-28', '2027-03-29']) {
+      expect(occurrence(moved, from)).toEqual({ on: '2027-03-28', day: '2027-03-21' });
+      expect(dateNeeded(moved, from)).toBe(true);
+      expect(askDateOn(moved, from)).toBe('2028-01-28');
+    }
+    // with next year's date given, the next is next year's, as for a yearly one
+    const known: Dated = { ...moved, years: { ...EASTER.years, 2028: '2028-04-16' } };
+    expect(occurrence(known, '2027-03-22')).toEqual({ on: '2028-04-16', day: '2028-04-16' });
+    expect(occurrence({ date: '2026-03-28', recurrence: 'yearly', movedFor: '2027-03-28', movedTo: '2027-03-21' }, '2027-03-22')).toEqual({ on: '2028-03-28', day: '2028-03-28' });
+  });
+
+  it('gives a draw its year\'s day even before the first date, or the day it kept (review of 6.2a)', () => {
+    // a yearly one whose first date was moved on: its same day, as before
+    expect(dayInYear({ date: '2027-12-24', recurrence: 'yearly' }, 2026)).toBe('2026-12-24');
+    expect(dayOf({ date: '2027-12-24', recurrence: 'yearly' }, 2026)).toBe('2026-12-24');
+    // a movable year with no date any more: the day kept, else the same day as its first date that year
+    expect(dayInYear({ date: '2027-03-28', recurrence: 'movable', years: { 2027: '2027-03-28' } }, 2026, '2026-04-20')).toBe('2026-04-20');
+    expect(dayInYear({ date: '2027-03-28', recurrence: 'movable', years: { 2027: '2027-03-28' } }, 2026)).toBe('2026-03-28');
+    expect(dayInYear(EASTER, 2027, '2027-01-01')).toBe('2027-03-28');
+  });
+
+  it('counts a gift for its likely next date while that is not given (review of 6.2a)', () => {
+    const holi: Dated = { date: '2026-03-03', recurrence: 'movable', years: { 2026: '2026-03-03' } };
+    expect(likelyDay(holi, '2026-11-27')).toBe('2027-03-03');
+    expect(likelyDay(holi, '2026-02-01')).toBe('2026-03-03');
+    expect(likelyDay({ ...holi, years: { 2026: '2026-03-03', 2027: '2027-03-22' } }, '2026-11-27')).toBe('2027-03-22');
   });
 });
 
@@ -124,6 +161,79 @@ describe('a celebration whose date moves', () => {
     expect(db.select().from(t.audit).all().filter((a) => a.action === 'draw_moved')).toHaveLength(1);
   });
 
+  it('keeps a past draw past when its first date moves on, a year later or by becoming movable (review of 6.2a)', async () => {
+    for (const patch of [{ recurrence: 'movable', date: '2027-03-28' }, { date: '2027-04-05' }, { recurrence: 'movable' }]) {
+      const { db, send } = await start();
+      const four = ['p_alex', 'p_sam', 'p_robin', 'p_mia'];
+      const made = await send('alex', 'POST', '/celebrations', { name: 'Spring day', date: '2025-04-20', poster: 'gold', recurrence: 'yearly', people: four });
+      const id = made.body.id as string;
+      const NOW = '2026-01-01T00:00:00.000Z';
+      db.insert(t.draw).values({ id: 'd_past', celebrationId: id, year: 2026, rulesVersion: 1, kidsDraw: 1, createdBy: 'p_alex', createdAt: NOW, updatedAt: NOW,
+        drawnAt: NOW, occasionOn: '2026-04-20', revealOn: '2026-04-22' }).run();
+      for (const p of four) db.insert(t.drawParticipant).values({ id: `dpp_${p}`, drawId: 'd_past', kind: 'person', personId: p, createdAt: NOW }).run();
+      const d = () => db.select().from(t.draw).where(eq(t.draw.id, 'd_past')).get()!;
+      expect((await send('alex', 'PATCH', `/celebrations/${id}`, patch)).status).toBe(200);
+      if (patch.recurrence) {
+        // and back to yearly from its next date, then movable again: its years dropped, the draw keeps its day
+        expect((await send('alex', 'PATCH', `/celebrations/${id}`, { recurrence: 'yearly', date: '2027-03-28' })).status).toBe(200);
+        expect((await send('alex', 'PATCH', `/celebrations/${id}`, { recurrence: 'movable', date: '2027-03-28' })).status).toBe(200);
+      }
+      expect(isRevealed(getCelebration(db, id)!, d(), '2026-11-26'), JSON.stringify(patch)).toBe(true);
+      expect(db.select().from(t.audit).all().filter((a) => a.action === 'draw_moved')).toHaveLength(0);
+      const next = await send('alex', 'POST', `/celebrations/${id}/draw`, { people: four, kidsDraw: true });
+      expect(next.status, JSON.stringify(next.body)).toBe(201);
+      const page = (await send('alex', 'GET', `/celebrations/${id}`)).body;
+      expect(page.draw ?? page.celebration?.draw).toMatchObject({ year: 2027, drawn: false });
+      await built!.app.close(); built = undefined;
+    }
+  });
+
+  it('becomes a one-off only on a day to come: a page from before 6.2a renaming it sends its past first date (review of 6.2a)', async () => {
+    const { db, send } = await start();
+    const c = await add(send, 'Holi', '2026-03-03');
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-22' });
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Holi!', date: '2026-03-03', recurrence: 'none' })).body).toEqual(refusal('movable_once_past'));
+    expect(years(db, c.id)).toEqual(['2026 2026-03-03 host', '2027 2027-03-22 host']);
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { recurrence: 'none' })).body).toEqual(refusal('movable_once_past'));
+    const once = await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-22', recurrence: 'none' });
+    expect(once.body).toMatchObject({ recurrence: 'none', date: '2027-03-22' });
+    expect(years(db, c.id)).toEqual([]);
+  });
+
+  it('keeps a gift for it hidden, and asks nothing, while its next date is not given (review of 6.2a)', async () => {
+    const { db, send } = await start();
+    const c = await add(send, 'Holi', '2026-03-03', ['p_alex', 'p_sam']);
+    const NOW = '2026-11-26T00:00:00.000Z';
+    for (const w of ['w_colours', 'w_kite']) {
+      db.insert(t.wish).values({ id: w, personId: 'p_sam', name: w, state: 'listed', position: 5, addedBy: 'p_sam', createdAt: NOW, updatedAt: NOW, celebrationId: c.id, wasSuggestion: 0 }).run();
+      expect((await send('alex', 'PUT', `/wishes/${w}/claim`, { quantity: 1 })).status).toBe(200);
+    }
+    const claim = (w: string) => db.select().from(t.claim).where(eq(t.claim.wishId, w)).get()!;
+    const wish = (w: string) => db.select().from(t.wish).where(eq(t.wish.id, w)).get()!;
+    // not "Still giving it?" the next morning about last March's
+    expect(askOf(wish('w_colours'), claim('w_colours'), calendarOf(db), '2026-11-27', 'UTC')).toBeNull();
+    // given now: for the same day next year, so hidden from Sam until then
+    expect((await send('alex', 'PATCH', '/wishes/w_colours/claim', { state: 'given' })).status).toBe(200);
+    expect(claim('w_colours')).toMatchObject({ state: 'given', occasionOn: '2027-03-03' });
+    expect(revealed(db, '2026-11-27', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(false);
+    // its date given (later): the gift waits for it; the other claim is asked about after it
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-03-14' });
+    expect(revealed(db, '2027-03-14', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(false);
+    expect(revealed(db, '2027-03-15', 'UTC').over.some((o) => o.wishId === 'w_colours')).toBe(true);
+    expect(askOf(wish('w_kite'), claim('w_kite'), calendarOf(db), '2027-03-14', 'UTC')).toBeNull();
+    expect(askOf(wish('w_kite'), claim('w_kite'), calendarOf(db), '2027-03-15', 'UTC')).toMatchObject({ kind: 'still_giving', on: '2027-03-14' });
+  });
+
+  it('ends a share link a week after its date, and not after a date missing (review of 6.2a)', async () => {
+    const { db, send } = await start();
+    const missing = await add(send, 'Holi', '2026-03-03', ['p_sam']);
+    expect(usualEnd(db, 'p_sam', '2026-11-26').celebration?.id).not.toBe(missing.id);
+    const soon = await add(send, 'Lantern walk', '2026-12-05', ['p_sam']);
+    expect(usualEnd(db, 'p_sam', '2026-11-26')).toMatchObject({ day: '2026-12-12', celebration: { id: soon.id } });
+    await send('alex', 'PATCH', `/celebrations/${soon.id}`, { date: '2026-12-03' });
+    expect(usualEnd(db, 'p_sam', '2026-11-26')).toMatchObject({ day: '2026-12-10', celebration: { id: soon.id } });
+  });
+
   it('is written in a calendar as each year\'s event, never with a rule', async () => {
     const { send } = await start();
     const c = await add(send, 'Lantern walk', '2026-12-20');
@@ -170,5 +280,18 @@ describe('asking its host for the next date', () => {
     const told = morning(db, standalone(), at('2027-01-02'));
     expect(told).toContain('p_alex');
     expect(told).not.toContain('p_sam');
+  });
+
+  it('to the admins when its host is now a kid (review of 6.2a)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2027-01-02') });
+    const db = household();
+    const { send } = await start(db);
+    const made = await send('sam', 'POST', '/celebrations', { name: 'Holi', date: '2026-03-03', poster: 'gold', recurrence: 'movable', people: ['p_alex', 'p_sam'] });
+    expect(made.status).toBe(201);
+    db.update(t.person).set({ role: 'kid' }).where(eq(t.person.id, 'p_sam')).run();
+    const told = morning(db, standalone(), at('2027-01-02'));
+    expect(told).toContain('p_alex');
+    expect(told).not.toContain('p_sam');
+    expect(await kinds(send, 'alex')).toMatchObject([{ celebration: { id: made.body.id } }]);
   });
 });

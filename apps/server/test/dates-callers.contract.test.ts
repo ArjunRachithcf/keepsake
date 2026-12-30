@@ -1,5 +1,5 @@
 // One function gives a celebration's date in a year (ADR 0019, slice 6.2a): `dateIn`, and `nextDate`, `occurrence`,
-// `nextDay`, `dateNeeded` and `askDateOn` built on it (celebrations/dates.ts). This lists every module that works out a
+// `nextDay`, `dateNeeded`, `askDateOn`, `likelyDay` and `dayInYear` built on it (celebrations/dates.ts). This lists every module that works out a
 // celebration's date through them, so a new caller is a choice made here, and checks that nothing else does the date
 // arithmetic itself, nor reads a celebration without a movable one's dates.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -13,7 +13,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 const sources = files(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(p, 'utf8') }));
 
-const DATE_FUNCTIONS = ['dateIn', 'nextDate', 'occurrence', 'nextDay', 'dateNeeded', 'askDateOn'];
+const DATE_FUNCTIONS = ['dateIn', 'nextDate', 'occurrence', 'nextDay', 'dateNeeded', 'askDateOn', 'likelyDay', 'dayInYear'];
 /** The names a module imports from celebrations/dates.ts. */
 const fromDates = (text: string): string[] => [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+(?:celebrations\/)?dates'/g)]
   .flatMap((m) => m[1]!.split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean));
@@ -25,8 +25,8 @@ describe('a celebration\'s date in a year', () => {
       'celebrations/calendar.ts': ['dateIn', 'occurrence'],
       'celebrations/celebrations.ts': ['dateIn'],
       'celebrations/days.ts': ['dateNeeded', 'occurrence'],
-      'draws/draws.ts': ['dateIn', 'dateNeeded', 'occurrence'],
-      'gifts/gifts.ts': ['nextDay'],
+      'draws/draws.ts': ['dateNeeded', 'dayInYear', 'occurrence'],
+      'gifts/gifts.ts': ['dateNeeded', 'likelyDay', 'nextDay'],
       'guests/guests.ts': ['nextDay'],
       'household/circles.ts': ['occurrence'],
       'jobs/morning.ts': ['askDateOn', 'nextDay'],
@@ -41,9 +41,10 @@ describe('a celebration\'s date in a year', () => {
 
   it('comes with a movable celebration\'s dates wherever a whole celebration is read', () => {
     // A whole row read from `celebration` goes through `withYears` (celebrations/celebrations.ts), or `dateIn` would not
-    // know its years; a read of some columns only (`select({ ... })`) carries no date to work out.
+    // know its years; a read of some columns only (`select({ id: t.celebration.id })`) carries no date to work out. A
+    // whole row under a name (`select({ c: t.celebration })`) is a whole row too.
     const bare = sources.flatMap((s) => s.text.split('\n').map((line, i) => ({ at: `${s.path}:${i + 1}`, line })))
-      .filter(({ line }) => /\.select\(\)\.from\(t\.celebration\)/.test(line) && !/withYears/.test(line));
+      .filter(({ line }) => /\.select\(\)\s*\.from\(t\.celebration\)|\.select\(\{\s*\w+:\s*t\.celebration\s*\}\)/.test(line) && !/withYears/.test(line));
     expect(bare.map((b) => b.at)).toEqual([]);
   });
 });

@@ -39,7 +39,7 @@ import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { allCelebrations, isCelebrated, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
-import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
+import { addDays, dateNeeded, likelyDay, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { sees } from '../household/circles';
 import { canSee, nextPosition, seeWish, type Wish } from '../wishes/wishes';
@@ -106,7 +106,9 @@ export function calendarOf(db: Db, as: (c: Celebration) => Celebration = (c) => 
 /** A yearly celebration's day a gift given on `on` counts for: one up to this many days before (a late gift), or the next. */
 export const LATE_DAYS = 30;
 const minusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
-const occurrence = (c: Celebration, on: string) => (c.recurrence === 'none' ? c.date : nextDay(c, minusDays(on, LATE_DAYS)));
+// A movable one whose next date is not given yet (slice 6.2a): its likely next date, so a gift given meanwhile stays
+// hidden until then (`likelyDay`).
+const occurrence = (c: Celebration, on: string) => (c.recurrence === 'none' ? c.date : likelyDay(c, minusDays(on, LATE_DAYS)));
 
 type WishFor = Pick<Wish, 'personId' | 'celebrationId' | 'wasFor'>;
 /**
@@ -186,7 +188,9 @@ const BROUGHT: readonly (string | null)[] = ['bring', 'someone'];
  */
 export function dueDay(w: WishFor, from: string, cal: Calendar): string | null {
   const c = w.celebrationId ? cal.byId.get(w.celebrationId) : undefined;
-  if (c) return c.recurrence === 'none' ? c.date : nextDay(c, from);
+  // A movable one whose next date is not given yet (slice 6.2a): none until its host gives it, so nobody is asked
+  // "Still giving it?" about a day that has not been set.
+  if (c) return c.recurrence === 'none' ? c.date : dateNeeded(c, from) ? null : nextDay(c, from);
   return occasionOf(w, from, cal).date;
 }
 /**

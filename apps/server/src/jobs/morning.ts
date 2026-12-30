@@ -130,7 +130,9 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     for (const c of celebrations) {
       const ask = askDateOn(c, day);
       if (!ask || ask > day) continue;
-      add(tell(db, c.hostId && byId.has(c.hostId) ? [c.hostId] : admins, 'date_needed', c.id, ask, { toldOn: day }));
+      // As for its draw (draws.ts `managesDraw`): a host who left, or who is now a kid, leaves it to the admins.
+      const host = c.hostId ? byId.get(c.hostId) : undefined;
+      add(tell(db, host && host.role !== 'kid' ? [host.id] : admins, 'date_needed', c.id, ask, { toldOn: day }));
     }
 
     // A draw's reveal date: its people and its host, once its pairs show.

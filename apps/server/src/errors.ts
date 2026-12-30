@@ -196,6 +196,7 @@ export const REFUSALS = {
   budget_not_in_currency: 'budgetCurrency: that currency cannot write this budget as it is (a fraction it does not use, or too big)',
   draw_day_has_come: 'its day has come: the draw stays as it is',
   movable_date_needed: 'its date for the next time is not set yet: set it first',
+  movable_once_past: 'a celebration whose date moves becomes a one-off only on a day still to come',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
   draw_too_few: 'a draw needs at least 4 people',

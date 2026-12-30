@@ -570,14 +570,22 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   `gifts.ts`, `calendar.ts`, `days.ts`, `guests.ts`, the morning batch, `view.ts`) goes through it unchanged.
 - **With no date for its next time** a movable celebration reads as past: `nextDate` is the last date it had,
   `upcoming` false, and `Celebration.dateNeeded` true (from the household's today). A draw and a day plan are refused
-  409 `movable_date_needed`; reminders, link ends and gift days skip it as they skip a one-off that has been. Its host
-  (the admins when it has none) gets `date_needed` at the morning batch 60 days before the same day as its last date a
-  year on (a festival moves by weeks), once each time; the notice and the page ask only while the date is missing.
+  409 `movable_date_needed`; reminders and link ends skip it as they skip a one-off that has been. Its wishes stay
+  with it, and a gift for it counts for its likely next date (`likelyDay`: the same day as its last date, a year on)
+  until the real one is given, so one given meanwhile stays hidden from its person and is never asked "Still giving
+  it?" about a day nobody set (`dueDay` has none). Its host (the admins when it has none, or when its host is now a
+  kid, as for its draw) gets `date_needed` at the morning batch 60 days before that likely date (a festival moves by
+  weeks), once each time; the notice and the page ask only while the date is missing. Celebrated early "this once"
+  with no later date given, it has been from the day after its moved day, not its own.
 - **The host's own entry** is the celebration's `date`: `POST /celebrations` with `recurrence: movable` stores that
   year's date; `PATCH /celebrations/{id}` with a `date` adds or corrects the date of that date's year (the other years
   stay; the first date is the earliest). Becoming movable keeps only the date sent (else the first date); leaving it
   drops the years. A change of one year's date clears only that year's day plan, and a drawn draw's year may only move
-  later (`drawn_celebration_later_only`); another year's date moves no draw. A birthday stays yearly.
+  later (`drawn_celebration_later_only`); another year's date moves no draw. A draw's year with no date any more (its
+  first date moved on, or its years dropped) keeps the day the draw kept (`dayInYear`), and a yearly one's day in a
+  year before its first date is its same day, so a past draw stays past. A movable one becomes a one-off only on a day
+  still to come (409 `movable_once_past`): a page loaded before 6.2a sends `none` with its first date when it only
+  renames one, and would otherwise drop its years and free its wishes. A birthday stays yearly.
 - **Calendars** write each year's date as its own event; a movable one's file (`event.ics?every=year`) is its next
   time, without `RRULE`.
 - **Form**: "Once · Every year on this date · Every year, the date moves" as chips; a date typed in the past says what

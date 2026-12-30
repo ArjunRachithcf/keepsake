@@ -305,6 +305,7 @@ export const de: Catalogue<Messages> = {
     'refusal.birthday_date': 'Wähl den Tag und den Monat. Das Jahr ist freiwillig.',
     'refusal.birthday_has_come': 'Dieser Tag ist noch nicht gekommen: Prüf das Jahr.',
     'refusal.movable_date_needed': 'Trag zuerst das Datum für das nächste Mal ein.',
+    'refusal.movable_once_past': 'Damit es einmalig wird, gib ihm ein Datum, das noch kommt.',
     'refusal.signed_out': 'Du wurdest abgemeldet. Melde dich in einem neuen Tab wieder an und versuch es dann noch einmal.',
     'refusal.no_such_person': 'Diese Person ist nicht mehr hier.',
     'refusal.no_such_circle': 'Diesen Kreis gibt es nicht mehr.',

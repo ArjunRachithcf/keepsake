@@ -75,8 +75,26 @@ describe('the celebration form', () => {
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     render(h(CelebrationForm, { celebration: { ...holi, ownDate: '2026-03-03', nextDate: '2026-03-03', dateNeeded: true }, onDone: () => undefined }));
     expect(dateField().value).toBe('');
+    // its other changes are saved without a date (review of 6.2a): the date stays missing, and is never sent empty
     const save = [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(-1)!;
+    expect(save.disabled).toBe(false);
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Holi with everyone');
+    await act(async () => { dateField().closest('form')!.requestSubmit(); });
+    await wait(5);
+    const patch = calls.find((c) => c.method === 'PATCH')!;
+    expect(patch).toMatchObject({ url: '/api/celebrations/c_holi', body: { name: 'Holi with everyone', recurrence: 'movable' } });
+    expect(patch.body).not.toHaveProperty('date');
+    // made a one-off, it needs a date again
+    await press('Once');
     expect(save.disabled).toBe(true);
+  });
+
+  it('names how often it comes by its visible label and hint', () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    const group = document.querySelector<HTMLElement>('.ks-chips[role="group"]')!;
+    expect(group.hasAttribute('aria-label')).toBe(false);
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('How often');
+    expect(document.getElementById(group.getAttribute('aria-describedby')!)?.textContent).toBe('It comes back on this date each year, and its wishes follow.');
   });
 });
 

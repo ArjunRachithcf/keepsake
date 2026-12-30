@@ -92,14 +92,27 @@ export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: 
   return lastDate(c, from);
 }
 
+/**
+ * A celebration's day in a year as a draw (draws/draws.ts `dayOf`) reads it, which may be a year before its first date
+ * now or one with no date any more: `dateIn`, but a yearly one comes back on the same day before its first date too
+ * (its first date was moved on since the draw), and a movable one with no date given for that year keeps the day the
+ * draw kept (`kept`, its `occasion_on`), else the same day as its first date that year (review of 6.2a).
+ */
+export function dayInYear(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, year: number, kept: string | null = null): string {
+  if (c.recurrence === 'yearly') return onYear(c.date, year);
+  return dateIn(c, year) ?? (c.recurrence === 'movable' ? kept ?? onYear(c.date, year) : c.date);
+}
+
 /** The next time it comes, from `from` on: `on`, its own day, and `day`, when it is celebrated (the same unless moved). */
 export function occurrence(c: Dated, from: string): { on: string; day: string } {
   const n = nextDate(c, from);
   if (c.recurrence === 'none' || !c.movedFor || !c.movedTo || n < c.movedFor) return { on: n, day: n };
   if (c.movedTo >= from) return { on: c.movedFor, day: c.movedTo };
-  // Celebrated early, and its own day is still to come: it has been, so the next is a year on.
-  const next = n === c.movedFor ? nextDate(c, addDays(n, 1)) : n;
-  return { on: next, day: next };
+  // Celebrated early, and its own day is still to come: it has been, so the next is a year on. A movable one with no
+  // later date given: that time, celebrated on its moved day, which has passed (so `dateNeeded` holds from then on).
+  if (n !== c.movedFor) return { on: n, day: n };
+  const next = nextDate(c, addDays(n, 1));
+  return next > n ? { on: next, day: next } : { on: c.movedFor, day: c.movedTo };
 }
 /**
  * A movable celebration with no date for the next time it comes, from `from` on (slice 6.2a): its host is asked for it
@@ -113,14 +126,27 @@ export const ASK_DATE_DAYS = 60;
  * last one, a year on (a festival moves by weeks, not months); null when its next date is known.
  */
 export function askDateOn(c: Dated, from: string): string | null {
-  if (!dateNeeded(c, from)) return null;
-  const last = lastDate(c, from);
-  let y = yearOf(from);
+  return dateNeeded(c, from) ? addDays(likelyDate(c, from), -ASK_DATE_DAYS) : null;
+}
+/**
+ * A movable celebration's likely next date while it is not given (`dateNeeded`): the same day as its last own date, a
+ * year on (the first such day on or after `from`). Its last own date is the one `occurrence` falls back to (the day it
+ * was moved for, when it was celebrated early).
+ */
+function likelyDate(c: Dated, from: string): string {
+  const last = occurrence(c, from).on;
+  let y = Math.max(yearOf(from), yearOf(last) + 1);
   while (onYear(last, y) < from) y++;
-  return addDays(onYear(last, y), -ASK_DATE_DAYS);
+  return onYear(last, y);
 }
 /** The day it is celebrated, the next time from `from` on. */
 export const nextDay = (c: Dated, from: string): string => occurrence(c, from).day;
+/**
+ * `nextDay`, but for a movable celebration whose next date is not given yet its likely next date (`likelyDate`), which
+ * is never past: the day a gift for it counts for (gifts/gifts.ts), so that one given meanwhile stays hidden from its
+ * person until then (review of 6.2a), and never moves earlier once kept.
+ */
+export const likelyDay = (c: Dated, from: string): string => (dateNeeded(c, from) ? likelyDate(c, from) : nextDay(c, from));
 
 /** Whole days from `from` to `to` (both YYYY-MM-DD). */
 export function daysBetween(from: string, to: string): number {
