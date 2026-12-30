@@ -1,5 +1,5 @@
-// A celebration's form (spec §4): its name, day, place, time zone and whom it is for, ticked one by one or a group at a time, and for
-// a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
+// A celebration's form (spec §4): its name, day, place, time zone, who is celebrated and who joins in (slice 6.1), ticked one by
+// one or a group at a time, and for a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
 import { currentZone } from '@keepsake/contracts';
 import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
@@ -10,6 +10,7 @@ import { useHousehold } from './household';
 import { Icon } from './icons';
 import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
 import { t, type MessageKey } from './i18n';
+import { celebratedOn } from './blocks';
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -93,7 +94,10 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const [zone, setZone] = useState(() => (celebration ? celebration.timeZone ?? '' : ownZone(me.timeZone, household.timeZone)));
   const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
+  // Everyone on it, and who of them joins in (slice 6.1): the others are celebrated and have a list for it.
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
+  const [joins, setJoins] = useState<string[]>(() => (celebration ? celebration.people.filter((p) => !celebratedOn(celebration).includes(p)) : []));
+  const celebrated = people.filter((p) => !joins.includes(p));
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
   const ask = useConfirm();
@@ -106,9 +110,26 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const next = date ? nextOn(date, yearly, houseToday(undefined, household.timeZone)) : '';
   // The draw's people follow the celebration's until the host picks them.
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
-  const pick = (next: string[]) => {
+  /** A group ticked as celebrated: whoever joins in and is not in it still joins in. */
+  const pick = (group: string[]) => {
+    const next = [...group, ...joins.filter((p) => !group.includes(p))];
     setPeople(next);
+    setJoins(joins.filter((p) => !group.includes(p)));
     setDraw({ ...draw, people: next.filter((p) => draw.kidsDraw || !kids.has(p)) });
+  };
+  /** Someone ticked or unticked in one of the two groups: in one at most; whoever joins in may be in the draw too. */
+  const tick = async (p: Pick<Person, 'id' | 'role' | 'name'>, as: 'celebrated' | 'joins', on: boolean) => {
+    // Switching someone celebrated before to "joins in" asks first, unticked under "Who is celebrated" first or not: their
+    // wishes for it become any-time ones. "Keep celebrated" keeps them so, ticked again where they were unticked.
+    if (on && as === 'joins' && celebration !== undefined && celebratedOn(celebration).includes(p.id)
+      && !(await ask({ title: t('celebrationForm.joinsAskTitle', { name: p.name }), body: t('celebrationForm.joinsAskBody', { name: p.name }), confirm: t('celebrationForm.joinsAskYes'), dismiss: t('celebrationForm.joinsAskNo') }))) {
+      if (!people.includes(p.id)) setPeople([...people, p.id]);
+      return;
+    }
+    const was = people.includes(p.id);
+    setPeople(on ? (was ? people : [...people, p.id]) : people.filter((x) => x !== p.id));
+    setJoins(on && as === 'joins' ? [...joins.filter((x) => x !== p.id), p.id] : joins.filter((x) => x !== p.id));
+    if (on && !was && (p.role !== 'kid' || draw.kidsDraw)) setDraw({ ...draw, people: [...draw.people, p.id] });
   };
   const drawOn = (v: boolean) => {
     setDrawing(v);
@@ -122,14 +143,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, timeZone: zone || null };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, joins, timeZone: zone || null };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined } : body })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined, joins: undefined } : body })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
@@ -170,25 +191,34 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       {!birthday && <Switch label={t('celebrationForm.yearly')} hint={t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
         : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
-        : <fieldset className="ks-checks">
+        : <>
+        <fieldset className="ks-checks">
         <legend className="field-label">{t('celebrationForm.forWhom')}</legend>
         <p className="hint">{t('celebrationForm.forWhomHint')}</p>
         {!called && groups.length > 0 && <div className="ks-picks" role="group" aria-label={t('celebrationForm.tickGroup')}>
           {groups.map((g) => {
-            const on = same(g.ids, people);
+            const on = same(g.ids, celebrated);
             return <button key={g.label} type="button" className="chip" aria-pressed={on} onClick={() => pick(on ? [me.id] : g.ids)}><Icon name="check" className="icon chip-check" />{t(g.label)}</button>;
           })}
         </div>}
         <span className="ks-checks-row">
           {household.people.map((p) => (
-            <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={people.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => {
-              setPeople(on ? [...people, p.id] : people.filter((x) => x !== p.id));
-              if (on && (p.role !== 'kid' || draw.kidsDraw)) setDraw({ ...draw, people: [...draw.people, p.id] });
-            }} />
+            <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={celebrated.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => void tick(p, 'celebrated', on)} />
           ))}
         </span>
-        {same(people, [me.id]) && household.people.length > 1 && <p className="hint">{t('celebrationForm.onlyYou')}</p>}
+        {same(celebrated, [me.id]) && household.people.length > 1 && <p className="hint">{t('celebrationForm.onlyYou')}</p>}
+        {people.length > 0 && celebrated.length === 0 && <p className="hint">{t('celebrationForm.someoneCelebrated')}</p>}
+      </fieldset>
+      {household.people.length > 1 && <fieldset className="ks-checks">
+        <legend className="field-label">{t('celebrationForm.joinsIn')}</legend>
+        <p className="hint">{t('celebrationForm.joinsInHint')}</p>
+        <span className="ks-checks-row">
+          {household.people.map((p) => (
+            <Check key={p.id} label={p.id === me.id ? t('settings.you', { name: p.name }) : p.name} checked={joins.includes(p.id)} disabled={called && !celebration?.people.includes(p.id)} onChange={(on) => void tick(p, 'joins', on)} />
+          ))}
+        </span>
       </fieldset>}
+      </>}
       {!celebration && !called && (
         <>
           <Switch label={t('celebrationForm.draw')} hint={t(drawing ? 'celebrationForm.drawOn' : 'celebrationForm.drawOff')} checked={drawing} onChange={drawOn} />
@@ -196,7 +226,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || people.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || celebrated.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
     </form>
   );
 }

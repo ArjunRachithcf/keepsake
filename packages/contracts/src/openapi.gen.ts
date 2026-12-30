@@ -2850,7 +2850,7 @@ export interface components {
             quantity?: number;
             note?: string | null;
             mostWanted?: boolean;
-            /** @description A celebration the person is part of, or null for any time */
+            /** @description A celebration the person is celebrated on (slice 6.1), or null for any time */
             celebrationId: components["schemas"]["Id"] | null;
             /** @description "I'll get it myself if it's a yes" (slice 5.1c): the yes that lists it claims it for the caller, in the same transaction; never shown to the list's person. Only on a suggestion (refused 400 `hold_for_suggestion` on a wish that is listed or waits for a parent at once) and only from a grown-up (403 `claims_grown_up`). Default false */
             holdForMe?: boolean;
@@ -3326,7 +3326,10 @@ export interface components {
             /** @description A shared birthday the caller may split again */
             canSplit: boolean;
             host: components["schemas"]["PersonRef"] | null;
+            /** @description Everyone on it the caller sees: whoever is celebrated and whoever joins in */
             people: components["schemas"]["Id"][];
+            /** @description Who of `people` is celebrated (slice 6.1, ADR 0019): only they have a list for it, so a wish is for it only when its person is one of them. The others join in: they give, may be in its draw and see it. A birthday's celebrated are whoever was born that day; anyone else on one joins in. */
+            celebrated: components["schemas"]["Id"][];
             /** @description Wishes for it waiting for the caller's yes */
             toApprove: number;
             canEdit: boolean;
@@ -3533,6 +3536,8 @@ export interface components {
             poster: components["schemas"]["Poster"];
             recurrence: components["schemas"]["Recurrence"];
             people: components["schemas"]["Id"][];
+            /** @description Who of `people` joins in (slice 6.1): they give and may be in its draw, with no list for it; the others are celebrated, at least one (400 `celebrated_at_least_one`), and someone here not in `people` is 400 `joins_in_people`. Left out, everyone already on it keeps their role and anyone new is celebrated. Someone who comes to join in, or leaves, keeps their wishes for it as any-time wishes. A birthday's roles do not change (409 `birthday_stays`). */
+            joins?: components["schemas"]["Id"][];
             /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
             timeZone?: string | null;
         };
@@ -3543,6 +3548,8 @@ export interface components {
             poster?: components["schemas"]["Poster"];
             recurrence?: components["schemas"]["Recurrence"];
             people?: components["schemas"]["Id"][];
+            /** @description Who of `people` joins in (slice 6.1): they give and may be in its draw, with no list for it; the others are celebrated, at least one (400 `celebrated_at_least_one`), and someone here not in `people` is 400 `joins_in_people`. Left out, everyone already on it keeps their role and anyone new is celebrated. Someone who comes to join in, or leaves, keeps their wishes for it as any-time wishes. A birthday's roles do not change (409 `birthday_stays`). */
+            joins?: components["schemas"]["Id"][];
             /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
             timeZone?: string | null;
         };

@@ -21,7 +21,7 @@ import { and, count, eq, inArray } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
-import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
+import { allCelebrations, celebratedByCelebration } from '../celebrations/celebrations';
 import { Refused } from '../errors';
 import { household, stampCurrency, type Person } from '../household/people';
 import { sees } from '../household/circles';
@@ -143,7 +143,8 @@ function planOf(db: Db, i: ImportInput): { plan: Plan; make: NewWish[] } {
     const found = celByName.get(k);
     return found?.length === 1 ? { celebrationId: found[0]!, status: 'matched' } : { celebrationId: null, status: 'unmatched' };
   };
-  const inCelebration = peopleByCelebration(db);
+  // only a celebrated person has a list for it (slice 6.1): someone who joins in gets the wish for any time
+  const inCelebration = celebratedByCelebration(db);
   const c = stampCurrency(db);
   const digits = c ? minorDigits(c) : null;
   const room = new Map<string, number>();

@@ -38,7 +38,7 @@ import { ulid } from 'ulid';
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
-import { allCelebrations, isIn, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
+import { allCelebrations, isCelebrated, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { addDays, nextDay, today as dayIn } from '../celebrations/dates';
 import { asThePerson, stampCurrency, getPerson, keepsFor, type Person } from '../household/people';
 import { sees } from '../household/circles';
@@ -697,7 +697,7 @@ export function bringOffList(db: Db, me: Person, personId: string, i: OffListInp
   if (!owner || !sees(db, me, owner)) throw new Refused(404, 'no_such_person');
   if (asThePerson(me, owner.id)) throw new Refused(403, 'own_wish_give');
   if (me.role === 'kid') throw new Refused(403, 'claims_grown_up');
-  if (i.celebrationId !== null && !isIn(db, i.celebrationId, owner.id)) throw new Refused(400, 'wish_celebration');
+  if (i.celebrationId !== null && !isCelebrated(db, i.celebrationId, owner.id)) throw new Refused(400, 'wish_celebration');
   if (i.giveOn !== null && (i.giveOn < today || i.giveOn > minusDays(today, -GIVE_AHEAD_DAYS))) throw new Refused(409, 'give_on_range');
   const open = db.select({ id: t.wish.id }).from(t.wish).where(and(eq(t.wish.personId, owner.id), eq(t.wish.addedBy, me.id), eq(t.wish.state, 'offlist'),
     notExists(db.select({ id: t.claim.id }).from(t.claim).where(and(eq(t.claim.wishId, t.wish.id), isNotNull(t.claim.revealedOn)))))).all().length;

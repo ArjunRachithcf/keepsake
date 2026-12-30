@@ -238,10 +238,17 @@ export const celebration = sqliteTable('celebration', {
   check('celebration_recurrence', sql.raw(`recurrence IN (${quoted(RECURRENCES)})`)),
 ]);
 
-/** The people a celebration is for (whose lists it has). */
+/**
+ * Who is on a celebration (slice 6.1, ADR 0019): `celebrated`, whose lists it has, or `joins`, who joins in (gives, is
+ * in its draw, sees it) with no list for it. Checked in TypeScript (CELEBRATION_ROLES), as columns added by ALTER TABLE
+ * are. A birthday's own people are celebrated; anyone else on one (kept there by its draw, migration 0009) joins.
+ */
+export const CELEBRATION_ROLES = ['celebrated', 'joins'] as const;
+export type CelebrationRole = (typeof CELEBRATION_ROLES)[number];
 export const celebrationPerson = sqliteTable('celebration_person', {
   celebrationId: text('celebration_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),
+  role: text('role', { enum: CELEBRATION_ROLES }).notNull().default('celebrated'),
 }, (t) => [primaryKey({ columns: [t.celebrationId, t.personId] }), index('celebration_person_person').on(t.personId)]);
 
 /**

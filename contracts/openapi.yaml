@@ -3720,7 +3720,7 @@ components:
         note: { type: [string, 'null'], maxLength: 500 }
         mostWanted: { type: boolean }
         celebrationId:
-          description: A celebration the person is part of, or null for any time
+          description: A celebration the person is celebrated on (slice 6.1), or null for any time
           anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
         holdForMe: { type: boolean, description: '"I''ll get it myself if it''s a yes" (slice 5.1c): the yes that lists it claims it for the caller, in the same transaction; never shown to the list''s person. Only on a suggestion (refused 400 `hold_for_suggestion` on a wish that is listed or waits for a parent at once) and only from a grown-up (403 `claims_grown_up`). Default false' }
 
@@ -4252,7 +4252,7 @@ components:
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, birthdays, sameDay, canSplit, host, people, toApprove, canEdit]
+      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, birthdays, sameDay, canSplit, host, people, celebrated, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, description: 'As the caller reads it: a birthday Keepsake names is written in the caller''s language (ADR 0015); any other name as typed' }
@@ -4293,7 +4293,14 @@ components:
         canSplit: { type: boolean, description: 'A shared birthday the caller may split again' }
         host:
           anyOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }]
-        people: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        people: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'Everyone on it the caller sees: whoever is celebrated and whoever joins in' }
+        celebrated:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: >-
+            Who of `people` is celebrated (slice 6.1, ADR 0019): only they have a list for it, so a wish is for it only
+            when its person is one of them. The others join in: they give, may be in its draw and see it. A birthday's
+            celebrated are whoever was born that day; anyone else on one joins in.
         toApprove: { type: integer, description: 'Wishes for it waiting for the caller''s yes' }
         canEdit: { type: boolean }
         draw:
@@ -4522,6 +4529,16 @@ components:
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
         people: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/Id' } }
+        joins:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Id' }
+          description: >-
+            Who of `people` joins in (slice 6.1): they give and may be in its draw, with no list for it; the others are
+            celebrated, at least one (400 `celebrated_at_least_one`), and someone here not in `people` is 400
+            `joins_in_people`. Left out, everyone already on it keeps their role and anyone new is celebrated. Someone who
+            comes to join in, or leaves, keeps their wishes for it as any-time wishes. A birthday's roles do not change
+            (409 `birthday_stays`).
         timeZone:
           type: [string, 'null']
           description: 'Its own time zone, an IANA name (resolved as a person''s is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household''s own, stores null: the household''s. Never filled in from its host''s zone by the server'
@@ -4536,6 +4553,16 @@ components:
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
         people: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/Id' } }
+        joins:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/Id' }
+          description: >-
+            Who of `people` joins in (slice 6.1): they give and may be in its draw, with no list for it; the others are
+            celebrated, at least one (400 `celebrated_at_least_one`), and someone here not in `people` is 400
+            `joins_in_people`. Left out, everyone already on it keeps their role and anyone new is celebrated. Someone who
+            comes to join in, or leaves, keeps their wishes for it as any-time wishes. A birthday's roles do not change
+            (409 `birthday_stays`).
         timeZone:
           type: [string, 'null']
           description: 'Its own time zone, an IANA name (resolved as a person''s is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household''s own, stores null: the household''s. Never filled in from its host''s zone by the server'

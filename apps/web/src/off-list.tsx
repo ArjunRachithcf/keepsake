@@ -6,7 +6,7 @@
 // away), and alone changes what it is and the day it is for.
 import { useId, useState } from 'react';
 import { api, message, type Celebration, type Wish } from './api';
-import { nameFor } from './blocks';
+import { celebratedOn, nameFor } from './blocks';
 import { useHousehold } from './household';
 import { t } from './i18n';
 import { toast } from './toast';
@@ -54,7 +54,8 @@ function OffListForm({ personId, name, wish, celebrations, onDone }: {
   const { me } = useHousehold();
   const [text, setText] = useState(wish?.name ?? '');
   // the days still to come, soonest first, and the one it is for already when that has gone
-  const days = celebrations.filter((c) => c.upcoming || c.id === wish?.celebrationId).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+  // the days they are celebrated on (slice 6.1): a gift is never for a day they only join in
+  const days = celebrations.filter((c) => (c.upcoming && celebratedOn(c).includes(personId)) || c.id === wish?.celebrationId).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
   const [forId, setFor] = useState<string>(wish?.celebrationId ?? days[0]?.id ?? 'any');
   const options = [...days.map((c) => ({ id: c.id, label: nameFor(c, me.id) })), { id: 'any', label: t('person.anyTime') }];
   const [error, setError] = useState<string | null>(null);

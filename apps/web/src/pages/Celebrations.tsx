@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, message, type Celebration, type CelebrationPage, type Celebrations as List } from '../api';
 import { useAdding, usePlus } from '../adding';
 import { rich, t } from '../i18n';
-import { Large, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
+import { Large, celebratedOn, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm } from '../celebration-form';
 import { DaySection } from '../days';
@@ -79,7 +79,7 @@ export function Celebrations() {
   const h1 = useRef<HTMLHeadingElement>(null);
   usePageTitle(t('year.title'), h1);
   const tone = tones(list?.upcoming ?? []);
-  const of = (c: Celebration): Tone => (isOwnDay(c) && c.people.includes(me.id) ? 'soft' : tone.get(c.id) ?? 'deep');
+  const of = (c: Celebration): Tone => (isOwnDay(c) && celebratedOn(c).includes(me.id) ? 'soft' : tone.get(c.id) ?? 'deep');
   const names = new Map((list?.upcoming ?? []).map((c) => [c.id, c.name]));
   const nameOf = (id: string) => names.get(id);
   return (
@@ -194,7 +194,8 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
   const turns = happy && c.ownDate !== myToday() ? turnsToday(c, meId, who) : c.nextDate === c.ownDate ? turnsText(c, who) : '';
   const lists = listsWords(c, meId, (id) => who(id).name);
   const draw = useDraw(c);
-  const inIt = c.people.includes(meId);
+  // a list of one's own on it: only the celebrated have one (slice 6.1), whoever joins in gives
+  const inIt = celebratedOn(c).includes(meId);
   const line = [t('days.weekdayDate', { weekday: longWeekday(c.nextDate), date: longDay(c.nextDate) }), c.time ? slotTime(c.time, c.nextDate, clockOf(c)) : null, c.upcoming ? inDays(c.daysUntil) : null].filter(Boolean).join(', ');
   const more = moreLine(c, turns, meId, called);
   const tone: Tone = isOwnDay(c) ? 'violet' : 'deep';
@@ -287,12 +288,14 @@ function useJustMade(id: string): boolean {
 }
 
 /** What just happened, and what comes next. */
-function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; canDraw: boolean; open: (s: PageSheet) => void }) {
+export function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; canDraw: boolean; open: (s: PageSheet) => void }) {
   const alone = inIt && c.people.length === 1;
+  // whoever joins in has no list for it (slice 6.1)
+  const everyone = celebratedOn(c).length === c.people.length;
   return (
     <section className="ks-days-card ks-landed">
       <h2>{t('year.landed')}</h2>
-      <p>{t(alone ? 'year.landedAlone' : 'year.landedAll')}</p>
+      <p>{t(alone ? 'year.landedAlone' : everyone ? 'year.landedAll' : 'year.landedCelebrated')}</p>
       <div>
         {inIt && <button type="button" className="ks-days-go" onClick={() => open('wish')}>{t('year.addYours')}</button>}
         {alone && <button type="button" className="ks-days-more" onClick={() => open('edit')}>{t('year.addOthers')}</button>}

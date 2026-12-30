@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
+import type { CelebrationRole } from '../db/schema';
 import { Refused } from '../errors';
 import { seenBy } from '../household/circles';
 import type { Person } from '../household/people';
@@ -15,6 +16,11 @@ export type Poster = (typeof POSTERS)[number];
 
 export interface CelebrationInput {
   name: string; date: string; place: string | null; poster: Poster; recurrence: 'none' | 'yearly'; people: string[];
+  /**
+   * Who of `people` joins in (slice 6.1, ADR 0019): they give and may be in its draw, with no list for it; the others
+   * are celebrated. Left out, whoever is on it already keeps their role and anyone new is celebrated.
+   */
+  joins?: string[];
   /** Its own IANA zone (slice 3.8, ADR 0017), as validate.ts resolves it; null: the household's. */
   timeZone: string | null;
 }
@@ -51,15 +57,68 @@ export function peopleByCelebration(db: Db): Map<string, string[]> {
   return m;
 }
 
+/** Who joins in on a celebration (slice 6.1, ADR 0019): on it, with no list for it; the others are celebrated. */
+export function joinersOf(db: Db, celebrationId: string): string[] {
+  return db.select({ id: t.celebrationPerson.personId }).from(t.celebrationPerson)
+    .where(and(eq(t.celebrationPerson.celebrationId, celebrationId), eq(t.celebrationPerson.role, 'joins'))).all().map((r) => r.id);
+}
+
+/** Every celebration's celebrated people, at once, in the order `peopleByCelebration` gives its people. */
+export function celebratedByCelebration(db: Db): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const r of db.select().from(t.celebrationPerson).all()) if (r.role === 'celebrated') m.set(r.celebrationId, [...(m.get(r.celebrationId) ?? []), r.personId]);
+  return m;
+}
+
 /** The celebrations a person is part of. */
 export function celebrationsOfPerson(db: Db, personId: string): Celebration[] {
   return db.select({ c: t.celebration }).from(t.celebration).innerJoin(t.celebrationPerson, eq(t.celebrationPerson.celebrationId, t.celebration.id))
     .where(eq(t.celebrationPerson.personId, personId)).all().map((r) => r.c);
 }
 
-export function isIn(db: Db, celebrationId: string, personId: string): boolean {
+/** Whether someone has a list for a celebration: they are on it and celebrated (slice 6.1). A wish is only for one of those. */
+export function isCelebrated(db: Db, celebrationId: string, personId: string): boolean {
   return Boolean(db.select().from(t.celebrationPerson)
-    .where(and(eq(t.celebrationPerson.celebrationId, celebrationId), eq(t.celebrationPerson.personId, personId))).get());
+    .where(and(eq(t.celebrationPerson.celebrationId, celebrationId), eq(t.celebrationPerson.personId, personId), eq(t.celebrationPerson.role, 'celebrated'))).get());
+}
+
+/**
+ * Who of a celebration's people joins in, checked (slice 6.1): some of them, never all, as someone is celebrated on every
+ * celebration. Left out (`joins` undefined), whoever stays keeps the role they had (`was`) and anyone new is celebrated.
+ */
+function checkJoins(people: readonly string[], joins: readonly string[] | undefined, was: ReadonlyMap<string, CelebrationRole> = new Map()): Set<string> {
+  const out = new Set(joins ?? people.filter((p) => was.get(p) === 'joins'));
+  if ([...out].some((p) => !people.includes(p))) throw new Refused(400, 'joins_in_people');
+  if (people.every((p) => out.has(p))) throw new Refused(400, 'celebrated_at_least_one');
+  return out;
+}
+
+/**
+ * Who joins in as sent back by someone shown only some of its people (slice 6.1, the review's first finding): the sent
+ * ones they see, and whoever joins in now whom they do not see. A role is changed only for someone the caller sees, as
+ * `keepUnseen` keeps the people of it they do not; an id they do not see is left out, so nothing says they exist.
+ */
+export function keepUnseenJoins(sent: readonly string[], joinsNow: readonly string[], seen: ReadonlySet<string>): string[] {
+  return [...new Set([...sent.filter((id) => seen.has(id)), ...joinsNow.filter((id) => !seen.has(id))])];
+}
+
+/**
+ * Someone is celebrated, decided over the people of it the caller is shown (`shown`: whom they see, and the
+ * co-celebrants its page names), so the answer never depends on someone hidden from them (the review's first finding);
+ * the roles of those hidden do not change (`keepUnseenJoins`). `people` and `joins` as they will be once changed, both
+ * left out where the change does not touch them.
+ */
+export function checkCelebratedShown(db: Db, id: string, change: { people?: readonly string[]; joins?: readonly string[] }, shown: (personId: string) => boolean): void {
+  const was = rolesOf(db, id);
+  const people = change.people ?? [...was.keys()];
+  const joins = new Set(change.joins ?? people.filter((p) => was.get(p) === 'joins'));
+  const seen = people.filter(shown);
+  if (seen.length && seen.every((p) => joins.has(p))) throw new Refused(400, 'celebrated_at_least_one');
+}
+
+/** Each person's role on a celebration, as it is now. */
+export function rolesOf(db: Db, celebrationId: string): Map<string, CelebrationRole> {
+  return new Map(db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, celebrationId)).all().map((r) => [r.personId, r.role]));
 }
 
 /**
@@ -92,10 +151,11 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZon
   const hosted = db.select({ id: t.celebration.id }).from(t.celebration).where(eq(t.celebration.hostId, me.id)).all().length;
   if (hosted >= MAX_HOSTED) throw new Refused(409, 'celebrations_full');
   const people = checkPeople(db, me, i.people);
+  const joins = checkJoins(people, i.joins);
   const id = ulid();
   db.transaction((tx) => {
     tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone) }).run();
-    for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p }).run();
+    for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p, role: joins.has(p) ? 'joins' : 'celebrated' }).run();
   });
   return getCelebration(db, id)!;
 }
@@ -112,7 +172,9 @@ export const changesDays = (c: Celebration, patch: { date?: string; recurrence?:
 export function editCelebration(db: Db, me: Person, id: string, patch: Partial<CelebrationInput>, houseZone: string): Celebration {
   const c = mustGetCelebration(db, id);
   if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
-  const people = patch.people ? checkPeople(db, me, patch.people, peopleOf(db, id)) : null;
+  const was = rolesOf(db, id);
+  const people = patch.people ? checkPeople(db, me, patch.people, [...was.keys()]) : patch.joins ? [...was.keys()] : null;
+  const joins = people ? checkJoins(people, patch.joins, was) : null;
   db.transaction((tx) => {
     tx.update(t.celebration).set({
       name: patch.name?.trim() ?? c.name,
@@ -124,11 +186,12 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Partial<C
       timeZone: patch.timeZone === undefined ? c.timeZone : ownZone(patch.timeZone, houseZone),
     }).where(eq(t.celebration.id, id)).run();
     if (changesDays(c, patch)) clearDays(tx as unknown as Db, id);
-    if (people) {
+    if (people && joins) {
       tx.delete(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, id)).run();
-      for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p }).run();
-      // Someone no longer in it keeps their wishes for it, now for any time (ADR 0007: moving keeps everything else).
-      tx.update(t.wish).set({ celebrationId: null }).where(and(eq(t.wish.celebrationId, id), notInArray(t.wish.personId, people))).run();
+      for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p, role: joins.has(p) ? 'joins' : 'celebrated' }).run();
+      // Someone no longer in it, or who now joins in (slice 6.1), keeps their wishes for it, now for any time (ADR 0007:
+      // moving keeps everything else): only the celebrated have a list for it.
+      tx.update(t.wish).set({ celebrationId: null }).where(and(eq(t.wish.celebrationId, id), notInArray(t.wish.personId, people.filter((p) => !joins.has(p))))).run();
     }
   });
   return getCelebration(db, id)!;
