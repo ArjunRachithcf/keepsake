@@ -116,6 +116,8 @@ export const SINCE_0017: Record<string, string[]> = {
   // festival (0037): a movable one's festival (none), and a yearly one's offer to move, due (its own test in
   // migrations.contract.test.ts)
   celebration: ['time_zone', 'festival', 'festival_offer'],
+  // holidays (0038): whose public calendar gave a date fixed from one, none so far
+  celebration_date: ['country'],
   // claims_more (0031): how a claim goes, when it was bought, arrived and asked about, empty on every row it finds
   // but a bought claim's `bought_on` (its own test in migrations.contract.test.ts)
   claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
@@ -259,6 +261,9 @@ export function sinceSnapshot(snapshot: string): string {
     // Slice 3.3a: the household's answer lists the currencies with an exchange rate (after `parcels`): none, as no rate
     // is kept in `seeded`, so no wish has an "about" amount either.
     if ('addFromLink' in o && 'parcels' in o && !('converts' in o)) o.converts = [];
+    // Slice 6.2c: the household's answer says which public holiday calendars are read (last): none, with egress off in
+    // `seeded` (as in every test home).
+    if ('addFromLink' in o && 'converts' in o && !('holidays' in o)) o.holidays = { on: false, country: null, countries: [] };
     // Slice 3.5: a celebration names the household's next time (after `nextDate`), which every rule counts from: the
     // reader's own next time in `seeded`, where nobody has a zone of their own.
     if ('nextDate' in o && 'canPlan' in o && !('houseDate' in o)) after(o, 'nextDate', 'houseDate', o.nextDate);
@@ -274,6 +279,8 @@ export function sinceSnapshot(snapshot: string): string {
       after(o, 'festival', 'dateSource', null);
       after(o, 'dateSource', 'festivalOffer', null);
     }
+    // Slice 6.2c: whose public calendar gave its date (after `dateSource`): none in `seeded`, which reads no calendar.
+    if ('canPlan' in o && 'dateSource' in o && !('dateCountry' in o)) after(o, 'dateSource', 'dateCountry', null);
     // Slice 4.3: whether others read someone's age is one of their settings (last), and goes with a person's language,
     // zone and currency to whoever reads those (after `currency`): on, everyone's in `seeded`, so every age still shows.
     if ('timeZoneAuto' in o && 'kidNotices' in o && !('showAge' in o)) o.showAge = true;

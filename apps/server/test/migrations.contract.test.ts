@@ -767,7 +767,7 @@ describe('migrations', () => {
       c.close();
       delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0037 comes next
       const now = openDb(file).$client;
-      expect(everyRow(now, { celebration: ['festival', 'festival_offer'] })).toEqual(before);
+      expect(everyRow(now, joined({ celebration: ['festival', 'festival_offer'] }, SINCE_0038))).toEqual(before);
       const rows = now.prepare('select id, festival, festival_offer from celebration order by id').all();
       expect(rows).toEqual([
         { id: 'c0', festival: null, festival_offer: null },
@@ -776,6 +776,36 @@ describe('migrations', () => {
         { id: 'cm', festival: null, festival_offer: null },
         { id: 'cv', festival: null, festival_offer: null },
       ]);
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0038 (holidays) adds the public calendars\' tables and a fixed date\'s country, changing no row; a calendar\'s dates go with its country', () => {
+    const { file, cleanup } = head(37);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0038 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now, SINCE_0038)).toEqual(before);
+      expect(now.prepare('select country from celebration_date').all()).toEqual([{ country: null }]);
+      expect(now.prepare('select count(*) n from holiday_feed').get()).toEqual({ n: 0 });
+      now.prepare("insert into holiday_feed (country, rank) values ('SG', 1)").run();
+      const add = (festival: string, year: number, date: string, country = 'SG') => now.prepare('insert into holiday_date (country, festival, year, date) values (?, ?, ?, ?)').run(country, festival, year, date);
+      add('diwali', 2027, '2027-10-29');
+      expect(() => add('diwali', 2027, '2027-10-30')).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => add('holi', 2028, '2027-03-22')).toThrow(/CHECK constraint failed: holiday_date_year/);
+      expect(() => add('holi', 2027, '2027-03-22', 'FR')).toThrow(/FOREIGN KEY/);
+      now.prepare("update celebration_date set source = 'calendar', fetched_at = '2026-12-30T05:00:00.000Z', country = 'SG' where celebration_id = 'c1'").run();
+      now.prepare("delete from holiday_feed where country = 'SG'").run();
+      expect(now.prepare('select count(*) n from holiday_date').get()).toEqual({ n: 0 });
+      // a date fixed from a calendar stays with its celebration, its country kept
+      expect(now.prepare('select source, country from celebration_date').all()).toEqual([{ source: 'calendar', country: 'SG' }]);
       expect(now.pragma('foreign_key_check')).toEqual([]);
       now.close();
     } finally {
@@ -980,6 +1010,8 @@ const SINCE_0033: Record<string, string[]> = { question: ['answer_to', 'answer_e
 const SINCE_0035: Record<string, string[]> = { celebration_person: ['role'] };
 /** The columns festival (0037) adds: a movable one's festival (none so far), and a yearly one's offer to move (`due`). */
 const SINCE_0037: Record<string, string[]> = { celebration: ['festival', 'festival_offer'] };
+/** The column holidays (0038) adds: whose public calendar gave a date fixed from one (none so far). */
+const SINCE_0038: Record<string, string[]> = { celebration_date: ['country'] };
 /** Leave-out lists put together, each table's columns joined. */
 const joined = (...xs: Record<string, string[]>[]): Record<string, string[]> =>
   xs.reduce<Record<string, string[]>>((all, x) => { for (const [table, cs] of Object.entries(x)) all[table] = [...(all[table] ?? []), ...cs]; return all; }, {});
@@ -1083,6 +1115,12 @@ function seedChildren(c: Database.Database) {
   // A movable celebration's date for a year (celebration_date, 0036), where the database has it: a link to celebration.
   if ((c.prepare("select count(*) n from sqlite_master where name = 'celebration_date'").get() as { n: number }).n) {
     c.prepare("insert into celebration_date (celebration_id, year, date, source) values ('c1',2027,'2027-12-24','host')").run();
+  }
+  // A public holiday calendar's date of a festival (holiday_date, 0038), where the database has it: a link to its
+  // country's feed.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'holiday_date'").get() as { n: number }).n) {
+    c.prepare("insert into holiday_feed (country, rank, fetched_at, tried_at) values ('IS', 0, '2026-12-01T05:00:00.000Z', '2026-12-01T05:00:00.000Z')").run();
+    c.prepare("insert into holiday_date (country, festival, year, date) values ('IS', 'easter', 2027, '2027-03-28')").run();
   }
 }
 

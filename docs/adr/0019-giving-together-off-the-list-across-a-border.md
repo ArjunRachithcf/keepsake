@@ -672,6 +672,74 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   A festival that falls twice in one calendar year still keeps one date that year (6.2a's limit); none in the table
   does.
 
+## As built in 6.2c
+
+- **The calendars** are Google's public holiday calendars, one per country, read in English as ICS
+  (`packages/contracts/src/holidays.ts`): `https://calendar.google.com/calendar/ical/en.<id>%23holiday%40group.v.calendar.google.com/public/basic.ics`,
+  `<id>` the ISO code in lower case, or for 46 countries the older name Google still uses (`french`, `indian`, `usa`,
+  `uk`, Israel's `jewish`…). Which countries have one, and under which name, was checked live on 2026-12-30 (each
+  answered 200 with `text/calendar`; `en.<code>` answers 500 for the 46); the list is shipped, so an admin picks from
+  countries that answer. Each holds about eleven years (five back, five ahead), 76 to 218 KB.
+- **Config**: `KEEPSAKE_COUNTRY` (an ISO code, any case; one Google has no calendar for refuses to start; unset: none)
+  and `KEEPSAKE_HOLIDAYS` (on by default, off with it or with `KEEPSAKE_EGRESS=off`). The manifest lists both and its own
+  egress key, `calendar_egress: [calendar.google.com]`; HomersLab sets `KEEPSAKE_COUNTRY` from its `HOME_COUNTRY` in a
+  homelab PR of its own.
+- **Countries**: the server's first, then those the admins add in Family settings, "Public holidays" (setting
+  `holiday_countries`, in their order, at most 10 besides the server's; `PATCH /household { holidayCountries }`, 400
+  `holiday_countries`, 409 `holidays_off` while calendars are off; `Household.holidays { on, country, countries }`).
+- **Migration `holidays` (0038)**: `holiday_feed(country, rank, fetched_at, tried_at)`, kept in step with the
+  countries listed at every start and every change (`syncHolidayFeeds`): a country no longer listed, and every one with
+  calendars or egress off, goes with its `holiday_date(country, festival, year, date)` rows, so no date is ever read from
+  a calendar that is not on. `celebration_date.country`: whose calendar gave a date fixed from one. This is the
+  ledger's "festival feed cache" (6.2a left it to this slice).
+- **Asking** (`jobs/holidays.ts`): through the one egress client with a `calendar` want (`text/calendar`, its own
+  limit of 1 MB, refused whole over it, as a picture is, since half a calendar drops the years after the cut; no
+  redirect followed; the address's `%23` and `%40` sent as written). A job of its own, apart from the morning batch,
+  looks every hour and asks each country whose last calendar is 30 days old (or never came), one after the other; a
+  failed one is asked again 6 hours later. A good answer replaces that country's dates in one transaction; a body that
+  is not one whole calendar (`BEGIN:VCALENDAR` to `END:VCALENDAR`), a refused request, or a calendar with no event at
+  all for a country whose calendar gave dates before (taken for a passing fault, not for every date gone), leaves them.
+- **Reading** (`holidayFestivals`, packages/contracts, beside the rules it compares with): an event about another day
+  than a festival's own is none, whatever festival it names: an eve ("Chinese New Year's Eve"), a further day ("Second
+  Day of Lunar New Year", "Hanukkah (Day 2)"), a day off or holiday in its stead ("Day off for Diwali/Deepavali",
+  "Spring Festival Holiday"), an observed or substitute day, the day after; what a calendar adds that says nothing of
+  the day ("(regional holiday)", "(tentative)") is read past. Each other event whose English name says a festival
+  (`festivalsNamed`; "Whit Sunday" and "Pfingstsonntag" added for Pentecost) is the one whose own date it is ("Mother's
+  Day" on the last Sunday of May is France's, "Easter Sunday" on Orthodox Easter that one; a name that says Orthodox is
+  only Orthodox Easter's), else, for a festival of the shipped table, the likeliest whose own date is within 3 days
+  (Diwali a day apart from the table's in some calendars; of two as near, the earlier), else, in a year the table does
+  not hold, the one festival its name says when the calendar has that one date for it that year (so a calendar carries
+  Diwali past 2031; two dates would be a guess, and none is kept). Hanukkah's table is the evening the first candle is
+  lit, and Google's calendar for Israel counts "Hanukkah (Day 1)" to "(Day 8)" from the day after: only the first day's
+  event counts for it, a day earlier, and a Hanukkah that names no day is none (checked against that calendar's eleven
+  years, which all match hebcal's). A festival a rule gives (Easter and the days
+  counted from it, the Mother's Days, Thanksgiving) is a calendar's only on the rule's own date: another date of that
+  name is another country's observance (Romania's Mother's Day in early May, Greece's Orthodox Good Friday), not a
+  disagreement, so for those the calendar confirms the rule and only the table's festivals can be moved by it. Events
+  of other names, "Holika Dahana", someone's own day are not kept.
+- **The one function**: `dateIn` takes a festival's date from the calendars before its rule or table
+  (`Dated.holidays`, read once by `withYears` for every celebration it reads, kept by `datedAfter`); `sourceIn` says
+  `calendar` and `calendarIn` whose (`Celebration.dateCountry`, the page reading "its date from the public holiday
+  calendar (Singapore)": the country in brackets, as Intl names it in the reader's language, so no language needs an
+  article or a case for it). The morning batch fixes a calendar's date as it fixes a computed one, with its country
+  and when that calendar came, so a later calendar never moves a day within 60 days, drawn for or planned for, and the
+  source line stays after calendars go off. A year is planned for once a day is asked or chosen for it (a day plan for
+  that year, or the day it is moved to), however far ahead: day plans have no 60-day limit, and a date that moved under
+  one would leave it behind. A year that came within 60 days, got a draw or got a day plan since the last morning batch
+  is fixed as it stands before anything moves the calendars' dates (a calendar that comes, a country removed, two
+  countries changing places, calendars off at a start: `fixDatesNow`), so nothing the family already plans for moves
+  between two batches. Another festival drops a
+  calendar date it fixed that is still to come, as a computed one. The host's own entry always wins.
+- **Not in 6.2c**: festivals with no rule nor table, whose only source would be a calendar (Eid al-Fitr, Eid al-Adha:
+  the calendars have them, a day apart between countries), are still given by their host: adding them is a new
+  festival key with its names in five languages, for a later slice. A festival that falls twice in one calendar year
+  still keeps one date that year (6.2a's limit). The form fills a festival's date from its rule or table when one is
+  picked (the page knows no calendar); a celebration made, or made movable, on that date while it is still to come
+  starts on the calendar's date when a calendar has another, and says so (`calendarInstead`); a draw made in the same
+  form with its reveal day left at the default takes the day after the date the celebration started on. A date the host
+  typed stays theirs. The server's country always comes before the admins' and cannot be moved down: where two
+  calendars disagree on a table festival, the server's wins.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

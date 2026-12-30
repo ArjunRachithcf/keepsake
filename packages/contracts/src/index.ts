@@ -165,3 +165,4 @@ export type ReminderNext = S['ReminderNext'];
 export type PushInfo = S['PushInfo'];
 export type LinkPreview = S['LinkPreview'];
 export * from './festivals';
+export * from './holidays';

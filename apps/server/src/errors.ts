@@ -201,6 +201,9 @@ export const REFUSALS = {
   movable_page_old: 'this page was loaded before this celebration\'s date could move: reload it to change it',
   movable_replaces_gone: 'the date this corrects is not one of its dates any more: reload the page and try again',
   festival_unknown: 'festival: one Keepsake knows, or null',
+  // public holiday calendars (slice 6.2c)
+  holidays_off: 'public holiday calendars are off on this server',
+  holiday_countries: 'holidayCountries: up to 10 two-letter country codes, each of a country with a public holiday calendar',
   draw_exists: 'this celebration has a draw already',
   draw_gift_bought: 'a gift is bought already: the draw stays as it is',
   draw_too_few: 'a draw needs at least 4 people',

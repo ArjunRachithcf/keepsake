@@ -9,7 +9,7 @@ import { Large, celebratedOn, isBirthdayToday, isOwnDay, listsWords, nameFor, to
 import { AddToCalendar, YearInCalendar } from '../calendar';
 import { CelebrationForm, festivalInText } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, clockOf, inDays, longDay, longWeekday, mediumDate, monthName, shortMonth, slotTime, myToday } from '../format';
+import { celebrationLine, clockOf, countryName, inDays, longDay, longWeekday, mediumDate, monthName, shortMonth, slotTime, myToday } from '../format';
 import { festivalNext } from '@keepsake/contracts';
 import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
@@ -132,17 +132,19 @@ type PageSheet = 'wish' | 'edit' | 'draw' | null;
  * comes from the catalogue as written (the place as typed): a part that can open the line has a {first} form that
  * starts with a capital, and no letter's case is changed here, so a language whose nouns keep a capital keeps it.
  */
-export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'> & Partial<Pick<Celebration, 'festival' | 'dateSource'>>, turns: string, meId: string, called: (r: NonNullable<Celebration['host']>) => string = (r) => r.name): string {
+export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'> & Partial<Pick<Celebration, 'festival' | 'dateSource' | 'dateCountry'>>, turns: string, meId: string, called: (r: NonNullable<Celebration['host']>) => string = (r) => r.name): string {
   const parts: string[] = [];
   const first = () => (parts.length ? 'no' : 'yes');
   if (turns) parts.push(turns);
   if (c.place) parts.push(c.place);
   if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
-  // a movable one: the festival it follows, and where its next date comes from when Keepsake gave it (slice 6.2b)
+  // a movable one: the festival it follows, and where its next date comes from when Keepsake gave it (slices 6.2b, 6.2c)
   const festival = c.recurrence === 'movable' ? festivalInText(c.festival) : null;
   if (c.recurrence === 'movable') parts.push(festival ? t('year.everyYearFestival', { first: first(), festival }) : t('year.everyYearMoves', { first: first() }));
   if (festival && c.dateSource === 'rule') parts.push(t('year.fromRule'));
   if (festival && c.dateSource === 'table') parts.push(t('year.fromTable'));
+  // from a public holiday calendar (slice 6.2c): whose country's, named in the reader's language
+  if (festival && c.dateSource === 'calendar' && c.dateCountry) parts.push(t('year.fromCalendar', { country: countryName(c.dateCountry) }));
   if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: called(c.host) }));
   return parts.join(', ');
 }

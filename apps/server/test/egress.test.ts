@@ -184,6 +184,23 @@ describe('what comes back', () => {
     await gone;
   });
 
+  it('a public holiday calendar (slice 6.2c): its address sent as written (%23 never re-encoded), ICS only, whole or refused, no redirect followed', async () => {
+    const CAL: Rules = { name: 'calendar', hosts: ['shop.test'] };
+    const path = '/calendar/ical/en.ch%23holiday%40group.v.calendar.google.com/public/basic.ics';
+    const ics = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n';
+    reset({ [`shop.test${path}`]: page(ics, 'text/calendar; charset=utf-8') });
+    const a = await client().request(`https://shop.test${path}`, CAL, 'calendar');
+    expect(a.body.toString()).toBe(ics);
+    expect(seen.map((x) => [x.url, x.headers.accept])).toEqual([[path, 'text/calendar']]);
+    reset({ 'shop.test/html': page('<p>Sign in</p>') });
+    await fails(client().request('https://shop.test/html', CAL, 'calendar'), 'type');
+    reset({ 'shop.test/big': page(`${ics}${'x'.repeat(LIMITS.calendar)}`, 'text/calendar') });
+    await fails(client().request('https://shop.test/big', CAL, 'calendar'), 'size');
+    reset({ 'shop.test/moved': redirect('https://shop.test/elsewhere') });
+    await fails(client().request('https://shop.test/moved', CAL, 'calendar'), 'status');
+    expect(seen.map((x) => x.url)).toEqual(['/moved']);
+  });
+
   it('compressed, of another type, or not a 2xx: refused', async () => {
     reset({ 'shop.test/gz': (_q, r) => { r.setHeader('content-type', 'text/html'); r.setHeader('content-encoding', 'gzip'); r.end('x'); } });
     await fails(client().request('https://shop.test/gz', SHOPS, 'html'), 'encoding');

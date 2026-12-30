@@ -297,7 +297,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** The household's currency and place name (admins) */
+        /** The household's currency, place name and public holiday calendars (admins) */
         patch: operations["editHousehold"];
         trace?: never;
     };
@@ -2247,6 +2247,12 @@ export interface components {
             passkeys: components["schemas"]["Passkey"][];
         };
         Household: {
+            /** @description The public holiday calendars whose dates festivals follow (slice 6.2c, ADR 0019), Google's one per country: `on` false with KEEPSAKE_HOLIDAYS or KEEPSAKE_EGRESS off (then none is read, `country` is null and `countries` empty); `country`, the server's (KEEPSAKE_COUNTRY), always read first, null for none; `countries`, those the admins added (PATCH /household), in their order. Public settings, the same for everyone in it. */
+            holidays: {
+                on: boolean;
+                country: string | null;
+                countries: string[];
+            };
             /** @description The currencies a price can be shown "about" in another currency from (ADR 0016, slice 3.3a): those with an exchange rate kept, EUR among them, in code order; empty with rates off or before the first rates came. The currency list beside a price marks them */
             converts: string[];
             /** @description The circles the caller reads (ADR 0018, slice 4.1c): every one for an admin, else the ones they are in; homes first */
@@ -2360,8 +2366,10 @@ export interface components {
             /** @description The currency the price was really in: an ISO 4217 code the server knows (Intl) */
             currency: string;
         };
-        /** @description The currency, the place name, or both: at least one */
+        /** @description The currency, the place name, the countries of public holiday calendars, or more of them: at least one */
         HouseholdPatch: {
+            /** @description The countries whose public holiday calendar the admins add (slice 6.2c), the whole list in their order: ISO 3166-1 alpha-2 codes of countries Google has a calendar for (packages/contracts holidays.ts), at most 10 once the server's own is left out (it is always read first); empty clears it. 400 `holiday_countries` otherwise, 409 `holidays_off` while calendars are off. A country added is asked for within the hour; one removed goes with the dates its calendar gave (a date already fixed from it stays). */
+            holidayCountries?: string[];
             currency?: string | null;
             /** @description The household's place as clock times name it ("15:30 in {place}"); plain text, up to 60 characters; null or blank clears it */
             placeName?: string | null;
@@ -3343,6 +3351,8 @@ export interface components {
             festival: string | null;
             /** @description Where its own day the next time (ownDate) comes from, for a movable one (slice 6.2b, the owner's order): its host's own entry, a public calendar (slice 6.2c), its festival's computed rule, or the shipped table. Null while dateNeeded, and for every celebration that is not movable. A page that does not know a value shows none. */
             dateSource: string | null;
+            /** @description When dateSource is `calendar` (slice 6.2c): the country (ISO 3166-1 alpha-2) whose public holiday calendar gave it, the page reading "from the public calendar for {country}"; null for every other source. */
+            dateCountry: string | null;
             /** @description To whoever may change it (canEdit): the festival (a key, as `festival`) a yearly celebration there was before slice 6.2b looks like, its name and date matching it, while its host has not answered ("This looks like Easter. Let the date move?"): a change with recurrence movable and that festival lets it move, `DELETE /celebrations/{id}/festival-offer` keeps its date. Null for everyone else and every other celebration. */
             festivalOffer: string | null;
             /** @description Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration */
@@ -4316,6 +4326,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     relabelOddPrice: {

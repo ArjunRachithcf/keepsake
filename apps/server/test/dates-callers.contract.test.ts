@@ -1,4 +1,4 @@
-// One function gives a celebration's date in a year (ADR 0019, slice 6.2a): `dateIn` (and `sourceIn`, where it comes from), and `nextDate`, `occurrence`,
+// One function gives a celebration's date in a year (ADR 0019, slice 6.2a): `dateIn` (and `sourceIn`, where it comes from, and `calendarIn`, whose public calendar, slice 6.2c), and `nextDate`, `occurrence`,
 // `nextDay`, `dateNeeded`, `askDateOn`, `likelyDay` and `dayInYear` built on it (celebrations/dates.ts). This lists every module that works out a
 // celebration's date through them, so a new caller is a choice made here, and checks that nothing else does the date
 // arithmetic itself, nor reads a celebration without a movable one's dates.
@@ -13,7 +13,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 const sources = files(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(p, 'utf8') }));
 
-const DATE_FUNCTIONS = ['dateIn', 'sourceIn', 'nextDate', 'occurrence', 'nextDay', 'dateNeeded', 'askDateOn', 'likelyDay', 'dayInYear'];
+const DATE_FUNCTIONS = ['dateIn', 'sourceIn', 'calendarIn', 'nextDate', 'occurrence', 'nextDay', 'dateNeeded', 'askDateOn', 'likelyDay', 'dayInYear'];
 /** The names a module imports from celebrations/dates.ts. */
 const fromDates = (text: string): string[] => [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+(?:celebrations\/)?dates'/g)]
   .flatMap((m) => m[1]!.split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean));
@@ -29,9 +29,18 @@ describe('a celebration\'s date in a year', () => {
       'gifts/gifts.ts': ['dateNeeded', 'likelyDay', 'nextDay'],
       'guests/guests.ts': ['nextDay'],
       'household/circles.ts': ['occurrence'],
-      'jobs/morning.ts': ['askDateOn', 'dateIn', 'nextDay', 'sourceIn'],
-      'view/view.ts': ['dateNeeded', 'nextDay', 'occurrence', 'sourceIn'],
+      'jobs/morning.ts': ['askDateOn', 'calendarIn', 'dateIn', 'nextDay', 'sourceIn'],
+      'view/view.ts': ['calendarIn', 'dateNeeded', 'nextDay', 'occurrence', 'sourceIn'],
     });
+  });
+
+  it('reads the public holiday calendars only through dates.ts, as withYears gives them (slice 6.2c)', () => {
+    // `loadHolidays` is read once in `withYears`; anyone else reading `holiday_date` would skip the host's entry and the
+    // dates fixed, or a calendar that is no longer on.
+    // (its own module defines it)
+    expect(sources.filter((s) => /\bloadHolidays\(/.test(s.text)).map((s) => s.path).sort()).toEqual(['celebrations/celebrations.ts', 'celebrations/holidays.ts']);
+    // and `holiday_date` is written by the job and read there alone
+    expect(sources.filter((s) => /t\.holidayDate\b/.test(s.text)).map((s) => s.path).sort()).toEqual(['celebrations/holidays.ts', 'jobs/holidays.ts']);
   });
 
   it('takes a festival\'s date only through dates.ts', () => {

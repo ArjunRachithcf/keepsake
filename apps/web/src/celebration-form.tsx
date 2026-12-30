@@ -137,7 +137,8 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   // stays as it is on any other change (review of 6.2b).
   const [pickedFestival, setPickedFestival] = useState(false);
   // The date the form filled in from a festival, until someone types another: a festival chosen next fills in its own.
-  const [filled, setFilled] = useState(celebration?.dateSource === 'rule' || celebration?.dateSource === 'table' ? celebration.ownDate : '');
+  // A public calendar's date (slice 6.2c) is the festival's too, not one its host typed.
+  const [filled, setFilled] = useState(celebration?.dateSource === 'rule' || celebration?.dateSource === 'table' || celebration?.dateSource === 'calendar' ? celebration.ownDate : '');
   const yearly = repeats !== 'none';
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   // Everyone on it, and who of them joins in (slice 6.1): the others are celebrated and have a list for it.
@@ -244,7 +245,11 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
-        try { await api(`/celebrations/${c.id}/draw`, { method: 'POST', body: drawBody }); } catch (err) { setMade({ c, why: message(err) }); return; }
+        // A public holiday calendar may start it on another day than the one shown here (slice 6.2c): a reveal day left
+        // at its default, the day after the one shown, then follows that day, so that it is still after it (review of 6.2c).
+        const moved = next && drawBody.revealOn === defaultDrawOptions([], kids, next).revealOn && !c.dateNeeded && c.nextDate && c.nextDate !== next;
+        const input = moved ? { ...drawBody, revealOn: defaultDrawOptions([], kids, c.nextDate).revealOn } : drawBody;
+        try { await api(`/celebrations/${c.id}/draw`, { method: 'POST', body: input }); } catch (err) { setMade({ c, why: message(err) }); return; }
       }
       if (birthday) await reload();
       onDone(celebration ? undefined : c);

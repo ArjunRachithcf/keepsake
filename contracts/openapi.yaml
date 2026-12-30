@@ -306,7 +306,7 @@ paths:
     patch:
       tags: [household]
       operationId: editHousehold
-      summary: The household's currency and place name (admins)
+      summary: The household's currency, place name and public holiday calendars (admins)
       requestBody:
         required: true
         content:
@@ -321,6 +321,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /household/odd-prices/{wishId}:
     parameters:
@@ -2916,8 +2917,24 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [mode, me, people, currency, amounts, oddPrices, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName, circles, parcels, converts]
+      required: [mode, me, people, currency, amounts, oddPrices, addFromLink, timeZone, placeName, guestLinks, calendarLinks, signOutUrl, inviteUrl, edgeName, circles, parcels, converts, holidays]
       properties:
+        holidays:
+          description: >-
+            The public holiday calendars whose dates festivals follow (slice 6.2c, ADR 0019), Google's one per country:
+            `on` false with KEEPSAKE_HOLIDAYS or KEEPSAKE_EGRESS off (then none is read, `country` is null and
+            `countries` empty); `country`, the server's (KEEPSAKE_COUNTRY), always read first, null for none; `countries`,
+            those the admins added (PATCH /household), in their order. Public settings, the same for everyone in it.
+          type: object
+          additionalProperties: false
+          required: [on, country, countries]
+          properties:
+            on: { type: boolean }
+            country: { type: [string, 'null'], pattern: '^[A-Z]{2}$' }
+            countries:
+              type: array
+              maxItems: 10
+              items: { type: string, pattern: '^[A-Z]{2}$' }
         converts:
           description: 'The currencies a price can be shown "about" in another currency from (ADR 0016, slice 3.3a): those with an exchange rate kept, EUR among them, in code order; empty with rates off or before the first rates came. The currency list beside a price marks them'
           type: array
@@ -3075,11 +3092,21 @@ components:
         currency: { type: string, pattern: '^[A-Z]{3}$', description: 'The currency the price was really in: an ISO 4217 code the server knows (Intl)' }
 
     HouseholdPatch:
-      description: 'The currency, the place name, or both: at least one'
+      description: 'The currency, the place name, the countries of public holiday calendars, or more of them: at least one'
       type: object
       additionalProperties: false
       minProperties: 1
       properties:
+        holidayCountries:
+          description: >-
+            The countries whose public holiday calendar the admins add (slice 6.2c), the whole list in their order: ISO
+            3166-1 alpha-2 codes of countries Google has a calendar for (packages/contracts holidays.ts), at most 10 once
+            the server's own is left out (it is always read first); empty clears it. 400 `holiday_countries` otherwise,
+            409 `holidays_off` while calendars are off. A country added is asked for within the hour; one removed goes
+            with the dates its calendar gave (a date already fixed from it stays).
+          type: array
+          maxItems: 50
+          items: { type: string, pattern: '^[A-Z]{2}$' }
         currency:
           type: [string, 'null']
           pattern: '^[A-Z]{3}$'
@@ -4275,7 +4302,7 @@ components:
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, dateNeeded, festival, dateSource, festivalOffer, birthdays, sameDay, canSplit, host, people, celebrated, toApprove, canEdit]
+      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, dateNeeded, festival, dateSource, dateCountry, festivalOffer, birthdays, sameDay, canSplit, host, people, celebrated, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, description: 'As the caller reads it: a birthday Keepsake names is written in the caller''s language (ADR 0015); any other name as typed' }
@@ -4321,6 +4348,12 @@ components:
             host's own entry, a public calendar (slice 6.2c), its festival's computed rule, or the shipped table. Null
             while dateNeeded, and for every celebration that is not movable. A page that does not know a value shows none.
           anyOf: [{ type: string }, { type: 'null' }]
+        dateCountry:
+          description: >-
+            When dateSource is `calendar` (slice 6.2c): the country (ISO 3166-1 alpha-2) whose public holiday calendar
+            gave it, the page reading "from the public calendar for {country}"; null for every other source.
+          type: [string, 'null']
+          pattern: '^[A-Z]{2}$'
         festivalOffer:
           type: [string, 'null']
           description: >-

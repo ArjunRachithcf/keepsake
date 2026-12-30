@@ -271,6 +271,8 @@ export const celebrationDate = sqliteTable('celebration_date', {
   source: text('source', { enum: DATE_SOURCES }).notNull(),
   /** When a public calendar gave it (slice 6.2c); null for the others. */
   fetchedAt: text('fetched_at'),
+  /** Whose public calendar gave it (slice 6.2c): an ISO country code; null for the others. */
+  country: text('country'),
 }, (t) => [
   primaryKey({ columns: [t.celebrationId, t.year] }),
   check('celebration_date_source', sql.raw(`source IN (${quoted(DATE_SOURCES)})`)),
@@ -1089,3 +1091,31 @@ export const fxRate = sqliteTable('fx_rate', {
   asOf: text('as_of').notNull(),
   fetchedAt: text('fetched_at').notNull(),
 }, (t) => [check('fx_rate_per_eur', sql`${t.perEur} > 0`)]);
+
+/**
+ * Public holiday calendars (slice 6.2c, ADR 0019): one row per country whose calendar is read, the server's
+ * (KEEPSAKE_COUNTRY, `rank` 0) and those the admins add (setting `holiday_countries`, ranked in their order after it),
+ * kept in step with both at every start and change (celebrations/holidays.ts), and none at all with KEEPSAKE_HOLIDAYS or
+ * KEEPSAKE_EGRESS off. `fetched_at`: when its calendar last came whole; `tried_at`: when it was last asked for.
+ */
+export const holidayFeed = sqliteTable('holiday_feed', {
+  country: text('country').primaryKey(),
+  rank: integer('rank').notNull(),
+  fetchedAt: text('fetched_at'),
+  triedAt: text('tried_at'),
+});
+
+/**
+ * The festivals' dates a country's calendar gave (slice 6.2c): one per festival key and year, replaced whole by each
+ * good answer for that country. Public data, the same for every household; no person in it.
+ */
+export const holidayDate = sqliteTable('holiday_date', {
+  country: text('country').notNull().references(() => holidayFeed.country, { onDelete: 'cascade' }),
+  festival: text('festival').notNull(),
+  year: integer('year').notNull(),
+  /** YYYY-MM-DD, in `year`. */
+  date: text('date').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.country, t.festival, t.year] }),
+  check('holiday_date_year', sql`substr(${t.date}, 1, 4) = printf('%04d', ${t.year})`),
+]);

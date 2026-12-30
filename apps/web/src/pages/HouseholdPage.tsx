@@ -1,5 +1,6 @@
 // Family settings, for admins (spec §4, board 5b; the path stays /household): the currency, the time zone (set on the
-// server) and the name of the household's place that clock times give (ADR 0017), the people (each row opens their
+// server) and the name of the household's place that clock times give (ADR 0017), the countries whose public holiday
+// calendars festivals' dates come from (slice 6.2c), the people (each row opens their
 // page and sums them up, with where they live, when they last opened Keepsake and, where an action is missing, why;
 // kids' parents, one-time sign-in links shown right under whom they are for, signing out and resetting passkeys; "Add
 // someone", slice 4.4: a child, or a grown-up who signs in, standalone with their link and under HomersLab through the
@@ -7,10 +8,11 @@
 // guest link, and the sheet's one-time import.
 // Removing someone is on their own page, which their row opens.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { HOLIDAY_COUNTRIES, MAX_HOLIDAY_COUNTRIES } from '@keepsake/contracts';
 import { api, DEFAULT_EDGE_NAME, message, type Celebration, type Household, type OneTimeLink, type PasskeyReset, type Person } from '../api';
 import { BirthdayForm } from '../birthday';
 import { useFreshSignIn } from '../fresh';
-import { batchClock, birthdayText, dateTime, day, weekdayDate, zoneName } from '../format';
+import { batchClock, birthdayText, countryName, dateTime, day, weekdayDate, zoneName } from '../format';
 import { decidersOf, parentNames, roleLabel, useHousehold } from '../household';
 import { ImportWizard, SHEET } from '../import';
 import { LinksList } from '../links';
@@ -216,6 +218,10 @@ export function HouseholdPage() {
           <p className="group-foot" id={`${id}-place-hint`}>{t('household.placeNameHint', { place: place.trim() || zoneName(household.timeZone) })}</p>
         </Sec>
 
+        <Sec title={t('holidays.title')} sub={t('holidays.sub')}>
+          <HolidayCountries holidays={household.holidays} onSaved={reload} onError={setError} />
+        </Sec>
+
         <Sec title={t('household.people')} sub={standalone ? t('household.peopleSub') : t('household.peopleSubEdge', { edge })}>
           {/* one way to add anyone (slice 4.4): a child, or a grown-up who signs in (standalone with their link, under
               HomersLab through the edge's invitation) */}
@@ -310,6 +316,64 @@ export function HouseholdPage() {
       <Sheet title={t('household.birthdayOf', { name: birthday?.name ?? '' })} open={birthday !== null} onClose={() => setBirthday(null)}>
         {birthday && <BirthdayForm person={birthday} onDone={() => setBirthday(null)} />}
       </Sheet>
+    </>
+  );
+}
+
+/**
+ * The public holiday calendars festivals' dates come from (slice 6.2c, ADR 0019): the server's country, set on the
+ * server and read first, and those the admins add (Singapore for Deepavali, France for its Mother's Day), each removable, at
+ * most `MAX_HOLIDAY_COUNTRIES`. Countries are named in the reader's language and listed in its order. With calendars
+ * off on the server, only a line that says so: nothing is read, so there is nothing to add.
+ */
+export function HolidayCountries({ holidays, onSaved, onError }: { holidays: Household['holidays'] | undefined; onSaved: () => Promise<void>; onError: (e: string | null) => void }) {
+  const id = useId();
+  const lang = useLocale().language;
+  const [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false);
+  const added = useMemo(() => holidays?.countries ?? [], [holidays]);
+  const choices = useMemo(() => HOLIDAY_COUNTRIES.filter((c) => c !== holidays?.country && !added.includes(c))
+    .map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name, locale())), [holidays, added, lang]);
+  if (!holidays?.on) return <ul className="group glass"><li className="row"><span className="row-main"><span className="row-sub wrap">{t('holidays.off')}</span></span></li></ul>;
+  const save = async (countries: string[]) => {
+    if (busy) return;
+    setBusy(true);
+    onError(null);
+    try {
+      await api('/household', { method: 'PATCH', body: { holidayCountries: countries } });
+      setPick('');
+      await onSaved();
+      toast({ text: t('toast.holidaysSaved') });
+    } catch (e) { onError(message(e)); } finally { setBusy(false); }
+  };
+  const full = added.length >= MAX_HOLIDAY_COUNTRIES;
+  return (
+    <>
+      <ul className="group glass ks-holidays">
+        {holidays.country && (
+          <li className="row"><span className="row-main"><span className="row-title">{countryName(holidays.country)}</span><span className="row-sub wrap">{t('holidays.server')}</span></span></li>
+        )}
+        {added.map((c) => (
+          <li className="row" key={c}>
+            <span className="row-main"><span className="row-title">{countryName(c)}</span></span>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void save(added.filter((x) => x !== c))}>{rich('holidays.remove', { country: countryName(c) }, SR)}</button>
+          </li>
+        ))}
+        {!holidays.country && !added.length && <li className="row"><span className="row-main"><span className="row-sub wrap">{t('holidays.none')}</span></span></li>}
+        {!full && (
+          <li className="row">
+            <form className="row-form" onSubmit={(e) => { e.preventDefault(); if (pick) void save([...added, pick]); }}>
+              <label className="row-main" htmlFor={`${id}-country`}><span className="row-title">{t('holidays.add')}</span></label>
+              <select className="select" id={`${id}-country`} value={pick} onChange={(e) => setPick(e.target.value)}>
+                <option value="" disabled>{t('holidays.choose')}</option>
+                {choices.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              </select>
+              <button type="submit" className="btn btn-sm" disabled={!pick || busy}>{t('holidays.addButton')}</button>
+            </form>
+          </li>
+        )}
+      </ul>
+      <p className="group-foot">{full ? `${t('holidays.max', { max: MAX_HOLIDAY_COUNTRIES })} ` : ''}{t('holidays.foot')}</p>
     </>
   );
 }
