@@ -122,6 +122,20 @@ describe('a celebration whose date moves', () => {
     expect((await send('sam', 'PATCH', `/celebrations/${c.id}`, { date: '2027-12-10' })).status).toBe(403);
   });
 
+  it('keeps who is celebrated and who joins in (slice 6.1) when its host gives a year\'s date', async () => {
+    const { db, send } = await start();
+    const made = await send('alex', 'POST', '/celebrations', { name: 'Lantern walk', date: '2026-12-20', poster: 'gold', recurrence: 'movable', people: ['p_alex', 'p_sam', 'p_robin'], joins: ['p_robin'] });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = (made.body as { id: string }).id;
+    expect(made.body).toMatchObject({ recurrence: 'movable', celebrated: ['p_alex', 'p_sam'] });
+    const next = await send('alex', 'PATCH', `/celebrations/${id}`, { date: '2027-12-09' });
+    expect(next.body).toMatchObject({ celebrated: ['p_alex', 'p_sam'], dateNeeded: false });
+    expect(years(db, id)).toEqual(['2026 2026-12-20 host', '2027 2027-12-09 host']);
+    // and changing who joins in leaves its years alone
+    expect(((await send('alex', 'PATCH', `/celebrations/${id}`, { joins: [] })).body as { celebrated: string[] }).celebrated.sort()).toEqual(['p_alex', 'p_robin', 'p_sam']);
+    expect(years(db, id)).toEqual(['2026 2026-12-20 host', '2027 2027-12-09 host']);
+  });
+
   it('with no date for its next time reads as past, refuses a draw and a day, and takes the next date', async () => {
     const { send } = await start();
     const c = await add(send, 'Holi', '2026-03-03');
