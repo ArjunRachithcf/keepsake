@@ -18,7 +18,7 @@ import { knownWishes, WishRow } from '../wish';
 import { isOffList } from '../off-list';
 import { SaidNoGroup } from '../said-no';
 import { WishForm } from '../wish-form';
-import { HomeQuestions } from '../questions';
+import { HomeAnswers, HomeQuestions } from '../questions';
 import { t } from '../i18n';
 import { NoticesGroup, ThankYou } from '../notify';
 import { inPlaces, moved, useReorder } from '../reorder';
@@ -263,6 +263,8 @@ export function MyWishes({ list: open }: { list?: string }) {
           </Group>
         )}
         {home.saidNo && home.saidNo.length > 0 && <SaidNoGroup wishes={home.saidNo} onChanged={load} />}
+        {/* the answers one gave, to change or delete (slice 5.6); none from a server older than the shell */}
+        {home.answers && <HomeAnswers answers={home.answers} meId={me.id} onChanged={load} />}
         {/* none from a server older than the shell the device keeps (sw.js): nothing to show then */}
         <GivingGroup giving={home.giving ?? []} />
         <ComingUpGroup coming={home.comingUp ?? []} meId={me.id} />

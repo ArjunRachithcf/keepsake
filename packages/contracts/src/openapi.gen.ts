@@ -1252,7 +1252,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Asks the person one anonymous question about their wishes (grown-ups; not the person, not a kid's own parent). It reaches them at 08:00 household time the next day; until then only the asker sees it */
+        /** Asks the person one question about their wishes (grown-ups; not the person, not a kid's own parent). An anonymous one reaches them at 08:00 household time the next day; until then only the asker sees it. A named one (`named: true`, slice 5.6) reaches whoever answers for them at once (`question`, at the next tick), who read the asker's name; nobody else does */
         post: operations["askQuestion"];
         delete?: never;
         options?: never;
@@ -1290,12 +1290,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The person (a kid's parent for a kid) answers, once; everyone giving to them sees the answer */
+        /** The person (a kid's parent for a kid) answers, once; everyone giving to them sees the answer (a named question's: only its asker unless `to: givers`). Everyone who reads it but those who answer for the person is told at the next tick (`answer_posted`, slice 5.6); `to: asker` on an anonymous question is 400 answer_to_named */
         post: operations["answerQuestion"];
-        delete?: never;
+        /** Deletes an answer (slice 5.6; same people as PATCH for its words, audited `answer_removed`): the question is open again and its words, or the wish it pointed at (the wish stays on the list), are in no answer */
+        delete: operations["removeAnswer"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Changes an answer's words, or whom a named question's answer is for (slice 5.6): those who answer for its person, and admins who read it, never on a question they asked and never its `to`, which only those who answer for its person choose (403 answer_theirs for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. A patch that changes nothing writes nothing. Opened to everyone giving, the answer is told to them as a new one is, not to its asker again */
+        patch: operations["editAnswer"];
         trace?: never;
     };
     "/questions/{questionId}/decline": {
@@ -2618,10 +2620,10 @@ export interface components {
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
-             * @description giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
+             * @description answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved" | "give_check" | "giving_with";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved" | "give_check" | "giving_with" | "answer_posted";
             /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
             /** @description Marked seen, followed, or told 7 days ago or more */
@@ -2800,8 +2802,27 @@ export interface components {
         QuestionInput: {
             text: string;
         };
+        /** @description A question from someone of the household; a guest asks with QuestionInput only */
+        AskInput: {
+            text: string;
+            /** @description Signed with the asker's name, delivered at once (slice 5.6); absent or false: anonymous */
+            named?: boolean;
+        };
+        /**
+         * @description Whom an answer is for: only the asker of a named question, or everyone giving to its person
+         * @enum {unknown}
+         */
+        AnswerTo: "asker" | "givers";
         AnswerInput: {
             text: string;
+            /** @description A named question only (default asker) */
+            to?: components["schemas"]["AnswerTo"];
+        };
+        /** @description At least one of them */
+        AnswerEdit: {
+            text?: string;
+            /** @description A named question only */
+            to?: components["schemas"]["AnswerTo"];
         };
         /** @description A wish for the question's person, as in WishInput (without personId) */
         AnswerWishInput: {
@@ -2819,7 +2840,7 @@ export interface components {
             id: components["schemas"]["Id"];
             name: string;
         };
-        /** @description A question as a giver sees it: never who asked; `mine` for the caller's own */
+        /** @description A question as a giver sees it: never who asked (but a named question's asker, to those who answer for its person); `mine` for the caller's own */
         AskedQuestion: {
             id: components["schemas"]["Id"];
             text: string;
@@ -2836,6 +2857,24 @@ export interface components {
             mine: boolean;
             /** @description For the caller's own, until it is delivered: when (08:00 household time) */
             arrivesAt: components["schemas"]["DateTime"] | null;
+            /** @description Signed by its asker (slice 5.6): delivered at once */
+            named: boolean;
+            /** @description A named question's asker, to those who answer for its person only (null for anyone else, for an anonymous one, or once they left) */
+            from: components["schemas"]["PersonRef"] | null;
+            /** @description Answered: whom the answer is for (an anonymous question's always givers); else null */
+            to: components["schemas"]["AnswerTo"] | null;
+            /** @description The answer's words were changed after it was given (whom it is for changing does not count) */
+            edited: boolean;
+            /**
+             * @description Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin who did not ask it (who changes its words only, never whom it is for); absent otherwise
+             * @enum {boolean}
+             */
+            mayEdit?: true;
+            /**
+             * @description Present (true) on a named answer when the caller also chooses whom it is for: they answer for its person, even when `from` is null (its asker left, or they no longer see them); never for an admin who only moderates it (5.6 review); absent otherwise
+             * @enum {boolean}
+             */
+            choosesTo?: true;
         };
         QuestionToAnswer: {
             id: components["schemas"]["Id"];
@@ -2843,6 +2882,26 @@ export interface components {
             on: components["schemas"]["Day"];
             /** @description Whose wishes it is about: the caller, or a kid of theirs */
             for: components["schemas"]["PersonRef"];
+            /** @description Signed by its asker (slice 5.6): the answerer chooses whom the answer is for */
+            named: boolean;
+            /** @description A named question's asker (null for an anonymous one, or once they left) */
+            from: components["schemas"]["PersonRef"] | null;
+        };
+        /** @description A question the caller (or someone who also answers for its person) answered, for the caller to change or delete (slice 5.6) */
+        AnswerGiven: {
+            id: components["schemas"]["Id"];
+            text: string;
+            /** @description The day it was answered (household time) */
+            on: components["schemas"]["Day"];
+            /** @description Whose wishes it is about: the caller, or someone whose list they keep */
+            for: components["schemas"]["PersonRef"];
+            named: boolean;
+            /** @description A named question's asker */
+            from: components["schemas"]["PersonRef"] | null;
+            answer: string | null;
+            wish: components["schemas"]["WishRef"] | null;
+            to: components["schemas"]["AnswerTo"];
+            edited: boolean;
         };
         IdeaInput: {
             text: string;
@@ -3531,8 +3590,10 @@ export interface components {
             together: components["schemas"]["SameDay"][];
             /** @description Thank-yous for gifts the caller gave (always empty for kids) */
             thanked: components["schemas"]["ThankedYou"][];
-            /** @description Questions for the caller (and, for a kid's parent, the kid's) delivered and waiting for an answer; never who asked. Always empty for kids */
+            /** @description Questions for the caller (and, for a kid's parent, the kid's) delivered and waiting for an answer; never who asked (a named question's asker only). Always empty for kids */
             questions: components["schemas"]["QuestionToAnswer"][];
+            /** @description Questions answered for the caller and for those whose lists they keep, newest answer first, to change or delete (slice 5.6). Always empty for kids */
+            answers: components["schemas"]["AnswerGiven"][];
             /** @description The next celebration the caller is part of */
             next: components["schemas"]["Celebration"] | null;
             /** @description Coming up, with the caller in them (the chips) */
@@ -5969,7 +6030,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QuestionInput"];
+                "application/json": components["schemas"]["AskInput"];
             };
         };
         responses: {
@@ -6021,6 +6082,59 @@ export interface operations {
         };
         responses: {
             /** @description Answered */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    removeAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["questionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    editAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["questionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerEdit"];
+            };
+        };
+        responses: {
+            /** @description Changed */
             204: {
                 headers: {
                     [name: string]: unknown;

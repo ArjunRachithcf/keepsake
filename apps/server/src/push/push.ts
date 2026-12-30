@@ -108,9 +108,11 @@ export function webPushTransport(egress: Egress, vapid: () => Vapid | null, subj
  */
 /**
  * Kinds whose notices are made only at the morning batch, never at the next tick (Gate surprise H1): whose phone lights
- * up half a minute after a thank-you or an answer would show its writer who gave, or who asked. At the batch every
+ * up half a minute after a thank-you or a "rather not" would show its writer who gave, or who asked. At the batch every
  * subscribed device is pushed, news or not (`batch`), so who had news says nothing either.
  */
+// `answered` is only a "rather not" since slice 5.6: read by its asker alone, so it stays batched. An answer goes as
+// `answer_posted` at the next tick, to a set that does not depend on who asked (`toldOfAnswer`, ADR 0019).
 // `claim_lost` (slice 4.6a): a giver's phone lighting up half a minute after a kid's removal would show the kid, who
 // watches, that someone had a gift on it; from slice 5.1b also the owner's, or a parent's, removal of a listed wish.
 // `suggestion_declined` and `suggestion_approved` (slice 5.1b, ADR 0019): the suggester's phone lighting up just after

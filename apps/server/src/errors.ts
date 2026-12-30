@@ -223,6 +223,10 @@ export const REFUSALS = {
   answered_already: 'it is answered already',
   question_reached: 'it has reached them: it stays',
   questions_admins_remove: 'admins remove questions',
+  // named questions and answers (slice 5.6, ADR 0019)
+  answer_to_named: 'only a named question\'s answer is for its asker alone',
+  no_answer_yet: 'it has no answer to change',
+  answer_is_wish: 'it was answered with a wish: delete the answer to answer in words',
   open_draw_first: 'open your draw first: then you can ask your person',
   // ideas (M4): to the person and kids only before any idea is read
   ideas_for_others: 'ideas are kept by others, for you',
@@ -295,7 +299,7 @@ export const FIELDS = [
   'language', 'timeZone', 'timeZoneAuto', 'nightPush', 'kidNotices', 'showAge', 'placeName',
   'hidden', 'kids',
   'kind', 'autoJoin', 'parcelNote', 'members',
-  'word',
+  'word', 'to',
   'keeperIds', 'circleIds', 'accountId',
   'displayName', 'kidId',
 ] as const;

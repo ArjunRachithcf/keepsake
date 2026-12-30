@@ -4,8 +4,9 @@
 
 Keepsake keeps a family's **wishes**, the **celebrations** they are for, and the family's **draws** ("draw names"),
 and keeps every surprise **on the server**: the person a gift is for never receives who claimed, bought or chipped in
-for it, the ideas others keep for them, who asked them a question, or who drew them. Not just hidden on screen: absent
-from every response they can get (ADR 0003).
+for it, the ideas others keep for them, who asked them a question (unless the asker signs it: a named question,
+amended 2026-12-30, ADR 0019), or who drew them. Not just hidden on screen: absent from every response they can get
+(ADR 0003).
 
 Security comes first, then polish, then features (ADR 0006, `docs/security.md`). A HomersLab catalog app and a
 standalone app (ADR 0001), with an iOS-like interface in HomersLab's design language (§4).
@@ -46,7 +47,7 @@ admin. Lessons kept in §10.
 | **Off-list gift** | "I'm bringing something else": something a grown-up brings that is not on the person's list, with their own claim on it (since 2026-12-29, ADR 0019). Seen before the day by the grown-ups who may give to the person, so nobody brings the same; never by the person, a kid or a guest. After the day the person has it and thanks for it like any gift. Only its giver changes it |
 | **Group gift** | A wish several people chip into: target, each one's share. Like claims, never shown to the person it is for |
 | **Profile** | Sizes, likes and a "please no" list, kept by the person, dated ("sizes from October") |
-| **Question** | An anonymous question to a person about their wishes: one question, one answer, no chat (ADR 0008) |
+| **Question** | A question to a person about their wishes: one question, one answer, no chat (ADR 0008); anonymous, or with the asker's name, delivered at once to whoever answers, who chooses whether the answer is for the asker alone or everyone giving (since 2026-12-30, ADR 0019). An answer is told at once to everyone who reads it, and whoever answers (or an admin) may change or delete it |
 | **Draw** | Part of a celebration: budget, participants, exclusions (host only, both ways), optionally "not last year's person", *draw together* time, reveal date or never (ADR 0004) |
 | **Assignment** | One giver → one receiver in a draw. Each giver sees only their own receiver until the reveal (ADR 0004) |
 | **Thank-you** | After a celebration, the person thanks the givers who chose to put their name on the gift |
@@ -123,6 +124,8 @@ In-app and Web Push (ADR 0010). A push says only "Something new in Keepsake", in
 a gift, a wish, a giver, a person or even what kind of thing, so a lock screen and the push service give nothing away;
 the app shows what is new ("Your draw is ready", "Leo answered your question") once opened, as the person. Questions,
 reminders and reveals come in the 08:00 batch (ADR 0008), at 08:00 in each person's time zone since 2026-12-25 (§13).
+Since 2026-12-30 (ADR 0019, slice 5.6) a named question, and every answer, come at the next tick instead; anonymous
+questions and a "rather not" stay with the batch.
 "Remind me" sends one a set number of days before each of a person's celebrations; a celebration's own people hear of it
 a week before. A reminder comes at the first batch inside its lead time, once each time a celebration comes, so one set
 late still comes the next morning; saving it says when the next one comes, and offers the celebration for one's own
@@ -150,7 +153,9 @@ calendar. Every notice leads to a page, is new for a week at most, and is read o
 - **Add from a link**: later (M5), only through a hardened egress; typed wishes first.
 - **Wishes first, celebrations as the logic**: each wish is for one celebration or for any time.
 - **Anonymous questions**: one question, one answer, no chat, delivered with the next morning's batch; the answers are
-  visible to everyone giving to that person.
+  visible to everyone giving to that person. Amended 2026-12-30 (ADR 0019): a question its asker signs is delivered at
+  once, its answerer chooses whether the answer is for the asker alone or everyone giving, and every answer is told at
+  the next tick.
 - **iOS type sizes** (17 px rows, 34 px titles) on phones for all HomersLab apps.
 - Decided by default: the draw is opened in the app; a push never says the name.
 

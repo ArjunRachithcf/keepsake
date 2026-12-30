@@ -44,7 +44,7 @@ describe('enum_rebuild', () => {
     try {
       // question.kind is 0017's; wish.removed_at, removed_by and removed_from come with kid_removal (0018),
       // person.seen_week_before with opened_week (0019), empty on every row, and the circle tables with circles (0020).
-      expect(everyRow(db.$client, { question: ['kind'], ...SINCE_0017 })).toEqual(before);
+      expect(everyRow(db.$client, { ...SINCE_0017, question: ['kind', ...SINCE_0017.question!] })).toEqual(before);
       expect(db.$client.pragma('foreign_key_check')).toEqual([]);
       expect(new Set(db.select({ kind: t.question.kind }).from(t.question).all().map((q) => q.kind))).toEqual(new Set(['anonymous']));
       expect(JSON.stringify(await answers(db), null, 1)).toBe(SNAPSHOT);

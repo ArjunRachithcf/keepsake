@@ -265,7 +265,7 @@ function Someone({ id }: { id: string }) {
       </div>
 
       </div>
-      {canAsk && <AskSheet name={name} kid={kidAnswers} url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
+      {canAsk && <AskSheet name={name} kid={kidAnswers} canSign url={`/people/${p.id}/questions`} open={asking} onClose={() => setAsking(false)} onSent={() => void load()} />}
       <Sheet full={typeof sheet === 'object' && sheet !== null && !('detail' in sheet)} title={sheetTitle} open={sheet !== null} onClose={() => setSheet(null)} onGone={() => { afterSheet.current?.(); afterSheet.current = null; }}>
         {sheet === 'profile' && <ProfileForm personId={p.id} profile={pr} onDone={() => { setSheet(null); void load(); }} />}
         {sheet === 'birthday' && <BirthdayForm person={p} onDone={() => { setSheet(null); void load(); }} />}

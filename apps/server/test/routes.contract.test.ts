@@ -50,6 +50,8 @@ describe.each(['standalone', 'homerslab'] as const)('contracts/openapi.yaml (%s)
     db.insert(t.claim).values({ id: 'cl_robin_together', wishId: 'w_robin_together', giverId: 'p_alex', quantity: 1, state: 'claimed', createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }).run();
     // A note Mia keeps of what she makes for Alex (slice 4.6c), for her to remove: only a kid makes one.
     db.insert(t.kidGift).values({ id: 'kg_mia', kidId: 'p_mia', forId: 'p_alex', text: 'A clay bowl', createdAt: '2026-11-02T10:00:00.000Z' }).run();
+    // An answer Robin gave to Sam's question (slice 5.6), for Alex, an admin, to change and then delete.
+    db.insert(t.question).values({ id: 'q_answered', personId: 'p_robin', askerId: 'p_sam', text: 'Which colour?', askedAt: '2026-01-01T07:00:00.000Z', deliverAt: '2026-01-01T07:00:00.000Z', state: 'answered', answer: 'Green', answeredAt: '2026-01-02T07:00:00.000Z' }).run();
     auth = mode === 'standalone' ? { cookie: sessionCookie(db, 'p_alex') } : hl('hl-alex', 'Alex', 'admin');
     guest = { cookie: `__Host-keepsake_guest=${startGuestSession(db, GUEST_TOKEN, today('UTC')).device}`, 'x-keepsake-link': 'l_sam' };
     // Egress on, with stand-ins: a shop that answers a page, and push services that accept every push (nothing leaves).

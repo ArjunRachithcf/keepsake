@@ -109,6 +109,7 @@ const PARAMS: Record<string, Record<string, string>> = {
   // withM4(): questions to Alex (delivered), one to Robin to remove, an idea for Sam, links, a guest of Sam's
   askQuestion: { personId: 'p_sam' }, removeQuestion: { questionId: 'q_robin' }, answerQuestion: { questionId: 'q_answer' },
   declineQuestion: { questionId: 'q_decline' }, answerWithWish: { questionId: 'q_wish' },
+  editAnswer: { questionId: 'q_answered' }, removeAnswer: { questionId: 'q_answered' }, // routes.contract.test.ts adds it (slice 5.6)
   addIdea: { personId: 'p_sam' }, removeIdea: { ideaId: 'i_sam' },
   // a kid's own note (slice 4.6c): routes.contract.test.ts adds one of Mia's, and has Mia make and remove them
   addKidGift: { personId: 'p_robin' }, removeKidGift: { kidGiftId: 'kg_mia' },
@@ -160,6 +161,7 @@ const BODIES: Record<string, unknown> = {
   editDraw: { drawTogetherAt: null },
   askQuestion: { text: 'Leather or wool?' },
   answerQuestion: { text: 'Wool, please' },
+  editAnswer: { text: 'Dark green' },
   answerWithWish: { name: 'A reading lamp', celebrationId: null },
   addIdea: { text: 'Warm gloves' },
   addKidGift: { text: 'A drawing of the lake' },

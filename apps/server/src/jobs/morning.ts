@@ -71,8 +71,9 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
   const answerers = (p: Person) => people.filter((m) => answersFor(db, m, p)).map((m) => m.id);
 
   db.transaction(() => {
-    // Questions that reached their person (at 08:00 the day after they were asked), still open.
-    const qs = db.select().from(t.question).where(and(eq(t.question.state, 'open'), lte(t.question.deliverAt, now.toISOString()),
+    // Questions that reached their person (at 08:00 the day after they were asked), still open. A named one (slice
+    // 5.6) was delivered at once and told at the next tick, never here.
+    const qs = db.select().from(t.question).where(and(eq(t.question.state, 'open'), eq(t.question.kind, 'anonymous'), lte(t.question.deliverAt, now.toISOString()),
       gte(t.question.deliverAt, atHour(since, BATCH_HOUR, cfg.timezone).toISOString()))).all();
     for (const q of qs) {
       const p = byId.get(q.personId);

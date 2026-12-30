@@ -102,8 +102,9 @@ describe('a push says nothing', () => {
     await morning(h, BATCH);
     await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool, please' }));
     await h.built.pusher.idle();
-    // The batch pushes every device, whatever it was told (Gate surprise H1); the answer waits for the next one.
-    expect(sent.map((s) => [s.url, s.rules]).sort()).toEqual([['https://fcm.googleapis.com/fcm/send/quinn', 'push service'], ['https://fcm.googleapis.com/fcm/send/robin', 'push service']]);
+    // The batch pushes every device, whatever it was told (Gate surprise H1); the answer is told at the next tick to
+    // everyone giving to Robin (slice 5.6, ADR 0019), Quinn among them: the same message again.
+    expect(sent.map((s) => [s.url, s.rules]).sort()).toEqual([['https://fcm.googleapis.com/fcm/send/quinn', 'push service'], ['https://fcm.googleapis.com/fcm/send/quinn', 'push service'], ['https://fcm.googleapis.com/fcm/send/robin', 'push service']]);
     expect(new Set(sent.map((s) => s.body.length)).size).toBe(1);
     for (const s of sent) {
       expect(Object.keys(s.headers).sort()).toEqual(['authorization', 'content-encoding', 'content-type', 'topic', 'ttl', 'urgency']);
@@ -191,20 +192,26 @@ describe('a push says nothing', () => {
     expect(robin()).toHaveLength(1);
   });
 
-  it('the request that causes a notice makes none and sends nothing; an answer is told at the next batch, with a push to every device (PR #12 review, L6; Gate surprise H1)', async () => {
+  // Slice 5.6 (ADR 0019): an answer is told at the next tick to everyone who reads it, the same people whoever asked; a
+  // "rather not", read by its asker alone, still waits for the batch, where every device is pushed.
+  it('the request that causes a notice makes none and sends nothing; an answer is told at the next tick to everyone giving, a "rather not" at the next batch, with a push to every device (PR #12 review, L6; Gate surprise H1)', async () => {
     const calls: string[] = [];
     const h = await home(ON, { pushTransport: async (s) => { calls.push(s.personId); return 201; } });
     const q = (await ok(as(h, 'quinn').send('POST', '/api/people/p_robin/questions', { text: 'Which size?' }))).json().id;
+    const no = (await ok(as(h, 'quinn').send('POST', '/api/people/p_robin/questions', { text: 'Which colour?' }))).json().id;
     await morning(h, BATCH);
     calls.length = 0;
     const count = () => h.db.select().from(t.notice).all().length;
     const before = count();
     await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'M' }));
+    await ok(as(h, 'robin').send('POST', `/api/questions/${no}/decline`));
     await new Promise((ok) => setTimeout(ok, 50));
     expect([count(), calls]).toEqual([before, []]);
-    // Its ticks tell nobody: whose phone lights up after an answer would name the asker.
     await h.built.pusher.tick();
-    expect([count(), calls]).toEqual([before, []]);
+    expect(h.db.select().from(t.notice).where(eq(t.notice.kind, 'answer_posted')).all().map((n) => n.personId).sort()).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
+    expect([...calls].sort()).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
+    expect(h.db.select().from(t.notice).where(eq(t.notice.kind, 'answered')).all()).toEqual([]);
+    calls.length = 0;
     await morning(h, NEXT);
     expect(h.db.select().from(t.notice).where(eq(t.notice.kind, 'answered')).all().map((n) => n.personId)).toEqual(['p_quinn']);
     expect([...calls].sort()).toEqual([...new Set(h.db.select().from(t.pushSubscription).all().map((s) => s.personId))].sort());
@@ -240,13 +247,14 @@ describe('a push says nothing', () => {
       const h = await makeHome(ON);
       const q = (await ok(as(h, 'quinn').send('POST', '/api/people/p_robin/questions', { text: 'Which size?' }))).json().id;
       travel(h, BATCH); h.built.morning(BATCH); await h.built.pusher.idle();
-      await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'M' }));
+      // a "rather not": told to its asker at the batch (an answer, from slice 5.6, goes at the next tick)
+      await ok(as(h, 'robin').send('POST', `/api/questions/${q}/decline`));
       const told = () => h.db.select().from(t.notice).where(eq(t.notice.kind, 'answered')).all().map((n) => n.personId);
       expect([told(), h.db.select().from(t.pendingNotice).all().length]).toEqual([[], 1]);
       return { h, told };
     };
 
-    it('a stop (SIGTERM: app.close) keeps an answer pending for the next batch, which makes it', async () => {
+    it('a stop (SIGTERM: app.close) keeps a "rather not" pending for the next batch, which makes it', async () => {
       const { h, told } = await answered();
       await h.built.app.close();
       expect([told(), h.db.select().from(t.pendingNotice).all().length]).toEqual([[], 1]);
@@ -469,19 +477,31 @@ describe('a draw drawn, drawn again or cleared tells its people', () => {
   });
 });
 
-describe('an answer tells its asker, and nobody else', () => {
-  it('a grown-up asker is told; a guest asker has no notices; the person, the host and admins are told nothing', async () => {
+// From slice 5.6 (ADR 0019) an answer is told to everyone who reads it (named-questions.test.ts); a "rather not",
+// read by its asker alone, still tells its asker and nobody else.
+describe('a "rather not" tells its asker, and nobody else; an answer everyone giving', () => {
+  it('a grown-up asker is told; a guest asker has no notices; the person, the host and admins are told nothing of a "rather not"', async () => {
     const h = await home();
     const q = (await ok(as(h, 'quinn').send('POST', '/api/people/p_robin/questions', { text: 'Leather or wool?' }))).json().id;
     const g = (await ok(as(h, 'gR').send('POST', '/api/guest/questions', { text: 'Which size?' }))).json().id;
     await morning(h, BATCH);
-    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool' }));
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/decline`));
     await ok(as(h, 'robin').send('POST', `/api/questions/${g}/decline`));
     expect(await kinds(h, 'quinn')).toEqual([]);
     await morning(h, NEXT);
     expect((await notices(h, 'quinn')).notices).toMatchObject([{ kind: 'answered', question: q, person: { id: 'p_robin' } }]);
     for (const who of ['alex', 'sam', 'mia', 'leo', 'uma'] as const) expect(await kinds(h, who), who).toEqual([]);
     expect(await kinds(h, 'robin')).toEqual(['question', 'question']);
+  });
+
+  it('an answer: everyone giving to its person is told, its asker as one of them; not the person, not a kid', async () => {
+    const h = await home();
+    const q = (await ok(as(h, 'gR').send('POST', '/api/guest/questions', { text: 'Which size?' }))).json().id;
+    await morning(h, BATCH);
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'M' }));
+    for (const who of ['alex', 'sam', 'quinn', 'uma'] as const) expect((await notices(h, who)).notices, who).toMatchObject([{ kind: 'answer_posted', question: q, person: { id: 'p_robin' } }]);
+    for (const who of ['mia', 'leo'] as const) expect(await kinds(h, who), who).toEqual([]);
+    expect(await kinds(h, 'robin')).toEqual(['question']);
   });
 
   it('who asked changes nobody else\'s notices or pushes (twin households)', async () => {

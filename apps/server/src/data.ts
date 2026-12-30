@@ -43,7 +43,7 @@ import { clientKey, clientSeen } from './identity';
 import { fastifyRequestOf, type Req } from './router';
 import { isId } from './validate';
 import { guestViewFor, linkAnswer, publicViewFor, viewFor, type ListFor } from './view/view';
-import { answerQuestion, answerWithWish, ask, askersOf, declineQuestion, getQuestion, removeQuestion } from './questions/questions';
+import { answerersOf, answerQuestion, answerWithWish, ask, askersOf, declineQuestion, editAnswer, getQuestion, removeAnswer, removeQuestion, toldOfAnswer, type AnswerTo } from './questions/questions';
 import { addIdea, getIdea, removeIdea } from './ideas/ideas';
 import { addKidGift, getKidGift, removeKidGift } from './kids/kid-gifts';
 import {
@@ -171,6 +171,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     if (told.length) tellLater('parent_made', id, { people: told });
   };
   pusher.resolve('answered', (id) => askersOf(db, id));
+  // Slice 5.6 (ADR 0019): an answer is told at the next tick to everyone who reads it, but those who answer for its
+  // person; a named question reaches those who answer at the next tick, as it is delivered at once.
+  pusher.resolve('answer_posted', (id) => toldOfAnswer(db, id));
+  pusher.resolve('question', (id) => { const q = getQuestion(db, id); return q ? answerersOf(db, q.personId) : []; });
   /**
    * Reset and not confirmed yet (Gate re-attack 2, Q2): the writes on what concerns the people of the person's
    * unrevealed draws answer as if nothing were there, the same 404 for each, and change nothing; otherwise 200 on one
@@ -645,13 +649,34 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       run: (r: Req, celebrationId: string) => { const by = onCelebration(r, celebrationId); return drawsTold(r, () => settled(runDraw(db, by, celebrationId, day(), keyring(cfg)))); },
       open: (r: Req, celebrationId: string) => openDraw(db, onCelebration(r, celebrationId), celebrationId, new Date(), keyring(cfg)),
     },
-    /** Anonymous questions (questions/questions.ts): each returns an id for the view layer, never the asker. */
+    /** Questions (questions/questions.ts): each returns an id for the view layer, never the asker. */
     questions: {
-      ask: (r: Req, personId: string, text: string) => { const p = about(r, personId); return ask(db, cfg.timezone, { personId: p.id, role: p.role }, personId, text); },
-      // Its asker (someone of the household) is told it was answered: questions.ts hands the id to the notice only.
-      answer: (r: Req, id: string, text: string) => atomically(() => { answerQuestion(db, me(r), id, text, new Date(), () => tellLater('answered', id)); }),
+      // A named one (slice 5.6) reaches those who answer for the person at the next tick: it is delivered at once.
+      ask: (r: Req, personId: string, text: string, named = false) => atomically(() => {
+        const p = about(r, personId);
+        const id = ask(db, cfg.timezone, { personId: p.id, role: p.role }, personId, text, new Date(), { named });
+        if (named) tellLater('question', id);
+        return id;
+      }),
+      // Everyone who reads the answer is told at the next tick (slice 5.6, ADR 0019); a "rather not" only its asker, at
+      // the morning batch. questions.ts hands the id to the notice only. `again`: an answer deleted and given anew the
+      // same day is news again (unread, and a push), not the old notice back as it was (5.6 review).
+      answer: (r: Req, id: string, text: string, to?: AnswerTo) => atomically(() => { answerQuestion(db, me(r), id, text, new Date(), () => tellLater('answer_posted', id, { again: true }), to); }),
       decline: (r: Req, id: string) => atomically(() => { declineQuestion(db, me(r), id, new Date(), () => tellLater('answered', id)); }),
-      withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answered', id)))),
+      withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answer_posted', id, { again: true })))),
+      // One who answers for its person, or an admin, changes or deletes an answer (slice 5.6); opened to everyone giving,
+      // a named answer is news for them as a new answer is, never for its asker, who was told when it was given, on
+      // whatever day it is opened (5.6 review).
+      editAnswer: (r: Req, id: string, patch: { text?: string; to?: AnswerTo }) => atomically(() => {
+        const q = getQuestion(db, id);
+        if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no_such_question');
+        if (editAnswer(db, me(r), id, patch).widened) tellLater('answer_posted', id, { people: toldOfAnswer(db, id).filter((p) => p !== q?.askerId) });
+      }),
+      removeAnswer: (r: Req, id: string) => atomically(() => {
+        const q = getQuestion(db, id);
+        if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no_such_question');
+        removeAnswer(db, me(r), id);
+      }),
       remove: (r: Req, id: string) => {
         const q = getQuestion(db, id);
         if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no_such_question');
