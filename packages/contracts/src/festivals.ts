@@ -130,7 +130,7 @@ export function festivalUntil(key: string | null | undefined): number | null {
 /** A name compared as typed: one way to write an accent (NFC), lower case, single spaces, one apostrophe. */
 const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/[’`]/g, '\'').replace(/\s+/g, ' ').trim();
 /** Someone's or a couple's own day, on its date whatever festival its name also says ("Ada's birthday at Easter"). */
-const OWN_DAY = /birthday|anniversary|anniversaire|name day|geburtstag|namenstag|जन्मदिन|പിറന്നാൾ/u;
+const OWN_DAY = /birthday|anniversary|anniversaire|name day|geburtstag|namenstag|hochzeitstag|jahrestag|जन्मदिन|सालगिरह|वर्षगांठ|പിറന്നാൾ|വാർഷികം/u;
 /** A Latin name counts only as a whole word ("holiday" is not Holi). */
 const word = (s: string) => new RegExp(`(?<![\\p{L}])(?:${s})(?![\\p{L}\\p{M}])`, 'u');
 /**
@@ -139,7 +139,7 @@ const word = (s: string) => new RegExp(`(?<![\\p{L}])(?:${s})(?![\\p{L}\\p{M}])`
  * French-speaking Switzerland's (the second Sunday of May), so both; a date typed chooses between them (`festivalFor`).
  */
 const NAMES: readonly (readonly [RegExp, readonly FestivalKey[]])[] = [
-  [word('orthodox easter|p[âa]ques orthodoxes?|orthodoxe[sn]? ostern'), ['orthodox_easter']],
+  [word('orthodox easter|p[âa]ques? orthodoxes?|orthodoxe[sn]? ostern'), ['orthodox_easter']],
   [word('good friday|vendredi saint|karfreitag'), ['good_friday']],
   [word('easter monday|lundi de p[âa]ques|ostermontag'), ['easter_monday']],
   [word('whit ?monday|pentecost monday|lundi de pentec[ôo]te|pfingstmontag'), ['whit_monday']],
@@ -147,16 +147,17 @@ const NAMES: readonly (readonly [RegExp, readonly FestivalKey[]])[] = [
   [/गुड फ्राइडे|ദുഃഖവെള്ളി/u, ['good_friday']],
   [/ईस्टर मंडे|ഈസ്റ്റർ തിങ്കൾ/u, ['easter_monday']],
   [word('mothering sunday'), ['mothering_sunday']],
-  [word('easter|p[âa]ques?|ostern'), ['easter', 'easter_monday', 'good_friday', 'orthodox_easter']],
+  // "Pâques" only: "la Pâque" (singular) is Passover, "Pâque juive"
+  [word('easter|p[âa]ques|ostern|ostersonntag'), ['easter', 'easter_monday', 'good_friday', 'orthodox_easter']],
   [/ईस्टर|ഈസ്റ്റർ/u, ['easter', 'easter_monday', 'good_friday', 'orthodox_easter']],
   [word('ascension(?: day)?|auffahrt|christi himmelfahrt|himmelfahrt'), ['ascension']],
   [word('pentecost|whitsun(?:day)?|pentec[ôo]te|pfingsten'), ['pentecost', 'whit_monday']],
   [word('f[êe]te des m[èe]res'), ['mothers_day_fr', 'mothers_day']],
-  [word('mother\'?s? day|muttertag'), ['mothers_day', 'mothers_day_fr', 'mothering_sunday']],
+  [word('mother(?:\'s|s\'?)? day|muttertag'), ['mothers_day', 'mothers_day_fr', 'mothering_sunday']],
   [/मदर्स डे|मातृ दिवस|മാതൃദിനം/u, ['mothers_day', 'mothers_day_fr', 'mothering_sunday']],
   [word('vatertag'), ['fathers_day_de', 'fathers_day_ch']],
   [word('f[êe]te des p[èe]res'), ['fathers_day', 'fathers_day_ch']],
-  [word('father\'?s? day'), ['fathers_day', 'fathers_day_ch', 'fathers_day_de']],
+  [word('father(?:\'s|s\'?)? day'), ['fathers_day', 'fathers_day_ch', 'fathers_day_de']],
   [/फ़ादर्स डे|फादर्स डे|पितृ दिवस|പിതൃദിനം/u, ['fathers_day', 'fathers_day_ch', 'fathers_day_de']],
   [word('action de gr[âa]ces?'), ['thanksgiving_ca', 'thanksgiving_us']],
   [word('thanksgiving'), ['thanksgiving_us', 'thanksgiving_ca']],

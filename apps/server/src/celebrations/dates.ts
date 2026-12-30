@@ -91,13 +91,17 @@ export function sourceIn(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festi
   return festivalDate(c.festival, year)?.source ?? null;
 }
 /**
- * The festival a yearly celebration looks like (slice 6.2b): its name says one, and it fell on that festival's date
- * in one of the years since its first date (ten at most, to today's year): so it repeats on a date that was right
- * once, and its host is asked to let it move. Never someone's own day (a birthday, `festivalsNamed`).
+ * The festival a yearly celebration looks like (slice 6.2b): its name says one, and it falls on that festival's date
+ * in its first year, or in one of the years since (the last ten, to today's year): so it repeats on a date that was
+ * right once, and its host is asked to let it move. Its first year always counts, also one still to come (next
+ * Easter, added ahead) and one long past (review of 6.2b). Never someone's own day (a birthday, `festivalsNamed`).
  */
 export function looksLikeFestival(c: Pick<Dated, 'date' | 'recurrence'> & { name: string; birthdayOf?: string | null }, today: string): FestivalKey | null {
   if (c.recurrence !== 'yearly' || c.birthdayOf) return null;
-  for (let y = Math.max(yearOf(c.date), yearOf(today) - 10); y <= yearOf(today); y++) {
+  const first = yearOf(c.date);
+  const years = [first];
+  for (let y = Math.max(first + 1, yearOf(today) - 10); y <= yearOf(today); y++) years.push(y);
+  for (const y of years) {
     const key = festivalOn(c.name, onYear(c.date, y));
     if (key) return key;
   }

@@ -25,8 +25,7 @@ import { and, eq, gte, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
-import { addDays, askDateOn, atHour, daysBetween, looksLikeFestival, nextDay, sourceIn, today, ASK_DATE_DAYS } from '../celebrations/dates';
-import { festivalDate } from '@keepsake/contracts';
+import { addDays, askDateOn, atHour, dateIn, daysBetween, looksLikeFestival, nextDay, sourceIn, today, ASK_DATE_DAYS } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { askOf, calendarOf, revealed } from '../gifts/gifts';
@@ -213,12 +212,13 @@ export function fixDates(db: Db, celebrations: readonly Celebration[], day: stri
   for (const c of movable) {
     const years = new Set([year, year + 1, ...(drawn.get(c.id) ?? [])]);
     for (const y of years) {
+      // its date and where it comes from through dates.ts, as every date of a celebration (test/dates-callers.contract.test.ts)
       const source = sourceIn(c, y);
-      const f = festivalDate(c.festival, y);
-      if ((source !== 'rule' && source !== 'table') || !f) continue;
-      const near = f.date >= day && daysBetween(day, f.date) <= ASK_DATE_DAYS;
+      const date = dateIn(c, y);
+      if ((source !== 'rule' && source !== 'table') || !date) continue;
+      const near = date >= day && daysBetween(day, date) <= ASK_DATE_DAYS;
       if (!near && !(drawn.get(c.id) ?? []).includes(y)) continue;
-      db.insert(t.celebrationDate).values({ celebrationId: c.id, year: y, date: f.date, source: f.source }).onConflictDoNothing().run();
+      db.insert(t.celebrationDate).values({ celebrationId: c.id, year: y, date, source }).onConflictDoNothing().run();
     }
   }
 }

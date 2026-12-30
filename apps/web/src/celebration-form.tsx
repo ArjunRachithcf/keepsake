@@ -94,15 +94,20 @@ export function zoneHintOf(o: { zone: string; house: string; place: string; cele
   ].filter(Boolean).join(' ');
 }
 
-/** A festival's name in the reader's language (slice 6.2b); null for a key this page does not know. */
+/** A festival's name as the picker lists it, in the reader's language (slice 6.2b); null for a key not known here. */
 export const festivalName = (key: string | null | undefined): string | null => (isFestival(key) ? t(`festival.${key}`) : null);
+/**
+ * A festival's name in running text (review of 6.2b): without the picker's brackets, and in French with its "de" ("la
+ * date de la Pentecôte"); null for a key this page does not know.
+ */
+export const festivalInText = (key: string | null | undefined): string | null => (isFestival(key) ? t(`festivalIn.${key}`) : null);
 
 /**
  * What the form says under "Which festival" (slice 6.2b): that Keepsake works out its date, or knows its dates until a
  * year; with none chosen, that its host gives each year's.
  */
 export function festivalHint(key: string | null): string {
-  const name = festivalName(key);
+  const name = festivalInText(key);
   if (!name) return t('celebrationForm.movesHint');
   const until = festivalUntil(key);
   return until === null ? t('celebrationForm.festivalRule', { festival: name }) : t('celebrationForm.festivalTable', { festival: name, year: String(until) });
@@ -128,6 +133,9 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   // The festival a movable one follows (slice 6.2b): chosen by its name while untouched, as how often it comes back is.
   const [festival, setFestival] = useState<FestivalKey | null>(isFestival(celebration?.festival) ? celebration.festival : null);
   const [touchedFestival, setTouchedFestival] = useState(Boolean(celebration));
+  // Chosen in the picker: only then does a change send it, so a festival this page does not know (a later release's)
+  // stays as it is on any other change (review of 6.2b).
+  const [pickedFestival, setPickedFestival] = useState(false);
   // The date the form filled in from a festival, until someone types another: a festival chosen next fills in its own.
   const [filled, setFilled] = useState(celebration?.dateSource === 'rule' || celebration?.dateSource === 'table' ? celebration.ownDate : '');
   const yearly = repeats !== 'none';
@@ -210,9 +218,10 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
    */
   const dateOfChange = (c: Celebration): CelebrationPatch => {
     if (birthday || keepsNoDate) return { date: undefined };
-    // A movable one's date next time as it was, or the one its new festival filled in (slice 6.2b): nothing to give, so a
-    // date Keepsake works out stays its festival's rather than becoming one its host gave.
-    if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && (date === c.ownDate || (festival !== c.festival && date === filled))) return { date: undefined };
+    // A movable one's date next time as it was, or the one its new festival filled in (slice 6.2b), also when it had no
+    // next date (review of 6.2b): nothing to give, so a date Keepsake works out stays its festival's rather than
+    // becoming one its host gave.
+    if (c.recurrence === 'movable' && repeats === 'movable' && ((!c.dateNeeded && date === c.ownDate) || (festival !== c.festival && date !== '' && date === filled))) return { date: undefined };
     if (c.recurrence === 'movable' && repeats !== 'movable' && date === c.date) return { date: undefined };
     if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate && c.ownDate > today) return { date, replacesDate: c.ownDate };
     return { date };
@@ -223,13 +232,15 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     e.preventDefault();
     const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: repeats, people, joins, timeZone: zone || null,
       festival: repeats === 'movable' ? festival : null };
+    // A change sends its festival only once it is chosen here: left out, the server keeps the one it has.
+    const festivalOfChange: CelebrationPatch = pickedFestival ? {} : { festival: undefined };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...festivalOfChange, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
@@ -277,7 +288,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       {/* the festival it follows (slice 6.2b): Keepsake works out its dates, or its host gives each */}
       {!birthday && repeats === 'movable' && <Field label={t('celebrationForm.festival')} id={`${id}-f`} hint={festivalHint(festival)}>
         <select className="select" id={`${id}-f`} value={festival ?? ''} aria-describedby={`${id}-f-hint`}
-          onChange={(e) => { setTouchedFestival(true); follow(isFestival(e.target.value) ? e.target.value : null); }}>
+          onChange={(e) => { setTouchedFestival(true); setPickedFestival(true); follow(isFestival(e.target.value) ? e.target.value : null); }}>
           <option value="">{t('celebrationForm.festivalNone')}</option>
           {FESTIVAL_KEYS.map((k) => <option key={k} value={k}>{festivalName(k)}</option>)}
         </select>

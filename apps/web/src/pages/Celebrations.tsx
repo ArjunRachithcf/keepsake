@@ -7,7 +7,7 @@ import { useAdding, usePlus } from '../adding';
 import { rich, t } from '../i18n';
 import { Large, celebratedOn, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
-import { CelebrationForm, festivalName } from '../celebration-form';
+import { CelebrationForm, festivalInText } from '../celebration-form';
 import { DaySection } from '../days';
 import { celebrationLine, clockOf, inDays, longDay, longWeekday, mediumDate, monthName, shortMonth, slotTime, myToday } from '../format';
 import { festivalNext } from '@keepsake/contracts';
@@ -139,7 +139,7 @@ export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'> &
   if (c.place) parts.push(c.place);
   if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
   // a movable one: the festival it follows, and where its next date comes from when Keepsake gave it (slice 6.2b)
-  const festival = c.recurrence === 'movable' ? festivalName(c.festival) : null;
+  const festival = c.recurrence === 'movable' ? festivalInText(c.festival) : null;
   if (c.recurrence === 'movable') parts.push(festival ? t('year.everyYearFestival', { first: first(), festival }) : t('year.everyYearMoves', { first: first() }));
   if (festival && c.dateSource === 'rule') parts.push(t('year.fromRule'));
   if (festival && c.dateSource === 'table') parts.push(t('year.fromTable'));
@@ -154,7 +154,7 @@ export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'> &
  */
 function FestivalOffer({ c, festival, onDone, onError }: { c: Celebration; festival: string; onDone: () => Promise<void>; onError: (e: string | null) => void }) {
   const [busy, setBusy] = useState(false);
-  const name = festivalName(festival) ?? '';
+  const name = festivalInText(festival) ?? '';
   const next = festivalNext(festival, myToday());
   const act = async (move: boolean) => {
     if (busy) return;
@@ -264,7 +264,7 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         {c.canEdit && <p><button type="button" className="btn btn-sm btn-primary" onClick={() => setSheet('edit')}>{t('year.addDate')}</button></p>}
       </Notice>}
       {/* a yearly one that looks like a festival whose date moves (slice 6.2b): its host lets it move, or keeps its date */}
-      {c.festivalOffer && festivalName(c.festivalOffer) && <FestivalOffer c={c} festival={c.festivalOffer} onDone={load} onError={setError} />}
+      {c.festivalOffer && festivalInText(c.festivalOffer) && <FestivalOffer c={c} festival={c.festivalOffer} onDone={load} onError={setError} />}
       {isNew && <JustMade c={c} inIt={inIt} canDraw={manages && draw.draw === 'none' && c.people.length > 1} open={setSheet} />}
       {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} nameOf={(id) => all.find((x) => x.id === id)?.name} />}
       {dayFirst && <DaySection c={c} onChanged={load} />}

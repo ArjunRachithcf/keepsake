@@ -6,7 +6,8 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Celebration, Household, Notice } from '../src/api';
-import { CelebrationForm } from '../src/celebration-form';
+import { CelebrationForm, festivalHint } from '../src/celebration-form';
+import { setLocale } from '../src/i18n';
 import { moreLine } from '../src/pages/Celebrations';
 import { HouseholdContext } from '../src/household';
 import { noticeText } from '../src/notify';
@@ -206,8 +207,10 @@ describe('the festival it follows (slice 6.2b)', () => {
     set(document.querySelector<HTMLInputElement>('input.input')!, 'Easter at the lake');
     await submit();
     let patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
-    expect(patch).toMatchObject({ name: 'Easter at the lake', festival: 'easter' });
+    // its festival not picked here: left out, so the server keeps it (review of 6.2b)
+    expect(patch).toMatchObject({ name: 'Easter at the lake' });
     expect(patch).not.toHaveProperty('date');
+    expect(patch).not.toHaveProperty('festival');
     choose(festivalPick(), 'orthodox_easter');
     expect(dateField().value).toBe('2027-05-02');
     await submit();
@@ -218,6 +221,42 @@ describe('the festival it follows (slice 6.2b)', () => {
     set(dateField(), '2027-04-04');
     await submit();
     expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toMatchObject({ date: '2027-04-04', replacesDate: '2027-03-28', festival: 'orthodox_easter' });
+  });
+
+  it('edited, leaves out a festival this page does not know, so a rename keeps it (review of 6.2b)', async () => {
+    const later = { id: 'c_f', name: 'Fasnacht', date: '2026-02-23', ownDate: '2027-02-15', nextDate: '2027-02-15', recurrence: 'movable', festival: 'carnival_basel', dateSource: 'calendar', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    render(h(CelebrationForm, { celebration: later, onDone: () => undefined }));
+    expect(festivalPick().value).toBe('');
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Fasnacht in town');
+    await submit();
+    const patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(patch).toMatchObject({ name: 'Fasnacht in town' });
+    expect(patch).not.toHaveProperty('festival');
+    expect(patch).not.toHaveProperty('date');
+  });
+
+  it('edited with no next date, sends none for the date a festival picked fills in (review of 6.2b)', async () => {
+    const lights = { id: 'c_l', name: 'Lights', date: '2026-11-08', ownDate: '2026-11-08', nextDate: '2026-11-08', recurrence: 'movable', festival: null, dateSource: null, dateNeeded: true, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    render(h(CelebrationForm, { celebration: lights, onDone: () => undefined }));
+    expect(dateField().value).toBe('');
+    choose(festivalPick(), 'diwali');
+    expect(dateField().value).toBe('2027-10-29');
+    await submit();
+    const patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(patch).toMatchObject({ festival: 'diwali' });
+    expect(patch).not.toHaveProperty('date');
+  });
+
+  it('is named in a sentence without the picker\'s brackets, and in French with its article (review of 6.2b)', async () => {
+    const c = { place: null, recurrence: 'movable', host: null, festival: 'mothers_day', dateSource: 'rule' } as unknown as Celebration;
+    expect(moreLine(c, '', 'p_anne')).toBe('Every year on Mother’s Day, its date worked out by Keepsake');
+    expect(festivalHint('thanksgiving_ca')).toMatch(/^Keepsake works out the date of Thanksgiving in Canada each year/);
+    try {
+      await setLocale('fr');
+      expect(moreLine({ ...c, festival: 'ascension' }, '', 'p_anne')).toBe('Chaque année à la date de l’Ascension, date calculée par Keepsake');
+      expect(moreLine({ ...c, festival: 'onam', dateSource: 'host' }, '', 'p_anne')).toBe('Chaque année à la date d’Onam');
+      expect(festivalHint('lunar_new_year')).toMatch(/^Keepsake connaît les dates du Nouvel An lunaire jusqu’en 2031/);
+    } finally { await setLocale('en'); }
   });
 
   it('is named under its day, with where its date comes from', () => {

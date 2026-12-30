@@ -307,7 +307,8 @@ describe('German (slice 2.6b, docs/i18n.md)', () => {
     // English heads its list with "You" ("You, Ada and Tom received"); German says "Für dich, Ada und Tom angekommen"
     const inside = new Set(['received.you']);
     const lower = Object.entries(de.messages).filter(([k, m]) => {
-      if (inside.has(k)) return false;
+      // a festival's name in running text takes the article a sentence needs, "wenn der Muttertag ist" (review of 6.2b)
+      if (inside.has(k) || k.startsWith('festivalIn.')) return false;
       const source = visible((en.messages as Record<string, string>)[k] ?? (en.messages as Record<string, string>)[k.replace(/@kid$/, '')]!);
       return /\p{Lu}/u.test(source.charAt(0)) && /\p{Ll}/u.test(visible(m!).charAt(0));
     }).map(([k]) => k);

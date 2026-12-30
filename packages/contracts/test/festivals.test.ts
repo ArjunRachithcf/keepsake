@@ -95,12 +95,21 @@ describe('the names a festival is called', () => {
     expect(festivalsNamed('Orthodox Easter')).toEqual(['orthodox_easter']);
     expect(festivalsNamed('Easter Monday')).toEqual(['easter_monday']);
     expect(festivalsNamed('Thanksgiving')[0]).toBe('thanksgiving_us');
+    // written other ways (review of 6.2b)
+    expect(festivalsNamed('Mothers\' Day')[0]).toBe('mothers_day');
+    expect(festivalsNamed('Mothers Day')[0]).toBe('mothers_day');
+    expect(festivalsNamed('Fathers’ Day')[0]).toBe('fathers_day');
+    expect(festivalsNamed('Ostersonntag')[0]).toBe('easter');
+    expect(festivalsNamed('La Pâque orthodoxe')).toEqual(['orthodox_easter']);
   });
 
   it('never in someone\'s own day or another word', () => {
     expect(festivalsNamed('Ada’s birthday at Easter')).toEqual([]);
     expect(festivalsNamed('Summer holiday')).toEqual([]);
     expect(festivalsNamed('Christmas')).toEqual([]);
+    // "la Pâque" is Passover, not Easter; a wedding anniversary in German, Hindi and Malayalam (review of 6.2b)
+    expect(festivalsNamed('Pâque juive')).toEqual([]);
+    expect(['Hochzeitstag an Ostern', 'ईस्टर पर सालगिरह', 'ഈസ്റ്റർ വിവാഹ വാർഷികം'].map(festivalsNamed)).toEqual([[], [], []]);
     expect(festivalsNamed('')).toEqual([]);
   });
 

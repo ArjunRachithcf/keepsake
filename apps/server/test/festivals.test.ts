@@ -51,6 +51,10 @@ describe('a festival\'s dates through the one function', () => {
     expect(looksLikeFestival({ ...easterYearly, recurrence: 'movable' as const }, '2026-11-26')).toBeNull();
     // a first date moved to this year's festival: its first year did not match, this one does
     expect(looksLikeFestival({ name: 'Fête des mères', date: '2025-05-31', recurrence: 'yearly', birthdayOf: null }, '2026-11-26')).toBe('mothers_day_fr');
+    // its first year counts whenever it is (review of 6.2b): added ahead for next Easter or Diwali, or long ago
+    expect(looksLikeFestival({ ...easterYearly, date: '2027-03-28' }, '2026-12-30')).toBe('easter');
+    expect(looksLikeFestival({ name: 'Diwali', date: '2027-10-29', recurrence: 'yearly', birthdayOf: null }, '2026-12-30')).toBe('diwali');
+    expect(looksLikeFestival({ ...easterYearly, date: '2008-03-23' }, '2026-12-30')).toBe('easter');
   });
 });
 
@@ -161,6 +165,60 @@ describe('a celebration that follows a festival', () => {
     expect(years(db, c.id)).toEqual(['2026 2026-05-10 host', '2028 2028-05-14 host']);
   });
 
+  it('given another festival, keeps the day plans and the day moved for of the years whose date stays (review of 6.2b)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2026-11-26') });
+    const db = household();
+    const { send } = await start(db);
+    const c = await add(send, 'Easter', '2026-04-05', 'easter');
+    // 2027: its host's own date; 2028 is Easter's (16 April), which Orthodox Easter is too
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-04-04', replacesDate: '2027-03-28' })).status).toBe(200);
+    const ask = await send('alex', 'POST', `/celebrations/${c.id}/day`, { options: [{ date: '2027-04-03' }, { date: '2027-04-04' }] });
+    expect(ask.status, JSON.stringify(ask.body)).toBeLessThan(300);
+    const plans = () => db.select().from(t.dayPlan).where(eq(t.dayPlan.celebrationId, c.id)).all().length;
+    expect(plans()).toBe(1);
+    const r = await send('alex', 'PATCH', `/celebrations/${c.id}`, { festival: 'orthodox_easter' });
+    expect(r.body).toMatchObject({ festival: 'orthodox_easter', nextDate: '2027-04-04', dateSource: 'host' });
+    expect(plans()).toBe(1);
+    // a year whose date the change moves loses what was planned for it: Easter's 28 March 2027 to Orthodox Easter's 2 May
+    const other = await add(send, 'Easter brunch', '2026-04-05', 'easter');
+    expect((await send('alex', 'POST', `/celebrations/${other.id}/day`, { options: [{ date: '2027-03-27' }, { date: '2027-03-28' }] })).status).toBeLessThan(300);
+    const otherPlans = () => db.select().from(t.dayPlan).where(eq(t.dayPlan.celebrationId, other.id)).all().length;
+    expect(otherPlans()).toBe(1);
+    expect((await send('alex', 'PATCH', `/celebrations/${other.id}`, { festival: 'orthodox_easter' })).body).toMatchObject({ nextDate: '2027-05-02' });
+    expect(otherPlans()).toBe(0);
+    expect(plans()).toBe(1);
+  });
+
+  it('keeps a date sent that its festival gives already as its festival\'s, never its host\'s (review of 6.2b)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at('2026-11-26') });
+    const db = household();
+    const { send } = await start(db);
+    const c = await add(send, 'Easter', '2026-04-05', 'easter');
+    // an older page sends back the date it shows on any change
+    const r = await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Easter at the lake', date: '2027-03-28' });
+    expect(r.body).toMatchObject({ name: 'Easter at the lake', nextDate: '2027-03-28', dateSource: 'rule' });
+    expect(years(db, c.id)).toEqual(['2026 2026-04-05 host']);
+    // with no festival yet and none for next time, the one picked fills in its date: still the festival's
+    const lights = await add(send, 'Lights', '2026-11-08', null);
+    const picked = await send('alex', 'PATCH', `/celebrations/${lights.id}`, { festival: 'diwali', date: '2027-10-29' });
+    expect(picked.body).toMatchObject({ festival: 'diwali', nextDate: '2027-10-29', dateSource: 'table' });
+    expect(years(db, lights.id)).toEqual(['2026 2026-11-08 host']);
+    // another date for that year is its host's
+    expect((await send('alex', 'PATCH', `/celebrations/${lights.id}`, { date: '2027-10-30', replacesDate: '2027-10-29' })).body).toMatchObject({ dateSource: 'host' });
+  });
+
+  it('keeps a festival it has that this release does not know, on any other change (review of 6.2b)', async () => {
+    const db = household();
+    const { send } = await start(db);
+    const c = await add(send, 'Fasnacht', '2026-02-23', null);
+    db.update(t.celebration).set({ festival: 'carnival_basel' }).where(eq(t.celebration.id, c.id)).run();
+    const r = await send('alex', 'PATCH', `/celebrations/${c.id}`, { name: 'Fasnacht in town' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(db.select().from(t.celebration).where(eq(t.celebration.id, c.id)).get()!.festival).toBe('carnival_basel');
+    // one sent is checked still
+    expect((await send('alex', 'PATCH', `/celebrations/${c.id}`, { festival: 'carnival_lucerne' })).body).toEqual(refusal('festival_unknown'));
+  });
+
   it('given another festival with a drawn draw, its day only moves later', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: at('2027-04-01') });
     const db = household();
@@ -230,6 +288,15 @@ describe('a yearly celebration that looks like a festival', () => {
     expect(kept.body).toMatchObject({ recurrence: 'yearly', festivalOffer: null });
     expect(db.select().from(t.celebration).where(eq(t.celebration.id, easter.id)).get()!.festivalOffer).toBe('kept');
     expect(await kinds(send, 'alex')).toEqual([]);
+  });
+
+  it('is offered when it was added ahead, its first date still to come (review of 6.2b)', async () => {
+    const db = household();
+    const { send } = await start(db);
+    const easter = await before(send, db, 'Easter', '2027-03-28');
+    expect(morning(db, standalone(), at('2026-11-26'))).toContain('p_alex');
+    expect(db.select().from(t.celebration).where(eq(t.celebration.id, easter.id)).get()!.festivalOffer).toBe('asked');
+    expect((await send('alex', 'GET', `/celebrations/${easter.id}`)).body.celebration).toMatchObject({ festivalOffer: 'easter' });
   });
 
   it('goes to the admins when it has no host, and is not offered once renamed', async () => {

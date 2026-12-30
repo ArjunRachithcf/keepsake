@@ -708,7 +708,7 @@ export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, 
 export function drawsMoved(db: Db, c: Celebration, patch: DatesPatch & Pick<Dated, 'movedFor' | 'movedTo'>, today: string): string[] {
   // Other days of its own: the one chosen for this once goes (celebrations.ts clearDays), but where a movable one is
   // given another year's date.
-  const which = changedDays(c, patch);
+  const which = changedDays(c, patch, today);
   const keeps = which === 'none' || (which !== 'all' && (!c.movedFor || !which.includes(Number(c.movedFor.slice(0, 4)))));
   const next: Dated = { ...datedAfter(c, patch, today), ...(keeps ? { movedFor: c.movedFor, movedTo: c.movedTo } : {}),
     ...(patch.movedFor !== undefined ? { movedFor: patch.movedFor } : {}), ...(patch.movedTo !== undefined ? { movedTo: patch.movedTo } : {}) };

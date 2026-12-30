@@ -631,8 +631,10 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   hold gives no date, and the host is asked as in 6.2a.
 - **Migration `festival` (0037)**: `celebration.festival` (a key; null: the host gives every date) and
   `celebration.festival_offer` (`due`, `asked`, `kept` or null, checked in TypeScript as ALTER TABLE columns are). The
-  festival is stored only for a movable one; a key the release does not know is 400 `festival_unknown`, and one read
-  from a later release's database gives no date (its host is asked).
+  festival is stored only for a movable one; a key the release does not know is 400 `festival_unknown` when sent, and
+  one read from a later release's database gives no date (its host is asked) and stays as it is on any change that
+  does not send another (review of 6.2b): neither refused nor dropped. The form sends the festival only once it is
+  picked, so a page that does not know the stored one leaves it alone too.
 - **The one function** stays `dateIn`: a movable one's date in a year is the date kept for that year, else its first
   date in its first year, else its festival's (`festivalDate`). `sourceIn` says where it came from, in the owner's order
   (`host`, `calendar` from 6.2c, `rule`, `table`), as `Celebration.dateSource` for its date next time, and the page
@@ -640,12 +642,17 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   date the table gave (so the page shows that, and the host is asked 60 days before the same day a year on).
 - **Fixing**: the morning batch keeps a festival's computed date as that year's (`celebration_date` with the source it
   had) once it is within 60 days or a draw exists for its year (`fixDates`), so a later release's table, or 6.2c's
-  calendar, never moves a day the family is planning for. The host's own entry always wins. The host's dates are
-  `host` whatever they are, the date the form filled in from the festival included: the form sends no date when it is
-  the one shown (or the one a new festival filled in), so a computed date stays computed.
+  calendar, never moves a day the family is planning for. The host's own entry always wins. A date sent for a year that
+  has none of its own, and that its festival gives that year already, is no date given (review of 6.2b): it stays the
+  festival's, whichever page sent it (one a release behind sends back the date it shows). Any other date sent is
+  `host`. The form also sends no date when it is the one shown, or the one a newly picked festival filled in (also when
+  the celebration had no next date).
 - **Another festival** (or none, or one) on a movable one: the dates the last one fixed that are still to come go (the
-  host's, and those that came, stay), every day plan is cleared as for any change of its days, and a drawn draw's day
-  only moves later (409 `drawn_celebration_later_only`), through `datedAfter` as before.
+  host's, and those that came, stay). The day plans and the day moved for (`movedFor`) of the years whose date changes
+  are cleared, as for any change of its days; a year whose date stays (its host's own, say) keeps them (review of
+  6.2b: `changedDays` compares each year's date before and after, from its first year to next year's, plans being only
+  ever for the next time). A drawn draw's day only moves later (409 `drawn_celebration_later_only`), through
+  `datedAfter` as before.
 - **Form**: under "Every year, the date moves", "Which festival" lists every festival in the reader's language and
   "Another: I give each year's date". While untouched, the name chooses it (`festivalFor`: the five languages; a date
   typed chooses between two that share a name, "Fête des mères" on the second Sunday of May being Switzerland's), and a
@@ -653,8 +660,8 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   works out its date, or knows the table's dates until a year. 6.2a's name guess stays for festivals not in the table
   (Eid, Carnival…), which come back "the date moves" with the host giving each date.
 - **Existing celebrations**: the migration marks every yearly celebration there is, but birthdays, `due`; the first
-  morning batch checks each once and, where its name says a festival and its date fell on that festival's date in a
-  year since its first (ten at most), tells its host, the admins when it has none or its host is now a kid
+  morning batch checks each once and, where its name says a festival and its date falls on that festival's date in its
+  first year (also one still to come: next Easter, added ahead) or in one of the last ten years since, tells its host, the admins when it has none or its host is now a kid
   (`festival_offer`, "{celebration} looks like a festival whose date moves. Let it move?"), and marks it `asked`; the
   rest are never asked. One made from 6.2b on is never asked: its form chose. The celebration's page shows whoever may
   change it "This looks like Easter. Let the date move?" with "Let the date move" (a `PATCH` with recurrence movable
