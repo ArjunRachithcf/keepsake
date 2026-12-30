@@ -160,6 +160,29 @@ describe('a celebration whose date moves', () => {
     expect(years(db, c.id)).toEqual([]);
   });
 
+  it('never drops a date that has come: on its own day, next year\'s date given over it is added, and a gift given the next day reaches its person (review of 6.2a, second round)', async () => {
+    const { db, send } = await start();
+    // today (26 November) is its day; Alex claims Sam's wish for it
+    const c = await add(send, 'Lantern walk', '2026-11-26', ['p_alex', 'p_sam']);
+    const NOW = '2026-11-26T00:00:00.000Z';
+    db.insert(t.wish).values({ id: 'w_lantern', personId: 'p_sam', name: 'Lantern', state: 'listed', position: 5, addedBy: 'p_sam', createdAt: NOW, updatedAt: NOW, celebrationId: c.id, wasSuggestion: 0 }).run();
+    expect((await send('alex', 'PUT', '/wishes/w_lantern/claim', { quantity: 1 })).status).toBe(200);
+    // the form shows today's date and sends it as the one next year's replaces: both stay
+    const next = await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2027-11-15', replacesDate: '2026-11-26' });
+    expect(next.body).toMatchObject({ date: '2026-11-26', nextDate: '2026-11-26', daysUntil: 0, dateNeeded: false });
+    expect(years(db, c.id)).toEqual(['2026 2026-11-26 host', '2027 2027-11-15 host']);
+    // marked given the next day: for today's, so Sam has it the day after that, not in a year
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-27T10:00:00.000Z') });
+    expect((await send('alex', 'PATCH', '/wishes/w_lantern/claim', { state: 'given' })).status).toBe(200);
+    expect(db.select().from(t.claim).where(eq(t.claim.wishId, 'w_lantern')).get()).toMatchObject({ givenOn: '2026-11-27', occasionOn: '2026-11-26' });
+    expect(revealed(db, '2026-11-28', 'UTC').over.some((o) => o.wishId === 'w_lantern')).toBe(true);
+    // a date already past is never dropped either; one still to come still is
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2028-11-20', replacesDate: '2026-11-26' });
+    expect(years(db, c.id)).toEqual(['2026 2026-11-26 host', '2027 2027-11-15 host', '2028 2028-11-20 host']);
+    await send('alex', 'PATCH', `/celebrations/${c.id}`, { date: '2029-11-19', replacesDate: '2028-11-20' });
+    expect(years(db, c.id)).toEqual(['2026 2026-11-26 host', '2027 2027-11-15 host', '2029 2029-11-19 host']);
+  });
+
   it('keeps who is celebrated and who joins in (slice 6.1) when its host gives a year\'s date', async () => {
     const { db, send } = await start();
     const made = await send('alex', 'POST', '/celebrations', { name: 'Lantern walk', date: '2026-12-20', poster: 'gold', recurrence: 'movable', people: ['p_alex', 'p_sam', 'p_robin'], joins: ['p_robin'] });

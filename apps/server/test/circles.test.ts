@@ -101,11 +101,17 @@ describe('co-celebrants who share no circle: that celebration\'s wishes of each 
   });
 
   it('a one-off has one window; a day moved this once moves it', () => {
-    const oneOff = { date: '2026-12-20', recurrence: 'none' as const, movedFor: null, movedTo: null };
+    const oneOff = { date: '2026-12-20', recurrence: 'none' as const, years: {}, movedFor: null, movedTo: null };
     expect(['2026-10-20', '2026-10-21', '2026-12-27', '2026-12-28', '2027-12-20'].map((d) => inCoCelebrantWindow(oneOff, d))).toEqual([false, true, true, false, false]);
-    const moved = { date: '2024-12-30', recurrence: 'yearly' as const, movedFor: '2026-12-30', movedTo: '2027-02-10' };
+    const moved = { date: '2024-12-30', recurrence: 'yearly' as const, years: {}, movedFor: '2026-12-30', movedTo: '2027-02-10' };
     // 60 days before 10 February, 7 after; its own day (30 December) counts no more this time; next year's as ever.
     expect(['2026-12-11', '2026-12-12', '2027-02-17', '2027-02-18', '2027-11-01'].map((d) => inCoCelebrantWindow(moved, d))).toEqual([false, true, true, false, true]);
+  });
+
+  it('a movable one has a window for each year\'s date given, read from its years (slice 6.2a)', () => {
+    const movable = { date: '2026-04-05', recurrence: 'movable' as const, years: { 2026: '2026-04-05', 2027: '2027-03-28' }, movedFor: null, movedTo: null };
+    // 60 days before 28 March 2027 and 7 after, not around 5 April as its first date alone would say
+    expect(['2027-01-26', '2027-01-27', '2027-04-04', '2027-04-05', '2027-04-12'].map((d) => inCoCelebrantWindow(movable, d))).toEqual([false, true, true, false, false]);
   });
 
   it('never for a birthday, one\'s own or shared', () => {

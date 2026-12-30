@@ -128,6 +128,19 @@ describe('the celebration form', () => {
     expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toMatchObject({ date: '2027-01-09', recurrence: 'none' });
   });
 
+  it('on a movable one\'s own day, adds next year\'s date typed over it and never sends today\'s to drop (review of 6.2a, second round)', async () => {
+    // the household's today is 26 December 2026: the festival is today
+    const today = { id: 'c_lw', name: 'Lantern walk', date: '2025-12-14', ownDate: '2026-12-26', nextDate: '2026-12-26', recurrence: 'movable', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    render(h(CelebrationForm, { celebration: today, onDone: () => undefined }));
+    expect(dateField().value).toBe('2026-12-26');
+    set(dateField(), '2027-12-15');
+    await act(async () => { dateField().closest('form')!.requestSubmit(); });
+    await wait(5);
+    const patch = calls.filter((c) => c.method === 'PATCH').at(-1)!.body;
+    expect(patch).toMatchObject({ date: '2027-12-15', recurrence: 'movable' });
+    expect(patch).not.toHaveProperty('replacesDate');
+  });
+
   it('names how often it comes by its visible label and hint', () => {
     render(h(CelebrationForm, { onDone: () => undefined }));
     const group = document.querySelector<HTMLElement>('.ks-chips[role="group"]')!;

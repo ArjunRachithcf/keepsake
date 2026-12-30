@@ -4562,8 +4562,9 @@ components:
           description: >-
             A movable one that stays movable (review of 6.2a): the date of its own that `date` corrects, the one its form
             showed; when that is in another year, that year's date goes (so a year typed wrong, or a first date moved
-            later, is corrected). Only with `date` (400 `replaces_date_day`); a date that is not one of its own any more
-            is 409 `movable_replaces_gone`. Ignored for any other change.
+            later, is corrected). A date that has come, on or before the household's today, never goes: next year's
+            date given on its own day is added. Only with `date` (400 `replaces_date_day`); a date that is not one of
+            its own any more is 409 `movable_replaces_gone`. Ignored for any other change.
         place: { type: [string, 'null'], maxLength: 80 }
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }

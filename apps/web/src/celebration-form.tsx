@@ -170,12 +170,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
    * What a change sends of its date (review of 6.2a): a birthday none; a movable one kept so with its date missing none;
    * one no longer movable none when it stays on its first date (only a page from before 6.2a sends that, which the
    * server refuses); a movable one whose date next time is corrected, the date it shows (`replacesDate`), so that its
-   * year's date goes when the new one is in another year.
+   * year's date goes when the new one is in another year, but only while that date is still to come on the household's
+   * day: on its own day, next year's date typed over it is added and today's stays (review of 6.2a, second round).
    */
   const dateOfChange = (c: Celebration): CelebrationPatch => {
     if (birthday || keepsNoDate) return { date: undefined };
     if (c.recurrence === 'movable' && repeats !== 'movable' && date === c.date) return { date: undefined };
-    if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate) return { date, replacesDate: c.ownDate };
+    if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate && c.ownDate > today) return { date, replacesDate: c.ownDate };
     return { date };
   };
   const groups = groupsOf(household.people);

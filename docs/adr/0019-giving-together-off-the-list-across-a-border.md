@@ -585,9 +585,11 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   year's date; `PATCH /celebrations/{id}` with a `date` adds or corrects the date of that date's year (the other years
   stay; the first date is the earliest). With `replacesDate`, the date the form showed (its date next time), that
   date's year goes when the new date is in another year, so a year typed wrong is corrected and a first date may move
-  later (409 `movable_replaces_gone` when it is not one of its dates any more). Becoming movable keeps only the date
-  sent (else the first date); leaving it drops the years. A change of one year's date clears only that year's day plan
-  (and the day plan of a year whose date goes), and a drawn draw's year may only move later
+  later (409 `movable_replaces_gone` when it is not one of its dates any more). A date that has come, on or before the
+  household's today, never goes: next year's date given on its own day is added, and that day's date stays with the
+  gifts given for it (the form sends `replacesDate` only while the date it shows is to come). Becoming movable keeps
+  only the date sent (else the first date); leaving it drops the years. A change of one year's date clears only that
+  year's day plan (and the day plan of a year whose date goes), and a drawn draw's year may only move later
   (`drawn_celebration_later_only`); another year's date moves no draw. A draw's year with no date any more (its first
   date moved on, its date replaced, or its years dropped) keeps the day the draw kept (`dayInYear`), and a yearly
   one's day in a year before its first date is its same day, so a past draw stays past. A movable one becomes a

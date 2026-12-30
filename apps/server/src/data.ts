@@ -940,6 +940,9 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (was.recurrence === 'movable' && patch.recurrence === 'none' && (patch.date ?? was.date) < day()) throw new Refused(409, 'movable_once_past');
         // The date a movable one's change corrects is one of its own (the one the form showed).
         checkReplaces(was, patch);
+        // A date that has come is never dropped (review of 6.2a, second round): on a movable one's own day its form shows
+        // that day, and next year's date typed over it adds next year's; this year's stays, and so do the gifts given for it.
+        if (patch.replacesDate !== undefined && patch.replacesDate <= day()) patch = { ...patch, replacesDate: undefined };
         // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
         // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
         if (patch.name !== undefined && isGivenName(db, id, patch.name, seen, callNamesOf(db, by.id))) patch = { ...patch, name: undefined };

@@ -135,9 +135,10 @@ export const CO_CELEBRANTS_AFTER_DAYS = 7;
 
 /**
  * Whether `today` (YYYY-MM-DD) is in a celebration's co-celebrant window: from 60 days before the day it is celebrated
- * on (moved this once or not) to 7 days after. A yearly one has a window each year; a one-off, one.
+ * on (moved this once or not) to 7 days after. A yearly one has a window each year; a one-off, one; a movable one, one
+ * for each year's date given (its `years`, slice 6.2a).
  */
-export function inCoCelebrantWindow(c: Pick<Celebration, 'date' | 'recurrence' | 'movedFor' | 'movedTo'>, today: string): boolean {
+export function inCoCelebrantWindow(c: Pick<Celebration, 'date' | 'recurrence' | 'years' | 'movedFor' | 'movedTo'>, today: string): boolean {
   const { day } = occurrence(c, addDays(today, -CO_CELEBRANTS_AFTER_DAYS));
   const until = daysBetween(today, day);
   return until >= -CO_CELEBRANTS_AFTER_DAYS && until <= CO_CELEBRANTS_BEFORE_DAYS;
