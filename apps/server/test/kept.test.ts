@@ -11,7 +11,7 @@ import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { unrevealedDraws } from '../src/draws/draws';
 import { managesLink, mayOpenAsGuest, sharesFor, type GuestLink } from '../src/guests/guests';
-import { JOIN_JSON, JOIN_RULES, namesMatch } from '../src/household/kept';
+import { JOIN_JSON, JOIN_RULES, joinPeople, namesMatch } from '../src/household/kept';
 import { tell } from '../src/notices/notices';
 import { fakeWebAuthn, hl, homerslab, household, ORIGIN, sessionCookie, standalone } from './helpers';
 
@@ -446,5 +446,38 @@ describe('joinPeople carries every column that names a person', () => {
     expect(namesMatch('Ada', 'Adam')).toBeNull();
     expect(namesMatch('', 'Ada')).toBeNull();
     built = { app: { close: async () => undefined } } as unknown as BuiltApp;
+  });
+});
+
+describe('joinPeople and who is celebrated (slice 6.1)', () => {
+  const NEW = '2026-11-20T10:00:00.000Z';
+  const roles = (id: string) => Object.fromEntries(db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, id)).all().map((r) => [r.personId, r.role]));
+  beforeEach(() => {
+    db = household(); keptAda();
+    built = { app: { close: async () => undefined } } as unknown as BuiltApp;
+    db.insert(t.person).values({ id: 'p_new', name: 'Ada Lovelace', role: 'adult', createdAt: NEW }).run();
+  });
+
+  it('the person is celebrated where the account was, though the kept row only joined in, and keeps its wish for it', () => {
+    db.insert(t.celebration).values({ id: 'c_md', name: 'Mother’s Day', date: '2027-05-09', poster: 'gold', recurrence: 'yearly', hostId: 'p_alex', createdAt: NEW }).run();
+    db.insert(t.celebrationPerson).values([
+      { celebrationId: 'c_md', personId: 'p_ada', role: 'joins' }, { celebrationId: 'c_md', personId: 'p_new', role: 'celebrated' }, { celebrationId: 'c_md', personId: 'p_alex', role: 'joins' },
+    ]).run();
+    db.insert(t.wish).values({ id: 'w_new_md', personId: 'p_new', name: 'A teapot', state: 'listed', position: 0, addedBy: 'p_new', celebrationId: 'c_md', createdAt: NEW, updatedAt: NEW }).run();
+    joinPeople(db, 'p_ada', 'p_new');
+    expect(roles('c_md')).toEqual({ p_ada: 'celebrated', p_alex: 'joins' });
+    expect(db.select().from(t.wish).where(eq(t.wish.id, 'w_new_md')).get()).toMatchObject({ personId: 'p_ada', celebrationId: 'c_md' });
+    // their own birthday stays theirs
+    expect(roles('c_ada')).toEqual({ p_ada: 'celebrated' });
+  });
+
+  it('the account\'s birthday that becomes the kept person\'s makes them celebrated on it, though their kept row joined in', () => {
+    db.update(t.wish).set({ celebrationId: null }).where(eq(t.wish.id, 'w_ada_shawl')).run();
+    db.delete(t.celebration).where(eq(t.celebration.id, 'c_ada')).run();
+    db.insert(t.celebration).values({ id: 'c_nb', name: 'Ada Lovelace’s birthday', date: '2025-01-02', poster: 'berry', recurrence: 'yearly', hostId: 'p_new', birthdayOf: 'p_new', birthYear: 1949, createdAt: NEW }).run();
+    db.insert(t.celebrationPerson).values([{ celebrationId: 'c_nb', personId: 'p_new', role: 'celebrated' }, { celebrationId: 'c_nb', personId: 'p_ada', role: 'joins' }, { celebrationId: 'c_nb', personId: 'p_sam', role: 'joins' }]).run();
+    joinPeople(db, 'p_ada', 'p_new');
+    expect(db.select().from(t.celebration).where(eq(t.celebration.id, 'c_nb')).get()?.birthdayOf).toBe('p_ada');
+    expect(roles('c_nb')).toEqual({ p_ada: 'celebrated', p_sam: 'joins' });
   });
 });

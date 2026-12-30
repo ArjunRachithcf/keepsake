@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdding, usePlus } from '../adding';
 import { api, message, type Home, type Wish } from '../api';
-import { ageToday, Block, celebratedOn, freeText, isBirthdayToday, isOwnDay, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
+import { ageToday, Block, celebratedOn, freeText, isBirthdayToday, Large, listsWords, nameFor, Strip, titled, tones, type Tone } from '../blocks';
 import { Countdown, countedIn, Orbs } from '../countdown';
 import { day, inDays, listOf, shortMoney } from '../format';
 import { useHousehold, useMyDay } from '../household';
@@ -24,6 +24,12 @@ import { NoticesGroup, ThankYou } from '../notify';
 import { ThanksPicture } from '../picture';
 import { inPlaces, moved, useReorder } from '../reorder';
 import { isFresh, isWrapped, keepUnwrapped, Unwrap, unwrapped, useFrom } from '../unwrap';
+
+/**
+ * Whether a celebration is planned together, for home's "Nothing planned together yet": one that is not a birthday, with
+ * others on it, whoever of them is celebrated (slice 6.1: Mother's Day for one, the others joining in, is one).
+ */
+const together = (c: Pick<Home['celebrations'][number], 'people' | 'birthdays'>) => !c.birthdays.length && c.people.length > 1;
 
 /** "A kite, Wool socks and 2 more", in the page's language */
 export function andMore(names: string[], shown = 2): string {
@@ -235,7 +241,7 @@ export function MyWishes({ list: open }: { list?: string }) {
         </Link>}
       </header>
       <div className="ks-first">
-        {me.role !== 'kid' && household.people.length > 1 && !home.celebrations.some((c) => !isOwnDay(c)) && (
+        {me.role !== 'kid' && household.people.length > 1 && !home.celebrations.some(together) && (
           <section className="ks-none-yet">
             <h2>{t('wishes.noneTogether')}</h2>
             <p>{t('wishes.noneTogetherSub')}</p>

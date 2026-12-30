@@ -340,6 +340,12 @@ export function joinPeople(db: Db, keptId: string, accountId: string, now = new 
       dropBirthday(tx, a.id);
       tx.update(t.celebration).set({ birthdayOf: null }).where(eq(t.celebration.birthdayOf, a.id)).run();
     } else tx.update(t.celebration).set({ birthdayOf: k.id }).where(eq(t.celebration.birthdayOf, a.id)).run();
+    // who is celebrated (slice 6.1, the review's third finding): before the generic merge keeps the kept row's role, the
+    // person is celebrated wherever the account was, and always on their own birthday (one merged into another too)
+    tx.run(sql`UPDATE celebration_person SET role = 'celebrated' WHERE person_id = ${k.id} AND role = 'joins' AND (
+      celebration_id IN (SELECT celebration_id FROM celebration_person WHERE person_id = ${a.id} AND role = 'celebrated')
+      OR celebration_id IN (SELECT id FROM celebration WHERE birthday_of = ${k.id})
+      OR celebration_id IN (SELECT merged_into FROM celebration WHERE birthday_of = ${k.id} AND merged_into IS NOT NULL))`);
     // wishes: the account's after the kept row's, in their order (a tombstone keeps no position)
     const last = tx.select({ p: max(t.wish.position) }).from(t.wish).where(and(eq(t.wish.personId, k.id), inArray(t.wish.state, t.WISH_LIVE))).get()?.p ?? -1;
     tx.update(t.wish).set({ personId: k.id, position: sql`${t.wish.position} + ${last + 1}` }).where(eq(t.wish.personId, a.id)).run();

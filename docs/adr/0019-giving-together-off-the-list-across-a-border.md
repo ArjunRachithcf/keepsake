@@ -526,7 +526,14 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   Refusals: `joins_in_people` (someone joining is not among its people), `celebrated_at_least_one` (everyone would
   only join in, also when the only one celebrated is taken out); on a birthday any change to who joins is
   `birthday_stays` (its own people are celebrated, nobody is added to one). Whom the caller does not see keeps the role
-  they had (`keepUnseen`, as for `people`).
+  they had: `joins` is taken as the sent ids the caller sees plus whoever joins in now whom they do not see
+  (`keepUnseenJoins`, as `keepUnseen` keeps `people`), so an unseen id sent changes nothing and says nothing. And
+  `celebrated_at_least_one` is decided over the people the caller is shown (whom they see and the co-celebrants its page
+  names, `checkCelebratedShown`), never over hidden rows, so the answer does not tell whether someone hidden is
+  celebrated (review of 6.1, 1). The form blocks Save on the same people.
+- **Joining a kept person** (`joinPeople`): the person is celebrated wherever the account was, though the kept row only
+  joined in, and always on their own birthday, before the generic merge keeps the kept row's role; so nobody's wish is
+  left for a celebration they have no list for (review of 6.1, 3).
 - **Where "a list for it" is read.** A wish (`checkFor`), an off-list gift and an import row are for a celebration only
   when their person is celebrated on it; Undo, "Bring back" and a restored removed wish come back as any time otherwise.
   `celebrationPage.lists` lists the celebrated only; the Family tab's next day for a person is the soonest they are
@@ -539,8 +546,11 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   "likely given on" line): a joiner's any-time gift near a celebration they join counts for it, as before. Whether
   that should follow `celebrated` too (a kid joining in on Mother's Day) is left open for the owner.
 - **The form** groups "Who is celebrated" (with the Everyone, Adults only, Kids only chips) and "Who joins in"; a person
-  is in one at most. Switching someone celebrated before to "joins in" asks first ("{name} joins in?") and says their
-  wishes for it stay, for any time. A birthday's form shows neither, as before.
+  is in one at most. Switching someone celebrated before to "joins in" asks first ("{name} joins in?"), also when they
+  were unticked under "Who is celebrated" first, and says their wishes for it stay, for any time; "Keep celebrated" keeps
+  them ticked there. A birthday's form shows neither, as before. A new celebration's page says "Whoever is celebrated has
+  a list for it now" where someone joins in; home's "Nothing planned together yet" counts any celebration that is not a
+  birthday and has others on it, whoever of them is celebrated.
 
 ## Consequences
 

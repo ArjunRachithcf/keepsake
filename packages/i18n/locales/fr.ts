@@ -1947,6 +1947,7 @@ export const fr: Catalogue<Messages> = {
     'year.landed': 'Elle est dans l’année',
     'year.landedAlone': 'Il n’y a que vous. Ajoutez les autres, et ils pourront y mettre leurs souhaits aussi.',
     'year.landedAll': 'Chaque personne invitée a maintenant une liste pour cette fête, sur sa page Souhaits.',
+    'year.landedCelebrated': 'Chaque personne fêtée a maintenant une liste pour cette fête, sur sa page Souhaits.',
     'year.addYours': 'Ajouter vos souhaits',
     'year.addOthers': 'Ajouter les autres',
     'year.drawNames': 'Tirer au sort',

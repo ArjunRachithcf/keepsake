@@ -103,6 +103,22 @@ describe('the form: who is celebrated, who joins in', () => {
     expect(sent()).toEqual([{ method: 'PATCH', url: '/api/celebrations/c_mum', body: expect.objectContaining({ joins: ['p_anne', 'p_robin'] }) }]);
   });
 
+  it('asks too when someone celebrated is unticked under "Who is celebrated" first, then ticked under "Who joins in"', async () => {
+    render(h(CelebrationForm, { celebration: celebration({ celebrated: ['p_robin', 'p_leo'] }), onDone: () => undefined }));
+    await tick('Who is celebrated', 'Léo');
+    expect(box('Who is celebrated', 'Léo').checked).toBe(false);
+    await tick('Who joins in', 'Léo');
+    expect(page()).toContain('Léo joins in?');
+    await press('Keep celebrated');
+    expect(box('Who joins in', 'Léo').checked).toBe(false);
+    expect(box('Who is celebrated', 'Léo').checked).toBe(true);
+    await tick('Who is celebrated', 'Léo');
+    await tick('Who joins in', 'Léo');
+    await press('Yes, joins in');
+    await submit();
+    expect(sent()).toEqual([{ method: 'PATCH', url: '/api/celebrations/c_mum', body: expect.objectContaining({ joins: ['p_anne', 'p_leo'] }) }]);
+  });
+
   it('a new celebration: the group chips tick who is celebrated; someone new joining in is not asked about', async () => {
     render(h(CelebrationForm, { onDone: () => undefined }));
     await press('Everyone');

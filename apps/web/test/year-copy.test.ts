@@ -13,7 +13,7 @@ import { DrawCard } from '../src/draw';
 import { budgetAbout, setTimeZone } from '../src/format';
 import { HouseholdContext } from '../src/household';
 import { setLocale, setReader } from '../src/i18n';
-import { CelebrationView, sameDayLine } from '../src/pages/Celebrations';
+import { CelebrationView, JustMade, sameDayLine } from '../src/pages/Celebrations';
 import { MyWishes } from '../src/pages/MyWishes';
 import { otherDay } from '../src/same-day';
 
@@ -424,5 +424,33 @@ describe('the day under a celebration\'s title', () => {
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await setLocale('de');
     expect(await show(h(CelebrationView, { id: 'c_leo' }))).toContain('Donnerstag, 4. März, ');
+  });
+});
+
+describe('who is celebrated on home and a new celebration\'s page (slice 6.1)', () => {
+  const mum = (over: Partial<Celebration> = {}) => birthday('c_mum', 'p_leo', 'Mother’s Day', { autoName: false, birthdays: [], people: ['p_leo', 'p_anne', 'p_ada'], celebrated: ['p_leo'], ...over });
+  const home = (cs: Celebration[]) => ({ together: [], thanked: [], questions: [], next: cs[0] ?? null, celebrations: cs, wishes: [], suggestions: [], toApprove: [], suggested: [], thanks: [], gave: [] });
+
+  it('home: a Mother\'s Day Anne only joins in is planned together, so no "Nothing planned together yet"', async () => {
+    routes = { '/home': home([mum()]) };
+    expect(await show(h(MyWishes, {}))).not.toContain('Nothing planned together yet');
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    // nor to Léo, who alone is celebrated on it
+    expect(await show(h(MyWishes, {}), household(leo as typeof anne))).not.toContain('Nothing planned together yet');
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    // a birthday alone still asks
+    routes = { '/home': home([birthday('c_anne', 'p_anne', 'Anne’s birthday')]) };
+    expect(await show(h(MyWishes, {}))).toContain('Nothing planned together yet');
+  });
+
+  it('just made: "Whoever is celebrated has a list" where someone joins in, "Everyone in it" where nobody does', async () => {
+    const open = () => undefined;
+    expect(await show(h(JustMade, { c: mum({ celebrated: ['p_leo'] }), inIt: false, canDraw: false, open }))).toContain('Whoever is celebrated has a list for it now, on their Wishes page.');
+    expect(text()).not.toContain('Everyone in it');
+    expect(await show(h(JustMade, { c: mum({ celebrated: ['p_leo', 'p_anne', 'p_ada'] }), inIt: true, canDraw: false, open }))).toContain('Everyone in it has a list for it now, on their Wishes page.');
+    await setLocale('fr');
+    expect(await show(h(JustMade, { c: mum(), inIt: false, canDraw: false, open }))).toContain('Chaque personne fêtée a maintenant une liste pour cette fête');
   });
 });

@@ -1763,6 +1763,7 @@ export const de: Catalogue<Messages> = {
     'year.landed': 'Es steht im Jahr',
     'year.landedAlone': 'Nur du bist dabei. Füg die anderen hinzu, dann können sie auch ihre Wünsche dafür eintragen.',
     'year.landedAll': 'Alle, die dabei sind, haben jetzt eine Liste dafür, auf ihrer Seite „Wünsche“.',
+    'year.landedCelebrated': 'Alle, die gefeiert werden, haben jetzt eine Liste dafür, auf ihrer Seite „Wünsche“.',
     'year.addYours': 'Deine Wünsche eintragen',
     'year.addOthers': 'Die anderen hinzufügen',
     'year.drawNames': 'Namen ziehen',

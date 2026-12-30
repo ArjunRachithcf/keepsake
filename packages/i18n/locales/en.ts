@@ -2217,6 +2217,7 @@ const messages = {
   'year.landed': 'It is on the year',
   'year.landedAlone': 'Only you are in it. Add the others, and they can put their wishes on it too.',
   'year.landedAll': 'Everyone in it has a list for it now, on their Wishes page.',
+  'year.landedCelebrated': 'Whoever is celebrated has a list for it now, on their Wishes page.',
   'year.addYours': 'Add your wishes',
   'year.addOthers': 'Add the others',
   'year.drawNames': 'Draw names',

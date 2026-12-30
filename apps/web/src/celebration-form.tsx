@@ -119,9 +119,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   /** Someone ticked or unticked in one of the two groups: in one at most; whoever joins in may be in the draw too. */
   const tick = async (p: Pick<Person, 'id' | 'role' | 'name'>, as: 'celebrated' | 'joins', on: boolean) => {
-    // Switching someone celebrated before to "joins in" asks first: their wishes for it become any-time ones.
-    if (on && as === 'joins' && celebration !== undefined && celebratedOn(celebration).includes(p.id) && celebrated.includes(p.id)
-      && !(await ask({ title: t('celebrationForm.joinsAskTitle', { name: p.name }), body: t('celebrationForm.joinsAskBody', { name: p.name }), confirm: t('celebrationForm.joinsAskYes'), dismiss: t('celebrationForm.joinsAskNo') }))) return;
+    // Switching someone celebrated before to "joins in" asks first, unticked under "Who is celebrated" first or not: their
+    // wishes for it become any-time ones. "Keep celebrated" keeps them so, ticked again where they were unticked.
+    if (on && as === 'joins' && celebration !== undefined && celebratedOn(celebration).includes(p.id)
+      && !(await ask({ title: t('celebrationForm.joinsAskTitle', { name: p.name }), body: t('celebrationForm.joinsAskBody', { name: p.name }), confirm: t('celebrationForm.joinsAskYes'), dismiss: t('celebrationForm.joinsAskNo') }))) {
+      if (!people.includes(p.id)) setPeople([...people, p.id]);
+      return;
+    }
     const was = people.includes(p.id);
     setPeople(on ? (was ? people : [...people, p.id]) : people.filter((x) => x !== p.id));
     setJoins(on && as === 'joins' ? [...joins.filter((x) => x !== p.id), p.id] : joins.filter((x) => x !== p.id));

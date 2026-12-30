@@ -15,7 +15,7 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, editCelebration, getCelebration, joinersOf, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, checkCelebratedShown, editCelebration, getCelebration, joinersOf, keepUnseenJoins, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
@@ -25,7 +25,7 @@ import {
   addPerson, currency, editPerson, getPerson, hasPasskey, household, managersOf, managesKid, mustGetPerson, removePerson, setCurrency, setManagers, setPlaceName, setupNeeded,
   keptHere, type Person, type PersonInput,
 } from './household/people';
-import { addCircle, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
+import { addCircle, coCelebrant, editCircle, homeOf, keepUnseen, removeCircle, seenBy, sees, setMembers, type CircleInput, type Member } from './household/circles';
 import { seesCelebration } from './celebrations/seen';
 import { addKept, answersSame, joinPeople, notSamePerson, samePersonAsked, type KeptInput } from './household/kept';
 import type { ClaimPatch } from './validate';
@@ -923,14 +923,17 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (!canChange(by, was)) throw new Refused(403, 'celebration_change_not_yours');
         // The form sends back the people it was shown: whom the caller does not see stays in it (review of 4.1b, 1).
         if (patch.people) patch = { ...patch, people: keepUnseen(db, by, patch.people, peopleOf(db, id)) };
-        // and who joins in among them (slice 6.1): whom the caller does not see keeps the role they had
-        if (patch.joins) patch = { ...patch, joins: keepUnseen(db, by, patch.joins, joinersOf(db, id)) };
+        // and who joins in among them (slice 6.1): whom the caller does not see keeps the role they had, and someone is
+        // celebrated among those they are shown, whatever the hidden ones' roles (review of 6.1, 1)
+        const seen = seenBy(db, by);
+        if (patch.joins) patch = { ...patch, joins: keepUnseenJoins(patch.joins, joinersOf(db, id), seen) };
         // Someone in a drawn draw stays in the celebration until the draw changes; a draw not drawn yet lets them go.
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);
+        if (patch.people || patch.joins) checkCelebratedShown(db, id, patch, (p) => seen.has(p) || coCelebrant(db, by, p, was, day()));
         // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
         // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
-        if (patch.name !== undefined && isGivenName(db, id, patch.name, seenBy(db, by), callNamesOf(db, by.id))) patch = { ...patch, name: undefined };
+        if (patch.name !== undefined && isGivenName(db, id, patch.name, seen, callNamesOf(db, by.id))) patch = { ...patch, name: undefined };
         // A drawn draw's day only moves later (review H2); a move is audited.
         const moved = checkCelebrationMove(db, me(r), id, patch, day());
         drawsTold(r, () => {

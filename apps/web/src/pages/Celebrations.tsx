@@ -288,12 +288,14 @@ function useJustMade(id: string): boolean {
 }
 
 /** What just happened, and what comes next. */
-function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; canDraw: boolean; open: (s: PageSheet) => void }) {
+export function JustMade({ c, inIt, canDraw, open }: { c: Celebration; inIt: boolean; canDraw: boolean; open: (s: PageSheet) => void }) {
   const alone = inIt && c.people.length === 1;
+  // whoever joins in has no list for it (slice 6.1)
+  const everyone = celebratedOn(c).length === c.people.length;
   return (
     <section className="ks-days-card ks-landed">
       <h2>{t('year.landed')}</h2>
-      <p>{t(alone ? 'year.landedAlone' : 'year.landedAll')}</p>
+      <p>{t(alone ? 'year.landedAlone' : everyone ? 'year.landedAll' : 'year.landedCelebrated')}</p>
       <div>
         {inIt && <button type="button" className="ks-days-go" onClick={() => open('wish')}>{t('year.addYours')}</button>}
         {alone && <button type="button" className="ks-days-more" onClick={() => open('edit')}>{t('year.addOthers')}</button>}

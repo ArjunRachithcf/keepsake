@@ -153,6 +153,48 @@ describe('who can be added to a celebration', () => {
     // An admin sees everyone.
     expect((await as('p_alex').send('POST', '/api/celebrations', body)).statusCode).toBe(201);
   });
+
+  it('a host switches only people they see to "joins in"; whether someone is celebrated is decided over whom they are shown', async () => {
+    // slice 6.1, the review's first finding: the book swap holds Uma, whom Sam does not see; out of its co-celebrant
+    // window she is not shown to him at all, and the twin without circle B answers him the same
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-01T09:00:00.000Z') });
+    try {
+      const answers: unknown[][] = [];
+      for (const only of [undefined, 'A'] as const) {
+        const db = twoCircles(only);
+        if (!only) db.insert(t.wish).values({ id: 'w_uma_swap', personId: 'p_uma', name: 'A novel', state: 'listed', position: 9, addedBy: 'p_uma', celebrationId: SWAP, createdAt: NOW, updatedAt: NOW }).run();
+        const as = await start(db);
+        const roles = () => Object.fromEntries(db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, SWAP)).all().map((r) => [r.personId, r.role]));
+        const before = roles();
+        const sent = [];
+        for (const joins of [['p_uma'], ['p_sam', 'p_robin'], ['p_robin', 'p_uma']]) {
+          const r = await as('p_sam').send('PATCH', `/api/celebrations/${SWAP}`, { joins });
+          sent.push([r.statusCode, r.statusCode === 200 ? null : r.json().code]);
+        }
+        answers.push(sent);
+        // Uma keeps her role and her wish for it; Robin's switch went through
+        expect(roles()).toEqual({ ...before, p_robin: 'joins' });
+        if (!only) expect(db.select().from(t.wish).where(eq(t.wish.id, 'w_uma_swap')).get()?.celebrationId).toBe(SWAP);
+        await built!.app.close(); built = undefined;
+      }
+      expect(answers[0]).toEqual([[200, null], [400, 'celebrated_at_least_one'], [200, null]]);
+      expect(answers[1]).toEqual(answers[0]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a co-celebrant the host is shown counts as celebrated, and keeps the role they had', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T09:00:00.000Z') });
+    try {
+      const db = twoCircles();
+      const as = await start(db);
+      const page = (await as('p_sam').get(`/api/celebrations/${SWAP}`)).json();
+      expect(page.celebration.celebrated.sort()).toEqual(['p_robin', 'p_sam', 'p_uma']);
+      // Sam and Robin join in: Uma, shown to him as a co-celebrant, is celebrated still, as his form shows
+      expect((await as('p_sam').send('PATCH', `/api/celebrations/${SWAP}`, { joins: ['p_sam', 'p_robin', 'p_uma'] })).statusCode).toBe(200);
+      expect(Object.fromEntries(db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, SWAP)).all().map((r) => [r.personId, r.role])))
+        .toEqual({ p_sam: 'joins', p_robin: 'joins', p_uma: 'celebrated' });
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('who is drawn together', () => {

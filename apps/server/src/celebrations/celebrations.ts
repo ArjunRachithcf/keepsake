@@ -93,6 +93,29 @@ function checkJoins(people: readonly string[], joins: readonly string[] | undefi
   return out;
 }
 
+/**
+ * Who joins in as sent back by someone shown only some of its people (slice 6.1, the review's first finding): the sent
+ * ones they see, and whoever joins in now whom they do not see. A role is changed only for someone the caller sees, as
+ * `keepUnseen` keeps the people of it they do not; an id they do not see is left out, so nothing says they exist.
+ */
+export function keepUnseenJoins(sent: readonly string[], joinsNow: readonly string[], seen: ReadonlySet<string>): string[] {
+  return [...new Set([...sent.filter((id) => seen.has(id)), ...joinsNow.filter((id) => !seen.has(id))])];
+}
+
+/**
+ * Someone is celebrated, decided over the people of it the caller is shown (`shown`: whom they see, and the
+ * co-celebrants its page names), so the answer never depends on someone hidden from them (the review's first finding);
+ * the roles of those hidden do not change (`keepUnseenJoins`). `people` and `joins` as they will be once changed, both
+ * left out where the change does not touch them.
+ */
+export function checkCelebratedShown(db: Db, id: string, change: { people?: readonly string[]; joins?: readonly string[] }, shown: (personId: string) => boolean): void {
+  const was = rolesOf(db, id);
+  const people = change.people ?? [...was.keys()];
+  const joins = new Set(change.joins ?? people.filter((p) => was.get(p) === 'joins'));
+  const seen = people.filter(shown);
+  if (seen.length && seen.every((p) => joins.has(p))) throw new Refused(400, 'celebrated_at_least_one');
+}
+
 /** Each person's role on a celebration, as it is now. */
 export function rolesOf(db: Db, celebrationId: string): Map<string, CelebrationRole> {
   return new Map(db.select().from(t.celebrationPerson).where(eq(t.celebrationPerson.celebrationId, celebrationId)).all().map((r) => [r.personId, r.role]));
