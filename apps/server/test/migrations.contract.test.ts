@@ -1125,6 +1125,10 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0032_claim_with': { sha256: '89c00fa63fe292d510b3e0ad344b7dcf00d2c3e083c2e2c1f64f73f407447f31', when: 1798568850621 },
   '0033_answers': { sha256: '378a9b10c207ccf16b12499b427b9407346ce874a98bde9843cbd5806b91891c', when: 1798585287865 },
   '0034_thank_you_picture': { sha256: '9f8092765a215f54497b7ff76bd599ebe49ed942d0499015d072035623e36e34', when: 1798594703246 },
+  // 0035 and 0036 reached main with PRs #102 and #104 without being frozen here; they are frozen as merged.
+  '0035_celebrated': { sha256: 'b36a31d0e3a977988cebf48763b259c6a6241f42cc2f995d3ad6970e359d428e', when: 1798601427251 },
+  '0036_celebration_date': { sha256: '13aeda780c6303590ca8ec1b69a032c1ef2b81be941e8223f1900516e6163bef', when: 1798609082703 },
+  '0037_festival': { sha256: '7a1099e5aa486d4142c78fa4abf1d0ef7a0b938a66934d8e731011739d3eb9e1', when: 1798615849826 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
