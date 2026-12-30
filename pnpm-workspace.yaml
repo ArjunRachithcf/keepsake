@@ -5,6 +5,7 @@ allowBuilds:
   better-sqlite3: true
   esbuild: true
 overrides:
-  # GHSA-p9q2-3w37-w9wr (CPU exhaustion in minimatch 11.0.0 to 11.0.24), reached through @fastify/static > glob.
-  # Drop once glob's own range no longer resolves to a patched-before version.
+  # GHSA-p9q2-3w37-w9wr (2026-12-30; CPU exhaustion in minimatch 11.0.0 to 11.0.24), reached through
+  # @fastify/static > glob (and eslint, dev). Keeps a later re-resolution off a vulnerable version; drop once every
+  # dependent's own minimatch range starts at 11.0.25 or later (glob, eslint and @eslint/config-array say ^11.0.5).
   'minimatch@>=11.0.0 <11.0.25': '^11.0.25'
