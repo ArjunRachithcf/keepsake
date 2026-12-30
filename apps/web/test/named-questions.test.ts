@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Slice 5.6 (ADR 0019): a question asked with one's name, delivered at once; whoever answers it reads who asked and
 // chooses who reads the answer; an answer can be changed or deleted; an answer that looks like an address gets a
-// one-time hint, "Move this to “Where parcels go”?"; an answer told at once reads "{name} answered a question".
+// one-time hint, "Move this to “Where parcels go”?", whose first offer takes the address out; an answer told at once reads "{name} answered a question".
 // Fictional names only.
 import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -52,8 +52,8 @@ const text = () => document.body.textContent ?? '';
 
 describe('what looks like an address', () => {
   it.each([
-    'Rue des Lilas 12, 1201 Genève', 'Musterstrasse 5\n8000 Zürich', '221B Baker Street', '10 Downing St. London SW1A 2AA', 'PO Box 77',
-    '12 MG Road, Kochi, PIN 682001', 'Hauptstraße 3', '4 Chemin du Lac', 'Via Roma 12, 00184 Roma', 'avenue d’Ouchy 4', 'Bergli 4, 3600 Thun', '12 गांधी मार्ग',
+    'Rue des Lilas 12, 1201 Reykjavík', 'Musterstrasse 5\n1000 Tokyo', '221B Baker Street', '10 Downing St. London SW1A 2AA', 'PO Box 77',
+    '12 Sakura Road, Tokyo, PIN 100001', 'Hauptstraße 3', '4 Chemin du Lac', 'Via dei Fiori 12, 00184 Tokyo', 'avenue d’Islande 4', 'Hlíð 4, 1010 Reykjavík', '12 कमल मार्ग',
   ])('"%s" does', (s) => { expect(looksLikeAddress(s)).toBe(true); });
   // one signal alone is not an address (5.6 review): a model number, a year, "via" the shop, a road with no name
   it.each([
@@ -108,22 +108,79 @@ describe('answering a named question', () => {
     let done = 0;
     render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { done++; } }));
     await click(button(/^Answer$/));
-    await type('Rue des Lilas 12, 1201 Genève');
+    await type('Rue des Lilas 12, 1201 Reykjavík');
     await submit();
-    expect(calls.map((c) => c.body)).toEqual([{ text: 'Rue des Lilas 12, 1201 Genève' }]);
+    expect(calls.map((c) => c.body)).toEqual([{ text: 'Rue des Lilas 12, 1201 Reykjavík' }]);
     expect(text()).toContain('Move this to “Where parcels go”?');
     expect(text()).toContain('An admin sets it in Family settings.');
+    expect([...document.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain('/household');
     expect(done).toBe(0);
     await click(button(/^Keep it here$/));
     expect(done).toBe(1);
   });
 
-  it('an admin is offered Family settings', async () => {
+  // the hint's first offer, to everyone, takes the address out of the answer that everyone it is for reads (5.6 review)
+  it('a grown-up can take the address out: the answer opens prefilled and the change is sent as a PATCH', async () => {
+    let done = 0;
+    render(h(HomeQuestions, { questions: [named], meId: 'p_anne', celebrations: [], onChanged: () => { done++; } }));
+    await click(button(/^Answer$/));
+    await click(button(/^Everyone giving to you$/));
+    await type('Size 38, send it to Rue des Lilas 12, 1201 Reykjavík');
+    await submit();
+    expect(document.activeElement?.textContent).toBe('Take it out of the answer');
+    await click(button(/^Take it out of the answer$/));
+    expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Size 38, send it to Rue des Lilas 12, 1201 Reykjavík');
+    expect(text()).toContain('Take the address out, then save.');
+    // whom it is for was chosen when it was sent: taking the address out changes the words only
+    expect(button(/^Only Léo$/)).toBeUndefined();
+    await type('Size 38');
+    await submit();
+    expect(calls).toEqual([
+      { method: 'POST', url: '/api/questions/q1/answer', body: { text: 'Size 38, send it to Rue des Lilas 12, 1201 Reykjavík', to: 'givers' } },
+      { method: 'PATCH', url: '/api/questions/q1/answer', body: { text: 'Size 38' } },
+    ]);
+    expect(done).toBe(1);
+  });
+
+  it('or delete the answer instead, asked first', async () => {
+    let done = 0;
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { done++; } }));
+    await click(button(/^Answer$/));
+    await type('221B Baker Street');
+    await submit();
+    await click(button(/^Take it out of the answer$/));
+    await click(button(/^Delete the answer instead$/));
+    expect(text()).toContain('“221B Baker Street” goes from every page.');
+    const yes = [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Delete the answer').at(-1) as HTMLButtonElement;
+    await click(yes);
+    await wait(20);
+    expect(calls.at(-1)).toEqual({ method: 'DELETE', url: '/api/questions/q1/answer', body: undefined });
+    expect(done).toBe(1);
+  });
+
+  it('an admin is offered taking it out first, then Family settings, told the answer still shows the address', async () => {
     render(h(HomeQuestions, { questions: [{ ...named, for: { id: 'p_ada', name: 'Ada' } }], meId: 'p_ada', celebrations: [], onChanged: () => undefined }), ada);
     await click(button(/^Answer$/));
     await type('221B Baker Street');
     await submit();
     expect([...document.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent])).toContainEqual(['/household', 'Open Family settings']);
+    expect(text()).toContain('The answer shows the address until you take it out.');
+    const actions = [...document.querySelectorAll('.ks-wish-actions')].at(-1)!.children; // the hint's, after the row's
+    expect([...actions].map((e) => e.textContent)).toEqual(['Take it out of the answer', 'Open Family settings', 'Keep it here']);
+  });
+
+  it('changing an answer into an address offers the same, and a second save compares with what was saved', async () => {
+    const given: AnswerGiven = { id: 'q2', text: 'Where to?', on: '2026-12-02', for: { id: 'p_anne', name: 'Anne' }, named: false, from: null, answer: 'Wool', wish: null, to: 'givers', edited: false };
+    render(h(HomeAnswers, { answers: [given], meId: 'p_anne', onChanged: () => undefined }));
+    await click(button(/^Change/));
+    await type('Wool, PO Box 77');
+    await submit();
+    await click(button(/^Take it out of the answer$/));
+    expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Wool, PO Box 77');
+    expect(button(/^Save the answer$/)?.disabled).toBe(true);
+    await type('Wool');
+    await submit();
+    expect(calls.map((c) => c.body)).toEqual([{ text: 'Wool, PO Box 77' }, { text: 'Wool' }]);
   });
 });
 

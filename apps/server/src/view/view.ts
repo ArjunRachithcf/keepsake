@@ -932,10 +932,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         if (!q || !p || !answersFor(db, viewer, p) || !isDelivered(q, instant)) return [];
         return [{ ...base, person: ref(p.id), question: q.id }];
       }
-      // An answer the viewer reads now (slice 5.6): gone once deleted, or when they no longer read it.
+      // An answer the viewer reads now (slice 5.6): gone once deleted, or when they no longer read it. One told before
+      // the answer was last given (deleted, then given again on a later day) told an answer that is gone: only the
+      // notice of this answer is listed, not both (5.6 review).
       case 'answer_posted': {
         const q = getQuestion(db, n.subjectId);
         if (!q || q.state !== 'answered' || !seesPerson(q.personId) || !seesQ(q)) return [];
+        if (q.answeredAt && n.day < today(cfg.timezone, new Date(q.answeredAt))) return [];
         return [{ ...base, person: ref(q.personId), question: q.id }];
       }
       case 'answered': {

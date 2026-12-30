@@ -1296,7 +1296,7 @@ export interface paths {
         delete: operations["removeAnswer"];
         options?: never;
         head?: never;
-        /** Changes an answer's words, or whom a named question's answer is for (slice 5.6): those who answer for its person, and admins who read it, never on a question they asked and never its `to`, which only those who answer for its person choose (403 answer_theirs for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. Opened to everyone giving, the answer is told to them as a new one is */
+        /** Changes an answer's words, or whom a named question's answer is for (slice 5.6): those who answer for its person, and admins who read it, never on a question they asked and never its `to`, which only those who answer for its person choose (403 answer_theirs for anyone else who reads it, 404 for one who does not), audited `answer_edited`. 409 no_answer_yet on an unanswered question, answer_is_wish for words on an answer that is a wish; 400 answer_to_named for `to` on an anonymous one. A patch that changes nothing writes nothing. Opened to everyone giving, the answer is told to them as a new one is, not to its asker again */
         patch: operations["editAnswer"];
         trace?: never;
     };
@@ -2863,7 +2863,7 @@ export interface components {
             from: components["schemas"]["PersonRef"] | null;
             /** @description Answered: whom the answer is for (an anonymous question's always givers); else null */
             to: components["schemas"]["AnswerTo"] | null;
-            /** @description The answer was changed after it was given */
+            /** @description The answer's words were changed after it was given (whom it is for changing does not count) */
             edited: boolean;
             /**
              * @description Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin who did not ask it (who changes its words only, never whom it is for); absent otherwise

@@ -139,19 +139,23 @@ export function looksLikeAddress(text: string): boolean {
 
 /**
  * The one-time hint after an answer that looks like an address (slice 5.6, ADR 0019): "Where parcels go" keeps one for
- * the grown-ups who share a circle with the person, never kids or guests. An admin sets it in Family settings.
+ * the grown-ups who share a circle with the person, never kids or guests. Its first offer, to everyone, takes the address
+ * out of the answer, which everyone it is for reads (5.6 review); an admin may then set "Where parcels go" in Family
+ * settings, told that the answer shows the address until it is taken out.
  */
-function AddressHint({ onKeep }: { onKeep: () => void }) {
+function AddressHint({ onTakeOut, onKeep }: { onTakeOut: () => void; onKeep: () => void }) {
   const { me } = useHousehold();
+  const admin = me.role === 'admin';
   return (
     <>
       <Notice title={t('question.addressTitle')}>
         <p>{t('question.addressBody')}</p>
-        {me.role !== 'admin' && <p>{t('question.addressAsk')}</p>}
+        <p>{admin ? t('question.addressAdminNote') : t('question.addressAsk')}</p>
       </Notice>
       <div className="ks-wish-actions">
-        {me.role === 'admin' && <Link to="/household" className="btn btn-primary" onFollow={onKeep}>{t('question.addressAdmin')}</Link>}
-        <button type="button" className={`btn${me.role === 'admin' ? ' btn-plain' : ' btn-primary'}`} onClick={onKeep} autoFocus>{t('question.addressKeep')}</button>
+        <button type="button" className="btn btn-primary" onClick={onTakeOut} autoFocus>{t('question.addressTakeOut')}</button>
+        {admin && <Link to="/household" className="btn" onFollow={onKeep}>{t('question.addressAdmin')}</Link>}
+        <button type="button" className="btn btn-plain" onClick={onKeep}>{t('question.addressKeep')}</button>
       </div>
     </>
   );
@@ -176,36 +180,46 @@ const choosesWhom = (q: Pick<AskedQuestion, 'choosesTo'> | Pick<AnswerGiven, 'na
 
 /**
  * Changing an answer (slice 5.6): its words, unless it is a wish, and for a named question whom it is for. The same
- * one-time hint follows words that look like an address.
+ * one-time hint follows words that look like an address. `takeOut`: opened from that hint, to take the address out of
+ * the words, or delete the answer instead (5.6 review).
  */
-function EditAnswerForm({ q, choosesTo, kid, onDone }: { q: Pick<AnswerGiven, 'id' | 'answer' | 'from' | 'to'>; choosesTo: boolean; kid: string | null; onDone: () => void }) {
+function EditAnswerForm({ q, choosesTo, kid, takeOut: fromHint = false, onDone }: {
+  q: Pick<AnswerGiven, 'id' | 'answer' | 'from' | 'to'>; choosesTo: boolean; kid: string | null; takeOut?: boolean; onDone: () => void;
+}) {
   const id = useId();
+  // what the server holds now: it changes when a save is followed by the hint and "Take it out of the answer"
+  const [saved, setSaved] = useState({ answer: q.answer, to: q.to });
   const [text, setText] = useState(q.answer ?? '');
   const [to, setTo] = useState<AnswerTo>(q.to);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
+  const [takeOut, setTakeOut] = useState(fromHint);
   const [busy, guard] = useBusy();
+  const removeAnswer = useRemoveAnswer(onDone, setError);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guard.start()) return; setError(null);
-    const words = q.answer !== null && text.trim() !== q.answer ? text.trim() : undefined;
+    const words = saved.answer !== null && text.trim() !== saved.answer ? text.trim() : undefined;
     try {
-      await api(`/questions/${q.id}/answer`, { method: 'PATCH', body: { ...(words !== undefined ? { text: words } : {}), ...(choosesTo && to !== q.to ? { to } : {}) } });
+      await api(`/questions/${q.id}/answer`, { method: 'PATCH', body: { ...(words !== undefined ? { text: words } : {}), ...(choosesTo && to !== saved.to ? { to } : {}) } });
+      setSaved({ answer: words ?? saved.answer, to: choosesTo ? to : saved.to });
       if (words !== undefined && looksLikeAddress(words)) setHint(true); else onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
-  if (hint) return <AddressHint onKeep={onDone} />;
-  const unchanged = (q.answer === null || text.trim() === q.answer) && (!choosesTo || to === q.to);
+  if (hint) return <AddressHint onTakeOut={() => { setHint(false); setTakeOut(true); }} onKeep={onDone} />;
+  const unchanged = (saved.answer === null || text.trim() === saved.answer) && (!choosesTo || to === saved.to);
   return (
     <form onSubmit={send} noValidate>
       {choosesTo && <AnswerToChips value={to} onChange={setTo} from={q.from} kid={kid} />}
-      {q.answer !== null && (
-        <Field label={t('question.yourAnswer')} id={`${id}-a`}>
-          <textarea className="textarea" id={`${id}-a`} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+      {saved.answer !== null && (
+        <Field label={t('question.yourAnswer')} id={`${id}-a`} hint={takeOut ? t('question.takeOutHint') : undefined}>
+          <textarea className="textarea" id={`${id}-a`} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} autoFocus={takeOut}
+            aria-describedby={takeOut ? `${id}-a-hint` : undefined} />
         </Field>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || unchanged || (q.answer !== null && !text.trim())} aria-busy={busy}>{t('question.saveAnswer')}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || unchanged || (saved.answer !== null && !text.trim())} aria-busy={busy}>{t('question.saveAnswer')}</button>
+      {takeOut && <button type="button" className="btn btn-plain btn-block" onClick={() => void removeAnswer({ id: q.id, answer: saved.answer })}>{t('question.removeInstead')}</button>}
     </form>
   );
 }
@@ -349,6 +363,7 @@ function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onD
   const [to, setTo] = useState<AnswerTo>('asker');
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
+  const [takeOut, setTakeOut] = useState(false);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -356,7 +371,9 @@ function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onD
       if (looksLikeAddress(text)) setHint(true); else onDone();
     } catch (err) { setError(message(err)); }
   };
-  if (hint) return <AddressHint onKeep={onDone} />;
+  // the answer is sent: taking the address out changes it, as "Change" would (5.6 review)
+  if (takeOut) return <EditAnswerForm q={{ id: q.id, answer: text.trim(), from: q.from, to: q.named ? to : 'givers' }} choosesTo={false} kid={null} takeOut onDone={onDone} />;
+  if (hint) return <AddressHint onTakeOut={() => setTakeOut(true)} onKeep={onDone} />;
   const hintText = q.named && to === 'asker' ? (q.from ? t('question.answerHintAsker', { name: q.from.name }) : t('question.answerHintAskerAny'))
     : kid ? t('question.answerHintKid', { kid: q.for.name }) : t('question.answerHint');
   return (

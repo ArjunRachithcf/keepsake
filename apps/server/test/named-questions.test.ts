@@ -68,7 +68,8 @@ describe('a named question', () => {
     await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { to: 'givers' }));
     expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
     for (const v of ['alex', 'sam', 'uma'] as const) {
-      expect(await questionsOn(h, v, 'p_robin'), v).toEqual([expect.objectContaining({ id: q, answer: 'Wool, please', to: 'givers', named: true, from: null, edited: true })]);
+      // never read before by them, so not "Changed" for them (5.6 review)
+      expect(await questionsOn(h, v, 'p_robin'), v).toEqual([expect.objectContaining({ id: q, answer: 'Wool, please', to: 'givers', named: true, from: null, edited: false })]);
     }
     expect((await as(h, 'gR').get('/api/guest')).json().questions).toEqual([expect.objectContaining({ id: q, answer: 'Wool, please', from: null })]);
   });
@@ -213,7 +214,7 @@ describe('changing and deleting an answer', () => {
     const q = await askIn(h, 'quinn', 'p_robin');
     const named = await askIn(h, 'uma', 'p_robin', { named: true, text: 'Which shop?' });
     setNow(BATCH);
-    const ADDRESS = 'Rue des Lilas 12, 1201 Genève';
+    const ADDRESS = 'Rue des Lilas 12, 1201 Reykjavík';
     await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: ADDRESS }));
     await ok(as(h, 'robin').send('POST', `/api/questions/${named}/answer`, { text: `${ADDRESS} too`, to: 'givers' }));
     await h.built.pusher.idle();
@@ -290,6 +291,54 @@ describe('changing and deleting an answer', () => {
     await h.built.pusher.idle();
     expect(await posted()).toEqual([expect.objectContaining({ question: q, read: false })]);
     expect(h.pushes.get('p_sam')).toBe(before + 1);
+  });
+
+  it('a patch that changes nothing writes nothing: no "Changed", no audit row (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin', { named: true });
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool', to: 'givers' }));
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { text: ' Wool ', to: 'givers' }));
+    expect((await as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, {})).statusCode).toBe(400);
+    await ok(as(h, 'alex').send('PATCH', `/api/questions/${q}/answer`, { text: 'Wool' }));
+    expect(await questionsOn(h, 'uma', 'p_robin')).toEqual([expect.objectContaining({ id: q, answer: 'Wool', edited: false })]);
+    expect(h.db.select().from(t.audit).where(eq(t.audit.action, 'answer_edited')).all()).toEqual([]);
+    // whom it is for changing is audited, but its words did not change
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { to: 'asker' }));
+    expect(h.db.select({ a: t.audit.actorId }).from(t.audit).where(eq(t.audit.action, 'answer_edited')).all()).toEqual([{ a: 'p_robin' }]);
+    expect(await questionsOn(h, 'quinn', 'p_robin')).toEqual([expect.objectContaining({ id: q, edited: false })]);
+  });
+
+  it('a named answer opened to everyone giving on a later day is news for them, never again for its asker (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin', { named: true });
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool, please', to: 'asker' }));
+    expect(await toldOf(h, q)).toEqual(['p_quinn']);
+    const pushed = h.pushes.get('p_quinn') ?? 0;
+    setNow(new Date('2026-12-03T10:00:00.000Z'));
+    await ok(as(h, 'robin').send('PATCH', `/api/questions/${q}/answer`, { to: 'givers' }));
+    expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_sam', 'p_uma']);
+    expect(h.db.select().from(t.notice).where(and(eq(t.notice.kind, 'answer_posted'), eq(t.notice.personId, 'p_quinn'))).all()).toHaveLength(1);
+    expect(h.pushes.get('p_quinn') ?? 0).toBe(pushed);
+    expect((await as(h, 'sam').get('/api/notices')).json().notices.filter((n: { kind: string }) => n.kind === 'answer_posted'))
+      .toEqual([expect.objectContaining({ question: q, on: '2026-12-03', read: false })]);
+  });
+
+  it('an answer deleted and given again on a later day is one notice, not the old one beside the new (5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'quinn', 'p_robin');
+    setNow(BATCH);
+    h.built.morning(new Date());
+    await h.built.pusher.idle();
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Wool' }));
+    await h.built.pusher.idle();
+    setNow(new Date('2026-12-03T10:00:00.000Z'));
+    await ok(as(h, 'robin').send('DELETE', `/api/questions/${q}/answer`));
+    await ok(as(h, 'robin').send('POST', `/api/questions/${q}/answer`, { text: 'Merino, size M' }));
+    await h.built.pusher.idle();
+    for (const v of ['sam', 'quinn'] as const) {
+      expect((await as(h, v).get('/api/notices')).json().notices.filter((n: { kind: string }) => n.kind === 'answer_posted'), v)
+        .toEqual([expect.objectContaining({ question: q, on: '2026-12-03' })]);
+    }
   });
 
   it('an answer that is a wish: deleted, the wish stays on the list; its words are not changed', async () => {

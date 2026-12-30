@@ -452,11 +452,15 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   `answer_theirs` for an admin too, 5.6 review). Anyone else who reads it 403, anyone who does not 404, as `mayTouch`
   and `editable` decide; the same 404 while a draw seals the person from the caller. The words of a text answer (an
   answer that is a wish is 409 `answer_is_wish`: delete it to answer in words), and a named answer's `to`. Audited `answer_edited` and
-  `answer_removed`, subject the question, never what it said or who asked. Opening a named answer to everyone giving
-  tells them as a new answer does; an edit otherwise tells nobody. A deleted answer leaves the question open again with
+  `answer_removed`, subject the question, never what it said or who asked. Only new words mark an answer "Changed"
+  (`edited`): those a named answer is opened to never read it before; a patch that changes nothing writes nothing, not
+  even an audit row (5.6 review). Opening a named answer to everyone giving tells them as a new answer does, never its
+  asker again, who was told when it was given, whatever the day (the notice id carries the day, so the queue is handed
+  the set without the asker); an edit otherwise tells nobody. A deleted answer leaves the question open again with
   no trace of its words or of the wish it pointed at (the wish stays on the list), so it is in no answer afterwards and
   its `answer_posted` notices drop. Given again, even the same day, it is told again: unread and pushed anew, not the old
-  notice back as it was read. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
+  notice back as it was read; given again on a later day, a notice told before the day it was last given is not listed,
+  so the reader sees one notice, not the old beside the new. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
   those whose lists they keep, newest first) carry it to the screens; `AskedQuestion.choosesTo` says the reader also
   chooses a named answer's `to` (they answer for its person), so the web does not guess it from `from`, which is null
   for them too once its asker left or a circle parts them (5.6 review). Home's `answers` has no limit: it grows with
@@ -467,9 +471,12 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   and a named street, "rue des Lilas", "Baker Street", "Musterstrasse"; a house number then a postcode and a place
   after a comma or on the next line; a British postcode, a PO box, an Indian PIN; one signal alone, a model number, a year or "via the
   shop", is not enough, 5.6 review), the sheet asks
-  once "Move this to “Where parcels go”?", says who reads that note, and offers Family settings to an admin (only
-  admins set a home's note) or says an admin sets it. It is one-time in that it follows that answer only; nothing is
-  stored.
+  once "Move this to “Where parcels go”?" and says who reads that note. Its first offer, to everyone, is "Take it out
+  of the answer": the answer opens with its words, to save without the address (a PATCH, words only) or "Delete the
+  answer instead" (5.6 review: the answer is read by everyone it is for, guests holding a link among them, so the hint
+  must be able to take the address out of it). Then an admin is offered Family settings (only admins set a home's
+  note), told the answer shows the address until it is taken out; anyone else is told an admin sets it. "Keep it
+  here" closes it. It is one-time in that it follows that answer only; nothing is stored.
 
 ## Consequences
 

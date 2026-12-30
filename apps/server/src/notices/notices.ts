@@ -6,8 +6,11 @@
 //
 // Only things the person may know make a notice, so neither the notices nor the pushes (whether one comes, when)
 // follow a gift, an idea, a question on its way or its asker, someone else's reminder, or whom anyone drew:
-// - `question`: a question reached its person at the morning batch (a kid's: their parents);
-// - `answered`: the person answered the caller's question (or would rather not say);
+// - `question`: a question reached its person (a kid's: their parents), an anonymous one at the morning batch, a named
+//   one at the next tick (slice 5.6);
+// - `answered`: the person would rather not answer the caller's question, at the morning batch;
+// - `answer_posted`: an answer the reader reads (slice 5.6), told at the next tick to everyone who reads it but those who
+//   answer for its person; for a named answer opened later to everyone giving, to them but not its asker again;
 // - `draw`: names were drawn, drawn again, or the draw went back to not drawn, for its people;
 // - `remind`: a celebration is coming (theirs, a week before; or someone's they asked "Remind me" about), told at the
 //   first batch inside that lead time, so one set late, or a batch missed, still comes once (slice 1.6);

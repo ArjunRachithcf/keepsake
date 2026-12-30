@@ -254,15 +254,20 @@ export const choosesAnswerTo = (db: Db, me: Person, q: Question): boolean => q.s
 
 /**
  * Changes an answer's words, or whom a named question's answer is for. Audited. Returns whether more people read it
- * now (a named answer opened to everyone giving), for whom the change is news, told as an answer is.
+ * now (a named answer opened to everyone giving), for whom the change is news, told as an answer is. Only new words
+ * mark it changed ("Changed", `edited`): those a named answer is opened to never read it before, so for them it is not
+ * changed (5.6 review). A patch that changes nothing writes nothing, not even an audit row.
  */
 export function editAnswer(db: Db, me: Person, id: string, patch: { text?: string; to?: AnswerTo }, now = new Date()): { personId: string; widened: boolean } {
   const q = editable(db, me, id, now, { to: patch.to !== undefined });
   if (patch.text !== undefined && q.answer === null) throw new Refused(409, 'answer_is_wish');
   if (patch.to !== undefined && !isNamed(q)) throw new Refused(400, 'answer_to_named');
-  const widened = patch.to === 'givers' && answerToOf(q) === 'asker';
+  const words = patch.text !== undefined && patch.text.trim() !== q.answer ? patch.text.trim() : undefined;
+  const to = patch.to !== undefined && patch.to !== answerToOf(q) ? patch.to : undefined;
+  if (words === undefined && to === undefined) return { personId: q.personId, widened: false };
+  const widened = to === 'givers';
   db.transaction((tx) => {
-    tx.update(t.question).set({ ...(patch.text !== undefined ? { answer: patch.text.trim() } : {}), ...(patch.to ? { answerTo: patch.to } : {}), answerEditedAt: now.toISOString() })
+    tx.update(t.question).set({ ...(words !== undefined ? { answer: words, answerEditedAt: now.toISOString() } : {}), ...(to ? { answerTo: to } : {}) })
       .where(eq(t.question.id, q.id)).run();
     tx.insert(t.audit).values({ id: ulid(), at: now.toISOString(), actorId: me.id, action: 'answer_edited', subjectId: q.id }).run();
   });

@@ -665,11 +665,12 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       decline: (r: Req, id: string) => atomically(() => { declineQuestion(db, me(r), id, new Date(), () => tellLater('answered', id)); }),
       withWish: (r: Req, id: string, i: WishInput) => changed(atomically(() => answerWithWish(db, me(r), id, i, new Date(), () => tellLater('answer_posted', id, { again: true })))),
       // One who answers for its person, or an admin, changes or deletes an answer (slice 5.6); opened to everyone giving,
-      // a named answer is news for them as a new answer is.
+      // a named answer is news for them as a new answer is, never for its asker, who was told when it was given, on
+      // whatever day it is opened (5.6 review).
       editAnswer: (r: Req, id: string, patch: { text?: string; to?: AnswerTo }) => atomically(() => {
         const q = getQuestion(db, id);
         if (q && sealedMate(me(r), q.personId)) throw new Refused(404, 'no_such_question');
-        if (editAnswer(db, me(r), id, patch).widened) tellLater('answer_posted', id);
+        if (editAnswer(db, me(r), id, patch).widened) tellLater('answer_posted', id, { people: toldOfAnswer(db, id).filter((p) => p !== q?.askerId) });
       }),
       removeAnswer: (r: Req, id: string) => atomically(() => {
         const q = getQuestion(db, id);
