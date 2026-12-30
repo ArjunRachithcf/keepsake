@@ -1270,6 +1270,7 @@ export const de: Catalogue<Messages> = {
     'question.fromArrivedFor': 'Von {asker}, für {name} · angekommen {date}',
     'question.addressTitle': 'In „Wohin Pakete gehen“ verschieben?',
     'question.addressBody': 'Das sieht aus wie eine Adresse. „Wohin Pakete gehen“ hält eine für verschickte Geschenke bereit, gelesen nur von Erwachsenen, die einen Kreis mit dir teilen, nie von Kindern oder Gästen. Eine Antwort lesen alle, für die sie ist.',
+    'question.addressBodyFor': 'Das sieht aus wie eine Adresse. „Wohin Pakete gehen“ hält eine für verschickte Geschenke bereit, gelesen nur von Erwachsenen, die einen Kreis mit {name} teilen, nie von Kindern oder Gästen. Eine Antwort lesen alle, für die sie ist.',
     'question.addressAsk': 'Ein Admin trägt sie in den Familieneinstellungen ein.',
     'question.addressAdmin': 'Familieneinstellungen öffnen',
     'question.addressKeep': 'Hier lassen',

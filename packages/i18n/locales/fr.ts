@@ -1391,6 +1391,7 @@ export const fr: Catalogue<Messages> = {
     'question.fromArrivedFor': 'De {asker}, pour {name} · arrivée le {date}',
     'question.addressTitle': 'La mettre dans «\u00a0Où envoyer les colis\u00a0»\u00a0?',
     'question.addressBody': 'On dirait une adresse. «\u00a0Où envoyer les colis\u00a0» en garde une pour les cadeaux envoyés, lue seulement par les adultes qui partagent un cercle avec vous, jamais par les enfants ni les invités. Une réponse est lue par tous ceux à qui elle s’adresse.',
+    'question.addressBodyFor': 'On dirait une adresse. «\u00a0Où envoyer les colis\u00a0» en garde une pour les cadeaux envoyés, lue seulement par les adultes qui partagent un cercle avec {name}, jamais par les enfants ni les invités. Une réponse est lue par tous ceux à qui elle s’adresse.',
     'question.addressAsk': 'Un admin la renseigne dans les réglages de la famille.',
     'question.addressAdmin': 'Ouvrir les réglages de la famille',
     'question.addressKeep': 'La laisser ici',

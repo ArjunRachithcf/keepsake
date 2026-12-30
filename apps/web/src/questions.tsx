@@ -2,7 +2,7 @@
 // slice 5.6; its promises, starter chips, then "Sent" with Done), a person's answers, the questions waiting for you on
 // My wishes and the answers you gave, and the ideas kept for someone. The server never sends who asked an anonymous
 // question; "yours" is all anyone learns, and only about their own. A named one names its asker to whoever answers.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, message, type AnswerGiven, type AnswerTo, type AskedQuestion, type Celebration, type Celebrations, type Idea, type PersonRef, type QuestionToAnswer } from './api';
 import { batchAt, batchPromise, day, eitherOf, listOf } from './format';
 import { Icon } from './icons';
@@ -121,7 +121,13 @@ function namesStreet(s: string): boolean {
   const words = s.split(/[\s,;]+/).filter(Boolean);
   return STREET_JOINED.test(s) || words.some((w, i) => {
     const word = w.toLowerCase().replace(/\.$/, '');
-    if (STREET_AFTER.has(word)) return capitalised(words[i - 1]) && !NOT_A_NAME.has(words[i - 1]!.toLowerCase());
+    if (STREET_AFTER.has(word)) {
+      // the house number comes before the street's name here ("221B Baker Street", "14 Abbey Mill Road"), a name of one
+      // to three capitalised words: "Abbey Road 2" is a record, "Sesame Street 3" a show (5.6 review)
+      let j = i - 1;
+      while (j >= 0 && j > i - 4 && capitalised(words[j]) && !NOT_A_NAME.has(words[j]!.toLowerCase())) j--;
+      return j < i - 1 && j >= 0 && /^\d[\d/-]*\p{L}?$/u.test(words[j]!);
+    }
     if (!STREET_BEFORE.has(word)) return false;
     let j = i + 1;
     while (words[j] !== undefined && PARTICLE.has(words[j]!.toLowerCase())) j++;
@@ -143,13 +149,14 @@ export function looksLikeAddress(text: string): boolean {
  * out of the answer, which everyone it is for reads (5.6 review); an admin may then set "Where parcels go" in Family
  * settings, told that the answer shows the address until it is taken out.
  */
-function AddressHint({ onTakeOut, onKeep }: { onTakeOut: () => void; onKeep: () => void }) {
+function AddressHint({ forName, onTakeOut, onKeep }: { forName: string | null; onTakeOut: () => void; onKeep: () => void }) {
   const { me } = useHousehold();
   const admin = me.role === 'admin';
   return (
     <>
       <Notice title={t('question.addressTitle')}>
-        <p>{t('question.addressBody')}</p>
+        {/* whose home it is: the person the answer is for, when the reader answers or moderates for them (5.6 review) */}
+        <p>{forName ? t('question.addressBodyFor', { name: forName }) : t('question.addressBody')}</p>
         <p>{admin ? t('question.addressAdminNote') : t('question.addressAsk')}</p>
       </Notice>
       <div className="ks-wish-actions">
@@ -181,10 +188,12 @@ const choosesWhom = (q: Pick<AskedQuestion, 'choosesTo'> | Pick<AnswerGiven, 'na
 /**
  * Changing an answer (slice 5.6): its words, unless it is a wish, and for a named question whom it is for. The same
  * one-time hint follows words that look like an address. `takeOut`: opened from that hint, to take the address out of
- * the words, or delete the answer instead (5.6 review).
+ * the words, or delete the answer instead (5.6 review). `forName`: whose answer it is, when not the reader's own.
+ * `onWrote`: told as soon as a save is through, before the hint, so closing the sheet there reloads too.
  */
-function EditAnswerForm({ q, choosesTo, kid, takeOut: fromHint = false, onDone }: {
-  q: Pick<AnswerGiven, 'id' | 'answer' | 'from' | 'to'>; choosesTo: boolean; kid: string | null; takeOut?: boolean; onDone: () => void;
+function EditAnswerForm({ q, choosesTo, kid, forName, takeOut: fromHint = false, onWrote, onDone }: {
+  q: Pick<AnswerGiven, 'id' | 'answer' | 'from' | 'to'>; choosesTo: boolean; kid: string | null; forName: string | null; takeOut?: boolean;
+  onWrote?: () => void; onDone: () => void;
 }) {
   const id = useId();
   // what the server holds now: it changes when a save is followed by the hint and "Take it out of the answer"
@@ -203,10 +212,11 @@ function EditAnswerForm({ q, choosesTo, kid, takeOut: fromHint = false, onDone }
     try {
       await api(`/questions/${q.id}/answer`, { method: 'PATCH', body: { ...(words !== undefined ? { text: words } : {}), ...(choosesTo && to !== saved.to ? { to } : {}) } });
       setSaved({ answer: words ?? saved.answer, to: choosesTo ? to : saved.to });
+      onWrote?.();
       if (words !== undefined && looksLikeAddress(words)) setHint(true); else onDone();
     } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
-  if (hint) return <AddressHint onTakeOut={() => { setHint(false); setTakeOut(true); }} onKeep={onDone} />;
+  if (hint) return <AddressHint forName={forName} onTakeOut={() => { setHint(false); setTakeOut(true); }} onKeep={onDone} />;
   const unchanged = (saved.answer === null || text.trim() === saved.answer) && (!choosesTo || to === saved.to);
   return (
     <form onSubmit={send} noValidate>
@@ -222,6 +232,20 @@ function EditAnswerForm({ q, choosesTo, kid, takeOut: fromHint = false, onDone }
       {takeOut && <button type="button" className="btn btn-plain btn-block" onClick={() => void removeAnswer({ id: q.id, answer: saved.answer })}>{t('question.removeInstead')}</button>}
     </form>
   );
+}
+
+/**
+ * A sheet whose form writes before its last step (an answer sent or changed, then the address hint): closing it there
+ * with X, Escape, the scrim or a swipe reloads as finishing does, so the page never shows the question still waiting or
+ * the old words while the new ones are live (5.6 review). `done` finishes (and always reloads), `close` is the sheet's own.
+ */
+function useWrites(shut: () => void, onChanged: () => void) {
+  const wrote = useRef(false);
+  return {
+    wrote: () => { wrote.current = true; },
+    close: () => { shut(); if (wrote.current) { wrote.current = false; onChanged(); } },
+    done: () => { wrote.current = false; shut(); onChanged(); },
+  };
 }
 
 /** Deleting an answer (slice 5.6): asked first; the question waits for an answer again. */
@@ -253,6 +277,7 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<AskedQuestion | null>(null);
   const removeAnswer = useRemoveAnswer(onChanged, setError);
+  const edits = useWrites(() => setEditing(null), onChanged);
   const takeBack = async (q: AskedQuestion) => {
     if (!(await ask({ title: t('question.takeBackTitle'), body: kid ? t('question.takeBackBodyKid', { question: q.text, kid: name, who: kid }) : t('question.takeBackBody', { question: q.text, name }), confirm: t('question.takeBack'), dismiss: t('question.leaveIt') }))) return;
     try { await api(`/questions/${q.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setError(message(e)); }
@@ -279,8 +304,8 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
         </li>
       ))}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
-      <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={() => setEditing(null)}>
-        {editing && <EditAnswerForm q={{ ...editing, to: editing.to ?? 'givers' }} choosesTo={choosesWhom(editing)} kid={kid ? name : null} onDone={() => { setEditing(null); onChanged(); }} />}
+      <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={edits.close}>
+        {editing && <EditAnswerForm q={{ ...editing, to: editing.to ?? 'givers' }} choosesTo={choosesWhom(editing)} kid={kid ? name : null} forName={name} onWrote={edits.wrote} onDone={edits.done} />}
       </Sheet>
       {onAsk && (
         <li>
@@ -299,6 +324,7 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
 export function HomeQuestions({ questions, meId, celebrations, onChanged }: { questions: QuestionToAnswer[]; meId: string; celebrations: Celebration[]; onChanged: () => void }) {
   const [sheet, setSheet] = useState<{ q: QuestionToAnswer; kind: 'answer' | 'wish' } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const writes = useWrites(() => setSheet(null), onChanged);
   if (!questions.length) return null;
   // the kids these questions are for, if any (once each, by id): the reader answers for them, maybe beside another parent
   const kids = questions.filter((q, i, all) => q.for.id !== meId && all.findIndex((x) => x.for.id === q.for.id) === i).map((q) => q.for.name);
@@ -332,11 +358,11 @@ export function HomeQuestions({ questions, meId, celebrations, onChanged }: { qu
         ))}
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
-      <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? t('question.wishInstead') : t('question.answer')} sub={sheet ? t('question.quoted', { text: sheet.q.text }) : undefined} open={sheet !== null} onClose={() => setSheet(null)}>
-        {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} kid={sheet.q.for.id !== meId} onDone={() => { setSheet(null); onChanged(); }} />}
+      <Sheet full={sheet?.kind === 'wish'} title={sheet?.kind === 'wish' ? t('question.wishInstead') : t('question.answer')} sub={sheet ? t('question.quoted', { text: sheet.q.text }) : undefined} open={sheet !== null} onClose={writes.close}>
+        {sheet?.kind === 'answer' && <AnswerForm q={sheet.q} kid={sheet.q.for.id !== meId} onWrote={writes.wrote} onDone={writes.done} />}
         {sheet?.kind === 'wish' && (sheet.q.for.id === meId
-          ? <WishForm personId={meId} celebrations={celebrations} answering={sheet.q.id} onDone={() => { setSheet(null); onChanged(); }} />
-          : <KidWish q={sheet.q} onDone={() => { setSheet(null); onChanged(); }} />)}
+          ? <WishForm personId={meId} celebrations={celebrations} answering={sheet.q.id} onDone={writes.done} />
+          : <KidWish q={sheet.q} onDone={writes.done} />)}
       </Sheet>
     </>
   );
@@ -356,7 +382,8 @@ function KidWish({ q, onDone }: { q: QuestionToAnswer; onDone: () => void }) {
   return <WishForm personId={q.for.id} celebrations={cs} answering={q.id} onDone={onDone} />;
 }
 
-function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onDone: () => void }) {
+/** Answering in words (slice 5.6). `onWrote`: told once the answer is sent, before the address hint (5.6 review). */
+function AnswerForm({ q, kid, onWrote, onDone }: { q: QuestionToAnswer; kid: boolean; onWrote: () => void; onDone: () => void }) {
   const id = useId();
   const [text, setText] = useState('');
   // a named question's answer is for its asker alone unless the answerer chooses everyone giving (slice 5.6)
@@ -368,12 +395,13 @@ function AnswerForm({ q, kid, onDone }: { q: QuestionToAnswer; kid: boolean; onD
     e.preventDefault();
     try {
       await api(`/questions/${q.id}/answer`, { method: 'POST', body: { text: text.trim(), ...(q.named ? { to } : {}) } });
+      onWrote();
       if (looksLikeAddress(text)) setHint(true); else onDone();
     } catch (err) { setError(message(err)); }
   };
   // the answer is sent: taking the address out changes it, as "Change" would (5.6 review)
-  if (takeOut) return <EditAnswerForm q={{ id: q.id, answer: text.trim(), from: q.from, to: q.named ? to : 'givers' }} choosesTo={false} kid={null} takeOut onDone={onDone} />;
-  if (hint) return <AddressHint onTakeOut={() => setTakeOut(true)} onKeep={onDone} />;
+  if (takeOut) return <EditAnswerForm q={{ id: q.id, answer: text.trim(), from: q.from, to: q.named ? to : 'givers' }} choosesTo={false} kid={null} forName={kid ? q.for.name : null} takeOut onDone={onDone} />;
+  if (hint) return <AddressHint forName={kid ? q.for.name : null} onTakeOut={() => setTakeOut(true)} onKeep={onDone} />;
   const hintText = q.named && to === 'asker' ? (q.from ? t('question.answerHintAsker', { name: q.from.name }) : t('question.answerHintAskerAny'))
     : kid ? t('question.answerHintKid', { kid: q.for.name }) : t('question.answerHint');
   return (
@@ -396,6 +424,7 @@ export function HomeAnswers({ answers, meId, onChanged }: { answers: AnswerGiven
   const [editing, setEditing] = useState<AnswerGiven | null>(null);
   const [error, setError] = useState<string | null>(null);
   const removeAnswer = useRemoveAnswer(onChanged, setError);
+  const edits = useWrites(() => setEditing(null), onChanged);
   if (!answers.length) return null;
   return (
     <>
@@ -415,8 +444,8 @@ export function HomeAnswers({ answers, meId, onChanged }: { answers: AnswerGiven
         ))}
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
-      <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={() => setEditing(null)}>
-        {editing && <EditAnswerForm q={editing} choosesTo={choosesWhom(editing)} kid={editing.for.id !== meId ? editing.for.name : null} onDone={() => { setEditing(null); onChanged(); }} />}
+      <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={edits.close}>
+        {editing && <EditAnswerForm q={editing} choosesTo={choosesWhom(editing)} kid={editing.for.id !== meId ? editing.for.name : null} forName={editing.for.id !== meId ? editing.for.name : null} onWrote={edits.wrote} onDone={edits.done} />}
       </Sheet>
     </>
   );

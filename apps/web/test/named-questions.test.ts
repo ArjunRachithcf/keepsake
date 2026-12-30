@@ -54,11 +54,14 @@ describe('what looks like an address', () => {
   it.each([
     'Rue des Lilas 12, 1201 Reykjavík', 'Musterstrasse 5\n1000 Tokyo', '221B Baker Street', '10 Downing St. London SW1A 2AA', 'PO Box 77',
     '12 Sakura Road, Tokyo, PIN 100001', 'Hauptstraße 3', '4 Chemin du Lac', 'Via dei Fiori 12, 00184 Tokyo', 'avenue d’Islande 4', 'Hlíð 4, 1010 Reykjavík', '12 कमल मार्ग',
+    'Flat 2, 14 Abbey Mill Road', '3/12 Sakura Lane', '45, Lotus Nagar', 'Send it to 7 Harbour St',
   ])('"%s" does', (s) => { expect(looksLikeAddress(s)).toBe(true); });
   // one signal alone is not an address (5.6 review): a model number, a year, "via" the shop, a road with no name
   it.each([
     'Wool, please', 'Size 38, in blue', 'Big or small? Small', 'The red one from 2024', 'No, I have one already', 'Any colour but green',
     'Lego 75192 Millennium Falcon', 'The 2027 Edition please', 'Size 38, via the shop', 'A road bike, 2 sizes up', 'The Road 2 DVD', 'Size 4, street style',
+    // a capitalised name before a street word and a number after it is a title, not an address (5.6 review)
+    'Abbey Road 2', 'Sesame Street 3 box set', 'The Abbey Road 2 LP',
   ])('"%s" does not', (s) => {
     expect(looksLikeAddress(s)).toBe(false);
   });
@@ -181,6 +184,107 @@ describe('answering a named question', () => {
     await type('Wool');
     await submit();
     expect(calls.map((c) => c.body)).toEqual([{ text: 'Wool, PO Box 77' }, { text: 'Wool' }]);
+  });
+});
+
+// once the answer is sent (or changed), the hint is a last step: closing the sheet there with X, Escape or the scrim
+// reloads as "Keep it here" does, so the question no longer waits on the page while its answer is live (5.6 review)
+describe('closing the sheet after the answer is sent', () => {
+  const closeX = async () => { await click(document.querySelector('.sheet-close') as HTMLButtonElement); };
+  const escape = async () => {
+    act(() => { document.querySelector('dialog')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await wait(10);
+  };
+
+  it.each([['X', closeX], ['Escape', escape]] as const)('with %s at the address hint reloads the page', async (_, close) => {
+    let reloads = 0;
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { reloads++; } }));
+    await click(button(/^Answer$/));
+    await type('Rue des Lilas 12, 1201 Reykjavík');
+    await submit();
+    expect(text()).toContain('Move this to “Where parcels go”?');
+    expect(reloads).toBe(0);
+    await close();
+    expect(reloads).toBe(1);
+    expect(calls).toEqual([{ method: 'POST', url: '/api/questions/q1/answer', body: { text: 'Rue des Lilas 12, 1201 Reykjavík' } }]);
+  });
+
+  it('from the take-out form, before saving, reloads too; a sheet closed with nothing sent does not', async () => {
+    let reloads = 0;
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { reloads++; } }));
+    await click(button(/^Answer$/));
+    await closeX();
+    expect(reloads).toBe(0);
+    await click(button(/^Answer$/));
+    await type('221B Baker Street');
+    await submit();
+    await click(button(/^Take it out of the answer$/));
+    await closeX();
+    expect(reloads).toBe(1);
+    // the next sheet starts afresh: closed unsent, it does not reload again
+    await click(button(/^Answer$/));
+    await closeX();
+    expect(reloads).toBe(1);
+  });
+
+  it('a failed send closes without reloading', async () => {
+    let reloads = 0;
+    vi.stubGlobal('fetch', async () => ({ status: 409, ok: false, json: async () => ({ error: 'answered_already', message: 'Answered already' }) }));
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => { reloads++; } }));
+    await click(button(/^Answer$/));
+    await type('221B Baker Street');
+    await submit();
+    expect(text()).not.toContain('Move this to');
+    await closeX();
+    expect(reloads).toBe(0);
+  });
+
+  it('after changing an answer into an address, under Your answers and on a person\'s page', async () => {
+    const given: AnswerGiven = { id: 'q2', text: 'Where to?', on: '2026-12-02', for: { id: 'p_anne', name: 'Anne' }, named: false, from: null, answer: 'Wool', wish: null, to: 'givers', edited: false };
+    let reloads = 0;
+    render(h(HomeAnswers, { answers: [given], meId: 'p_anne', onChanged: () => { reloads++; } }));
+    await click(button(/^Change/));
+    await type('Wool, PO Box 77');
+    await submit();
+    await escape();
+    expect(reloads).toBe(1);
+    const shown: AskedQuestion = { id: 'q3', text: 'Leather or wool?', on: '2026-12-02', state: 'answered', answer: 'Wool', wish: null, mine: false, arrivesAt: null, named: false, from: null, to: 'givers', edited: false, mayEdit: true };
+    render(h(QuestionsGroup, { name: 'Anne', questions: [shown], onChanged: () => { reloads++; } }), ada);
+    await click(button(/^Change/));
+    await closeX();
+    expect(reloads).toBe(1);
+    await click(button(/^Change/));
+    await type('Wool, 7 Harbour St');
+    await submit();
+    expect(text()).toContain('Move this to “Where parcels go”?');
+    await closeX();
+    expect(reloads).toBe(2);
+  });
+});
+
+// the note names whose home it is when the reader answers or moderates for someone else (5.6 review)
+describe('whose circle the hint speaks of', () => {
+  it('a parent answering for a kid reads the kid\'s name; an admin on a person\'s page reads theirs; one\'s own, "you"', async () => {
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null, for: { id: 'p_leo', name: 'Léo' } }], meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
+    await click(button(/^Answer$/));
+    await type('221B Baker Street');
+    await submit();
+    expect(text()).toContain('grown-ups who share a circle with Léo, never kids');
+    act(() => root.unmount());
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const shown: AskedQuestion = { id: 'q3', text: 'Leather or wool?', on: '2026-12-02', state: 'answered', answer: 'Wool', wish: null, mine: false, arrivesAt: null, named: false, from: null, to: 'givers', edited: false, mayEdit: true };
+    render(h(QuestionsGroup, { name: 'Anne', questions: [shown], onChanged: () => undefined }), ada);
+    await click(button(/^Change/));
+    await type('PO Box 77');
+    await submit();
+    expect(text()).toContain('share a circle with Anne, never');
+    act(() => root.unmount());
+    const host2 = document.createElement('div'); document.body.append(host2); root = createRoot(host2);
+    render(h(HomeQuestions, { questions: [{ ...named, named: false, from: null }], meId: 'p_anne', celebrations: [], onChanged: () => undefined }));
+    await click(button(/^Answer$/));
+    await type('PO Box 77');
+    await submit();
+    expect(text()).toContain('share a circle with you, never');
   });
 });
 

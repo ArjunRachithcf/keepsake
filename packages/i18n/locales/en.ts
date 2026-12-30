@@ -1605,6 +1605,7 @@ const messages = {
   'question.fromArrivedFor': 'From {asker}, for {name} · arrived {date}',
   'question.addressTitle': 'Move this to “Where parcels go”?',
   'question.addressBody': 'It looks like an address. “Where parcels go” keeps one for posted gifts, read only by grown-ups who share a circle with you, never kids or guests. An answer is read by everyone it is for.',
+  'question.addressBodyFor': 'It looks like an address. “Where parcels go” keeps one for posted gifts, read only by grown-ups who share a circle with {name}, never kids or guests. An answer is read by everyone it is for.',
   'question.addressAsk': 'An admin sets it in Family settings.',
   'question.addressAdmin': 'Open Family settings',
   'question.addressKeep': 'Keep it here',
