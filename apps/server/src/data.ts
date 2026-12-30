@@ -15,7 +15,7 @@ import { cancelReset, confirmReset, credentialsOf, dropKeptSubscriptions, openRe
 import { createSession, endAllSessions, endSession, isFresh, liveSession, SESSION_COOKIE } from './auth/sessions';
 import type { NewCredential } from './auth/webauthn';
 import { birthdateOf, birthdayCelebration, birthdaysIn, checkBirthdayKept, checkBirthdayStays, dropBirthdayAsk, isGivenName, splitBirthdays, togetherBirthdays, maySetBirthday, setBirthday } from './celebrations/birthdays';
-import { addCelebration, canChange, checkCelebratedShown, editCelebration, getCelebration, joinersOf, keepUnseenJoins, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput } from './celebrations/celebrations';
+import { addCelebration, canChange, checkCelebratedShown, checkReplaces, editCelebration, getCelebration, joinersOf, keepUnseenJoins, mustGetCelebration, peopleOf, removeCelebration, settlePastCelebrations, type Celebration, type CelebrationInput, type CelebrationPatch } from './celebrations/celebrations';
 import { today } from './celebrations/dates';
 import { answerDays, askDays, askedOf, concerned, dropDay, pickDay, remindDays, withParents, zoneNews, type DayAnswer, type DayPlan, type Move, type PlanInput, type Slot } from './celebrations/days';
 import { calendarReader, dropFeed, makeFeed, setFeed, type FeedInput } from './celebrations/calendar';
@@ -69,7 +69,7 @@ import { oddDone, relabelOdd } from './money/odd-prices';
 import { addWish, approveWish, declineWish, editWish, getWish, orderWishes, removeWish, restoreWish, setHold, type WishInput } from './wishes/wishes';
 
 export { isBirthday } from './celebrations/birthdays';
-export type { CelebrationInput } from './celebrations/celebrations';
+export type { CelebrationInput, CelebrationPatch } from './celebrations/celebrations';
 export type { WishInput } from './wishes/wishes';
 export type { ClaimState, GroupState, OffListInput } from './gifts/gifts';
 export type { DrawInput } from './draws/draws';
@@ -916,7 +916,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
     },
     celebrations: {
       add: (r: Req, i: CelebrationInput) => changed(addCelebration(db, me(r), i, cfg.timezone).id),
-      edit: (r: Req, id: string, patch: Partial<CelebrationInput>) => {
+      edit: (r: Req, id: string, patch: CelebrationPatch) => {
         // Decided from the caller first (Gate routes, Info): who may not change it learns nothing of its draw.
         const by = onCelebration(r, id);
         const was = mustGetCelebration(db, id);
@@ -931,6 +931,18 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         if (patch.people) checkPeopleChange(db, id, patch.people, day());
         checkBirthdayStays(db, id, patch);
         if (patch.people || patch.joins) checkCelebratedShown(db, id, patch, (p) => seen.has(p) || coCelebrant(db, by, p, was, day()));
+        // A page loaded before 6.2a (left open, or cached) knows no movable one: it sends `none` with the first date it
+        // was shown whenever it only renames one, which would drop its years. The form of 6.2a leaves that date out when
+        // it makes one a one-off on it, so only such a page sends it (review of 6.2a, 1).
+        if (was.recurrence === 'movable' && patch.recurrence === 'none' && patch.date === was.date) throw new Refused(409, 'movable_page_old');
+        // One whose date moves (slice 6.2a) is not made a one-off on a day that has passed: its years and wishes would
+        // go at once.
+        if (was.recurrence === 'movable' && patch.recurrence === 'none' && (patch.date ?? was.date) < day()) throw new Refused(409, 'movable_once_past');
+        // The date a movable one's change corrects is one of its own (the one the form showed).
+        checkReplaces(was, patch);
+        // A date that has come is never dropped (review of 6.2a, second round): on a movable one's own day its form shows
+        // that day, and next year's date typed over it adds next year's; this year's stays, and so do the gifts given for it.
+        if (patch.replacesDate !== undefined && patch.replacesDate <= day()) patch = { ...patch, replacesDate: undefined };
         // A birthday's form sends back the name it was shown, in the reader's language and of the people of it the caller
         // sees: Keepsake keeps naming it (review of 4.1b, second round, 2).
         if (patch.name !== undefined && isGivenName(db, id, patch.name, seen, callNamesOf(db, by.id))) patch = { ...patch, name: undefined };

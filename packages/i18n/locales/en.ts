@@ -416,6 +416,10 @@ const messages = {
   'refusal.birthday_whole_date': 'Choose the day and the month, and write the year.',
   'refusal.birthday_date': 'Choose the day and the month. The year is optional.',
   'refusal.birthday_has_come': 'That day has not come yet: check the year.',
+  'refusal.movable_date_needed': 'Add its date for next time first.',
+  'refusal.movable_once_past': 'To make it a one-off, give it a date still to come.',
+  'refusal.movable_page_old': 'This page is out of date for this celebration. Read the page again, then make your change.',
+  'refusal.movable_replaces_gone': 'That date has changed since. Read the page again, then make your change.',
   // a session that ended under a page (standalone: the server's signed_out; under HomersLab: the edge's redirect on a
   // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
   'refusal.signed_out': 'You’ve been signed out. Sign in again in a new tab, then try this again.',
@@ -1190,9 +1194,15 @@ const messages = {
   'celebrationForm.timeZoneOwn': 'Its times read “18:00 in {place}”, with each person’s own time beside them.',
   'celebrationForm.timeZoneKeeps': 'The time already chosen stays at {time}, in this time zone, and whoever it concerns is told.',
   'celebrationForm.timeZoneSeen': 'Whoever’s birthday it is sees the time zone too.',
-  'celebrationForm.yearly': 'Every year',
-  'celebrationForm.yearlyOn': 'On: it comes back each year, and its wishes follow.',
-  'celebrationForm.yearlyOff': 'Off: once, on this day.',
+  'celebrationForm.yearly': 'Every year on this date',
+  'celebrationForm.yearlyOn': 'It comes back on this date each year, and its wishes follow.',
+  'celebrationForm.yearlyOff': 'Once, on this day.',
+  'celebrationForm.repeats': 'How often',
+  'celebrationForm.once': 'Once',
+  'celebrationForm.moves': 'Every year, the date moves',
+  'celebrationForm.movesHint': 'Like Easter or Diwali: you give each year’s date, and Keepsake asks you for the next one about two months before.',
+  'celebrationForm.nextOn': 'Next on {date}.',
+  'celebrationForm.movesPast': 'This date has passed: Keepsake will ask you for the next one in time.',
   'celebrationForm.birthdayHint': 'Only for whoever was born that day: nobody else’s wishes are on it. Its date follows their birthdate.',
   'celebrationForm.birthdaysCome': 'Birthdays come by themselves.',
   'celebrationForm.birthdaysComeBody': 'Everyone in the family sets their own birthdate, and it becomes a celebration here. For any other day, give it another name.',
@@ -1736,6 +1746,8 @@ const messages = {
   'notice.dayAskedAny': 'Which day suits you?',
   'notice.daySet': 'The day for {celebration} is chosen',
   'notice.daySetAny': 'A day is chosen',
+  'notice.dateNeeded': 'When is {celebration} next? Add its date.',
+  'notice.dateNeededAny': 'A celebration needs its next date',
   // {guest} is a guest's name (or "Someone") asking for a new link: to a person's list, a celebration's draw, or a list
   'notice.linkAsked': '{guest} asked for a new link to {name}’s wishes',
   'notice.linkAskedDraw': '{guest} asked for a new link to {celebration}’s draw',
@@ -2199,6 +2211,11 @@ const messages = {
   // a celebration's page: the line under its day, its parts joined by commas; {first} is yes for the line's first
   // part, which starts with a capital (the page changes no letter's case: a language's nouns keep theirs)
   'year.everyYear': '{first, select, yes {Every year} other {every year}}',
+  'year.everyYearMoves': '{first, select, yes {Every year, on a date that moves} other {every year, on a date that moves}}',
+  'year.dateNeeded': 'When is {name} next?',
+  'year.dateNeededHost': 'Its date moves each year. Add the next one, and everyone can plan for it.',
+  'year.dateNeededOther': 'Its date moves each year, and the next one is not in yet.',
+  'year.addDate': 'Add the date',
   'year.youHost': '{first, select, yes {You host} other {you host}}',
   'year.hosts': '{name} hosts',
   // "Add to calendar" for a yearly celebration: the whole day, every year

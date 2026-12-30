@@ -27,7 +27,7 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, celebratedByCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, dayOfYear, lastTime, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
-import { addDays, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
+import { addDays, dateNeeded, daysBetween, nextDay, occurrence, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { answersSame, askedAbout } from '../household/kept';
@@ -708,12 +708,14 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     // viewer whose day is already past it, or not yet at it, is never asked about another year's; and a one-off whose
     // day has gone on the household's day is refused there, so it is not offered to a viewer whose own day it still is.
     const house = occurrence(shown, houseDay);
-    const plansThisTime = house.on === on && !(c.recurrence === 'none' && house.on < houseDay);
+    const plansThisTime = house.on === on && !(c.recurrence !== 'yearly' && house.on < houseDay);
     return {
       ownDate: chosen && c.recurrence === 'none' ? chosen.was : on, time: chosen?.fromTime && chosen.toTime ? { from: chosen.fromTime, to: chosen.toTime } : null,
       canPlan: mayPlan(db, viewer, c) && days >= 0 && plansThisTime, plans: plans.map((p) => dayPlan(c, p)),
       id: c.id, ...namingOf(c), date: firstDate(c), nextDate: next, houseDate: house.day, daysUntil: days, upcoming: days >= 0, place: c.place, timeZone: c.timeZone,
-      poster: c.poster, recurrence: c.recurrence,
+      // on the household's day, as the refusals (`movable_date_needed`) and the morning's ask decide it, so that what the
+      // form sends for it agrees with the server; a viewer whose own day is ahead may see it past a day before it is asked for
+      poster: c.poster, recurrence: c.recurrence, dateNeeded: dateNeeded(shown, houseDay),
       // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
       // (`readsAge`, slice 4.3)
       birthdays: birthdaysIn(db, c).filter((b) => seesPerson(b.birthdayOf)).map((b) => ({ personId: b.birthdayOf!, turns: ageOn(b, on) })),
@@ -986,6 +988,11 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
         const on = c ? nextDay(asSeenBy(db, c, viewer.id), n.day) : null;
         return c && cr && on && on >= n.day && daysBetween(n.day, on) <= MAX_REMIND_DAYS && !(n.aboutId && sealedFor(n.aboutId))
           ? [{ ...base, celebration: cr, person: n.aboutId ? ref(n.aboutId) : null, on }] : [];
+      }
+      // A movable celebration's next date (slice 6.2a): while it is still not given, to whoever may give it.
+      case 'date_needed': {
+        const c = getCelebration(db, n.subjectId);
+        return c && seesCelebration(c) && canChange(viewer, c) && dateNeeded(c, houseDay) ? [{ ...base, celebration: { id: c.id, name: celebrationName(c) } }] : [];
       }
       // Which day, or the day chosen: nothing where it is kept from the viewer, or no longer so. The plans are the
       // household's time's, which the notice is about (ADR 0017), whatever the viewer's own day.

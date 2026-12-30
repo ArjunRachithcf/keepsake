@@ -253,6 +253,13 @@
       "when": 1798601427251,
       "tag": "0035_celebrated",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798609082703,
+      "tag": "0036_celebration_date",
+      "breakpoints": true
     }
   ]
 }

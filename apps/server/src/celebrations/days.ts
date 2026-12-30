@@ -17,7 +17,7 @@ import { Refused } from '../errors';
 import { household, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
 import { birthdaysIn } from './birthdays';
 import { canChange, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
-import { addDays, daysBetween, occurrence } from './dates';
+import { addDays, dateNeeded, daysBetween, occurrence } from './dates';
 import { seesCelebration } from './seen';
 
 export type DayPlan = typeof t.dayPlan.$inferSelect;
@@ -129,9 +129,11 @@ function plan(db: Db, me: Person, id: string, i: PlanInput & { kids?: boolean },
   }
   const { on } = occurrence(asSeenBy(db, c, me.id), today);
   if (on < today && c.recurrence === 'none') throw new Refused(409, 'day_has_come');
+  // A date that moves and is not given yet for its next time (slice 6.2a): nothing to move from.
+  if (dateNeeded(c, today)) throw new Refused(409, 'movable_date_needed');
   for (const s of slots) {
     if (s.date < today) throw new Refused(400, 'date_from_today');
-    if (c.recurrence === 'yearly' ? Math.abs(daysBetween(on, s.date)) > NEAR_DAYS : s.date > addDays(today, AHEAD_DAYS)) throw new Refused(400, 'date_within_reach');
+    if (c.recurrence !== 'none' ? Math.abs(daysBetween(on, s.date)) > NEAR_DAYS : s.date > addDays(today, AHEAD_DAYS)) throw new Refused(400, 'date_within_reach');
   }
   const seen = plansFor(db, me, c, today);
   const old = i.replaces ? seen.find((p) => p.id === i.replaces) : undefined;

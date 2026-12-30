@@ -444,7 +444,7 @@ export function DrawForm({ celebration, draw, onDone }: { celebration: Celebrati
   };
   return (
     <form onSubmit={save} noValidate>
-      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence === 'yearly'} locked={draw?.over} on={draw?.on ?? celebration.houseDate} kept={kept} />
+      <DrawFields value={o} onChange={setO} people={celebration.people} yearly={celebration.recurrence !== 'none'} locked={draw?.over} on={draw?.on ?? celebration.houseDate} kept={kept} />
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>{t(draw ? 'draw.save' : 'draw.setUp')}</button>
       {!draw && <p className="hint">{t('draw.whenSaid')}</p>}

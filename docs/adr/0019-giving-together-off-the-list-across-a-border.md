@@ -552,6 +552,67 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   a list for it now" where someone joins in; home's "Nothing planned together yet" counts any celebration that is not a
   birthday and has others on it, whoever of them is celebrated.
 
+## As built in 6.2a
+
+- **Migration `celebration_date` (0036)**: a new table `celebration_date(celebration_id → celebration ON DELETE CASCADE,
+  year, date, source, fetched_at)`, one row a year (primary key on the two), the date in its year (CHECK), `source`
+  one of `host`, `calendar`, `rule`, `table` (CHECK: the owner's order, all known now, so 6.2b and 6.2c add no
+  rebuild; this slice writes `host` only). Nothing that exists changes, and no celebration becomes movable by itself.
+  The ledger's `celebration.festival`, `name_auto` and the festival feed cache are not in it: by the rule that a
+  column comes with the slice that uses it, the festival key comes with 6.2b (computed rules and the shipped table),
+  the cache with 6.2c and `name_auto` with the presets of 6.3.
+- **The one function** is `dateIn(c, year)` (`celebrations/dates.ts`): a one-off has its date in its year, a yearly
+  one the same day (29 February on 28 February), a movable one the date given for that year and none while nobody has
+  given it; never before its first date. `nextDate`, `occurrence`, `nextDay`, `dateNeeded`, `askDateOn`, `likelyDay`
+  and `dayInYear` are built on it, and `test/dates-callers.contract.test.ts` lists every module that calls them, finds no `onYear` outside
+  `dates.ts` and no whole celebration row read without `withYears`. A celebration as read (`Celebration`) carries a
+  movable one's years (`withYears`, the type requires it), so every caller of the plan's list (`draws.ts` `dayOf`,
+  `gifts.ts`, `calendar.ts`, `days.ts`, `guests.ts`, the morning batch, `view.ts`) goes through it unchanged.
+- **With no date for its next time** a movable celebration reads as past: `nextDate` is the last date it had,
+  `upcoming` false, and `Celebration.dateNeeded` true (from the household's today). A draw and a day plan are refused
+  409 `movable_date_needed`; reminders and link ends skip it as they skip a one-off that has been. Its wishes stay
+  with it, and a gift for it counts for its likely next date (`likelyDay`: the same day as its last date, a year on)
+  until the real one is given, so one given meanwhile stays hidden from its person and is never asked "Still giving
+  it?" about a day nobody set (`dueDay` has none). That likely date is a guess, never kept with the gift
+  (`keptOccasion` stores no `occasion_on` for it): once the real date is given, earlier or later, the gift counts for
+  it. Its host (the admins when it has none, or when its host is now a
+  kid, as for its draw) gets `date_needed` at the morning batch 60 days before that likely date (a festival moves by
+  weeks), once each time; the notice and the page ask only while the date is missing. Celebrated early "this once"
+  with no later date given, it has been from the day after its moved day, not its own. A later year's date given
+  never skips a year nobody gave: while this year's likely day is still to come and its date is missing, it reads as
+  past and its host is asked, as above (a year typed wrong while the date was missing).
+- **The host's own entry** is the celebration's `date`: `POST /celebrations` with `recurrence: movable` stores that
+  year's date; `PATCH /celebrations/{id}` with a `date` adds or corrects the date of that date's year (the other years
+  stay; the first date is the earliest). With `replacesDate`, the date the form showed (its date next time), that
+  date's year goes when the new date is in another year, so a year typed wrong is corrected and a first date may move
+  later (409 `movable_replaces_gone` when it is not one of its dates any more). A date that has come, on or before the
+  household's today, never goes: next year's date given on its own day is added, and that day's date stays with the
+  gifts given for it (the form sends `replacesDate` only while the date it shows is to come). Becoming movable keeps
+  only the date sent (else the first date); leaving it drops the years. A change of one year's date clears only that
+  year's day plan (and the day plan of a year whose date goes), and a drawn draw's year may only move later
+  (`drawn_celebration_later_only`); another year's date moves no draw. A draw's year with no date any more (its first
+  date moved on, its date replaced, or its years dropped) keeps the day the draw kept (`dayInYear`), and a yearly
+  one's day in a year before its first date is its same day, so a past draw stays past. A movable one becomes a
+  one-off only on a day still to come (409 `movable_once_past`). A page loaded before 6.2a (left open, or a cached
+  shell) reads `movable` as not yearly and sends `none` with its first date whenever it only renames one, which would
+  drop its years and, its first date past, free its wishes: the server refuses exactly that (409 `movable_page_old`,
+  whose English an older shell shows), and the form of 6.2a leaves the first date out when it makes one a one-off on
+  it. Ticking "Every year" on such a page makes it yearly, as that page says. A birthday stays yearly.
+- **One date a year**: `celebration_date` holds one date per calendar year, so a festival that falls twice in one year
+  (a lunar one such as Eid al-Fitr, in early January and late December 2033) keeps only the date given last for that
+  year. A known limit for 6.2b's computed rules and shipped table to meet: its key would become the occurrence, not
+  the year.
+- **Calendars** write each year's date as its own event; a movable one's file (`event.ics?every=year`) is its next
+  time, without `RRULE`.
+- **Form**: "Once · Every year on this date · Every year, the date moves" as chips; a date typed in the past says what
+  it becomes ("Next on {date}." for a yearly one; for a movable one that Keepsake will ask for the next). Editing a
+  movable one shows its date next time (empty while it is missing), and its page asks its host to add it. While a new
+  one's choice is untouched, its name chooses: a festival whose date moves (Easter, the form's own chip, Pentecost and
+  Carnival, Diwali, Holi, Eid, Hanukkah, Onam, Mother's and Father's Day, Thanksgiving, in the five languages) "the date
+  moves", so its host types this year's date and is asked for the next instead of a fixed date repeating silently
+  (3.4 H); Christmas, birthdays, anniversaries, name days and Vishu "on this date"; any other name once. 6.2b's festival
+  table replaces the guess with the date itself.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

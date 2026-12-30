@@ -84,6 +84,7 @@ for each new action.
 - **`movable` is in the CHECK, not yet in the TypeScript type.** The column's type stays `none | yearly`
   (`Recurrence`) until slice 6.2 writes and reads movable dates, so no code can store one before the one function that
   gives a movable celebration's date exists.
+  (Slice 6.2a widened `Recurrence` to all three with `dateIn` and `celebration_date`, ADR 0019.)
 - The snapshot test (`test/enum-rebuild.contract.test.ts`) runs the release before's database through 0017 and
   compares every answer to every seeded viewer, and the guest, with what 0.3b gave (the same bytes as
   `__answers__/money-columns.json`); then puts a tombstone of each kind on every list and compares again.

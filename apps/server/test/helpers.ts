@@ -299,7 +299,7 @@ export const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISO
 export function withDraws(db: Db): Db {
   db.insert(t.celebration).values({ id: 'c_cousins', name: 'Cousins\' exchange', date: inDays(10), poster: 'gold', recurrence: 'none', hostId: 'p_alex', createdAt: NOW }).run();
   for (const p of ['p_alex', 'p_sam', 'p_robin']) db.insert(t.celebrationPerson).values({ celebrationId: 'c_cousins', personId: p }).run();
-  const year = Number(nextDate('2024-12-24', 'yearly', inDays(0)).slice(0, 4));
+  const year = Number(nextDate({ date: '2024-12-24', recurrence: 'yearly' }, inDays(0)).slice(0, 4));
   db.insert(t.draw).values({ id: 'd_xmas', celebrationId: 'c_xmas', year, rulesVersion: 1, kidsDraw: 1, createdBy: 'p_alex', createdAt: NOW, updatedAt: NOW }).run();
   for (const p of ['alex', 'sam', 'robin', 'mia']) db.insert(t.drawParticipant).values({ id: `dp_${p}`, drawId: 'd_xmas', kind: 'person', personId: `p_${p}`, createdAt: NOW }).run();
   return db;

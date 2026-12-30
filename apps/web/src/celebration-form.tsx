@@ -2,13 +2,13 @@
 // one or a group at a time, and for a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
 import { currentZone } from '@keepsake/contracts';
-import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
+import { api, message, type Celebration, type CelebrationInput, type CelebrationPatch, type Person, type Recurrence } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
 import { ZoneOptions } from './account';
-import { nextOn, houseToday, placeName, zoneName } from './format';
+import { mediumDate, nextOn, houseToday, placeName, zoneName } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
-import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
+import { Check, Chips, Field, Notice, Switch, useBusy, useConfirm } from './ui';
 import { t, type MessageKey } from './i18n';
 import { celebratedOn } from './blocks';
 
@@ -22,15 +22,32 @@ export function groupsOf(people: Pick<Person, 'id' | 'role'>[]): { label: Messag
   return of(true).length && of(false).length ? [all, { label: 'celebrationForm.adults', ids: of(false) }, { label: 'celebrationForm.kids', ids: of(true) }] : [all];
 }
 
-/**
- * Names that come back each year, in the languages Keepsake is written in (a name is typed in the family's language):
- * English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding anniversary alike.
- */
-const YEARLY = /birthday|christmas|xmas|easter|secret santa|anniversary|name day|hanukkah|diwali|eid|anniversaire|noël|p[âa]ques|père noël secret|geburtstag|weihnachten|ostern|wichteln|namenstag|जन्मदिन|दिवाली|होली|ईद|പിറന്നാൾ|ഓണം|ക്രിസ്മസ്|വിഷു/iu;
 /** A name compared as typed: one way to write an accent (NFC), lower case, single spaces. */
 const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
-/** Whether a name comes back each year, as the form ticks "every year" while it is typed. */
-export const isYearly = (name: string) => YEARLY.test(plain(name));
+/**
+ * Names that come back each year on the same date, in the languages Keepsake is written in (a name is typed in the
+ * family's language): English, French, German, Hindi and Malayalam. French "anniversaire" is a birthday and a wedding
+ * anniversary alike. Vishu keeps its day (14 or 15 April), so it is here.
+ */
+const YEARLY = /birthday|christmas|xmas|secret santa|anniversary|name day|anniversaire|noël|père noël secret|geburtstag|weihnachten|wichteln|namenstag|vishu|जन्मदिन|क्रिसमस|सीक्रेट सांता|പിറന്നാൾ|ക്രിസ്മസ്|സീക്രട്ട് സാന്റ|വിഷു/u;
+/**
+ * Names whose date moves from year to year (spec §17, review of 6.2a): Easter and what hangs on it, the lunar and
+ * lunisolar festivals, and the days set as "the second Sunday of May". A Latin word counts only as a whole word, so a
+ * holiday is not Holi and Heidi is not Eid; Devanagari and Malayalam ones also as the start of a word with its endings.
+ */
+const MOVABLE = /(?<!\p{L})(?:easter|p[âa]ques?|ostern|pentecost|whitsun|pentec[ôo]te|pfingsten|carnival|carnaval|karneval|fasnacht|fasching|diwali|deepavali|holi|eid|ramadan|navratri|raksha ?bandhan|rakhi|karva chauth|onam|hanukk?ah|chanukk?ah|passover|pess?a[ck]?h|rosh hashanah?|lunar new year|chinese new year|nouvel an chinois|chinesisches neujahr|mother['’]?s? day|f[êe]te des m[èe]res|muttertag|father['’]?s? day|f[êe]te des p[èe]res|vatertag|thanksgiving)(?![\p{L}\p{M}])|ईस्टर|दिवाली|दीपावली|होली|ईद|रक्षा ?बंधन|राखी|नवरात्रि|करवा चौथ|मदर्स डे|मातृ दिवस|ഈസ്റ്റർ|ദീപാവലി|ഓണം|ഹോളി|ഈദ്|റംസാൻ|ബക്രീദ്/u;
+/** Someone's or a couple's own day, on its date whatever festival its name also says ("Ada's birthday at Easter"). */
+const OWN_DAY = /birthday|anniversary|anniversaire|name day|geburtstag|namenstag|जन्मदिन|പിറന്നാൾ/u;
+/**
+ * How often a new celebration comes back, as the form chooses while its name is typed and its choice is not touched:
+ * someone's own day on its date, then a festival that moves ("Easter" never repeats on this year's date), then one on
+ * a fixed date; a name that says none of them once, nothing typed yet every year.
+ */
+export function repeatsOf(name: string): Recurrence {
+  const n = plain(name);
+  if (n === '' || OWN_DAY.test(n)) return 'yearly';
+  return MOVABLE.test(n) ? 'movable' : YEARLY.test(n) ? 'yearly' : 'none';
+}
 /** Words that only ever say "birthday". */
 const BIRTHDAY = /birthday|geburtstag|जन्मदिन|പിറന്നാൾ/u;
 /**
@@ -87,12 +104,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const [name, setName] = useState(celebration?.name ?? '');
   // Birthdays make themselves: none is made by hand, and nobody is added to one made by hand before.
   const called = namesBirthday(name, household.people.map((p) => p.name));
-  const [date, setDate] = useState(celebration?.date ?? '');
+  // A movable one (slice 6.2a) shows its date next time, which a change gives or corrects; none while it is not in.
+  const [date, setDate] = useState(celebration?.recurrence === 'movable' ? (celebration.dateNeeded ? '' : celebration.ownDate) : celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
   // Its own zone (ADR 0017, slice 3.8): a new one starts at its host's where that is not the household's, shown here
   // before it is saved (the server never copies it); '' is the household's.
   const [zone, setZone] = useState(() => (celebration ? celebration.timeZone ?? '' : ownZone(me.timeZone, household.timeZone)));
-  const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
+  const [repeats, setRepeats] = useState<Recurrence>(celebration?.recurrence ?? 'yearly');
+  const yearly = repeats !== 'none';
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   // Everyone on it, and who of them joins in (slice 6.1): the others are celebrated and have a list for it.
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
@@ -106,8 +125,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));
   const [drawing, setDrawing] = useState(false);
   const [draw, setDraw] = useState<DrawOptions>(() => defaultDrawOptions([], kids, ''));
-  // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out).
-  const next = date ? nextOn(date, yearly, houseToday(undefined, household.timeZone)) : '';
+  // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out);
+  // a movable one typed in the past has none until its next date is given.
+  const today = houseToday(undefined, household.timeZone);
+  const next = !date ? '' : repeats === 'movable' ? (date >= today ? date : '') : nextOn(date, yearly, today);
+  // What a date typed in the past becomes (slice 6.2a): a yearly one's next return; a movable one's next date is asked for.
+  const dateHint = !date || date >= today || birthday ? undefined
+    : repeats === 'yearly' ? t('celebrationForm.nextOn', { date: mediumDate(next) })
+    : repeats === 'movable' ? t('celebrationForm.movesPast') : undefined;
   // The draw's people follow the celebration's until the host picks them.
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
   /** A group ticked as celebrated: whoever joins in and is not in it still joins in. */
@@ -137,20 +162,35 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   const call = (n: string) => {
     setName(n);
-    if (!touchedYearly) setYearly(isYearly(n) || n.trim() === '');
+    if (!touchedYearly) setRepeats(repeatsOf(n));
+  };
+  // A movable one whose next date is missing, kept so: saved without a date (its other changes stand; review of 6.2a).
+  const keepsNoDate = celebration?.recurrence === 'movable' && repeats === 'movable' && !date;
+  /**
+   * What a change sends of its date (review of 6.2a): a birthday none; a movable one kept so with its date missing none;
+   * one no longer movable none when it stays on its first date (only a page from before 6.2a sends that, which the
+   * server refuses); a movable one whose date next time is corrected, the date it shows (`replacesDate`), so that its
+   * year's date goes when the new one is in another year, but only while that date is still to come on the household's
+   * day: on its own day, next year's date typed over it is added and today's stays (review of 6.2a, second round).
+   */
+  const dateOfChange = (c: Celebration): CelebrationPatch => {
+    if (birthday || keepsNoDate) return { date: undefined };
+    if (c.recurrence === 'movable' && repeats !== 'movable' && date === c.date) return { date: undefined };
+    if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate && c.ownDate > today) return { date, replacesDate: c.ownDate };
+    return { date };
   };
   const groups = groupsOf(household.people);
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, joins, timeZone: zone || null };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: repeats, people, joins, timeZone: zone || null };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: birthday ? { ...body, date: undefined, people: undefined, joins: undefined } : body })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
@@ -178,7 +218,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         {COMMON.map((k) => { const n = t(k); return <button key={k} type="button" className="chip" aria-pressed={name === n} onClick={() => { call(n); if (k === 'celebrationForm.secretSanta') drawOn(true); }}>{n}</button>; })}
       </div>}
       <div className="fields fields-2">
-        {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>}
+        {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`} hint={dateHint}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} aria-describedby={dateHint ? `${id}-d-hint` : undefined} /></Field>}
         <Field label={t('celebrationForm.place')} id={`${id}-p`} hint={t('celebrationForm.optional')}><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
       </div>
       <Field label={t('celebrationForm.timeZone')} id={`${id}-z`} hint={zoneHint}>
@@ -188,7 +228,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         </select>
       </Field>
       {/* a birthday stays yearly, and theirs */}
-      {!birthday && <Switch label={t('celebrationForm.yearly')} hint={t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
+      {!birthday && <div className="field">
+        <span className="field-label" id={`${id}-r`}>{t('celebrationForm.repeats')}</span>
+        <Chips label={t('celebrationForm.repeats')} labelledBy={`${id}-r`} describedBy={`${id}-r-hint`} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
+          { id: 'none', label: t('celebrationForm.once') }, { id: 'yearly', label: t('celebrationForm.yearly') }, { id: 'movable', label: t('celebrationForm.moves') },
+        ]} />
+        <p className="hint" id={`${id}-r-hint`}>{t(repeats === 'movable' ? 'celebrationForm.movesHint' : yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>
+      </div>}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
         : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
         : <>
@@ -226,7 +272,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || !date || celebrated.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
+      <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy || (!celebration && called) || !name.trim() || (!date && !keepsNoDate) || celebrated.length === 0}>{t(celebration ? 'celebrationForm.save' : 'celebrationForm.add')}</button>
     </form>
   );
 }

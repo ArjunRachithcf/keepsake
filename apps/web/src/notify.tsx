@@ -161,6 +161,8 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
       const names = { name: someone(n.person), by: n.by?.name ?? t('person.someone') };
       return { text: n.wish ? t('notice.givingWith', { ...names, wish: n.wish.name }) : t('notice.givingWithAny', names), to: toPerson(n.person) };
     }
+    // slice 6.2a: its date moves and the next is not in; its page, where its host adds it
+    case 'date_needed': return { text: c ? t('notice.dateNeeded', { celebration: c.name }) : t('notice.dateNeededAny'), to: toCelebration(c) };
     default: return unknownKind(n.kind);
   }
 }

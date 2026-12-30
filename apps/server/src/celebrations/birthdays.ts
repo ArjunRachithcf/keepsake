@@ -10,7 +10,7 @@ import type { Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused } from '../errors';
 import { goesBy, household, isKeptOrKid, keepsFor, managersOf, mustGetPerson, type Person } from '../household/people';
-import { canChange, celebrationsOfPerson, clearDays, getCelebration, joinersOf, mustGetCelebration, peopleOf, type Celebration } from './celebrations';
+import { canChange, celebrationsOfPerson, clearDays, getCelebration, joinersOf, mustGetCelebration, peopleOf, withYears, withYearsOf, type Celebration } from './celebrations';
 import { isDate } from './dates';
 import { birthdayName } from '../words';
 
@@ -31,12 +31,12 @@ const bornIn = (c: Celebration): number | null => (c.birthdayOf && c.birthYear &
 
 /** Every birthday that is set: person to YYYY-MM-DD, or MM-DD without a year. */
 export function birthdays(db: Db): Map<string, string> {
-  return new Map(db.select().from(t.celebration).all().filter((c) => c.birthdayOf).map((c) => [c.birthdayOf!, [bornIn(c), dayOfYear(c)].filter(Boolean).join('-')]));
+  return new Map(withYears(db, db.select().from(t.celebration).all().filter((c) => c.birthdayOf)).map((c) => [c.birthdayOf!, [bornIn(c), dayOfYear(c)].filter(Boolean).join('-')]));
 }
 
 /** One person's birthday as `birthdays` gives it (YYYY-MM-DD or MM-DD), or null while none is set. */
 export function birthdateOf(db: Db, personId: string): string | null {
-  const c = db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get();
+  const c = withYearsOf(db, db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get());
   return c ? [bornIn(c), dayOfYear(c)].filter(Boolean).join('-') : null;
 }
 
@@ -48,7 +48,7 @@ export function turns(c: Celebration, on: string): number | null {
 }
 
 export function birthdayOf(db: Db, personId: string): Celebration | undefined {
-  return db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get();
+  return withYearsOf(db, db.select().from(t.celebration).where(eq(t.celebration.birthdayOf, personId)).get());
 }
 
 /**
@@ -139,7 +139,7 @@ const hasDraw = (db: Db, celebrationId: string) => Boolean(db.select({ id: t.dra
  * for a kid a parent; no admin decides it for them. Whoever speaks for both does it at once. In one that is shared
  * already, the yes of anyone in it counts, as any of them may split it.
  */
-const mergedIn = (db: Db, id: string) => db.select().from(t.celebration).where(eq(t.celebration.mergedInto, id)).all();
+const mergedIn = (db: Db, id: string) => withYears(db, db.select().from(t.celebration).where(eq(t.celebration.mergedInto, id)).all());
 /** The birthdays a celebration is: its own, and any merged into it. */
 export const birthdaysIn = (db: Db, c: Celebration): Celebration[] => (c.birthdayOf ? [c, ...mergedIn(db, c.id)] : []);
 /** The celebration a birthday is shown as. */
@@ -238,7 +238,7 @@ export const asksFor = (db: Db, me: Person): SameDay[] => db.select().from(t.bir
 });
 function onSameDay(db: Db, c: Celebration): Celebration[] {
   if (!c.birthdayOf || c.mergedInto || hasDraw(db, c.id)) return [];
-  return db.select().from(t.celebration).where(and(isNotNull(t.celebration.birthdayOf), isNull(t.celebration.mergedInto), ne(t.celebration.id, c.id))).all()
+  return withYears(db, db.select().from(t.celebration).where(and(isNotNull(t.celebration.birthdayOf), isNull(t.celebration.mergedInto), ne(t.celebration.id, c.id))).all())
     .filter((o) => dayOfYear(o) === dayOfYear(c) && !hasDraw(db, o.id));
 }
 /** Anyone whose birthday it is (a kid's parent), whoever hosts it; and whoever may change either. */
@@ -342,7 +342,7 @@ export function checkBirthdayStays(db: Db, id: string, patch: { date?: string; r
   if (!of) return;
   if (patch.date && patch.date.slice(5) !== dayOfYear(c)) throw new Refused(409, 'birthday_day_theirs');
   const now = peopleOf(db, id);
-  if (patch.recurrence === 'none' || (patch.people && (birthdaysIn(db, c).some((b) => !patch.people!.includes(b.birthdayOf!)) || patch.people.some((p) => !now.includes(p))))) throw new Refused(409, 'birthday_stays');
+  if ((patch.recurrence !== undefined && patch.recurrence !== 'yearly') || (patch.people && (birthdaysIn(db, c).some((b) => !patch.people!.includes(b.birthdayOf!)) || patch.people.some((p) => !now.includes(p))))) throw new Refused(409, 'birthday_stays');
   // Whose birthday it is is celebrated, anyone else on it joins in (slice 6.1): nobody changes that by hand.
   const joining = new Set(joinersOf(db, id));
   const sent = new Set(patch.joins);

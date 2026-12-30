@@ -1,12 +1,12 @@
 // Celebrations (spec §3, ADR 0007): everyone sees them; grown-ups host; the host or an admin changes them.
 import { MAX_DAYS, POSTERS } from '@keepsake/contracts';
-import type { CelebrationInput, Data } from '../data';
+import type { CelebrationInput, CelebrationPatch, Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
 import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, nullableZone, object, oneOf, plainText, type Body } from '../validate';
 
 const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'timeZone'];
-const RECURRENCES = ['none', 'yearly'] as const;
+const RECURRENCES = ['none', 'yearly', 'movable'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
   if (b.date !== undefined && !isDate(b.date)) throw new Refused(400, 'date_day');
@@ -28,6 +28,17 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 
+/**
+ * A change's fields, and the date of a movable one's that its `date` corrects (review of 6.2a): only with a `date`.
+ */
+function patchFields(b: Body): CelebrationPatch {
+  if (b.replacesDate === undefined) return fields(b, false);
+  if (!isDate(b.replacesDate) || b.date === undefined) throw new Refused(400, 'replaces_date_day');
+  const patch: CelebrationPatch = fields(b, false);
+  patch.replacesDate = b.replacesDate;
+  return patch;
+}
+
 function replaces(b: Body): string | null {
   if (b.replaces === undefined || b.replaces === null) return null;
   if (!isId(b.replaces)) throw new Refused(400, 'replaces_day_plan');
@@ -47,7 +58,7 @@ export function celebrationRoutes(api: Router, data: Data) {
   api.get('/celebrations/:celebrationId', (r) => data.view(r).celebrationPage(r.params.celebrationId));
 
   api.patch('/celebrations/:celebrationId', (r) => {
-    data.celebrations.edit(r, r.params.celebrationId, fields(object(r.body, FIELDS), false));
+    data.celebrations.edit(r, r.params.celebrationId, patchFields(object(r.body, [...FIELDS, 'replacesDate'])));
     return data.view(r).celebration(r.params.celebrationId);
   });
 
