@@ -18,7 +18,7 @@ export const LEAVE_MS = 2000;
 /** The mark on the history entry that keeps Back here (one, whatever React's development mode runs twice). */
 const GUARD = 'keepsake-show';
 
-export function Show({ id, arrival, leave }: { id: string; arrival: Arrival; leave: (how: 'back' | 'replace', to: string) => void }) {
+export function Show({ id, arrival, leave }: { id: string; arrival: Arrival; leave: (how: 'back' | 'over' | 'replace', to: string) => void }) {
   const { called, person } = useHousehold();
   const [list, setList] = useState<ShowList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +41,10 @@ export function Show({ id, arrival, leave }: { id: string; arrival: Arrival; lea
   }, [id]);
   const out = () => {
     leaving.current = true;
-    // come from their page: back past this page's own entry to it; opened here first, their page in its place
-    leave(arrival === 'push' ? 'back' : 'replace', `/family/${id}`);
+    // come from their page: back past this page's own entry to it. Opened here first (or reloaded): back over its own
+    // entry, then their page in the place of the one under it, so Back from their page never opens this again (5.7 review)
+    const guarded = (history.state as { [GUARD]?: string } | null)?.[GUARD] === id;
+    leave(arrival === 'push' ? 'back' : guarded ? 'over' : 'replace', `/family/${id}`);
   };
   return (
     <main className="ks-show" id="main">

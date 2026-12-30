@@ -86,6 +86,7 @@ export const REFUSALS = {
   own_photos_parent: 'a parent decides whether you add photos of your own',
   kid_photos_parent: 'a kid\'s parent decides about their photos',
   show_keepers: 'only whoever looks after a kid shows them their list',
+  thanks_picture_parent: 'a kid sends their thank-you\'s picture with the words; after them a parent changes it',
   wish_change_not_yours: 'this wish is not yours to change',
   wish_remove_not_yours: 'this wish is not yours to remove',
   wish_approve_not_yours: 'this wish is not yours to approve',

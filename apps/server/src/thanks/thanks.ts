@@ -4,8 +4,10 @@
 // the writer's `thanks` (gifts/gifts.ts thanksFor: received, the occasion over) can be thanked for, so a thank-you
 // can never be written, or refused, in a way that tells whether something was given before its person may know.
 // A thank-you may carry one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019), drawn anew on the writer's
-// device and cleaned here as a wish's picture is; whoever may write it adds, changes or takes it off, with the words or
-// after them, and whoever reads the thank-you sees it. Adding one tells nobody again: the givers were told of the words.
+// device and cleaned here as a wish's picture is, and whoever reads the thank-you sees it. Its writer sends it with the
+// words; after them a grown-up who may write it adds, changes or takes it off, never a kid: a kid's thank-you tells their
+// parents once, with what it carries (slice 4.6b), so a picture a kid put on later would reach the givers untold (5.7
+// review, finding 1). Changing one tells nobody again: the givers were told of the words.
 import { eq, inArray } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { randomId } from '../auth/tokens';
@@ -67,16 +69,23 @@ function ownThanks(db: Db, me: Person, wishId: string, today: string, zone: stri
   return x;
 }
 
-/** Adds or changes the photo or drawing of a thank-you already written (slice 5.7). */
+/** After the words, a thank-you's picture is a grown-up's to change (a kid's parent's for the kid's): see the file's head. */
+function afterWords(me: Person): void {
+  if (me.role === 'kid') throw new Refused(403, 'thanks_picture_parent');
+}
+
+/** Adds or changes the photo or drawing of a thank-you already written (slice 5.7), by a grown-up who may write it. */
 export function setThanksPicture(db: Db, me: Person, wishId: string, image: string, today: string, zone: string): void {
   const x = ownThanks(db, me, wishId, today, zone);
+  afterWords(me);
   const jpeg = pictureIn(me, image);
   db.insert(t.thankYouPicture).values({ thankYouId: x.id, id: ulid(), jpeg }).onConflictDoUpdate({ target: t.thankYouPicture.thankYouId, set: { id: ulid(), jpeg } }).run();
 }
 
-/** Takes a thank-you's photo or drawing off; nothing happens when it has none. */
+/** Takes a thank-you's photo or drawing off, by a grown-up who may write it; nothing happens when it has none. */
 export function dropThanksPicture(db: Db, me: Person, wishId: string, today: string, zone: string): void {
   const x = ownThanks(db, me, wishId, today, zone);
+  afterWords(me);
   db.delete(t.thankYouPicture).where(eq(t.thankYouPicture.thankYouId, x.id)).run();
 }
 

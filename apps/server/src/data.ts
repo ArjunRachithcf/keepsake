@@ -833,7 +833,7 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
         });
         return wishId;
       },
-      /** Its photo or drawing (slice 5.7), added, changed or taken off after the words; nobody is told again. */
+      /** Its photo or drawing (slice 5.7), added, changed or taken off after the words by a grown-up; nobody is told again. */
       picture: (r: Req, wishId: string, image: string) => setThanksPicture(db, me(r), wishId, image, day(), cfg.timezone),
       dropPicture: (r: Req, wishId: string) => dropThanksPicture(db, me(r), wishId, day(), cfg.timezone),
     },

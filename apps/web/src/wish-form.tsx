@@ -292,7 +292,7 @@ export function WishForm({ personId, wish, celebrations, initialFor, onDone, ans
               {picture ? <OpeningPicture image={picture.image} onDrop={() => setPicture(null)} dropLabel={t('picture.takeOff')} />
                 : <button type="button" className="ks-photo-take" disabled={taking} onClick={() => camera.current?.click()}><Icon name="plus" /><span>{taking ? t('picture.looking') : t('wishForm.takePhoto')}</span></button>}
               <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void takePhoto(f); }} />
-              <p className="ks-step-hint">{t('wishForm.photoFirst', { name: who(personId).name })}</p>
+              <p className="ks-step-hint">{t('wishForm.photoFirst')}</p>
               {error && <p className="ks-step-hint" role="alert">{error}</p>}
             </div>
           )}

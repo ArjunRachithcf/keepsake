@@ -121,6 +121,12 @@ export function twoCircles(only?: 'A'): Db {
     { id: 'cl_off_quinn', wishId: 'w_off_quinn', giverId: 'p_uma', quantity: 1, state: 'claimed', createdAt: NOW, updatedAt: NOW },
     { id: 'cl_off_kai', wishId: 'w_off_kai', giverId: 'p_uma', quantity: 1, state: 'bought', createdAt: NOW, updatedAt: NOW },
   ]).run();
+  // A gift Uma gave Kai last Christmas, and Kai's thank-you for it with a drawing (slice 5.7): so a thank-you's picture
+  // is swept across circles as one that is there, not only as a 404 (5.7 review, finding 5).
+  db.insert(t.wish).values(w('w_kai_crayons', 'p_kai', 'A box of crayons', 'listed', { position: 2 })).run();
+  db.insert(t.claim).values({ id: 'cl_kai_crayons', wishId: 'w_kai_crayons', giverId: 'p_uma', quantity: 1, state: 'given', givenOn: '2025-12-24', createdAt: NOW, updatedAt: NOW }).run();
+  db.insert(t.thankYou).values({ id: 'ty_kai', wishId: 'w_kai_crayons', writtenBy: 'p_kai', text: 'Thank you for the crayons', day: '2026-01-03' }).run();
+  db.insert(t.thankYouPicture).values({ thankYouId: 'ty_kai', id: 'tp_kai', jpeg: jpeg() }).run();
   db.insert(t.guestLink).values({ id: 'l_quinn', kind: 'share', personId: 'p_quinn', label: 'Neighbour', guestName: 'Ines', tokenHash: hashToken(GUESTS.gB.token), createdBy: 'p_uma', approvedAt: NOW, createdAt: NOW }).run();
   db.insert(t.question).values({ id: 'q_uma', personId: 'p_quinn', askerId: 'p_uma', text: 'Which drum skin?', askedAt: PAST, deliverAt: PAST, state: 'open' }).run();
   db.insert(t.idea).values({ id: 'i_uma', personId: 'p_quinn', authorId: 'p_uma', text: 'Drum sticks', createdAt: NOW }).run();
@@ -144,11 +150,11 @@ export function twoCircles(only?: 'A'): Db {
 }
 
 /** What a found id or name is of. */
-export type Kind = 'person' | 'wish' | 'celebration' | 'link' | 'question' | 'idea' | 'kid gift' | 'circle' | 'parcel note';
+export type Kind = 'person' | 'wish' | 'celebration' | 'link' | 'question' | 'idea' | 'kid gift' | 'thank-you' | 'circle' | 'parcel note';
 
 /**
  * What only one side has: its people, every wish, celebration, link, question and idea of theirs alone, every kid's
- * note for one of them (whoever wrote it), its circle.
+ * note for one of them (whoever wrote it), every thank-you for a wish of theirs (its words and its picture's id), its circle.
  */
 function sideOf(db: Db, people: string[], circle: string) {
   const mine = new Set(people);
@@ -172,6 +178,11 @@ function sideOf(db: Db, people: string[], circle: string) {
   for (const q of db.select().from(t.question).all()) if (mine.has(q.personId)) add('question', q.id, q.text);
   for (const i of db.select().from(t.idea).all()) if (mine.has(i.personId)) add('idea', i.id, i.text);
   for (const g of db.select().from(t.kidGift).all()) if (mine.has(g.forId)) add('kid gift', g.id, g.text);
+  const pictures = new Map(db.select().from(t.thankYouPicture).all().map((x) => [x.thankYouId, x.id]));
+  for (const x of db.select().from(t.thankYou).all()) {
+    const wish = db.select({ personId: t.wish.personId }).from(t.wish).where(eq(t.wish.id, x.wishId)).get();
+    if (wish && mine.has(wish.personId)) add('thank-you', x.id, x.text, pictures.get(x.id) ?? null);
+  }
   const c = db.select().from(t.circle).where(eq(t.circle.id, circle)).get()!;
   add('circle', null, c.name, c.place);
   return { ids, of };

@@ -1995,12 +1995,15 @@ export interface paths {
         /** A thank-you's photo or drawing, as a data address, to whoever reads the thank-you: its person, a kid's parents and its givers */
         get: operations["getThanksPicture"];
         /**
-         * A thank-you's one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019), added or changed after its words: a small JPEG the caller's device drew, kept and cleaned as a wish's picture. Whoever may write the thank-you (its person, a kid's parent; a kid when a parent lets them add photos, else 403 `own_photos_parent`); nobody is told again
+         * A thank-you's one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019), added or changed after its words: a small JPEG the caller's device drew, kept and cleaned as a wish's picture. A grown-up who may write the thank-you (its person, a kid's parent): a kid sends theirs with the words (`writeThanks`, with a parent's leave to add photos), and after them is refused 403 `thanks_picture_parent`, as their parents were told of the thank-you once with what it carried; nobody is told again
          * @description A gift the caller may not thank for, or one not thanked for yet, is a 404, as for none.
          */
         put: operations["setThanksPicture"];
         post?: never;
-        /** Takes a thank-you's photo or drawing off (whoever may write it); nothing changes when it has none */
+        /**
+         * Takes a thank-you's photo or drawing off (a grown-up who may write it; a kid is refused 403 `thanks_picture_parent`); nothing changes when it has none
+         * @description A gift the caller may not thank for, or one not thanked for yet, is a 404, as for none, before the 403.
+         */
         delete: operations["removeThanksPicture"];
         options?: never;
         head?: never;

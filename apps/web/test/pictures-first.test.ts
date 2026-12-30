@@ -14,7 +14,7 @@ import { setLocale, setReader } from '../src/i18n';
 import { ThankYou } from '../src/notify';
 import { ThanksPicture, WishPicture } from '../src/picture';
 import { HoldToLeave, LEAVE_MS, Show } from '../src/pages/Show';
-import { move, parse, pathOf, place } from '../src/router';
+import { move, parse, pathOf, place, useRouter } from '../src/router';
 import { WishRow } from '../src/wish';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,16 +122,52 @@ describe('"Show {kid} their list": the screen', () => {
     }
   });
 
-  it('opened here first, it puts the kid\'s page in its place', async () => {
+  it('opened here first (or reloaded), it goes back over its own entry and puts the kid\'s page in the place of the one under it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const left: string[] = [];
+      history.replaceState(null, '', '/show/p_ada');
       render(anne, h(Show, { id: 'p_ada', arrival: 'first', leave: (how: string, to: string) => left.push(`${how} ${to}`) }));
+      expect(history.state).toEqual({ 'keepsake-show': 'p_ada' });
       const corner = document.querySelector<HTMLButtonElement>('.ks-show-leave')!;
       act(() => { corner.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); vi.advanceTimersByTime(LEAVE_MS); });
-      expect(left).toEqual(['replace /family/p_ada']);
+      // not 'replace': that would swap only its own entry and leave /show under the kid's page, for Back to open again (5.7 review)
+      expect(left).toEqual(['over /family/p_ada']);
+      // without its own entry on top (none could be kept), the kid's page in its place
+      history.replaceState(null, '', '/family');
+      render(anne, h(Show, { id: 'p_ada', arrival: 'first', leave: (how: string, to: string) => left.push(`${how} ${to}`) }));
+      act(() => { document.querySelector<HTMLButtonElement>('.ks-show-leave')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); vi.advanceTimersByTime(LEAVE_MS); });
+      expect(left).toEqual(['over /family/p_ada', 'replace /family/p_ada']);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('back over its own entry: the entry Back lands on becomes the kid\'s page, which moves in as Back does, and Back never reaches Show again', () => {
+    // as opened first: [/show/p_ada, /show/p_ada + its guard]
+    history.replaceState(null, '', '/show/p_ada');
+    let seen: ReturnType<typeof useRouter> | null = null;
+    function Probe() { seen = useRouter(); return null; }
+    render(anne, h(Probe));
+    act(() => seen!.go('/show/p_ada'));
+    history.pushState({ 'keepsake-show': 'p_ada' }, '', '/show/p_ada');
+    const length = history.length;
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {
+      // the browser: the entry under the guard, then popstate
+      history.replaceState(null, '', '/show/p_ada');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    try {
+      act(() => seen!.backThen('/family/p_ada'));
+      expect(back).toHaveBeenCalledTimes(1);
+      expect([location.pathname, history.state, history.length]).toEqual(['/family/p_ada', null, length]);
+      expect([seen!.path, seen!.arrival]).toEqual(['/family/p_ada', 'pop']);
+      // a later Back is a plain one again
+      history.replaceState(null, '', '/family');
+      act(() => { dispatchEvent(new PopStateEvent('popstate')); });
+      expect([location.pathname, seen!.path]).toEqual(['/family', '/family']);
+    } finally {
+      back.mockRestore();
     }
   });
 
@@ -192,6 +228,20 @@ describe('a thank-you\'s photo or drawing', () => {
     render(anne, h(ThankYou, { thanks: thanks(null), onChanged: () => undefined }));
     act(() => { document.querySelector<HTMLButtonElement>('button')!.click(); });
     expect(text(document.body)).toContain('Add a photo or drawing');
+  });
+  it('a kid with leave sends one with the words, and after them is offered no change: their parents were told once (5.7 review)', async () => {
+    setReader({ kid: true });
+    const mia = { ...ada, ownPhotos: true };
+    render(mia as typeof anne, h(ThankYou, { thanks: thanks(null), onChanged: () => undefined }));
+    act(() => { document.querySelector<HTMLButtonElement>('button')!.click(); });
+    expect(text(document.body)).toMatch(/photo or drawing/);
+    render(mia as typeof anne, h(ThankYou, { thanks: thanks({ text: 'Thanks', on: '2026-11-21', by: null, picture: 'tp1' }), onChanged: () => undefined }));
+    await wait(20);
+    // the picture sent shows, with no way to change it or take it off
+    expect(document.querySelector('.ks-pic-big.is-thanks img')).not.toBeNull();
+    expect(document.querySelector('.ks-pic-big.is-thanks button')).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(text(document.body)).not.toMatch(/Another photo or drawing|Add a photo or drawing/);
   });
 });
 

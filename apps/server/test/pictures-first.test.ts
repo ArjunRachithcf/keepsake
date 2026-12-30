@@ -139,8 +139,32 @@ describe('a thank-you\'s photo or drawing', () => {
     expect((await send('sam', 'PUT', '/wishes/w_mia_gift/thanks/picture', { image: asImage(jpeg()) })).status).toBe(200);
     for (const who of ['mia', 'sam', 'robin']) expect((await send(who, 'GET', '/wishes/w_mia_gift/thanks/picture')).status, who).toBe(200);
     expect((await send('alex', 'GET', '/wishes/w_mia_gift/thanks/picture')).status).toBe(404);
+    // With leave, after the words, still not hers to change or take off (5.7 review, findings 1 and 3): Sam's stays.
     expect((await send('sam', 'PUT', '/people/p_mia/own-photos', { allowed: true })).status).toBeLessThan(300);
-    expect((await send('mia', 'PUT', '/wishes/w_mia_gift/thanks/picture', { image: asImage(jpeg({ w: 200 })) })).status).toBe(200);
+    const later = await send('mia', 'PUT', '/wishes/w_mia_gift/thanks/picture', { image: asImage(jpeg({ w: 200 })) });
+    expect([later.status, later.body.code]).toEqual([403, 'thanks_picture_parent']);
+    const off = await send('mia', 'DELETE', '/wishes/w_mia_gift/thanks/picture');
+    expect([off.status, off.body.code]).toEqual([403, 'thanks_picture_parent']);
+    expect((await send('robin', 'GET', '/wishes/w_mia_gift/thanks/picture')).body).toEqual({ image: asImage(jpeg()) });
+    expect((await send('sam', 'DELETE', '/wishes/w_mia_gift/thanks/picture')).status).toBe(204);
+  });
+
+  it('a kid with leave sends one with the words, and their parents are told of that thank-you once; after it, nothing a kid does reaches the givers untold (5.7 review)', async () => {
+    miaHasOne();
+    expect((await send('sam', 'PUT', '/people/p_mia/own-photos', { allowed: true })).status).toBeLessThan(300);
+    const kidActs = () => db.select({ action: t.audit.action, subjectId: t.audit.subjectId }).from(t.audit).where(eq(t.audit.actorId, 'p_mia')).all();
+    const r = await send('mia', 'PUT', '/wishes/w_mia_gift/thanks', { ...THANKS, image: asImage(jpeg()) });
+    expect(r.status).toBe(200);
+    const thankYouId = db.select().from(t.thankYou).get()!.id;
+    expect(kidActs()).toEqual([{ action: 'kid_thanked', subjectId: thankYouId }]);
+    expect(db.select({ kind: t.pendingNotice.kind }).from(t.pendingNotice).all().filter((x) => x.kind === 'kid_did')).toHaveLength(1);
+    // Neither another picture nor none: the one her parents were told of is the one Robin reads.
+    for (const [method, body] of [['PUT', { image: asImage(jpeg({ w: 300 })) }], ['DELETE', undefined]] as const) {
+      const x = await send('mia', method, '/wishes/w_mia_gift/thanks/picture', body);
+      expect([method, x.status, x.body.code]).toEqual([method, 403, 'thanks_picture_parent']);
+    }
+    expect((await send('robin', 'GET', '/wishes/w_mia_gift/thanks/picture')).body).toEqual({ image: asImage(jpeg()) });
+    expect(kidActs()).toEqual([{ action: 'kid_thanked', subjectId: thankYouId }]);
   });
 
   it('goes with its thank-you', async () => {

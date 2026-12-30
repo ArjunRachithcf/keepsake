@@ -491,18 +491,22 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   The web route is `/show/{id}`: the whole screen, no tab bar, big pictures (the first letter where there is none),
   names, the star and the hourglass. Back on the phone stays on it (an entry of its own on top, put back each time),
   and the grown-up leaves by holding its corner for two seconds (finger, mouse, or Enter or Space held), back to the
-  kid's page the way they came.
+  kid's page the way they came. Opened first or reloaded, leaving goes back over its own entry and puts the kid's page
+  in the place of the one under it (`backThen`), so Back from the kid's page never opens it again.
 - **A kid's list as their keeper reads it** (the kid's page, for whoever keeps them): pictures 112 px (96 on a phone)
   in place of 68, each a button that opens it large in a sheet. A kid's wish form, for whoever keeps the list (the kid
   too when a parent allows photos of their own), starts with "Take a photo" from the camera on step 1; with a photo
   and no words yet, step 2 asks for its name.
 - **The unwrap card** shows the wish's picture once the gift is open.
-- **A thank-you's photo or drawing**: sent with the words (`PUT /wishes/{id}/thanks { text, image }`) or added,
-  changed or taken off after them (`PUT`/`DELETE /wishes/{id}/thanks/picture`) by whoever may write the thank-you;
-  read (`GET /wishes/{id}/thanks/picture`) by whoever reads it: its person, a kid's parents and its household givers.
-  The picture is checked only after the 404 of a gift the caller may not thank for and the 409 of one thanked for
-  already, so it tells nothing about what was given. A kid's needs a parent's leave (`own_photos_parent`), as a wish's
-  own photo does. Adding or changing it tells nobody again: the givers were told of the words. `Thanks.sent.picture`
+- **A thank-you's photo or drawing**: sent with the words (`PUT /wishes/{id}/thanks { text, image }`) by whoever
+  writes the thank-you, or added, changed or taken off after them (`PUT`/`DELETE /wishes/{id}/thanks/picture`) by a
+  grown-up who may write it (its person, a kid's parent); read (`GET /wishes/{id}/thanks/picture`) by whoever reads it:
+  its person, a kid's parents and its household givers. The picture is checked only after the 404 of a gift the caller
+  may not thank for and the 409 of one thanked for already, so it tells nothing about what was given. A kid's needs a
+  parent's leave (`own_photos_parent`), as a wish's own photo does, and goes only with the words: after them a kid is
+  refused 403 `thanks_picture_parent`, to change it or take it off. A kid's thank-you tells their parents once
+  (`kid_thanked`, slice 4.6b), with what it carries; a picture a kid put on later would reach the givers with nobody
+  told (5.7 review). Changing it tells nobody again: the givers were told of the words. `Thanks.sent.picture`
   and `ThankedYou.picture` name it and are absent without one, so every answer without one reads as before.
 - **State icons for kids**: the star (most wanted, as before), the hourglass on a kid's own wish waiting for a yes,
   and the present on what they received.

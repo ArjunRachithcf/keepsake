@@ -63,6 +63,8 @@ export const takeMoved = () => { const m = moved; moved = false; return m; };
 
 /** The page shown now (the last one moved to), to know how the next move goes. */
 let at = typeof location === 'undefined' ? '/' : location.pathname;
+/** The address the entry the next Back lands on takes (`backThen`), or null. */
+let then: string | null = null;
 
 /**
  * How a page came: the first one the app shows, by a screen change (push, pop, fade), or out of or back into a person's
@@ -87,6 +89,7 @@ export function useRouter() {
   const setPath = (to: string, by: Arrival) => setAt((was) => (was.path === to ? was : { path: to, arrival: by }));
   useEffect(() => {
     const pop = () => {
+      if (then !== null) { history.replaceState(null, '', then); then = null; }
       const to = location.pathname;
       const from = at;
       at = to;
@@ -110,7 +113,10 @@ export function useRouter() {
     at = to;
     setAt((was) => ({ path: to, arrival: was.arrival }));
   }, []);
-  return { route: parse(path), path, arrival, go, replace };
+  // Back over a page's own entry on top (Show's guard, slice 5.7), then another page in the place of the entry it lands
+  // on, which moves there as Back does: leaving a page that was opened first, Back then never reaches it again (5.7 review).
+  const backThen = useCallback((to: string) => { then = to; history.back(); }, []);
+  return { route: parse(path), path, arrival, go, replace, backThen };
 }
 
 export const Nav = createContext<(to: string) => void>(() => undefined);

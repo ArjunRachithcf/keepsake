@@ -43,7 +43,7 @@ export function App() {
 
 function Keepsake() {
   useLocale();
-  const { route, path, arrival, go, replace } = useRouter();
+  const { route, path, arrival, go, replace, backThen } = useRouter();
   const [token] = useState(() => (route.tab === 'setup' || route.tab === 'enrol' ? takeToken() : null));
   const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -113,7 +113,7 @@ function Keepsake() {
     return (
       <Nav.Provider value={go}>
         <HouseholdContext.Provider value={{ household, reload }}>
-          <Show key={shown.person} id={shown.person} arrival={arrival} leave={(how, to) => { if (how === 'back') history.go(-2); else replace(to); }} />
+          <Show key={shown.person} id={shown.person} arrival={arrival} leave={(how, to) => { if (how === 'back') history.go(-2); else if (how === 'over') backThen(to); else replace(to); }} />
         </HouseholdContext.Provider>
       </Nav.Provider>
     );

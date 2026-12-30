@@ -466,8 +466,9 @@ export function RemindMe({ personId, name, days, celebrations, onChanged }: { pe
 
 /**
  * A received gift's thank-you: written once, it goes to everyone who gave it (named or not); you never learn who. It may
- * carry one photo or drawing (slice 5.7), chosen with the words or added after them, which whoever writes it may change
- * or take off; a kid only when a parent lets them add photos (`ownPhotos`).
+ * carry one photo or drawing (slice 5.7), chosen with the words (a kid only when a parent lets them add photos,
+ * `ownPhotos`); after them a grown-up who may write it adds, changes or takes it off, never a kid: their parents were told
+ * of the thank-you once, with what it carried (5.7 review).
  */
 export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () => void }) {
   const { me } = useHousehold();
@@ -480,6 +481,7 @@ export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () 
   const file = useRef<HTMLInputElement>(null);
   const url = `/wishes/${thanks.wish.id}/thanks`;
   const canOwn = me.ownPhotos;
+  const canChange = canOwn && me.role !== 'kid';
   /** A photo or drawing from this device, drawn anew small (picture.tsx), then `then` with it. */
   const choose = (f: File, then: (image: string) => Promise<void> | void) => {
     if (!guard.start()) return; setError(null);
@@ -496,8 +498,8 @@ export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () 
     return (
       <>
         <p className="row-note">{thanks.sent.by ? t('thanks.saidBy', { ...said, name: thanks.sent.by.name }) : t('thanks.said', said)}</p>
-        <ThanksPicture wishId={thanks.wish.id} picture={picture} onDrop={canOwn ? () => void drop() : undefined} />
-        {canOwn && (
+        <ThanksPicture wishId={thanks.wish.id} picture={picture} onDrop={canChange ? () => void drop() : undefined} />
+        {canChange && (
           <span className="ks-wish-actions">
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{rich(picture ? 'thanks.pictureAnother' : 'thanks.pictureAdd', { wish: thanks.wish.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>
             {picker(put)}
