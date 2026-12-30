@@ -1,7 +1,7 @@
 // Celebration dates (ADR 0007): a yearly one (birthdays, Christmas) comes back on the same day every year; 29 February
 // falls on 28 February in other years. Pure functions over YYYY-MM-DD strings, in the household's time zone.
 
-import { currentZone } from '@keepsake/contracts';
+import { currentZone, festivalDate, festivalOn, type FestivalKey } from '@keepsake/contracts';
 
 const DAY = 86_400_000;
 
@@ -49,11 +49,18 @@ export function onYear(date: string, year: number): string {
 
 /** A movable celebration's dates by year (`celebration_date`, slice 6.2a), as celebrations/celebrations.ts reads them. */
 export type Years = Readonly<Record<number, string>>;
+/** Where each of a movable one's dates by year came from (`celebration_date.source`). */
+export type DateSource = 'host' | 'calendar' | 'rule' | 'table';
 /** A celebration's days, and the one it is celebrated on instead, this once (celebrations/days.ts). */
 export interface Dated {
   date: string; recurrence: 'none' | 'yearly' | 'movable';
   /** A movable one's dates (its first is `date` as well); none for the others. */
   years?: Years;
+  /**
+   * A movable one's festival (slice 6.2b): its rule or table gives the date of a year with none in `years`. A date in
+   * `years` always wins: its host's own entry, or a date fixed (the morning batch keeps a computed one once it is near).
+   */
+  festival?: string | null;
   movedFor?: string | null; movedTo?: string | null;
 }
 const yearOf = (day: string) => Number(day.slice(0, 4));
@@ -65,17 +72,49 @@ const yearOf = (day: string) => Number(day.slice(0, 4));
  * movable one has the date given for that year, and none while nobody has given it (then its host is asked,
  * `date_needed`). Never before its first date.
  */
-export function dateIn(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, year: number): string | null {
+export function dateIn(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, year: number): string | null {
   const first = yearOf(c.date);
   if (year < first) return null;
   if (c.recurrence === 'yearly') return onYear(c.date, year);
-  if (c.recurrence === 'movable') return c.years?.[year] ?? (year === first ? c.date : null);
+  if (c.recurrence === 'movable') return c.years?.[year] ?? (year === first ? c.date : festivalDate(c.festival, year)?.date ?? null);
   return year === first ? c.date : null;
 }
+/**
+ * Where a movable one's date in a year comes from (slice 6.2b), in the owner's order: a date kept for that year (its
+ * host's own entry, or one fixed, with the source it had), its first date (its host's), its festival's rule or table;
+ * null when nobody has given it, and for a celebration that is not movable.
+ */
+export function sourceIn(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'> & { sources?: Readonly<Record<number, DateSource>> }, year: number): DateSource | null {
+  if (c.recurrence !== 'movable' || year < yearOf(c.date)) return null;
+  if (c.years?.[year] !== undefined) return c.sources?.[year] ?? 'host';
+  if (year === yearOf(c.date)) return 'host';
+  return festivalDate(c.festival, year)?.source ?? null;
+}
+/**
+ * The festival a yearly celebration looks like (slice 6.2b): its name says one, and it falls on that festival's date
+ * in its first year, or in one of the years since (the last ten, to today's year): so it repeats on a date that was
+ * right once, and its host is asked to let it move. Its first year always counts, also one still to come (next
+ * Easter, added ahead) and one long past (review of 6.2b). Never someone's own day (a birthday, `festivalsNamed`).
+ */
+export function looksLikeFestival(c: Pick<Dated, 'date' | 'recurrence'> & { name: string; birthdayOf?: string | null }, today: string): FestivalKey | null {
+  if (c.recurrence !== 'yearly' || c.birthdayOf) return null;
+  const first = yearOf(c.date);
+  const years = [first];
+  for (let y = Math.max(first + 1, yearOf(today) - 10); y <= yearOf(today); y++) years.push(y);
+  for (const y of years) {
+    const key = festivalOn(c.name, onYear(c.date, y));
+    if (key) return key;
+  }
+  return null;
+}
 
-/** A movable one's last own date before `from` (its first, when none is). */
-const lastDate = (c: Pick<Dated, 'date' | 'years'>, from: string): string =>
-  [c.date, ...Object.values(c.years ?? {})].filter((d) => d < from).sort().at(-1) ?? c.date;
+/**
+ * A movable one's last own date before `from` (its first, when none is): given, or its festival's of this year or the
+ * last (slice 6.2b: past the end of the shipped table, the last date the table gave).
+ */
+const lastDate = (c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, from: string): string =>
+  [c.date, ...Object.values(c.years ?? {}), ...[yearOf(from) - 1, yearOf(from)].map((y) => dateIn(c, y))]
+    .filter((d): d is string => d !== null && d < from).sort().at(-1) ?? c.date;
 
 /**
  * The celebration's next own date on or after `from`: its date, or for one that comes back its next return (never
@@ -84,7 +123,7 @@ const lastDate = (c: Pick<Dated, 'date' | 'years'>, from: string): string =>
  * day (the same day as its last, a year on) is still to come, even when a later year's is given: a later date never
  * skips a year nobody gave (review of 6.2a, a year typed wrong).
  */
-export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: string): string {
+export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, from: string): string {
   if (c.recurrence === 'none' || c.date >= from) return c.date;
   const year = yearOf(from);
   for (const y of [year, year + 1]) {
@@ -101,7 +140,7 @@ export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: 
  * (its first date was moved on since the draw), and a movable one with no date given for that year keeps the day the
  * draw kept (`kept`, its `occasion_on`), else the same day as its first date that year (review of 6.2a).
  */
-export function dayInYear(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, year: number, kept: string | null = null): string {
+export function dayInYear(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, year: number, kept: string | null = null): string {
   if (c.recurrence === 'yearly') return onYear(c.date, year);
   return dateIn(c, year) ?? (c.recurrence === 'movable' ? kept ?? onYear(c.date, year) : c.date);
 }

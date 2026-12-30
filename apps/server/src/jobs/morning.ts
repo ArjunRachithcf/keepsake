@@ -12,9 +12,12 @@
 //   and, for a kid, the kid's parents; a posted one on the day it is marked arrived, when that is later (slice 5.3);
 // - a celebration whose date moves and has none for its next time, to its host about 60 days ahead (`date_needed`,
 //   slice 6.2a);
+// - a yearly celebration that was there when slice 6.2b came and looks like a festival whose date moves, to its host
+//   once (`festival_offer`): never converted by itself;
 // - "Still giving it?" after a claim's day, and "Did it arrive?" for a posted gift, to its giver (`give_check`, slice
 //   5.3): once each time it is asked.
-// It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018).
+// It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018), and fixes
+// a festival's computed date once it is within 60 days or a draw is made for its year (slice 6.2b, `fixDates`).
 // Each notice is made once (notices/notices.ts noticeId), so running it again, or after a restart, adds nothing. A
 // batch missed (the server was off at 08:00) runs at the next start the same day; the questions and thank-yous of the
 // last week are caught up too, and a reminder whose celebration has not come yet.
@@ -22,9 +25,9 @@ import { and, eq, gte, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
-import { addDays, askDateOn, atHour, daysBetween, nextDay, today } from '../celebrations/dates';
+import { addDays, askDateOn, atHour, dateIn, daysBetween, looksLikeFestival, nextDay, sourceIn, today, ASK_DATE_DAYS } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
-import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
+import { allCelebrations, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { askOf, calendarOf, revealed } from '../gifts/gifts';
 import { getPerson, household, isKeptOrKid, keepsFor, type Person } from '../household/people';
 import { seenBy } from '../household/circles';
@@ -135,6 +138,19 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
       add(tell(db, host && host.role !== 'kid' ? [host.id] : admins, 'date_needed', c.id, ask, { toldOn: day }));
     }
 
+    // A yearly celebration there was when 6.2b came (`festival_offer` due, from the migration) is checked once: one
+    // whose name and date match a festival whose date moves is offered to its host, the admins when it has none ("This
+    // looks like Easter. Let the date move?"), and never converted by itself; the others are never asked.
+    for (const c of celebrations) {
+      if (c.festivalOffer !== 'due') continue;
+      const looks = looksLikeFestival(c, day) !== null;
+      db.update(t.celebration).set({ festivalOffer: looks ? 'asked' : null }).where(eq(t.celebration.id, c.id)).run();
+      if (!looks) continue;
+      const host = c.hostId ? byId.get(c.hostId) : undefined;
+      add(tell(db, host && host.role !== 'kid' ? [host.id] : admins, 'festival_offer', c.id, day));
+    }
+    fixDates(db, celebrations, day);
+
     // A draw's reveal date: its people and its host, once its pairs show.
     const draws = latestDraws(db);
     for (const c of celebrations) {
@@ -179,6 +195,32 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
     db.insert(t.jobRun).values({ name: JOB, day, at: now.toISOString() }).onConflictDoNothing().run();
   });
   return [...told];
+}
+
+/**
+ * A festival's computed date is fixed (slice 6.2b, ADR 0019): kept as that year's date, with the source it had (`rule`
+ * or `table`), once it is within 60 days or a draw is made for its year, so that a later release's table (or, from
+ * 6.2c, a public calendar) never moves a day the family is already planning for. A year whose date is kept already
+ * (its host's own entry) is left as it is.
+ */
+export function fixDates(db: Db, celebrations: readonly Celebration[], day: string): void {
+  const movable = celebrations.filter((c) => c.recurrence === 'movable' && c.festival);
+  if (!movable.length) return;
+  const drawn = new Map<string, number[]>();
+  for (const d of db.select({ celebrationId: t.draw.celebrationId, year: t.draw.year }).from(t.draw).all()) drawn.set(d.celebrationId, [...(drawn.get(d.celebrationId) ?? []), d.year]);
+  const year = Number(day.slice(0, 4));
+  for (const c of movable) {
+    const years = new Set([year, year + 1, ...(drawn.get(c.id) ?? [])]);
+    for (const y of years) {
+      // its date and where it comes from through dates.ts, as every date of a celebration (test/dates-callers.contract.test.ts)
+      const source = sourceIn(c, y);
+      const date = dateIn(c, y);
+      if ((source !== 'rule' && source !== 'table') || !date) continue;
+      const near = date >= day && daysBetween(day, date) <= ASK_DATE_DAYS;
+      if (!near && !(drawn.get(c.id) ?? []).includes(y)) continue;
+      db.insert(t.celebrationDate).values({ celebrationId: c.id, year: y, date, source }).onConflictDoNothing().run();
+    }
+  }
 }
 
 /** The next reminder "Remind me" sends: for which celebration, the day it comes, and the batch that tells it. */

@@ -1163,6 +1163,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/celebrations/{celebrationId}/festival-offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** "Keep it on this date" (slice 6.2b): its host, or an admin, answers the offer to let a yearly celebration's date move (`Celebration.festivalOffer`, notice festival_offer), which is not made again. "Let the date move" is a change instead (`PATCH /celebrations/{celebrationId}` with recurrence movable and the festival). Nothing changes for one not asked */
+        delete: operations["keepDate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/celebrations/{celebrationId}/merge": {
         parameters: {
             query?: never;
@@ -2679,10 +2698,10 @@ export interface components {
             opensAt: components["schemas"]["DateTime"] | null;
             id: string;
             /**
-             * @description date_needed: `celebration` moves every year and has no date for its next time (slice 6.2a), to its host (the admins when it has none), at the morning batch about 60 days ahead, while that is so. answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
+             * @description festival_offer: `celebration`, a yearly one there was before slice 6.2b, looks like a festival whose date moves (its name and date match one), to its host (the admins when it has none), once, at the morning batch, while its host has not answered (Celebration.festivalOffer). date_needed: `celebration` moves every year and has no date for its next time (slice 6.2a), to its host (the admins when it has none), at the morning batch about 60 days ahead, while that is so. answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller's claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`'s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid's parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller's wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller's list now
              * @enum {string}
              */
-            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved" | "give_check" | "giving_with" | "answer_posted" | "date_needed";
+            kind: "question" | "answered" | "draw" | "remind" | "reveal" | "say_thanks" | "thanked" | "reset_asked" | "signin_reset" | "new_admin" | "sessions_ended" | "target_raised" | "day_asked" | "day_set" | "link_asked" | "birthday_asked" | "birthday_joined" | "parent_made" | "same_person" | "kid_did" | "claim_lost" | "suggestion_declined" | "suggestion_approved" | "wish_declined" | "wish_approved" | "give_check" | "giving_with" | "answer_posted" | "date_needed" | "festival_offer";
             /** @description The day it came; remind: the day the celebration comes */
             on: components["schemas"]["Day"];
             /** @description Marked seen, followed, or told 7 days ago or more */
@@ -3285,7 +3304,7 @@ export interface components {
         /** @enum {unknown} */
         Poster: "pine" | "berry" | "night" | "gold";
         /**
-         * @description Never; every year on the same day (29 February on 28 February in other years); or every year on a date of its own (movable, slice 6.2a, ADR 0019: a festival such as Easter; one date a year, given by its host, who is asked for the next about 60 days ahead)
+         * @description Never; every year on the same day (29 February on 28 February in other years); or every year on a date of its own (movable, slice 6.2a, ADR 0019: a festival such as Easter; one date a year, given by its host or, for a festival Keepsake knows, by its computed rule or shipped table (slice 6.2b); with none, its host is asked for the next about 60 days ahead)
          * @enum {unknown}
          */
         Recurrence: "none" | "yearly" | "movable";
@@ -3320,6 +3339,12 @@ export interface components {
             recurrence: components["schemas"]["Recurrence"];
             /** @description Its date moves (recurrence movable) and nobody has given it for the next time it comes, from the household's today (slice 6.2a): nextDate is then the last time it came (upcoming is false), and whoever may change it is asked for the date (notice date_needed); a change with that year's date gives it. False for every other. */
             dateNeeded: boolean;
+            /** @description A movable one's festival (slice 6.2b): a key of packages/contracts festivals.ts (easter, mothers_day_fr, diwali…), named by the catalogue's `festival.<key>`; its computed rule or shipped table gives the date of each year its host gives none. A key the page does not know reads as none. Null: its host gives each date, and for every celebration that is not movable. */
+            festival: string | null;
+            /** @description Where its own day the next time (ownDate) comes from, for a movable one (slice 6.2b, the owner's order): its host's own entry, a public calendar (slice 6.2c), its festival's computed rule, or the shipped table. Null while dateNeeded, and for every celebration that is not movable. A page that does not know a value shows none. */
+            dateSource: string | null;
+            /** @description To whoever may change it (canEdit): the festival (a key, as `festival`) a yearly celebration there was before slice 6.2b looks like, its name and date matching it, while its host has not answered ("This looks like Easter. Let the date move?"): a change with recurrence movable and that festival lets it move, `DELETE /celebrations/{id}/festival-offer` keeps its date. Null for everyone else and every other celebration. */
+            festivalOffer: string | null;
             /** @description Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration */
             birthdays: {
                 personId: components["schemas"]["Id"];
@@ -3546,6 +3571,8 @@ export interface components {
             joins?: components["schemas"]["Id"][];
             /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
             timeZone?: string | null;
+            /** @description A movable one's festival (slice 6.2b): a key of packages/contracts festivals.ts, whose rule or table gives the date of each year its host gives none; null: its host gives each date. A key Keepsake does not know is 400 `festival_unknown`. Stored only for a movable one (one that is not keeps none); left out, a change keeps the one it had. Another festival drops the dates the last one fixed that are still to come. */
+            festival?: string | null;
         };
         CelebrationPatch: {
             name?: string;
@@ -3561,6 +3588,8 @@ export interface components {
             joins?: components["schemas"]["Id"][];
             /** @description Its own time zone, an IANA name (resolved as a person's is: Asia/Saigon is stored as Asia/Ho_Chi_Minh), when it is celebrated elsewhere than the household; null, or the household's own, stores null: the household's. Never filled in from its host's zone by the server */
             timeZone?: string | null;
+            /** @description A movable one's festival (slice 6.2b): a key of packages/contracts festivals.ts, whose rule or table gives the date of each year its host gives none; null: its host gives each date. A key Keepsake does not know is 400 `festival_unknown`. Stored only for a movable one (one that is not keeps none); left out, a change keeps the one it had. Another festival drops the dates the last one fixed that are still to come. */
+            festival?: string | null;
         };
         Celebrations: {
             upcoming: components["schemas"]["Celebration"][];
@@ -5923,6 +5952,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    keepDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                celebrationId: components["parameters"]["celebrationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Celebration"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     mergeBirthdays: {

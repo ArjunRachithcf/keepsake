@@ -1,11 +1,11 @@
 // Celebrations (spec §3, ADR 0007): everyone sees them; grown-ups host; the host or an admin changes them.
-import { MAX_DAYS, POSTERS } from '@keepsake/contracts';
+import { isFestival, MAX_DAYS, POSTERS } from '@keepsake/contracts';
 import type { CelebrationInput, CelebrationPatch, Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
 import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, nullableZone, object, oneOf, plainText, type Body } from '../validate';
 
-const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'timeZone'];
+const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'timeZone', 'festival'];
 const RECURRENCES = ['none', 'yearly', 'movable'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
@@ -24,8 +24,17 @@ function fields(b: Body, required: boolean): Partial<CelebrationInput> {
     joins: ids(b, 'joins', { max: 100 }),
     // Its own zone (slice 3.8): null is the household's. Never filled in from its host's here: the form shows it first.
     timeZone: nullableZone(b, 'timeZone'),
+    // A movable one's festival (slice 6.2b): one Keepsake knows, or null for none.
+    festival: festival(b),
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+}
+
+/** A festival as sent: a key of packages/contracts festivals.ts, or null; left out, undefined. */
+function festival(b: Body): string | null | undefined {
+  if (b.festival === undefined || b.festival === null) return b.festival;
+  if (!isFestival(b.festival)) throw new Refused(400, 'festival_unknown');
+  return b.festival;
 }
 
 /**
@@ -59,6 +68,12 @@ export function celebrationRoutes(api: Router, data: Data) {
 
   api.patch('/celebrations/:celebrationId', (r) => {
     data.celebrations.edit(r, r.params.celebrationId, patchFields(object(r.body, [...FIELDS, 'replacesDate'])));
+    return data.view(r).celebration(r.params.celebrationId);
+  });
+
+  // "Keep it on this date" (slice 6.2b): its host answers the offer to let a yearly one's date move, which is not made again.
+  api.delete('/celebrations/:celebrationId/festival-offer', (r) => {
+    data.celebrations.keepDate(r, r.params.celebrationId);
     return data.view(r).celebration(r.params.celebrationId);
   });
 

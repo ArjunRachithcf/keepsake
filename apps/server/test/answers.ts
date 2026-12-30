@@ -112,8 +112,10 @@ export const SINCE_0017: Record<string, string[]> = {
   person: ['seen_week_before', 'kept', 'join_candidate_of'],
   // circles (0020): the circle holding everyone, and everyone in it (test/circles.contract.test.ts)
   circle: ['*'], circle_member: ['*'],
-  // celebration_zone (0023): each celebration's own zone, null (the household's) for every one made before it
-  celebration: ['time_zone'],
+  // celebration_zone (0023): each celebration's own zone, null (the household's) for every one made before it;
+  // festival (0037): a movable one's festival (none), and a yearly one's offer to move, due (its own test in
+  // migrations.contract.test.ts)
+  celebration: ['time_zone', 'festival', 'festival_offer'],
   // claims_more (0031): how a claim goes, when it was bought, arrived and asked about, empty on every row it finds
   // but a bought claim's `bought_on` (its own test in migrations.contract.test.ts)
   claim: ['how', 'bought_on', 'arrived_at', 'asked_on', 'asks'],
@@ -265,6 +267,13 @@ export function sinceSnapshot(snapshot: string): string {
     // Slice 6.2a: a celebration says whether its next date is still to be given (after `recurrence`): none in `seeded`
     // moves, so never.
     if ('canPlan' in o && 'recurrence' in o && !('dateNeeded' in o)) after(o, 'recurrence', 'dateNeeded', false);
+    // Slice 6.2b: its festival, where its date comes from and the offer to let it move (after `dateNeeded`): none in
+    // `seeded` moves, and a yearly one is offered only once the morning batch has looked at it, which these do not run.
+    if ('canPlan' in o && 'dateNeeded' in o && !('festival' in o)) {
+      after(o, 'dateNeeded', 'festival', null);
+      after(o, 'festival', 'dateSource', null);
+      after(o, 'dateSource', 'festivalOffer', null);
+    }
     // Slice 4.3: whether others read someone's age is one of their settings (last), and goes with a person's language,
     // zone and currency to whoever reads those (after `currency`): on, everyone's in `seeded`, so every age still shows.
     if ('timeZoneAuto' in o && 'kidNotices' in o && !('showAge' in o)) o.showAge = true;

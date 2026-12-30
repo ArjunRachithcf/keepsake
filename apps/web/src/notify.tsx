@@ -163,6 +163,8 @@ export function noticeText(n: NoticeT, isMe: (id: string | undefined) => boolean
     }
     // slice 6.2a: its date moves and the next is not in; its page, where its host adds it
     case 'date_needed': return { text: c ? t('notice.dateNeeded', { celebration: c.name }) : t('notice.dateNeededAny'), to: toCelebration(c) };
+    // slice 6.2b: a yearly one looks like a festival whose date moves; its page, where its host lets it move or keeps it
+    case 'festival_offer': return { text: c ? t('notice.festivalOffer', { celebration: c.name }) : t('notice.festivalOfferAny'), to: toCelebration(c) };
     default: return unknownKind(n.kind);
   }
 }

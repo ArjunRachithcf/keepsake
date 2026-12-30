@@ -1,7 +1,7 @@
 // A celebration's form (spec §4): its name, day, place, time zone, who is celebrated and who joins in (slice 6.1), ticked one by
 // one or a group at a time, and for a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
-import { currentZone } from '@keepsake/contracts';
+import { currentZone, FESTIVAL_KEYS, festivalFor, festivalNext, festivalUntil, isFestival, type FestivalKey } from '@keepsake/contracts';
 import { api, message, type Celebration, type CelebrationInput, type CelebrationPatch, type Person, type Recurrence } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
 import { ZoneOptions } from './account';
@@ -94,6 +94,25 @@ export function zoneHintOf(o: { zone: string; house: string; place: string; cele
   ].filter(Boolean).join(' ');
 }
 
+/** A festival's name as the picker lists it, in the reader's language (slice 6.2b); null for a key not known here. */
+export const festivalName = (key: string | null | undefined): string | null => (isFestival(key) ? t(`festival.${key}`) : null);
+/**
+ * A festival's name in running text (review of 6.2b): without the picker's brackets, and in French with its "de" ("la
+ * date de la Pentecôte"); null for a key this page does not know.
+ */
+export const festivalInText = (key: string | null | undefined): string | null => (isFestival(key) ? t(`festivalIn.${key}`) : null);
+
+/**
+ * What the form says under "Which festival" (slice 6.2b): that Keepsake works out its date, or knows its dates until a
+ * year; with none chosen, that its host gives each year's.
+ */
+export function festivalHint(key: string | null): string {
+  const name = festivalInText(key);
+  if (!name) return t('celebrationForm.movesHint');
+  const until = festivalUntil(key);
+  return until === null ? t('celebrationForm.festivalRule', { festival: name }) : t('celebrationForm.festivalTable', { festival: name, year: String(until) });
+}
+
 /** The names many families start from, in the reader's language; the last comes with its draw. */
 const COMMON = ['celebrationForm.christmas', 'celebrationForm.easter', 'celebrationForm.secretSanta'] as const satisfies readonly MessageKey[];
 
@@ -111,6 +130,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   // before it is saved (the server never copies it); '' is the household's.
   const [zone, setZone] = useState(() => (celebration ? celebration.timeZone ?? '' : ownZone(me.timeZone, household.timeZone)));
   const [repeats, setRepeats] = useState<Recurrence>(celebration?.recurrence ?? 'yearly');
+  // The festival a movable one follows (slice 6.2b): chosen by its name while untouched, as how often it comes back is.
+  const [festival, setFestival] = useState<FestivalKey | null>(isFestival(celebration?.festival) ? celebration.festival : null);
+  const [touchedFestival, setTouchedFestival] = useState(Boolean(celebration));
+  // Chosen in the picker: only then does a change send it, so a festival this page does not know (a later release's)
+  // stays as it is on any other change (review of 6.2b).
+  const [pickedFestival, setPickedFestival] = useState(false);
+  // The date the form filled in from a festival, until someone types another: a festival chosen next fills in its own.
+  const [filled, setFilled] = useState(celebration?.dateSource === 'rule' || celebration?.dateSource === 'table' ? celebration.ownDate : '');
   const yearly = repeats !== 'none';
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   // Everyone on it, and who of them joins in (slice 6.1): the others are celebrated and have a list for it.
@@ -128,11 +155,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out);
   // a movable one typed in the past has none until its next date is given.
   const today = houseToday(undefined, household.timeZone);
-  const next = !date ? '' : repeats === 'movable' ? (date >= today ? date : '') : nextOn(date, yearly, today);
+  // A movable one typed in the past: its festival's next date when Keepsake knows it (slice 6.2b), else none yet.
+  const follows = repeats === 'movable' ? festival : null;
+  const next = !date ? '' : repeats === 'movable' ? (date >= today ? date : (follows && festivalNext(follows, today)) || '') : nextOn(date, yearly, today);
   // What a date typed in the past becomes (slice 6.2a): a yearly one's next return; a movable one's next date is asked for.
   const dateHint = !date || date >= today || birthday ? undefined
     : repeats === 'yearly' ? t('celebrationForm.nextOn', { date: mediumDate(next) })
-    : repeats === 'movable' ? t('celebrationForm.movesPast') : undefined;
+    : repeats === 'movable' ? (next ? t('celebrationForm.nextOn', { date: mediumDate(next) }) : t('celebrationForm.movesPast')) : undefined;
   // The draw's people follow the celebration's until the host picks them.
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
   /** A group ticked as celebrated: whoever joins in and is not in it still joins in. */
@@ -160,9 +189,23 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
     setDrawing(v);
     if (v) setDraw({ ...draw, people: people.filter((p) => !kids.has(p) || draw.kidsDraw) });
   };
+  /**
+   * A festival chosen (slice 6.2b): its next date fills the date while that is empty or the one filled in before, so
+   * the host sees the day it will be; none chosen takes back a date it filled in.
+   */
+  const follow = (key: FestivalKey | null) => {
+    setFestival(key);
+    if (date && date !== filled) return;
+    const on = key ? festivalNext(key, today) ?? '' : '';
+    setDate(on);
+    setFilled(on);
+  };
   const call = (n: string) => {
     setName(n);
-    if (!touchedYearly) setRepeats(repeatsOf(n));
+    // its festival from its name (the date typed chooses between two that share one, "Fête des mères")
+    const key = touchedFestival ? festival : festivalFor(n, date && date !== filled ? date : null);
+    if (!touchedYearly) setRepeats(key ? 'movable' : repeatsOf(n));
+    if (!touchedFestival) follow(key);
   };
   // A movable one whose next date is missing, kept so: saved without a date (its other changes stand; review of 6.2a).
   const keepsNoDate = celebration?.recurrence === 'movable' && repeats === 'movable' && !date;
@@ -175,6 +218,10 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
    */
   const dateOfChange = (c: Celebration): CelebrationPatch => {
     if (birthday || keepsNoDate) return { date: undefined };
+    // A movable one's date next time as it was, or the one its new festival filled in (slice 6.2b), also when it had no
+    // next date (review of 6.2b): nothing to give, so a date Keepsake works out stays its festival's rather than
+    // becoming one its host gave.
+    if (c.recurrence === 'movable' && repeats === 'movable' && ((!c.dateNeeded && date === c.ownDate) || (festival !== c.festival && date !== '' && date === filled))) return { date: undefined };
     if (c.recurrence === 'movable' && repeats !== 'movable' && date === c.date) return { date: undefined };
     if (c.recurrence === 'movable' && repeats === 'movable' && !c.dateNeeded && date !== c.ownDate && c.ownDate > today) return { date, replacesDate: c.ownDate };
     return { date };
@@ -183,14 +230,17 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: repeats, people, joins, timeZone: zone || null };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: repeats, people, joins, timeZone: zone || null,
+      festival: repeats === 'movable' ? festival : null };
+    // A change sends its festival only once it is chosen here: left out, the server keeps the one it has.
+    const festivalOfChange: CelebrationPatch = pickedFestival ? {} : { festival: undefined };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
     if (drawBody && !(await bigBudgetOk(ask, drawBody, null, household.currency))) return;
     if (!guard.start()) return; setError(null);
     try {
-      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
+      const c = celebration ? await api<Celebration>(`/celebrations/${celebration.id}`, { method: 'PATCH', body: { ...body, ...festivalOfChange, ...dateOfChange(celebration), ...(birthday ? { people: undefined, joins: undefined } : {}) } satisfies CelebrationPatch })
         : await api<Celebration>('/celebrations', { method: 'POST', body });
       // The celebration is made; if its draw is refused, the form says why and the host sets it up on its page.
       if (!celebration && drawBody) {
@@ -230,11 +280,19 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
       {/* a birthday stays yearly, and theirs */}
       {!birthday && <div className="field">
         <span className="field-label" id={`${id}-r`}>{t('celebrationForm.repeats')}</span>
-        <Chips label={t('celebrationForm.repeats')} labelledBy={`${id}-r`} describedBy={`${id}-r-hint`} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
+        <Chips label={t('celebrationForm.repeats')} labelledBy={`${id}-r`} describedBy={repeats === 'movable' ? `${id}-f-hint` : `${id}-r-hint`} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
           { id: 'none', label: t('celebrationForm.once') }, { id: 'yearly', label: t('celebrationForm.yearly') }, { id: 'movable', label: t('celebrationForm.moves') },
         ]} />
-        <p className="hint" id={`${id}-r-hint`}>{t(repeats === 'movable' ? 'celebrationForm.movesHint' : yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>
+        {repeats !== 'movable' && <p className="hint" id={`${id}-r-hint`}>{t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>}
       </div>}
+      {/* the festival it follows (slice 6.2b): Keepsake works out its dates, or its host gives each */}
+      {!birthday && repeats === 'movable' && <Field label={t('celebrationForm.festival')} id={`${id}-f`} hint={festivalHint(festival)}>
+        <select className="select" id={`${id}-f`} value={festival ?? ''} aria-describedby={`${id}-f-hint`}
+          onChange={(e) => { setTouchedFestival(true); setPickedFestival(true); follow(isFestival(e.target.value) ? e.target.value : null); }}>
+          <option value="">{t('celebrationForm.festivalNone')}</option>
+          {FESTIVAL_KEYS.map((k) => <option key={k} value={k}>{festivalName(k)}</option>)}
+        </select>
+      </Field>}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
         : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
         : <>

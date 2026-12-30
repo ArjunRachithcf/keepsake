@@ -8,11 +8,15 @@ import type { CelebrationRole } from '../db/schema';
 import { Refused } from '../errors';
 import { seenBy } from '../household/circles';
 import type { Person } from '../household/people';
-import { dateIn, ianaZone, type Dated, type Years } from './dates';
+import { isFestival } from '@keepsake/contracts';
+import { dateIn, ianaZone, today, type DateSource, type Dated, type Years } from './dates';
 
 type Row = typeof t.celebration.$inferSelect;
-/** A celebration as read: its row, and a movable one's dates by year (slice 6.2a; empty for the others). */
-export type Celebration = Row & { years: Years };
+/**
+ * A celebration as read: its row, and a movable one's dates by year (slice 6.2a; empty for the others) with where each
+ * came from (slice 6.2b; `withYears` fills it, a celebration made by hand in a test may leave it out: then `host`).
+ */
+export type Celebration = Row & { years: Years; sources?: Readonly<Record<number, DateSource>> };
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const;
 export type Poster = (typeof POSTERS)[number];
 
@@ -29,6 +33,12 @@ export interface CelebrationInput {
   joins?: string[];
   /** Its own IANA zone (slice 3.8, ADR 0017), as validate.ts resolves it; null: the household's. */
   timeZone: string | null;
+  /**
+   * A movable one's festival (slice 6.2b): a key of packages/contracts festivals.ts, whose rule or table gives the
+   * dates of the years its host gives none; null (or left out on a new one): its host gives each. Stored only for a
+   * movable one. A change of it leaves out what it does not change.
+   */
+  festival?: string | null;
 }
 /**
  * A change of a celebration. `replacesDate`: a movable one that stays movable, the date of its own this `date`
@@ -49,12 +59,14 @@ export const ownZone = (zone: string | null | undefined, houseZone: string): str
 export function withYears(db: Db, rows: Row[]): Celebration[] {
   const movable = rows.filter((r) => r.recurrence === 'movable').map((r) => r.id);
   const years = new Map<string, Record<number, string>>();
+  const sources = new Map<string, Record<number, DateSource>>();
   if (movable.length) {
     for (const d of db.select().from(t.celebrationDate).where(inArray(t.celebrationDate.celebrationId, movable)).all()) {
       years.set(d.celebrationId, { ...years.get(d.celebrationId), [d.year]: d.date });
+      sources.set(d.celebrationId, { ...sources.get(d.celebrationId), [d.year]: d.source });
     }
   }
-  return rows.map((r) => ({ ...r, years: years.get(r.id) ?? {} }));
+  return rows.map((r) => ({ ...r, years: years.get(r.id) ?? {}, sources: sources.get(r.id) ?? {} }));
 }
 export const withYearsOf = (db: Db, row: Row | undefined): Celebration | undefined => (row ? withYears(db, [row])[0] : undefined);
 
@@ -180,8 +192,9 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZon
   const people = checkPeople(db, me, i.people);
   const joins = checkJoins(people, i.joins);
   const id = ulid();
+  const festival = festivalOf(i.recurrence, i.festival);
   db.transaction((tx) => {
-    tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone) }).run();
+    tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone), festival }).run();
     if (i.recurrence === 'movable') writeYears(tx as unknown as Db, id, {}, { [yearOf(i.date)]: i.date });
     for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p, role: joins.has(p) ? 'joins' : 'celebrated' }).run();
   });
@@ -190,8 +203,31 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZon
 
 const yearOf = (day: string) => Number(day.slice(0, 4));
 
-/** What a change of a celebration's days says: its date, how it comes back, and the date it corrects (`CelebrationPatch`). */
-export type DatesPatch = { date?: string; recurrence?: t.Recurrence; replacesDate?: string };
+/** A festival as stored (slice 6.2b): only on a movable one, and only one Keepsake knows (400 `festival_unknown`). */
+function festivalOf(recurrence: t.Recurrence, festival: string | null | undefined): string | null {
+  if (recurrence !== 'movable' || festival === null || festival === undefined) return null;
+  if (!isFestival(festival)) throw new Refused(400, 'festival_unknown');
+  return festival;
+}
+
+/**
+ * What a change of a celebration's days says: its date, how it comes back, the date it corrects (`CelebrationPatch`)
+ * and its festival (slice 6.2b).
+ */
+export type DatesPatch = { date?: string; recurrence?: t.Recurrence; replacesDate?: string; festival?: string | null };
+/**
+ * A movable one's festival after a change: the one sent (checked), else the one it had, as it is stored, so a festival
+ * this release does not know (a later release's, after a rollback) neither blocks another change nor goes (review of
+ * 6.2b); none for any other.
+ */
+function festivalAfter(c: Pick<Celebration, 'recurrence' | 'festival'>, patch: DatesPatch): string | null {
+  const recurrence = patch.recurrence ?? c.recurrence;
+  if (patch.festival !== undefined) return festivalOf(recurrence, patch.festival);
+  return recurrence === 'movable' && c.recurrence === 'movable' ? c.festival ?? null : null;
+}
+/** Whether a change gives a movable one another festival (or none, or one), so other dates for the years it computes. */
+const festivalChanges = (c: Pick<Celebration, 'recurrence' | 'festival'>, patch: DatesPatch): boolean =>
+  (patch.recurrence ?? c.recurrence) === 'movable' && c.recurrence === 'movable' && festivalAfter(c, patch) !== (c.festival ?? null);
 /**
  * The year whose date a change of a movable one drops (review of 6.2a): the year of the date it corrects
  * (`replacesDate`), when the new date is in another year. Null for any other change. `checkReplaces` has checked it.
@@ -213,24 +249,44 @@ export function checkReplaces(c: Pick<Celebration, 'date' | 'recurrence' | 'year
  * the year of the date it replaces, `replacesDate`, when that is another), and its first date is the earliest it has;
  * one becoming movable starts from the date given (else its first date) alone; one no longer movable drops its years.
  */
-export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): Pick<Dated, 'date' | 'recurrence'> & { years: Years } {
+export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years' | 'festival' | 'sources'>, patch: DatesPatch, today: string): Pick<Dated, 'date' | 'recurrence' | 'festival'> & { years: Years } {
   const recurrence = patch.recurrence ?? c.recurrence;
   const date = patch.date ?? c.date;
-  if (recurrence !== 'movable') return { date, recurrence, years: {} };
-  if (c.recurrence !== 'movable') return { date, recurrence, years: { [yearOf(date)]: date } };
-  if (patch.date === undefined) return { date: c.date, recurrence, years: c.years };
-  const years: Record<number, string> = { ...c.years, [yearOf(c.date)]: dateIn(c, yearOf(c.date))! };
+  const festival = festivalAfter(c, patch);
+  if (recurrence !== 'movable') return { date, recurrence, years: {}, festival };
+  if (c.recurrence !== 'movable') return { date, recurrence, years: { [yearOf(date)]: date }, festival };
+  // Another festival (slice 6.2b): the dates the last one fixed that are still to come go, so the new one's count; a
+  // date of its host's, and one that has come, stay.
+  const kept = festivalChanges(c, patch)
+    ? Object.fromEntries(Object.entries(c.years).filter(([y, d]) => (c.sources?.[Number(y)] ?? 'host') === 'host' || d <= today)) : c.years;
+  if (patch.date === undefined) return { date: c.date, recurrence, years: kept, festival };
+  // The date its festival gives that year already, sent for a year with none of its own (a page sending back the date
+  // it showed, an older one's too): nothing given, so it stays its festival's, never its host's (review of 6.2b).
+  const y = yearOf(patch.date);
+  if (festival && y > yearOf(c.date) && !(y in kept) && droppedYear(c, patch) === null
+    && dateIn({ date: c.date, recurrence, years: kept, festival }, y) === patch.date) return { date: c.date, recurrence, years: kept, festival };
+  const years: Record<number, string> = { ...kept, [yearOf(c.date)]: dateIn(c, yearOf(c.date))! };
   const gone = droppedYear(c, patch);
   if (gone !== null) delete years[gone];
   years[yearOf(patch.date)] = patch.date;
-  return { date: Object.values(years).sort()[0]!, recurrence, years };
+  return { date: Object.values(years).sort()[0]!, recurrence, years, festival };
 }
 /**
  * Which of its days a change gives other days of its own: none, every one, or, a movable one given a date (slice
- * 6.2a), only that year's (and the year whose date it replaces).
+ * 6.2a), only that year's (and the year whose date it replaces). Another festival (slice 6.2b): the years whose date
+ * it changes, from its first to next year's (or the last it has a date or a moved day for); a year with a date of its
+ * host's, or one that has come, keeps its day and what was planned for it (review of 6.2b).
  */
-export function changedDays(c: Pick<Celebration, 'date' | 'recurrence' | 'years'>, patch: DatesPatch): 'none' | 'all' | number[] {
+export function changedDays(c: Pick<Celebration, 'date' | 'recurrence' | 'years' | 'festival' | 'sources' | 'movedFor'>, patch: DatesPatch, today: string): 'none' | 'all' | number[] {
   if (patch.recurrence !== undefined && patch.recurrence !== c.recurrence) return 'all';
+  if (festivalChanges(c, patch)) {
+    const after = datedAfter(c, patch, today);
+    const known = [...Object.keys(c.years), ...Object.keys(after.years)].map(Number);
+    const last = Math.max(yearOf(today) + 1, ...known, ...(c.movedFor ? [yearOf(c.movedFor)] : []));
+    const years: number[] = [];
+    for (let y = Math.min(yearOf(c.date), yearOf(after.date)); y <= last; y++) if (dateIn(c, y) !== dateIn(after, y)) years.push(y);
+    return years.length ? years : 'none';
+  }
   if (patch.date === undefined) return 'none';
   if (c.recurrence === 'movable') {
     const gone = droppedYear(c, patch);
@@ -271,8 +327,8 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Celebrati
   const was = rolesOf(db, id);
   const people = patch.people ? checkPeople(db, me, patch.people, [...was.keys()]) : patch.joins ? [...was.keys()] : null;
   const joins = people ? checkJoins(people, patch.joins, was) : null;
-  const days = datedAfter(c, patch);
-  const which = changedDays(c, patch);
+  const days = datedAfter(c, patch, today(houseZone));
+  const which = changedDays(c, patch, today(houseZone));
   db.transaction((tx) => {
     tx.update(t.celebration).set({
       name: patch.name?.trim() ?? c.name,
@@ -282,8 +338,12 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Celebrati
       recurrence: patch.recurrence ?? c.recurrence,
       // A slot time already chosen keeps its wall-clock time in the new zone (it is "18:00 there", days.ts).
       timeZone: patch.timeZone === undefined ? c.timeZone : ownZone(patch.timeZone, houseZone),
+      festival: days.festival,
+      // Made movable or a one-off, it is not asked again to let its date move (slice 6.2b).
+      festivalOffer: (patch.recurrence ?? c.recurrence) === c.recurrence ? c.festivalOffer : null,
     }).where(eq(t.celebration.id, id)).run();
     writeYears(tx as unknown as Db, id, c.years, days.years);
+
     if (which === 'all') clearDays(tx as unknown as Db, id);
     else if (which !== 'none') for (const year of which) clearDays(tx as unknown as Db, id, year);
     if (people && joins) {
@@ -295,6 +355,16 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Celebrati
     }
   });
   return getCelebration(db, id)!;
+}
+
+/**
+ * "Keep it on this date" (slice 6.2b): the host (or an admin) answers the offer to let a yearly one's date move, which
+ * is not made again. Nothing changes for one not asked (an older page's tap, or asked and answered already).
+ */
+export function keepDate(db: Db, me: Person, id: string): void {
+  const c = mustGetCelebration(db, id);
+  if (!canChange(me, c)) throw new Refused(403, 'celebration_change_not_yours');
+  db.update(t.celebration).set({ festivalOffer: 'kept' }).where(and(eq(t.celebration.id, id), eq(t.celebration.festivalOffer, 'asked'))).run();
 }
 
 /** Its wishes stay, for any time (the foreign key sets them free). */

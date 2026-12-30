@@ -7,9 +7,10 @@ import { useAdding, usePlus } from '../adding';
 import { rich, t } from '../i18n';
 import { Large, celebratedOn, isBirthdayToday, isOwnDay, listsWords, nameFor, tones, turnsText, turnsToday, type Tone } from '../blocks';
 import { AddToCalendar, YearInCalendar } from '../calendar';
-import { CelebrationForm } from '../celebration-form';
+import { CelebrationForm, festivalInText } from '../celebration-form';
 import { DaySection } from '../days';
-import { celebrationLine, clockOf, inDays, longDay, longWeekday, monthName, shortMonth, slotTime, myToday } from '../format';
+import { celebrationLine, clockOf, inDays, longDay, longWeekday, mediumDate, monthName, shortMonth, slotTime, myToday } from '../format';
+import { festivalNext } from '@keepsake/contracts';
 import { useHousehold, useMyDay } from '../household';
 import { Icon } from '../icons';
 import { useRows } from '../motion';
@@ -131,15 +132,48 @@ type PageSheet = 'wish' | 'edit' | 'draw' | null;
  * comes from the catalogue as written (the place as typed): a part that can open the line has a {first} form that
  * starts with a capital, and no letter's case is changed here, so a language whose nouns keep a capital keeps it.
  */
-export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, turns: string, meId: string, called: (r: NonNullable<Celebration['host']>) => string = (r) => r.name): string {
+export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'> & Partial<Pick<Celebration, 'festival' | 'dateSource'>>, turns: string, meId: string, called: (r: NonNullable<Celebration['host']>) => string = (r) => r.name): string {
   const parts: string[] = [];
   const first = () => (parts.length ? 'no' : 'yes');
   if (turns) parts.push(turns);
   if (c.place) parts.push(c.place);
   if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
-  if (c.recurrence === 'movable') parts.push(t('year.everyYearMoves', { first: first() }));
+  // a movable one: the festival it follows, and where its next date comes from when Keepsake gave it (slice 6.2b)
+  const festival = c.recurrence === 'movable' ? festivalInText(c.festival) : null;
+  if (c.recurrence === 'movable') parts.push(festival ? t('year.everyYearFestival', { first: first(), festival }) : t('year.everyYearMoves', { first: first() }));
+  if (festival && c.dateSource === 'rule') parts.push(t('year.fromRule'));
+  if (festival && c.dateSource === 'table') parts.push(t('year.fromTable'));
   if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: called(c.host) }));
   return parts.join(', ');
+}
+
+/**
+ * "This looks like Easter. Let the date move?" (slice 6.2b): to whoever may change a yearly celebration there was
+ * before festivals came, whose name and date match one. Letting it move makes it follow that festival (its first date
+ * stays its own); keeping it is not asked again. Nothing changes until one is tapped.
+ */
+function FestivalOffer({ c, festival, onDone, onError }: { c: Celebration; festival: string; onDone: () => Promise<void>; onError: (e: string | null) => void }) {
+  const [busy, setBusy] = useState(false);
+  const name = festivalInText(festival) ?? '';
+  const next = festivalNext(festival, myToday());
+  const act = async (move: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await (move ? api(`/celebrations/${c.id}`, { method: 'PATCH', body: { recurrence: 'movable', festival } }) : api(`/celebrations/${c.id}/festival-offer`, { method: 'DELETE' }));
+      onError(null);
+      await onDone();
+    } catch (e) { onError(message(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Notice title={t('year.festivalOffer', { festival: name })}>
+      <p>{t('year.festivalOfferBody', { name: c.name, festival: name })}{next && <> {t('year.festivalOfferNext', { date: mediumDate(next) })}</>}</p>
+      <div className="btn-row">
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act(true)}>{t('year.festivalLetMove')}</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void act(false)}>{t('year.festivalKeep')}</button>
+      </div>
+    </Notice>
+  );
 }
 
 export function CelebrationView({ id }: { id: string }) {
@@ -229,6 +263,8 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
         <p>{t(c.canEdit ? 'year.dateNeededHost' : 'year.dateNeededOther')}</p>
         {c.canEdit && <p><button type="button" className="btn btn-sm btn-primary" onClick={() => setSheet('edit')}>{t('year.addDate')}</button></p>}
       </Notice>}
+      {/* a yearly one that looks like a festival whose date moves (slice 6.2b): its host lets it move, or keeps its date */}
+      {c.festivalOffer && festivalInText(c.festivalOffer) && <FestivalOffer c={c} festival={c.festivalOffer} onDone={load} onError={setError} />}
       {isNew && <JustMade c={c} inIt={inIt} canDraw={manages && draw.draw === 'none' && c.people.length > 1} open={setSheet} />}
       {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} nameOf={(id) => all.find((x) => x.id === id)?.name} />}
       {dayFirst && <DaySection c={c} onChanged={load} />}

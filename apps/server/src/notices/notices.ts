@@ -29,6 +29,8 @@
 // - `giving_with`: a claim's giver added the caller to give it with them (slice 5.4), at the next tick, while they do.
 // - `date_needed`: a celebration the caller may change moves every year and has no date for its next time (slice 6.2a),
 //   at the morning batch about 60 days ahead, while that is so.
+// - `festival_offer`: a yearly celebration the caller may change looks like a festival whose date moves (slice 6.2b):
+//   "This looks like Easter. Let the date move?", once, at the morning batch, while it is not answered.
 // Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';

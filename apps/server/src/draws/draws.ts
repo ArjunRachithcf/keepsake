@@ -699,7 +699,7 @@ export function dropLeavers(db: Db, celebrationId: string, people: string[]): vo
  * is latched at drawing). Returns the draws that move, to audit after the change (`auditMoves`).
  */
 export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, patch: DatesPatch, today: string): string[] {
-  if (patch.date === undefined && patch.recurrence === undefined) return [];
+  if (patch.date === undefined && patch.recurrence === undefined && patch.festival === undefined) return [];
   const c = mustGetCelebration(db, celebrationId);
   if (!canChange(me, c)) return []; // the change refuses them itself (403)
   return drawsMoved(db, c, patch, today);
@@ -708,9 +708,9 @@ export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, 
 export function drawsMoved(db: Db, c: Celebration, patch: DatesPatch & Pick<Dated, 'movedFor' | 'movedTo'>, today: string): string[] {
   // Other days of its own: the one chosen for this once goes (celebrations.ts clearDays), but where a movable one is
   // given another year's date.
-  const which = changedDays(c, patch);
+  const which = changedDays(c, patch, today);
   const keeps = which === 'none' || (which !== 'all' && (!c.movedFor || !which.includes(Number(c.movedFor.slice(0, 4)))));
-  const next: Dated = { ...datedAfter(c, patch), ...(keeps ? { movedFor: c.movedFor, movedTo: c.movedTo } : {}),
+  const next: Dated = { ...datedAfter(c, patch, today), ...(keeps ? { movedFor: c.movedFor, movedTo: c.movedTo } : {}),
     ...(patch.movedFor !== undefined ? { movedFor: patch.movedFor } : {}), ...(patch.movedTo !== undefined ? { movedTo: patch.movedTo } : {}) };
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);
   for (const d of drawn) {
