@@ -10,6 +10,8 @@
 // - a draw whose reveal date has come, to its people and its host;
 // - gifts that reached their person (the day after the celebration, as their thank-yous show them), to that person
 //   and, for a kid, the kid's parents; a posted one on the day it is marked arrived, when that is later (slice 5.3);
+// - a celebration whose date moves and has none for its next time, to its host about 60 days ahead (`date_needed`,
+//   slice 6.2a);
 // - "Still giving it?" after a claim's day, and "Did it arrive?" for a posted gift, to its giver (`give_check`, slice
 //   5.3): once each time it is asked.
 // It also deletes the wishes a kid removed more than 30 days ago that carry no gift (slice 1.13, ADR 0018).
@@ -20,7 +22,7 @@ import { and, eq, gte, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Config } from '../config';
 import type { Db } from '../db/open';
 import * as t from '../db/schema';
-import { addDays, atHour, daysBetween, nextDay, today } from '../celebrations/dates';
+import { addDays, askDateOn, atHour, daysBetween, nextDay, today } from '../celebrations/dates';
 import { asSeenBy } from '../celebrations/days';
 import { allCelebrations, peopleByCelebration } from '../celebrations/celebrations';
 import { askOf, calendarOf, revealed } from '../gifts/gifts';
@@ -118,6 +120,17 @@ export function morning(db: Db, cfg: Pick<Config, 'timezone'>, now: Date): strin
           remind(r.personId, c.id, nextOf(r.personId), r.aboutId);
         }
       }
+    }
+
+    // A movable celebration with no date for its next time (slice 6.2a, ADR 0019): its host, or the admins when it has
+    // none, is asked about 60 days before the same day as its last, a year on; once for each time (the day of the ask is
+    // in the notice's id), while nobody has given it. That day is never more than 60 days back, so a notice pruned
+    // after KEEP_DAYS is not told again; the celebration's page asks too (`Celebration.dateNeeded`).
+    const admins = people.filter((p) => p.role === 'admin').map((p) => p.id);
+    for (const c of celebrations) {
+      const ask = askDateOn(c, day);
+      if (!ask || ask > day) continue;
+      add(tell(db, c.hostId && byId.has(c.hostId) ? [c.hostId] : admins, 'date_needed', c.id, ask, { toldOn: day }));
     }
 
     // A draw's reveal date: its people and its host, once its pairs show.

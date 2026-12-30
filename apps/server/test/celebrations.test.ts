@@ -9,15 +9,15 @@ import { refusal } from '../src/errors';
 
 describe('dates', () => {
   it('a one-off keeps its date; a yearly one comes back, never before its first date', () => {
-    expect(nextDate('2020-01-01', 'none', '2026-11-25')).toBe('2020-01-01');
-    expect(nextDate('2026-12-24', 'yearly', '2026-11-25')).toBe('2026-12-24');
-    expect(nextDate('2019-03-14', 'yearly', '2026-11-25')).toBe('2027-03-14');
-    expect(nextDate('2019-11-25', 'yearly', '2026-11-25')).toBe('2026-11-25'); // today counts
-    expect(nextDate('2028-05-01', 'yearly', '2026-11-25')).toBe('2028-05-01');
+    expect(nextDate({ date: '2020-01-01', recurrence: 'none' }, '2026-11-25')).toBe('2020-01-01');
+    expect(nextDate({ date: '2026-12-24', recurrence: 'yearly' }, '2026-11-25')).toBe('2026-12-24');
+    expect(nextDate({ date: '2019-03-14', recurrence: 'yearly' }, '2026-11-25')).toBe('2027-03-14');
+    expect(nextDate({ date: '2019-11-25', recurrence: 'yearly' }, '2026-11-25')).toBe('2026-11-25'); // today counts
+    expect(nextDate({ date: '2028-05-01', recurrence: 'yearly' }, '2026-11-25')).toBe('2028-05-01');
   });
   it('29 February falls on 28 February in other years', () => {
-    expect(nextDate('2020-02-29', 'yearly', '2026-11-25')).toBe('2027-02-28');
-    expect(nextDate('2020-02-29', 'yearly', '2027-03-01')).toBe('2028-02-29');
+    expect(nextDate({ date: '2020-02-29', recurrence: 'yearly' }, '2026-11-25')).toBe('2027-02-28');
+    expect(nextDate({ date: '2020-02-29', recurrence: 'yearly' }, '2027-03-01')).toBe('2028-02-29');
   });
   it('days, and today in the household\'s time zone', () => {
     expect(daysBetween('2026-11-25', '2026-12-24')).toBe(29);

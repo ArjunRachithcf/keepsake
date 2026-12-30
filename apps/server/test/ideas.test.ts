@@ -41,7 +41,7 @@ describe('ideas never reach their person, a kid or a guest', () => {
 
   it('while a draw is secret, an idea by one of its people for another names nobody but its author', async () => {
     const h = await home();
-    const year = Number(nextDate('2024-12-24', 'yearly', '2026-12-01').slice(0, 4));
+    const year = Number(nextDate({ date: '2024-12-24', recurrence: 'yearly' }, '2026-12-01').slice(0, 4));
     h.db.insert(t.draw).values({ id: 'd_x', celebrationId: 'c_xmas', year, rulesVersion: 1, drawnAt: '2026-11-30T10:00:00.000Z', createdBy: 'p_alex', createdAt: '2026-11-30T10:00:00.000Z', updatedAt: '2026-11-30T10:00:00.000Z' }).run();
     for (const p of ['alex', 'sam', 'robin', 'mia']) h.db.insert(t.drawParticipant).values({ id: `dp_${p}`, drawId: 'd_x', kind: 'person', personId: `p_${p}`, createdAt: '2026-11-30T10:00:00.000Z' }).run();
     await ok(as(h, 'sam').send('POST', '/api/people/p_robin/ideas', { text: 'A lamp' }));

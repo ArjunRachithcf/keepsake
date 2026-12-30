@@ -137,6 +137,7 @@ export function moreLine(c: Pick<Celebration, 'place' | 'recurrence' | 'host'>, 
   if (turns) parts.push(turns);
   if (c.place) parts.push(c.place);
   if (c.recurrence === 'yearly') parts.push(t('year.everyYear', { first: first() }));
+  if (c.recurrence === 'movable') parts.push(t('year.everyYearMoves', { first: first() }));
   if (c.host) parts.push(c.host.id === meId ? t('year.youHost', { first: first() }) : t('year.hosts', { name: called(c.host) }));
   return parts.join(', ');
 }
@@ -223,6 +224,11 @@ function CelebrationBody({ page, all, error, setError, load, sheet, setSheet, h1
       {hasDraw && <DrawCard {...draw} celebration={c} onChanged={() => void load()} />}
       <div className="ks-body">
       {error && <Notice kind="error">{error}</Notice>}
+      {/* its date moves and the next is not in yet (slice 6.2a): its host adds it in its form */}
+      {c.dateNeeded && <Notice title={t('year.dateNeeded', { name: c.name })}>
+        <p>{t(c.canEdit ? 'year.dateNeededHost' : 'year.dateNeededOther')}</p>
+        {c.canEdit && <p><button type="button" className="btn btn-sm btn-primary" onClick={() => setSheet('edit')}>{t('year.addDate')}</button></p>}
+      </Notice>}
       {isNew && <JustMade c={c} inIt={inIt} canDraw={manages && draw.draw === 'none' && c.people.length > 1} open={setSheet} />}
       {c.sameDay.length > 0 && <SameDayCards c={c} onChanged={load} nameOf={(id) => all.find((x) => x.id === id)?.name} />}
       {dayFirst && <DaySection c={c} onChanged={load} />}

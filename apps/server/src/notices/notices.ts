@@ -27,6 +27,8 @@
 // - `give_check`: the caller's claim, after its day: "Still giving it?", or for a posted gift "Did it arrive?" (slice 5.3),
 //   at the morning batch, once each time it is asked.
 // - `giving_with`: a claim's giver added the caller to give it with them (slice 5.4), at the next tick, while they do.
+// - `date_needed`: a celebration the caller may change moves every year and has no date for its next time (slice 6.2a),
+//   at the morning batch about 60 days ahead, while that is so.
 // Someone kept (no account, slice 4.5) is told nothing.
 import { createHash } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';

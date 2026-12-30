@@ -552,6 +552,38 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   a list for it now" where someone joins in; home's "Nothing planned together yet" counts any celebration that is not a
   birthday and has others on it, whoever of them is celebrated.
 
+## As built in 6.2a
+
+- **Migration `celebration_date` (0036)**: a new table `celebration_date(celebration_id → celebration ON DELETE CASCADE,
+  year, date, source, fetched_at)`, one row a year (primary key on the two), the date in its year (CHECK), `source`
+  one of `host`, `calendar`, `rule`, `table` (CHECK: the owner's order, all known now, so 6.2b and 6.2c add no
+  rebuild; this slice writes `host` only). Nothing that exists changes, and no celebration becomes movable by itself.
+  The ledger's `celebration.festival`, `name_auto` and the festival feed cache are not in it: by the rule that a
+  column comes with the slice that uses it, the festival key comes with 6.2b (computed rules and the shipped table),
+  the cache with 6.2c and `name_auto` with the presets of 6.3.
+- **The one function** is `dateIn(c, year)` (`celebrations/dates.ts`): a one-off has its date in its year, a yearly
+  one the same day (29 February on 28 February), a movable one the date given for that year and none while nobody has
+  given it; never before its first date. `nextDate`, `occurrence`, `nextDay`, `dateNeeded` and `askDateOn` are built
+  on it, and `test/dates-callers.contract.test.ts` lists every module that calls them, finds no `onYear` outside
+  `dates.ts` and no whole celebration row read without `withYears`. A celebration as read (`Celebration`) carries a
+  movable one's years (`withYears`, the type requires it), so every caller of the plan's list (`draws.ts` `dayOf`,
+  `gifts.ts`, `calendar.ts`, `days.ts`, `guests.ts`, the morning batch, `view.ts`) goes through it unchanged.
+- **With no date for its next time** a movable celebration reads as past: `nextDate` is the last date it had,
+  `upcoming` false, and `Celebration.dateNeeded` true (from the household's today). A draw and a day plan are refused
+  409 `movable_date_needed`; reminders, link ends and gift days skip it as they skip a one-off that has been. Its host
+  (the admins when it has none) gets `date_needed` at the morning batch 60 days before the same day as its last date a
+  year on (a festival moves by weeks), once each time; the notice and the page ask only while the date is missing.
+- **The host's own entry** is the celebration's `date`: `POST /celebrations` with `recurrence: movable` stores that
+  year's date; `PATCH /celebrations/{id}` with a `date` adds or corrects the date of that date's year (the other years
+  stay; the first date is the earliest). Becoming movable keeps only the date sent (else the first date); leaving it
+  drops the years. A change of one year's date clears only that year's day plan, and a drawn draw's year may only move
+  later (`drawn_celebration_later_only`); another year's date moves no draw. A birthday stays yearly.
+- **Calendars** write each year's date as its own event; a movable one's file (`event.ics?every=year`) is its next
+  time, without `RRULE`.
+- **Form**: "Once · Every year on this date · Every year, the date moves" as chips; a date typed in the past says what
+  it becomes ("Next on {date}." for a yearly one; for a movable one that Keepsake will ask for the next). Editing a
+  movable one shows its date next time (empty while it is missing), and its page asks its host to add it.
+
 ## Consequences
 
 - Every new state (`declined`, `removed`, `offlist`) is a tombstone or a hidden row with an explicit branch in

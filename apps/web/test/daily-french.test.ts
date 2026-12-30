@@ -230,6 +230,8 @@ describe('daily use in French (slice 2.3)', () => {
   it('the line under a celebration\'s day changes no letter\'s case: the part that opens it has its own form', async () => {
     expect(moreLine(noel, '', 'p_anne')).toBe('Reykjavík, chaque année, Robin reçoit');
     expect(moreLine({ ...noel, place: null, host: { id: 'p_anne', name: 'Anne' } }, '', 'p_anne')).toBe('Chaque année, vous recevez');
+    // slice 6.2a: a date that moves each year says so
+    expect(moreLine({ ...noel, place: null, recurrence: 'movable', host: { id: 'p_anne', name: 'Anne' } }, '', 'p_anne')).toBe('Chaque année, à une date qui change, vous recevez');
     expect(moreLine({ ...noel, place: null, recurrence: 'once', host: { id: 'p_anne', name: 'Anne' } } as Celebration, '', 'p_anne')).toBe('Vous recevez');
     expect(moreLine({ ...noel, place: 'chez nous' }, 'Fête ses 8 ans', 'p_anne')).toBe('Fête ses 8 ans, chez nous, chaque année, Robin reçoit');
     setReader({ kid: true });
@@ -238,6 +240,7 @@ describe('daily use in French (slice 2.3)', () => {
     await setLocale('en');
     try {
       expect(moreLine({ ...noel, place: null, host: { id: 'p_anne', name: 'Anne' } }, '', 'p_anne')).toBe('Every year, you host');
+      expect(moreLine({ ...noel, place: null, recurrence: 'movable', host: null }, '', 'p_anne')).toBe('Every year, on a date that moves');
       expect(moreLine({ ...noel, place: null, recurrence: 'once', host: null } as Celebration, 'Turns 8', 'p_anne')).toBe('Turns 8');
       // the pseudo-locale's capitals are accented letters: lowercasing the age part would show here
       await setLocale('pseudo');

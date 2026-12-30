@@ -150,8 +150,9 @@ function PlanForm({ c, plan, onDone }: { c: Celebration; plan: DayPlan | null; o
   const them = { names: theirs.names, n: theirs.n };
   const confirm = useConfirm();
   const now = houseToday();
-  const first = c.recurrence === 'yearly' && addDays(c.ownDate, -NEAR) > now ? addDays(c.ownDate, -NEAR) : now;
-  const last = c.recurrence === 'yearly' ? addDays(c.ownDate, NEAR) : addDays(now, AHEAD);
+  // a movable one (slice 6.2a) is moved within the same reach of its own day as a yearly one
+  const first = c.recurrence !== 'none' && addDays(c.ownDate, -NEAR) > now ? addDays(c.ownDate, -NEAR) : now;
+  const last = c.recurrence !== 'none' ? addDays(c.ownDate, NEAR) : addDays(now, AHEAD);
   const before: DaySlot[] = (plan?.open || (plan && !plan.chosen) ? plan.options : plan?.chosen ? [plan.chosen] : []).filter((s) => s.date >= first && s.date <= last);
   const [asking, setAsking] = useState(!plan || plan.open);
   const [days, setDays] = useState<string[]>([...new Set(before.map((s) => s.date))].sort());

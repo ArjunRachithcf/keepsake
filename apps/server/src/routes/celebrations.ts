@@ -6,7 +6,7 @@ import type { Router } from '../router';
 import { bool, dayAnswers, daySlot, ids, isDate, isId, nullablePlainText, nullableZone, object, oneOf, plainText, type Body } from '../validate';
 
 const FIELDS = ['name', 'date', 'place', 'poster', 'recurrence', 'people', 'joins', 'timeZone'];
-const RECURRENCES = ['none', 'yearly'] as const;
+const RECURRENCES = ['none', 'yearly', 'movable'] as const;
 
 function fields(b: Body, required: boolean): Partial<CelebrationInput> {
   if (b.date !== undefined && !isDate(b.date)) throw new Refused(400, 'date_day');

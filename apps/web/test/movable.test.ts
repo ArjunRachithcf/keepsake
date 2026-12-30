@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+// Movable dates (slice 6.2a): the celebration form's "Once · Every year on this date · Every year, the date moves", what
+// a date typed in the past becomes, a movable one edited from its date next time, and the notice asking for it.
+import { act, createElement as h } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Celebration, Household, Notice } from '../src/api';
+import { CelebrationForm } from '../src/celebration-form';
+import { HouseholdContext } from '../src/household';
+import { noticeText } from '../src/notify';
+import { ConfirmHost } from '../src/ui';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+const page = () => (document.body.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ');
+
+const anne = { id: 'p_anne', name: 'Anne', role: 'admin', managers: [], signsIn: true };
+const leo = { id: 'p_leo', name: 'Léo', role: 'adult', managers: [], signsIn: true };
+const household = { me: anne, people: [anne, leo], currency: 'CHF', amounts: 0, addFromLink: false, mode: 'standalone', timeZone: 'UTC', placeName: null } as unknown as Household;
+
+let root: Root;
+let calls: { method: string; url: string; body: unknown }[];
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+  document.body.innerHTML = '';
+  const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  calls = [];
+  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+    calls.push({ method: init.method ?? 'GET', url, body: init.body ? JSON.parse(init.body) : undefined });
+    return { status: 200, ok: true, type: 'basic', json: async () => ({ id: 'c_new', name: 'Lantern walk' }) };
+  });
+});
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+const render = (el: ReturnType<typeof h>) =>
+  act(() => root.render(h(HouseholdContext.Provider, { value: { household, reload: async () => undefined } }, h(ConfirmHost, null, el))));
+const set = (el: HTMLInputElement, v: string) => act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });
+const press = async (label: string) => {
+  const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.trim() === label);
+  if (!b) throw new Error(`no button ${label}`);
+  await act(async () => { b.click(); });
+  await wait(5);
+};
+const pressed = () => [...document.querySelectorAll('.ks-chips button[aria-pressed="true"]')].map((b) => b.textContent?.trim());
+const dateField = () => document.querySelector<HTMLInputElement>('input[type="date"]')!;
+
+describe('the celebration form', () => {
+  it('chooses how often it comes, says what a past date becomes, and sends a movable one', async () => {
+    render(h(CelebrationForm, { onDone: () => undefined }));
+    expect(pressed()).toEqual(['Every year on this date']);
+    set(document.querySelector<HTMLInputElement>('input.input')!, 'Lantern walk');
+    // a name that does not say it comes back: once
+    expect(pressed()).toEqual(['Once']);
+    await press('Every year, the date moves');
+    expect(page()).toContain('Like Easter or Diwali: you give each year’s date, and Keepsake asks you for the next one about two months before.');
+    set(dateField(), '2026-03-03');
+    expect(page()).toContain('This date has passed: Keepsake will ask you for the next one in time.');
+    await press('Every year on this date');
+    expect(page()).toContain('Next on 3 Mar 2027.');
+    await press('Once');
+    expect(page()).not.toContain('Next on');
+    await press('Every year, the date moves');
+    await act(async () => { dateField().closest('form')!.requestSubmit(); });
+    await wait(5);
+    expect(calls.filter((c) => c.method === 'POST')).toMatchObject([{ url: '/api/celebrations', body: { name: 'Lantern walk', date: '2026-03-03', recurrence: 'movable' } }]);
+  });
+
+  it('edits a movable one from its date next time, empty while it is not in', async () => {
+    const holi = { id: 'c_holi', name: 'Holi', date: '2026-03-03', ownDate: '2027-03-22', nextDate: '2027-03-22', recurrence: 'movable', dateNeeded: false, people: ['p_anne'], birthdays: [], timeZone: null, place: null, poster: 'gold' } as unknown as Celebration;
+    render(h(CelebrationForm, { celebration: holi, onDone: () => undefined }));
+    expect(pressed()).toEqual(['Every year, the date moves']);
+    expect(dateField().value).toBe('2027-03-22');
+    act(() => root.unmount());
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    render(h(CelebrationForm, { celebration: { ...holi, ownDate: '2026-03-03', nextDate: '2026-03-03', dateNeeded: true }, onDone: () => undefined }));
+    expect(dateField().value).toBe('');
+    const save = [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(-1)!;
+    expect(save.disabled).toBe(true);
+  });
+});
+
+describe('the notice', () => {
+  it('asks its host for the next date, and leads to its page', () => {
+    const n = { id: 'n1', kind: 'date_needed', on: '2027-01-02', read: false, celebration: { id: 'c_holi', name: 'Holi' }, person: null, question: null, by: null, guest: null, opensAt: null, wish: null, did: null, was: null, word: null } as Notice;
+    expect(noticeText(n, () => false)).toMatchObject({ text: 'When is Holi next? Add its date.', to: '/celebrations/c_holi' });
+  });
+});

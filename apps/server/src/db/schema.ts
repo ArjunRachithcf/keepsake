@@ -199,12 +199,11 @@ export const invite = sqliteTable('invite', {
 
 /**
  * How a celebration comes back (ADR 0007, 0019): never, on the same day each year, or each year on a date of its own
- * (a festival: slice 6.2, which is the first to write and read `movable`; until then the type below leaves it out, so
- * no code can store it, and the CHECK already allows it, from `enum_rebuild`).
+ * (`movable`, slice 6.2a: a festival, one date a year in `celebration_date`; celebrations/dates.ts `dateIn` is the one
+ * function that reads them).
  */
 export const RECURRENCES = ['none', 'yearly', 'movable'] as const;
-/** The ones written and read today (slice 6.2 drops this and widens the column's type to RECURRENCES). */
-export type Recurrence = Exclude<(typeof RECURRENCES)[number], 'movable'>;
+export type Recurrence = (typeof RECURRENCES)[number];
 
 /** A date gifts are given for (spec §3, ADR 0007). A yearly one comes back on the same day each year. */
 export const celebration = sqliteTable('celebration', {
@@ -236,6 +235,31 @@ export const celebration = sqliteTable('celebration', {
   uniqueIndex('celebration_birthday_of').on(t.birthdayOf),
   check('celebration_poster', sql`${t.poster} IN ('pine', 'berry', 'night', 'gold')`),
   check('celebration_recurrence', sql.raw(`recurrence IN (${quoted(RECURRENCES)})`)),
+]);
+
+/**
+ * Where a movable celebration's date for a year came from (ADR 0019, in the owner's order): its host's own entry, a
+ * public holiday calendar (slice 6.2c, `fetched_at`), a computed rule or the shipped table (slice 6.2b, kept once the
+ * date is fixed). Slice 6.2a writes only `host`.
+ */
+export const DATE_SOURCES = ['host', 'calendar', 'rule', 'table'] as const;
+/**
+ * A movable celebration's date in one year (slice 6.2a, ADR 0019): one row a year, the year its date falls in. Its
+ * first one is also `celebration.date` (its first date), kept so by celebrations/celebrations.ts. It goes with its
+ * celebration.
+ */
+export const celebrationDate = sqliteTable('celebration_date', {
+  celebrationId: text('celebration_id').notNull().references(() => celebration.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  /** YYYY-MM-DD, in `year`. */
+  date: text('date').notNull(),
+  source: text('source', { enum: DATE_SOURCES }).notNull(),
+  /** When a public calendar gave it (slice 6.2c); null for the others. */
+  fetchedAt: text('fetched_at'),
+}, (t) => [
+  primaryKey({ columns: [t.celebrationId, t.year] }),
+  check('celebration_date_source', sql.raw(`source IN (${quoted(DATE_SOURCES)})`)),
+  check('celebration_date_year', sql`substr(${t.date}, 1, 4) = printf('%04d', ${t.year})`),
 ]);
 
 /**
@@ -918,9 +942,10 @@ export const nickname = sqliteTable('nickname', {
  * giver added the reader to give it with them (its subject is the `claim_with` row), at the next tick. `answer_posted`
  * (slice 5.6, ADR 0019): a question was answered, to everyone who reads that answer but those who answer for its
  * person, at the next tick (the set told is the same whoever asked); a named question's `question` goes at the next
- * tick too, as it is delivered at once.
+ * tick too, as it is delivered at once. `date_needed` (slice 6.2a, ADR 0019): a celebration whose date moves has none
+ * for its next time, to its host (the admins when it has none), at the morning batch about 60 days ahead.
  */
-export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with', 'answer_posted'] as const;
+export const NOTICE_KINDS = ['question', 'answered', 'draw', 'remind', 'reveal', 'say_thanks', 'thanked', 'reset_asked', 'signin_reset', 'new_admin', 'sessions_ended', 'target_raised', 'day_asked', 'day_set', 'link_asked', 'birthday_asked', 'birthday_joined', 'parent_made', 'same_person', 'kid_did', 'claim_lost', 'suggestion_declined', 'suggestion_approved', 'wish_declined', 'wish_approved', 'give_check', 'giving_with', 'answer_posted', 'date_needed'] as const;
 export const notice = sqliteTable('notice', {
   id: text('id').primaryKey(),
   personId: text('person_id').notNull().references(() => person.id, { onDelete: 'cascade' }),

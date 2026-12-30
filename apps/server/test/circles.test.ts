@@ -10,6 +10,7 @@ import {
   addCircle, allCircles, circleName, circlesOf, coCelebrant, editCircle, homeOf, inCoCelebrantWindow, joinAutoCircles, livesIn, membersOf,
   parcelFor, removeCircle, sees, seenBy, setMembers, type Circle, type CircleInput,
 } from '../src/household/circles';
+import { withYearsOf } from '../src/celebrations/celebrations';
 import { addPerson, editPerson, getPerson, removePerson, syncHomersLabPerson, type Person } from '../src/household/people';
 import { household as theHousehold } from './helpers';
 
@@ -82,7 +83,7 @@ describe('co-celebrants who share no circle: that celebration\'s wishes of each 
   const lantern = (db: Db, o: Partial<typeof t.celebration.$inferInsert> = {}) => {
     db.insert(t.celebration).values({ id: 'c_lantern', name: 'Lantern festival', date: '2024-12-30', poster: 'night', recurrence: 'yearly', hostId: 'p_alex', createdAt: NOW, ...o }).run();
     db.insert(t.celebrationPerson).values([{ celebrationId: 'c_lantern', personId: 'p_robin' }, { celebrationId: 'c_lantern', personId: 'p_mia' }]).run();
-    return db.select().from(t.celebration).where(eq(t.celebration.id, 'c_lantern')).get()!;
+    return withYearsOf(db, db.select().from(t.celebration).where(eq(t.celebration.id, 'c_lantern')).get())!;
   };
 
   it('from 60 days before its day to 7 after, each year for a yearly one', () => {

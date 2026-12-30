@@ -19,7 +19,7 @@ import { Refused } from '../errors';
 import { getPerson, type Person } from '../household/people';
 import { allCelebrations, peopleByCelebration, type Celebration } from './celebrations';
 import { languageOf, WORDS } from '../words';
-import { addDays, atHour, occurrence, onYear } from './dates';
+import { addDays, atHour, dateIn, occurrence } from './dates';
 import { asSeenBy, timeOn } from './days';
 
 export interface FeedInput { celebrations: boolean; birthdays: boolean; giftDays: boolean }
@@ -77,7 +77,8 @@ function timesOf(db: Db, me: Person, c: Celebration, today: string, origin: stri
   const event = (on: string, day: string): CalendarEvent => ({ uid: `${c.id}-${on.slice(0, 4)}`, name, day, time: timeOn(db, me, c, on, day), timeZone: c.timeZone, place: c.place, url: addressOf(origin, c) });
   if (c.recurrence === 'none') return c.date >= addDays(today, -366) ? [{ ...event(c.date, c.date), uid: c.id }] : [];
   const year = Number(today.slice(0, 4));
-  return [year - 1, year, year + 1, year + 2].map((y) => onYear(c.date, y)).filter((on) => on >= c.date && on >= addDays(today, -366))
+  // Each year's own event (ADR 0012 as amended by ADR 0019): a movable one has no rule to repeat, only the dates given.
+  return [year - 1, year, year + 1, year + 2].map((y) => dateIn(c, y)).filter((on): on is string => on !== null && on >= addDays(today, -366))
     .map((on) => event(on, seen.movedFor === on && seen.movedTo ? seen.movedTo : on));
 }
 
@@ -100,7 +101,10 @@ export function feedEvents(db: Db, me: Person, today: string, origin: string, vi
   ].sort((a, b) => a.day.localeCompare(b.day) || a.uid.localeCompare(b.uid));
 }
 
-/** One celebration for a file: the next time it comes, or (one that comes every year) its own day, every year. */
+/**
+ * One celebration for a file: the next time it comes, or (one that comes every year on the same day) its own day, every
+ * year. A movable one is never written with a rule (ADR 0019): its next time only.
+ */
 export function oneEvent(db: Db, me: Person, c: Celebration, today: string, origin: string, yearly: boolean, view: Shown): CalendarEvent {
   const { on, day } = occurrence(asSeenBy(db, c, me.id), today);
   const every = yearly && c.recurrence === 'yearly';

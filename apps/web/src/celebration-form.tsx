@@ -2,13 +2,13 @@
 // one or a group at a time, and for a new one its draw. Opened by the plus, the year's own slot and the front page (adding.tsx), and by a celebration's page.
 import { useId, useState } from 'react';
 import { currentZone } from '@keepsake/contracts';
-import { api, message, type Celebration, type CelebrationInput, type Person } from './api';
+import { api, message, type Celebration, type CelebrationInput, type Person, type Recurrence } from './api';
 import { DrawFields, bigBudgetOk, defaultDrawOptions, drawInput, type DrawOptions } from './draw';
 import { ZoneOptions } from './account';
-import { nextOn, houseToday, placeName, zoneName } from './format';
+import { mediumDate, nextOn, houseToday, placeName, zoneName } from './format';
 import { useHousehold } from './household';
 import { Icon } from './icons';
-import { Check, Field, Notice, Switch, useBusy, useConfirm } from './ui';
+import { Check, Chips, Field, Notice, Switch, useBusy, useConfirm } from './ui';
 import { t, type MessageKey } from './i18n';
 import { celebratedOn } from './blocks';
 
@@ -87,12 +87,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const [name, setName] = useState(celebration?.name ?? '');
   // Birthdays make themselves: none is made by hand, and nobody is added to one made by hand before.
   const called = namesBirthday(name, household.people.map((p) => p.name));
-  const [date, setDate] = useState(celebration?.date ?? '');
+  // A movable one (slice 6.2a) shows its date next time, which a change gives or corrects; none while it is not in.
+  const [date, setDate] = useState(celebration?.recurrence === 'movable' ? (celebration.dateNeeded ? '' : celebration.ownDate) : celebration?.date ?? '');
   const [place, setPlace] = useState(celebration?.place ?? '');
   // Its own zone (ADR 0017, slice 3.8): a new one starts at its host's where that is not the household's, shown here
   // before it is saved (the server never copies it); '' is the household's.
   const [zone, setZone] = useState(() => (celebration ? celebration.timeZone ?? '' : ownZone(me.timeZone, household.timeZone)));
-  const [yearly, setYearly] = useState(celebration ? celebration.recurrence === 'yearly' : true);
+  const [repeats, setRepeats] = useState<Recurrence>(celebration?.recurrence ?? 'yearly');
+  const yearly = repeats !== 'none';
   const [touchedYearly, setTouchedYearly] = useState(Boolean(celebration));
   // Everyone on it, and who of them joins in (slice 6.1): the others are celebrated and have a list for it.
   const [people, setPeople] = useState<string[]>(celebration?.people ?? [me.id]);
@@ -106,8 +108,14 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   const kids = new Set(household.people.filter((p) => p.role === 'kid').map((p) => p.id));
   const [drawing, setDrawing] = useState(false);
   const [draw, setDraw] = useState<DrawOptions>(() => defaultDrawOptions([], kids, ''));
-  // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out).
-  const next = date ? nextOn(date, yearly, houseToday(undefined, household.timeZone)) : '';
+  // The draw's day: the typed one, or for a yearly one typed in the past its next return (as the server works it out);
+  // a movable one typed in the past has none until its next date is given.
+  const today = houseToday(undefined, household.timeZone);
+  const next = !date ? '' : repeats === 'movable' ? (date >= today ? date : '') : nextOn(date, yearly, today);
+  // What a date typed in the past becomes (slice 6.2a): a yearly one's next return; a movable one's next date is asked for.
+  const dateHint = !date || date >= today || birthday ? undefined
+    : repeats === 'yearly' ? t('celebrationForm.nextOn', { date: mediumDate(next) })
+    : repeats === 'movable' ? t('celebrationForm.movesPast') : undefined;
   // The draw's people follow the celebration's until the host picks them.
   const drawOpts: DrawOptions = { ...draw, people: draw.people.filter((p) => people.includes(p)), revealOn: draw.revealOn || (next ? defaultDrawOptions([], kids, next).revealOn : '') };
   /** A group ticked as celebrated: whoever joins in and is not in it still joins in. */
@@ -137,13 +145,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
   };
   const call = (n: string) => {
     setName(n);
-    if (!touchedYearly) setYearly(isYearly(n) || n.trim() === '');
+    if (!touchedYearly) setRepeats(isYearly(n) || n.trim() === '' ? 'yearly' : 'none');
   };
   const groups = groupsOf(household.people);
   const zoneHint = zoneHintOf({ zone, house: household.timeZone, place, celebration, meId: me.id });
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: yearly ? 'yearly' : 'none', people, joins, timeZone: zone || null };
+    const body: CelebrationInput = { name: name.trim(), date, place: place.trim() || null, poster: celebration?.poster ?? 'pine', recurrence: repeats, people, joins, timeZone: zone || null };
     // the reveal day is checked against the draw's day: the typed one, or a yearly one's next return
     const drawBody = drawing ? drawInput(drawOpts, household.currency, next ? { on: next } : undefined) : null;
     if (typeof drawBody === 'string') { setError(drawBody); return; }
@@ -178,7 +186,7 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         {COMMON.map((k) => { const n = t(k); return <button key={k} type="button" className="chip" aria-pressed={name === n} onClick={() => { call(n); if (k === 'celebrationForm.secretSanta') drawOn(true); }}>{n}</button>; })}
       </div>}
       <div className="fields fields-2">
-        {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} /></Field>}
+        {!birthday && <Field label={t('celebrationForm.date')} id={`${id}-d`} hint={dateHint}><input className="input" id={`${id}-d`} type="date" value={date} required onChange={(e) => setDate(e.target.value)} aria-describedby={dateHint ? `${id}-d-hint` : undefined} /></Field>}
         <Field label={t('celebrationForm.place')} id={`${id}-p`} hint={t('celebrationForm.optional')}><input className="input" id={`${id}-p`} value={place} maxLength={80} onChange={(e) => setPlace(e.target.value)} aria-describedby={`${id}-p-hint`} /></Field>
       </div>
       <Field label={t('celebrationForm.timeZone')} id={`${id}-z`} hint={zoneHint}>
@@ -188,7 +196,13 @@ export function CelebrationForm({ celebration, onDone }: { celebration?: Celebra
         </select>
       </Field>
       {/* a birthday stays yearly, and theirs */}
-      {!birthday && <Switch label={t('celebrationForm.yearly')} hint={t(yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')} checked={yearly} onChange={(v) => { setYearly(v); setTouchedYearly(true); }} />}
+      {!birthday && <div className="field">
+        <span className="field-label">{t('celebrationForm.repeats')}</span>
+        <Chips label={t('celebrationForm.repeats')} value={repeats} onChange={(v) => { setRepeats(v); setTouchedYearly(true); }} options={[
+          { id: 'none', label: t('celebrationForm.once') }, { id: 'yearly', label: t('celebrationForm.yearly') }, { id: 'movable', label: t('celebrationForm.moves') },
+        ]} />
+        <p className="hint">{t(repeats === 'movable' ? 'celebrationForm.movesHint' : yearly ? 'celebrationForm.yearlyOn' : 'celebrationForm.yearlyOff')}</p>
+      </div>}
       {birthday ? <p className="hint">{t('celebrationForm.birthdayHint')}</p>
         : !celebration && called ? <Notice title={t('celebrationForm.birthdaysCome')}>{t('celebrationForm.birthdaysComeBody')}</Notice>
         : <>

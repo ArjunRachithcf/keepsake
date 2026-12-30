@@ -724,6 +724,59 @@ describe('migrations', () => {
     }
   });
 
+  it('0034 (thank_you_picture) adds a table for a thank-you\'s photo or drawing, changing no row; it goes with its thank-you', () => {
+    const { file, cleanup } = head(33);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0034 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now, SINCE_0035)).toEqual(before);
+      expect(now.prepare('select count(*) n from thank_you_picture').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1', 'tp1', x'ffd8ffd9')").run();
+      expect(() => now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1', 'tp2', x'ffd8ffd9')").run()).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('nothing', 'tp3', x'ffd8ffd9')").run()).toThrow(/FOREIGN KEY/);
+      now.prepare("delete from thank_you where id = 'ty1'").run();
+      expect(now.prepare('select count(*) n from thank_you_picture').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('0036 (celebration_date) adds a table for a movable celebration\'s date each year, changing no row; it goes with its celebration', () => {
+    const { file, cleanup } = head(35);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0036 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now)).toEqual(before);
+      expect(now.prepare('select count(*) n from celebration_date').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      const add = (year: number, date: string, source = 'host', id = 'c1') => now.prepare('insert into celebration_date (celebration_id, year, date, source) values (?, ?, ?, ?)').run(id, year, date, source);
+      add(2027, '2027-03-28');
+      expect(() => add(2027, '2027-04-04')).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => add(2028, '2027-04-16')).toThrow(/CHECK constraint failed: celebration_date_year/);
+      expect(() => add(2028, '2028-04-16', 'guess')).toThrow(/CHECK constraint failed: celebration_date_source/);
+      expect(() => add(2028, '2028-04-16', 'host', 'nothing')).toThrow(/FOREIGN KEY/);
+      for (const source of ['calendar', 'rule', 'table']) add(2029 + ['calendar', 'rule', 'table'].indexOf(source), `${2029 + ['calendar', 'rule', 'table'].indexOf(source)}-04-01`, source);
+      now.prepare("update celebration set recurrence = 'movable' where id = 'c1'").run();
+      now.prepare("delete from celebration where id = 'c1'").run();
+      expect(now.prepare('select count(*) n from celebration_date').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -1018,6 +1071,10 @@ function seedChildren(c: Database.Database) {
   // A thank-you's photo or drawing (thank_you_picture, 0034), where the database has it: a link to thank_you.
   if ((c.prepare("select count(*) n from sqlite_master where name = 'thank_you_picture'").get() as { n: number }).n) {
     c.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1','tp1',x'ffd8ffd9')").run();
+  }
+  // A movable celebration's date for a year (celebration_date, 0035), where the database has it: a link to celebration.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'celebration_date'").get() as { n: number }).n) {
+    c.prepare("insert into celebration_date (celebration_id, year, date, source) values ('c1',2027,'2027-12-24','host')").run();
   }
 }
 

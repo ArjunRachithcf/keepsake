@@ -47,24 +47,77 @@ export function onYear(date: string, year: number): string {
   return `${year}-${pad(m)}-${pad(day)}`;
 }
 
-/** The celebration's next date on or after `from`: its date, or for a yearly one its next return (never before its first date). */
-export function nextDate(date: string, recurrence: 'none' | 'yearly', from: string): string {
-  if (recurrence === 'none' || date >= from) return date;
-  const year = Number(from.slice(0, 4));
-  const thisYear = onYear(date, year);
-  return thisYear >= from ? thisYear : onYear(date, year + 1);
+/** A movable celebration's dates by year (`celebration_date`, slice 6.2a), as celebrations/celebrations.ts reads them. */
+export type Years = Readonly<Record<number, string>>;
+/** A celebration's days, and the one it is celebrated on instead, this once (celebrations/days.ts). */
+export interface Dated {
+  date: string; recurrence: 'none' | 'yearly' | 'movable';
+  /** A movable one's dates (its first is `date` as well); none for the others. */
+  years?: Years;
+  movedFor?: string | null; movedTo?: string | null;
+}
+const yearOf = (day: string) => Number(day.slice(0, 4));
+
+/**
+ * A celebration's own date in a year (ADR 0019, slice 6.2a): the one function every date of a celebration comes from,
+ * directly or through `nextDate` below (test/dates-callers.test.ts lists who calls them). A one-off has its date in
+ * its year only; a yearly one comes back on the same day (29 February on 28 February in other years); a movable one
+ * has the date given for that year, and none while nobody has given it (then its host is asked, `date_needed`). Never
+ * before its first date.
+ */
+export function dateIn(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, year: number): string | null {
+  const first = yearOf(c.date);
+  if (year < first) return null;
+  if (c.recurrence === 'yearly') return onYear(c.date, year);
+  if (c.recurrence === 'movable') return c.years?.[year] ?? (year === first ? c.date : null);
+  return year === first ? c.date : null;
 }
 
-/** A celebration's days, and the one it is celebrated on instead, this once (celebrations/days.ts). */
-export interface Dated { date: string; recurrence: 'none' | 'yearly'; movedFor?: string | null; movedTo?: string | null }
+/** A movable one's last own date before `from` (its first, when none is). */
+const lastDate = (c: Pick<Dated, 'date' | 'years'>, from: string): string =>
+  [c.date, ...Object.values(c.years ?? {})].filter((d) => d < from).sort().at(-1) ?? c.date;
+
+/**
+ * The celebration's next own date on or after `from`: its date, or for one that comes back its next return (never
+ * before its first date). A movable one whose next date nobody has given yet: the last it had, before `from`, so it
+ * reads as past until its host gives the next (`dateNeeded`).
+ */
+export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years'>, from: string): string {
+  if (c.recurrence === 'none' || c.date >= from) return c.date;
+  const year = yearOf(from);
+  for (const y of [year, year + 1]) {
+    const d = dateIn(c, y);
+    if (d && d >= from) return d;
+  }
+  return lastDate(c, from);
+}
+
 /** The next time it comes, from `from` on: `on`, its own day, and `day`, when it is celebrated (the same unless moved). */
 export function occurrence(c: Dated, from: string): { on: string; day: string } {
-  const n = nextDate(c.date, c.recurrence, from);
+  const n = nextDate(c, from);
   if (c.recurrence === 'none' || !c.movedFor || !c.movedTo || n < c.movedFor) return { on: n, day: n };
   if (c.movedTo >= from) return { on: c.movedFor, day: c.movedTo };
   // Celebrated early, and its own day is still to come: it has been, so the next is a year on.
-  const next = n === c.movedFor ? nextDate(c.date, 'yearly', addDays(n, 1)) : n;
+  const next = n === c.movedFor ? nextDate(c, addDays(n, 1)) : n;
   return { on: next, day: next };
+}
+/**
+ * A movable celebration with no date for the next time it comes, from `from` on (slice 6.2a): its host is asked for it
+ * (`date_needed`), and meanwhile it reads as past.
+ */
+export const dateNeeded = (c: Dated, from: string): boolean => c.recurrence === 'movable' && occurrence(c, from).day < from;
+/** How long before a movable celebration's likely next date its host is asked for the real one (ADR 0019). */
+export const ASK_DATE_DAYS = 60;
+/**
+ * The day a movable celebration's host is asked for its next date, from `from` on: 60 days before the same day as its
+ * last one, a year on (a festival moves by weeks, not months); null when its next date is known.
+ */
+export function askDateOn(c: Dated, from: string): string | null {
+  if (!dateNeeded(c, from)) return null;
+  const last = lastDate(c, from);
+  let y = yearOf(from);
+  while (onYear(last, y) < from) y++;
+  return addDays(onYear(last, y), -ASK_DATE_DAYS);
 }
 /** The day it is celebrated, the next time from `from` on. */
 export const nextDay = (c: Dated, from: string): string => occurrence(c, from).day;

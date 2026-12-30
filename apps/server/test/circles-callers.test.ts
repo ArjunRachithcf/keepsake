@@ -16,6 +16,7 @@ import { birthdayName } from '../src/words';
 import { morning, nextReminder } from '../src/jobs/morning';
 import { A, CIRCLE_A, CIRCLE_B, KAI_BIRTHDAY, PARCEL_NOTE, SWAP, twoCircles } from './leak-sweep';
 import { askedOf, concerned, waitingOn } from '../src/celebrations/days';
+import { getCelebration } from '../src/celebrations/celebrations';
 import { expectValid, ops, ORIGIN, sessionCookie, standalone } from './helpers';
 
 const NOW = '2026-11-01T10:00:00.000Z';
@@ -340,7 +341,7 @@ describe('day plans and birthday asks follow the circles', () => {
     const planId = asked.json().plans[0].id as string;
     // Quinn reads whom he sees of it (not Alex, the admin, though Alex sees it and is asked).
     expect(asked.json().plans[0].asked.sort()).toEqual(['p_kai', 'p_quinn', 'p_uma']);
-    const c = db.select().from(t.celebration).where(eq(t.celebration.id, KAI_BIRTHDAY)).get()!;
+    const c = getCelebration(db, KAI_BIRTHDAY)!;
     const p = db.select().from(t.dayPlan).where(eq(t.dayPlan.id, planId)).get()!;
     expect(concerned(db, c, p).sort()).toEqual(['p_alex', 'p_kai', 'p_quinn', 'p_uma']);
     expect(askedOf(db, c, p).sort()).toEqual(['p_alex', 'p_kai', 'p_quinn', 'p_uma']);

@@ -3479,7 +3479,7 @@ components:
         was: { type: [string, 'null'], description: 'kid_did edited: the wish''s name before the kid''s change, when the change renamed it; else null' }
         opensAt: { description: 'draw: when everyone opens theirs, while that is still to come; else null', anyOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         id: { type: string }
-        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved, give_check, giving_with, answer_posted], description: 'answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller''s claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
+        kind: { type: string, enum: [question, answered, draw, remind, reveal, say_thanks, thanked, reset_asked, signin_reset, new_admin, sessions_ended, target_raised, day_asked, day_set, link_asked, birthday_asked, birthday_joined, parent_made, same_person, kid_did, claim_lost, suggestion_declined, suggestion_approved, wish_declined, wish_approved, give_check, giving_with, answer_posted, date_needed], description: 'date_needed: `celebration` moves every year and has no date for its next time (slice 6.2a), to its host (the admins when it has none), at the morning batch about 60 days ahead, while that is so. answer_posted: a question about `person` was answered (`question`; slice 5.6), to everyone who reads the answer but those who answer for them, at the next tick, while it stands. giving_with: `by` added the caller to give `wish` (for `person`) with them (slice 5.4; still `by` once the claim passed to someone else, null once they left; at the next tick, while the caller still gives it with them). give_check: the caller''s claim on `wish` (for `person`) is asked about after its day (`ask`, slice 5.3; at the morning batch, once each time it is asked, while the ask stands). same_person: `by` signed up with a name like the kept person `person`''s: are they the same person? (to their keepers and the admins, while unanswered; slice 4.5). link_asked: a guest (`guest`) asked for a new link; birthday_asked: `person` would like one celebration for two birthdays; birthday_joined: they are one now. reset_asked: someone asked to reset the sign-in of `person` (to them, the other admins, the people of their open draws, a kid''s parents); signin_reset: it was reset (to the same); `by`: who asked. new_admin: `person` became an admin (to everyone, at the morning batch); sessions_ended: `by` signed the caller out everywhere (`person`: the caller, or a kid of theirs); target_raised: the target of a group gift the caller chipped in to went up (`person`: whose wish; at the morning batch); day_asked: which day suits for `celebration`; day_set: its day was chosen; parent_made: `by` made the caller a parent of the kid `person`, or a keeper of the kept person `person` (while they still are); kid_did: the kid `person` did something alone (`did`), to their parents (the admins when none) whose kidNotices is on, at the next tick, while it still stands; claim_lost: `wish`, which the caller has a gift on, left the list of `person` (at the morning batch, while it is still off the list; `by`: who removed it, when not `person`); suggestion_declined: `wish`, which the caller suggested for `person`, was said no to (`word`; never who said it; at the morning batch, while the no stands); suggestion_approved: it is on the list of `person` now (at the morning batch, while it is listed); wish_declined: a parent (`by`) said no to `wish`, the caller''s wish that waited for one (`word`; while the no stands); wish_approved: `wish`, which waited for a parent, is on the caller''s list now' }
         on: { $ref: '#/components/schemas/Day', description: 'The day it came; remind: the day the celebration comes' }
         read: { type: boolean, description: 'Marked seen, followed, or told 7 days ago or more' }
         celebration: { anyOf: [{ $ref: '#/components/schemas/CelebrationRef' }, { type: 'null' }] }
@@ -4247,12 +4247,14 @@ components:
         skipped: { type: integer }
 
     Poster: { enum: [pine, berry, night, gold] }
-    Recurrence: { enum: [none, yearly] }
+    Recurrence:
+      enum: [none, yearly, movable]
+      description: 'Never; every year on the same day (29 February on 28 February in other years); or every year on a date of its own (movable, slice 6.2a, ADR 0019: a festival such as Easter; one date a year, given by its host, who is asked for the next about 60 days ahead)'
 
     Celebration:
       type: object
       additionalProperties: false
-      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, birthdays, sameDay, canSplit, host, people, celebrated, toApprove, canEdit]
+      required: [id, name, autoName, date, nextDate, houseDate, ownDate, time, canPlan, plans, daysUntil, upcoming, place, timeZone, poster, recurrence, dateNeeded, birthdays, sameDay, canSplit, host, people, celebrated, toApprove, canEdit]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, description: 'As the caller reads it: a birthday Keepsake names is written in the caller''s language (ADR 0015); any other name as typed' }
@@ -4279,6 +4281,12 @@ components:
             its day plans are wall-clock times there, and its calendar entries use it. Null: the household's (KEEPSAKE_TZ).
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
+        dateNeeded:
+          type: boolean
+          description: >-
+            Its date moves (recurrence movable) and nobody has given it for the next time it comes, from the household's
+            today (slice 6.2a): nextDate is then the last time it came (upcoming is false), and whoever may change it is
+            asked for the date (notice date_needed); a change with that year's date gives it. False for every other.
         birthdays:
           description: Whose birthday it is (it stays yearly, and theirs); more than one when they made theirs one; empty for any other celebration
           type: array
@@ -4524,7 +4532,7 @@ components:
       required: [name, date, poster, recurrence, people]
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
-        date: { $ref: '#/components/schemas/Day' }
+        date: { $ref: '#/components/schemas/Day', description: 'Its first date. A movable one (slice 6.2a): its date in that year, which this adds or corrects; its other years stay, and its first date is the earliest it has. One becoming movable keeps only this date (else its first date)' }
         place: { type: [string, 'null'], maxLength: 80 }
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }
@@ -4548,7 +4556,7 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 60 }
-        date: { $ref: '#/components/schemas/Day' }
+        date: { $ref: '#/components/schemas/Day', description: 'Its first date. A movable one (slice 6.2a): its date in that year, which this adds or corrects; its other years stay, and its first date is the earliest it has. One becoming movable keeps only this date (else its first date)' }
         place: { type: [string, 'null'], maxLength: 80 }
         poster: { $ref: '#/components/schemas/Poster' }
         recurrence: { $ref: '#/components/schemas/Recurrence' }

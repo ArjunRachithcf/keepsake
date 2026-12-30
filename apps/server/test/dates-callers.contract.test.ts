@@ -1,0 +1,49 @@
+// One function gives a celebration's date in a year (ADR 0019, slice 6.2a): `dateIn`, and `nextDate`, `occurrence`,
+// `nextDay`, `dateNeeded` and `askDateOn` built on it (celebrations/dates.ts). This lists every module that works out a
+// celebration's date through them, so a new caller is a choice made here, and checks that nothing else does the date
+// arithmetic itself, nor reads a celebration without a movable one's dates.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const SRC = new URL('../src', import.meta.url).pathname;
+const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
+  const p = join(dir, f);
+  return statSync(p).isDirectory() ? files(p) : p.endsWith('.ts') ? [p] : [];
+});
+const sources = files(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(p, 'utf8') }));
+
+const DATE_FUNCTIONS = ['dateIn', 'nextDate', 'occurrence', 'nextDay', 'dateNeeded', 'askDateOn'];
+/** The names a module imports from celebrations/dates.ts. */
+const fromDates = (text: string): string[] => [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(?:\.\.?\/)+(?:celebrations\/)?dates'/g)]
+  .flatMap((m) => m[1]!.split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean));
+
+describe('a celebration\'s date in a year', () => {
+  it('is worked out through celebrations/dates.ts by these modules only', () => {
+    const callers = Object.fromEntries(sources.map((s) => [s.path, fromDates(s.text).filter((n) => DATE_FUNCTIONS.includes(n)).sort()] as const).filter(([, ns]) => ns.length > 0));
+    expect(callers).toEqual({
+      'celebrations/calendar.ts': ['dateIn', 'occurrence'],
+      'celebrations/celebrations.ts': ['dateIn'],
+      'celebrations/days.ts': ['dateNeeded', 'occurrence'],
+      'draws/draws.ts': ['dateIn', 'dateNeeded', 'occurrence'],
+      'gifts/gifts.ts': ['nextDay'],
+      'guests/guests.ts': ['nextDay'],
+      'household/circles.ts': ['occurrence'],
+      'jobs/morning.ts': ['askDateOn', 'nextDay'],
+      'view/view.ts': ['dateNeeded', 'nextDay', 'occurrence'],
+    });
+  });
+
+  it('is never worked out by hand from a celebration\'s first date', () => {
+    // `onYear` is the yearly rule inside `dateIn`; anyone else calling it would skip movable dates.
+    expect(sources.filter((s) => s.path !== 'celebrations/dates.ts' && /\bonYear\(/.test(s.text)).map((s) => s.path)).toEqual([]);
+  });
+
+  it('comes with a movable celebration\'s dates wherever a whole celebration is read', () => {
+    // A whole row read from `celebration` goes through `withYears` (celebrations/celebrations.ts), or `dateIn` would not
+    // know its years; a read of some columns only (`select({ ... })`) carries no date to work out.
+    const bare = sources.flatMap((s) => s.text.split('\n').map((line, i) => ({ at: `${s.path}:${i + 1}`, line })))
+      .filter(({ line }) => /\.select\(\)\.from\(t\.celebration\)/.test(line) && !/withYears/.test(line));
+    expect(bare.map((b) => b.at)).toEqual([]);
+  });
+});

@@ -20,8 +20,8 @@ import { DrawError, draw as drawNames, feasible, type Blocker, type Rules } from
 import { asDb, type Db } from '../db/open';
 import * as t from '../db/schema';
 import { Refused, type Code } from '../errors';
-import { canChange, mustGetCelebration, peopleOf, type Celebration, changesDays } from '../celebrations/celebrations';
-import { daysBetween, onYear, occurrence, type Dated } from '../celebrations/dates';
+import { canChange, mustGetCelebration, peopleOf, type Celebration, changedDays, datedAfter, withYears, type DatesPatch } from '../celebrations/celebrations';
+import { dateIn, dateNeeded, daysBetween, occurrence, type Dated } from '../celebrations/dates';
 import { stampCurrency, getPerson, type Person } from '../household/people';
 import { sameFigure } from '../money/currencies';
 import { keepUnseen, seenBy } from '../household/circles';
@@ -63,8 +63,9 @@ const ts = () => new Date().toISOString();
 export const drawYear = (c: Celebration, today: string) => Number(occurrence(c, today).on.slice(0, 4));
 /** The celebration's day in the draw's year, as the celebration is now. */
 export const dayOf = (c: Dated, year: number) => {
-  if (c.recurrence !== 'yearly') return c.date;
-  const on = onYear(c.date, year);
+  if (c.recurrence === 'none') return c.date;
+  // A movable one has a date in every year it was drawn for (one is never taken away, celebrations.ts).
+  const on = dateIn(c, year) ?? c.date;
   return c.movedFor === on && c.movedTo ? c.movedTo : on;
 };
 /**
@@ -269,6 +270,8 @@ const settings = (i: DrawInput) => ({
 export function createDraw(db: Db, me: Person, celebrationId: string, i: DrawInput, today: string): string {
   const c = managing(db, me, celebrationId);
   if (c.birthdayOf) throw new Refused(409, 'birthday_no_draw');
+  // A date that moves, not given yet for the next time: no day to draw for until its host gives it (slice 6.2a).
+  if (dateNeeded(c, today)) throw new Refused(409, 'movable_date_needed');
   const year = drawYear(c, today);
   const d0 = { year, occasionOn: null };
   if (today >= occasionOf(c, d0)) throw new Refused(409, 'draw_day_has_come');
@@ -692,16 +695,20 @@ export function dropLeavers(db: Db, celebrationId: string, people: string[]): vo
  * Before a celebration's day or recurrence changes: a drawn draw whose day has not come may only move later (its day
  * is latched at drawing). Returns the draws that move, to audit after the change (`auditMoves`).
  */
-export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, patch: { date?: string; recurrence?: 'none' | 'yearly' }, today: string): string[] {
+export function checkCelebrationMove(db: Db, me: Person, celebrationId: string, patch: DatesPatch, today: string): string[] {
   if (patch.date === undefined && patch.recurrence === undefined) return [];
   const c = mustGetCelebration(db, celebrationId);
   if (!canChange(me, c)) return []; // the change refuses them itself (403)
   return drawsMoved(db, c, patch, today);
 }
 /** The same for a change that has its own say in who may make it (a birthday, celebrations/birthdays.ts). */
-export function drawsMoved(db: Db, c: Celebration, patch: Partial<Dated>, today: string): string[] {
-  // Other days of its own: the one chosen for this once goes (celebrations.ts clearDays).
-  const next: Dated = { date: c.date, recurrence: c.recurrence, ...(changesDays(c, patch) ? {} : { movedFor: c.movedFor, movedTo: c.movedTo }), ...patch };
+export function drawsMoved(db: Db, c: Celebration, patch: DatesPatch & Pick<Dated, 'movedFor' | 'movedTo'>, today: string): string[] {
+  // Other days of its own: the one chosen for this once goes (celebrations.ts clearDays), but where a movable one is
+  // given another year's date.
+  const which = changedDays(c, patch);
+  const keeps = which === 'none' || (typeof which === 'number' && (!c.movedFor || Number(c.movedFor.slice(0, 4)) !== which));
+  const next: Dated = { ...datedAfter(c, patch), ...(keeps ? { movedFor: c.movedFor, movedTo: c.movedTo } : {}),
+    ...(patch.movedFor !== undefined ? { movedFor: patch.movedFor } : {}), ...(patch.movedTo !== undefined ? { movedTo: patch.movedTo } : {}) };
   const drawn = db.select().from(t.draw).where(eq(t.draw.celebrationId, c.id)).all().filter((d) => d.drawnAt !== null);
   for (const d of drawn) {
     if (dayHasCome(c, d, today)) continue;
@@ -789,7 +796,7 @@ export function veilCelebration(db: Db, celebrationId: string, today: string): v
  * and day: whose gifts to each other stay unnamed (view, review H1).
  */
 export function unrevealedDraws(db: Db, today: string): { people: Set<string>; on: string }[] {
-  const cs = new Map(db.select().from(t.celebration).all().map((c) => [c.id, c]));
+  const cs = new Map(withYears(db, db.select().from(t.celebration).all()).map((c) => [c.id, c]));
   const drawn = db.select().from(t.draw).all().filter((d) => d.drawnAt !== null && !isRevealed(cs.get(d.celebrationId)!, d, today));
   const ps = participantsOf(db, drawn.map((d) => d.id));
   const draws = new Map(db.select().from(t.draw).all().map((d) => [d.id, d]));

@@ -262,6 +262,9 @@ export function sinceSnapshot(snapshot: string): string {
     if ('nextDate' in o && 'canPlan' in o && !('houseDate' in o)) after(o, 'nextDate', 'houseDate', o.nextDate);
     // Slice 3.8: a celebration names its own time zone (after `place`): none in `seeded`, so each is on the household's.
     if ('canPlan' in o && 'place' in o && 'poster' in o && !('timeZone' in o)) after(o, 'place', 'timeZone', null);
+    // Slice 6.2a: a celebration says whether its next date is still to be given (after `recurrence`): none in `seeded`
+    // moves, so never.
+    if ('canPlan' in o && 'recurrence' in o && !('dateNeeded' in o)) after(o, 'recurrence', 'dateNeeded', false);
     // Slice 4.3: whether others read someone's age is one of their settings (last), and goes with a person's language,
     // zone and currency to whoever reads those (after `currency`): on, everyone's in `seeded`, so every age still shows.
     if ('timeZoneAuto' in o && 'kidNotices' in o && !('showAge' in o)) o.showAge = true;
