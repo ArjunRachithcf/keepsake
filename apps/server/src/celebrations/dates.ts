@@ -51,6 +51,13 @@ export function onYear(date: string, year: number): string {
 export type Years = Readonly<Record<number, string>>;
 /** Where each of a movable one's dates by year came from (`celebration_date.source`). */
 export type DateSource = 'host' | 'calendar' | 'rule' | 'table';
+/** A date a public holiday calendar gives (slice 6.2c): whose country's, and when that calendar came. */
+export interface CalendarDate { date: string; country: string; fetchedAt: string }
+/**
+ * The public holiday calendars read (slice 6.2c, celebrations/holidays.ts `loadHolidays`): a festival's date in a year
+ * from the first listed country's calendar that has one; null when none has.
+ */
+export type Holidays = (festival: string, year: number) => CalendarDate | null;
 /** A celebration's days, and the one it is celebrated on instead, this once (celebrations/days.ts). */
 export interface Dated {
   date: string; recurrence: 'none' | 'yearly' | 'movable';
@@ -61,7 +68,24 @@ export interface Dated {
    * `years` always wins: its host's own entry, or a date fixed (the morning batch keeps a computed one once it is near).
    */
   festival?: string | null;
+  /**
+   * The public holiday calendars (slice 6.2c): a festival's date they give comes before its rule's or table's, in the
+   * owner's order; none with KEEPSAKE_HOLIDAYS or egress off, and in a test that leaves them out.
+   */
+  holidays?: Holidays;
   movedFor?: string | null; movedTo?: string | null;
+}
+/** What a date in a year is worked out from. */
+export type Dating = Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival' | 'holidays'>;
+/**
+ * A festival's date in a year, and where it comes from, in the owner's order (ADR 0019): the public calendars, its
+ * computed rule, the shipped table. Null for no festival, one this release does not know, or a year none gives.
+ */
+function festivalIn(c: Pick<Dated, 'festival' | 'holidays'>, year: number): { date: string; source: DateSource; calendar?: CalendarDate } | null {
+  if (!c.festival) return null;
+  const cal = c.holidays?.(c.festival, year);
+  if (cal) return { date: cal.date, source: 'calendar', calendar: cal };
+  return festivalDate(c.festival, year);
 }
 const yearOf = (day: string) => Number(day.slice(0, 4));
 
@@ -72,23 +96,45 @@ const yearOf = (day: string) => Number(day.slice(0, 4));
  * movable one has the date given for that year, and none while nobody has given it (then its host is asked,
  * `date_needed`). Never before its first date.
  */
-export function dateIn(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, year: number): string | null {
+export function dateIn(c: Dating, year: number): string | null {
   const first = yearOf(c.date);
   if (year < first) return null;
   if (c.recurrence === 'yearly') return onYear(c.date, year);
-  if (c.recurrence === 'movable') return c.years?.[year] ?? (year === first ? c.date : festivalDate(c.festival, year)?.date ?? null);
+  if (c.recurrence === 'movable') return c.years?.[year] ?? (year === first ? c.date : festivalIn(c, year)?.date ?? null);
   return year === first ? c.date : null;
 }
 /**
  * Where a movable one's date in a year comes from (slice 6.2b), in the owner's order: a date kept for that year (its
- * host's own entry, or one fixed, with the source it had), its first date (its host's), its festival's rule or table;
- * null when nobody has given it, and for a celebration that is not movable.
+ * host's own entry, or one fixed, with the source it had), its first date (its host's), its festival's public calendar
+ * (slice 6.2c), rule or table; null when nobody has given it, and for a celebration that is not movable.
  */
-export function sourceIn(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'> & { sources?: Readonly<Record<number, DateSource>> }, year: number): DateSource | null {
+export function sourceIn(c: Dating & { sources?: Readonly<Record<number, DateSource>> }, year: number): DateSource | null {
   if (c.recurrence !== 'movable' || year < yearOf(c.date)) return null;
   if (c.years?.[year] !== undefined) return c.sources?.[year] ?? 'host';
   if (year === yearOf(c.date)) return 'host';
-  return festivalDate(c.festival, year)?.source ?? null;
+  return festivalIn(c, year)?.source ?? null;
+}
+/**
+ * The public calendar a movable one's date in a year comes from (slice 6.2c), when `sourceIn` says `calendar`: the
+ * country of one fixed from a calendar (`countries`, with no `fetchedAt`), or the calendar that gives it now. Null for
+ * every other source ("{date}, from the public calendar for {country}" names the country).
+ */
+export function calendarIn(c: Dating & { sources?: Readonly<Record<number, DateSource>>; countries?: Readonly<Record<number, string | null>> }, year: number): { country: string; fetchedAt?: string } | null {
+  if (sourceIn(c, year) !== 'calendar') return null;
+  if (c.years?.[year] !== undefined) { const country = c.countries?.[year]; return country ? { country } : null; }
+  const cal = festivalIn(c, year)?.calendar;
+  return cal ? { country: cal.country, fetchedAt: cal.fetchedAt } : null;
+}
+/**
+ * The public calendar's date in place of a festival's first date as sent (review of 6.2c): the form fills in the date
+ * its rule or table gives (packages/contracts `festivalNext`, as the page knows no calendar), so that date, still to
+ * come, is nobody's choice; when a calendar read gives that festival another date that year, the celebration starts on
+ * the calendar's. Null for any other date (one its host typed stays theirs), a day that has come, or no calendar.
+ */
+export function calendarInstead(c: Pick<Dated, 'festival' | 'holidays'>, date: string, from: string): CalendarDate | null {
+  if (!c.festival || !c.holidays || date < from || festivalDate(c.festival, yearOf(date))?.date !== date) return null;
+  const cal = c.holidays(c.festival, yearOf(date));
+  return cal && cal.date !== date ? cal : null;
 }
 /**
  * The festival a yearly celebration looks like (slice 6.2b): its name says one, and it falls on that festival's date
@@ -112,7 +158,7 @@ export function looksLikeFestival(c: Pick<Dated, 'date' | 'recurrence'> & { name
  * A movable one's last own date before `from` (its first, when none is): given, or its festival's of this year or the
  * last (slice 6.2b: past the end of the shipped table, the last date the table gave).
  */
-const lastDate = (c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, from: string): string =>
+const lastDate = (c: Dating, from: string): string =>
   [c.date, ...Object.values(c.years ?? {}), ...[yearOf(from) - 1, yearOf(from)].map((y) => dateIn(c, y))]
     .filter((d): d is string => d !== null && d < from).sort().at(-1) ?? c.date;
 
@@ -123,7 +169,7 @@ const lastDate = (c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, 
  * day (the same day as its last, a year on) is still to come, even when a later year's is given: a later date never
  * skips a year nobody gave (review of 6.2a, a year typed wrong).
  */
-export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, from: string): string {
+export function nextDate(c: Dating, from: string): string {
   if (c.recurrence === 'none' || c.date >= from) return c.date;
   const year = yearOf(from);
   for (const y of [year, year + 1]) {
@@ -140,7 +186,7 @@ export function nextDate(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festi
  * (its first date was moved on since the draw), and a movable one with no date given for that year keeps the day the
  * draw kept (`kept`, its `occasion_on`), else the same day as its first date that year (review of 6.2a).
  */
-export function dayInYear(c: Pick<Dated, 'date' | 'recurrence' | 'years' | 'festival'>, year: number, kept: string | null = null): string {
+export function dayInYear(c: Dating, year: number, kept: string | null = null): string {
   if (c.recurrence === 'yearly') return onYear(c.date, year);
   return dateIn(c, year) ?? (c.recurrence === 'movable' ? kept ?? onYear(c.date, year) : c.date);
 }

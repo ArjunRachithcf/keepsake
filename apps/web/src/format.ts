@@ -419,6 +419,14 @@ export function currencyName(code: string): string {
   try { return new Intl.DisplayNames([locale()], { type: 'currency' }).of(code) ?? code; } catch { return code; }
 }
 
+/**
+ * A country's name in the page's language ("Japan", "Japon", "Japan"), from its ISO code (a public holiday calendar's,
+ * slice 6.2c), or the code where the browser has none.
+ */
+export function countryName(code: string): string {
+  try { return new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code; } catch { return code; }
+}
+
 /** "CHF 129": without its cents when there are none, where a price is written large or beside a name. */
 export const shortMoney = (minor: number, currency: string) => money(minor, currency, minor % 10 ** fractionDigits(currency) !== 0);
 

@@ -279,3 +279,51 @@ describe('a kid is asked before signing out', () => {
     expect(dialog()).toContain('Pour revenir, il te faudra ta clé d’accès. Un parent peut t’aider à te reconnecter.');
   });
 });
+
+describe('public holidays (slice 6.2c)', () => {
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const body = url.endsWith('/links') ? { links: [] } : url.endsWith('/celebrations') ? { upcoming: [], past: [] } : {};
+      return { status: 200, ok: true, type: 'basic', json: async () => body };
+    });
+  });
+  const section = () => [...document.querySelectorAll<HTMLElement>('section.sec')].find((x) => x.querySelector('h2')?.textContent === 'Public holidays')!;
+  const lines = () => [...section().querySelectorAll('.row')].map((r) => plain(r.textContent));
+
+  it('lists the server\'s country first, then the countries added, each removable, and adds one from a list by name', async () => {
+    await show(household(anne, [anne, robin], { holidays: { on: true, country: 'IS', countries: ['SG'] } }));
+    expect(lines().slice(0, 2)).toEqual(['IcelandWhere this server is (set on the server)', 'SingaporeRemove Singapore']);
+    const select = section().querySelector('select')!;
+    const names = [...select.options].map((o) => o.textContent);
+    expect(names[0]).toBe('Choose a country');
+    // neither the server's nor one added is offered again; the rest by name
+    expect(names).not.toContain('Iceland');
+    expect(names).not.toContain('Singapore');
+    expect(names.slice(1, 4)).toEqual(['Afghanistan', 'Åland Islands', 'Albania']);
+    const add = [...section().querySelectorAll('button')].find((b) => b.textContent === 'Add')!;
+    expect(add.disabled).toBe(true);
+    act(() => { select.value = 'FR'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { add.click(); });
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'PATCH')).toEqual([{ method: 'PATCH', url: '/api/household', body: { holidayCountries: ['SG', 'FR'] } }]);
+    const remove = [...section().querySelectorAll('button')].find((b) => plain(b.textContent) === 'Remove Singapore')!;
+    await act(async () => { remove.click(); });
+    await wait(10);
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)!.body).toEqual({ holidayCountries: [] });
+    expect(plain(section().querySelector('.group-foot')?.textContent)).toMatch(/^Read from Google about once a month/);
+  });
+
+  it('says when there is no country yet, offers no more than ten, and only says so when calendars are off', async () => {
+    await show(household(anne, [anne], { holidays: { on: true, country: null, countries: [] } }));
+    expect(lines()[0]).toBe('No country yet: Keepsake works festivals’ dates out itself until one is added.');
+    await show(household(anne, [anne], { holidays: { on: true, country: 'JP', countries: ['IS', 'SG', 'FR', 'DE', 'AT', 'IT', 'ES', 'PT', 'NL', 'BE'] } }));
+    expect(section().querySelector('select')).toBeNull();
+    expect(plain(section().querySelector('.group-foot')?.textContent)).toMatch(/^At most 10 countries besides this server’s\. Read from Google/);
+    await show(household(anne, [anne], { holidays: { on: false, country: null, countries: [] } }));
+    expect(lines()).toEqual(['Public holiday calendars are off on this server: Keepsake works festivals’ dates out itself, or asks whoever hosts them.']);
+    expect(section().querySelector('button, select')).toBeNull();
+  });
+});

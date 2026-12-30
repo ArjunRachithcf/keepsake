@@ -9,14 +9,17 @@ import { Refused } from '../errors';
 import { seenBy } from '../household/circles';
 import type { Person } from '../household/people';
 import { isFestival } from '@keepsake/contracts';
-import { dateIn, ianaZone, today, type DateSource, type Dated, type Years } from './dates';
+import { calendarInstead, dateIn, ianaZone, today, type CalendarDate, type DateSource, type Dated, type Holidays, type Years } from './dates';
+import { loadHolidays } from './holidays';
 
 type Row = typeof t.celebration.$inferSelect;
 /**
  * A celebration as read: its row, and a movable one's dates by year (slice 6.2a; empty for the others) with where each
- * came from (slice 6.2b; `withYears` fills it, a celebration made by hand in a test may leave it out: then `host`).
+ * came from (slice 6.2b; `withYears` fills it, a celebration made by hand in a test may leave it out: then `host`),
+ * the country of each fixed from a public calendar, and, for one that follows a festival, the public calendars read
+ * (slice 6.2c, `holidays`: celebrations/dates.ts takes a festival's date from them before its rule or table).
  */
-export type Celebration = Row & { years: Years; sources?: Readonly<Record<number, DateSource>> };
+export type Celebration = Row & { years: Years; sources?: Readonly<Record<number, DateSource>>; countries?: Readonly<Record<number, string | null>>; holidays?: Holidays };
 export const POSTERS = ['pine', 'berry', 'night', 'gold'] as const;
 export type Poster = (typeof POSTERS)[number];
 
@@ -60,13 +63,19 @@ export function withYears(db: Db, rows: Row[]): Celebration[] {
   const movable = rows.filter((r) => r.recurrence === 'movable').map((r) => r.id);
   const years = new Map<string, Record<number, string>>();
   const sources = new Map<string, Record<number, DateSource>>();
+  const countries = new Map<string, Record<number, string | null>>();
   if (movable.length) {
     for (const d of db.select().from(t.celebrationDate).where(inArray(t.celebrationDate.celebrationId, movable)).all()) {
       years.set(d.celebrationId, { ...years.get(d.celebrationId), [d.year]: d.date });
       sources.set(d.celebrationId, { ...sources.get(d.celebrationId), [d.year]: d.source });
+      countries.set(d.celebrationId, { ...countries.get(d.celebrationId), [d.year]: d.country });
     }
   }
-  return rows.map((r) => ({ ...r, years: years.get(r.id) ?? {}, sources: sources.get(r.id) ?? {} }));
+  // The public calendars (slice 6.2c), read at most once for every celebration here, when a festival's date is first
+  // asked for: a change of festival, or a yearly one made movable (`datedAfter`), reads the new one's from the same.
+  let read: Holidays | undefined;
+  const holidays: Holidays = (festival, year) => (read ??= loadHolidays(db))(festival, year);
+  return rows.map((r) => ({ ...r, years: years.get(r.id) ?? {}, sources: sources.get(r.id) ?? {}, countries: countries.get(r.id) ?? {}, holidays }));
 }
 export const withYearsOf = (db: Db, row: Row | undefined): Celebration | undefined => (row ? withYears(db, [row])[0] : undefined);
 
@@ -193,9 +202,13 @@ export function addCelebration(db: Db, me: Person, i: CelebrationInput, houseZon
   const joins = checkJoins(people, i.joins);
   const id = ulid();
   const festival = festivalOf(i.recurrence, i.festival);
+  // The date its festival's rule or table gives, as the form fills it in, is the public calendar's when that has
+  // another that year (review of 6.2c): it starts on the calendar's, which says so.
+  const cal = festival ? calendarInstead({ festival, holidays: loadHolidays(db, [festival]) }, i.date, today(houseZone)) : null;
+  const date = cal?.date ?? i.date;
   db.transaction((tx) => {
-    tx.insert(t.celebration).values({ id, name: i.name.trim(), date: i.date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone), festival }).run();
-    if (i.recurrence === 'movable') writeYears(tx as unknown as Db, id, {}, { [yearOf(i.date)]: i.date });
+    tx.insert(t.celebration).values({ id, name: i.name.trim(), date, place: i.place?.trim() || null, poster: i.poster, recurrence: i.recurrence, hostId: me.id, createdAt: new Date().toISOString(), timeZone: ownZone(i.timeZone, houseZone), festival }).run();
+    if (i.recurrence === 'movable') writeYears(tx as unknown as Db, id, {}, { [yearOf(date)]: date }, cal);
     for (const p of people) tx.insert(t.celebrationPerson).values({ celebrationId: id, personId: p, role: joins.has(p) ? 'joins' : 'celebrated' }).run();
   });
   return getCelebration(db, id)!;
@@ -249,27 +262,34 @@ export function checkReplaces(c: Pick<Celebration, 'date' | 'recurrence' | 'year
  * the year of the date it replaces, `replacesDate`, when that is another), and its first date is the earliest it has;
  * one becoming movable starts from the date given (else its first date) alone; one no longer movable drops its years.
  */
-export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years' | 'festival' | 'sources'>, patch: DatesPatch, today: string): Pick<Dated, 'date' | 'recurrence' | 'festival'> & { years: Years } {
+export function datedAfter(c: Pick<Celebration, 'date' | 'recurrence' | 'years' | 'festival' | 'sources' | 'holidays'>, patch: DatesPatch, today: string): Pick<Dated, 'date' | 'recurrence' | 'festival' | 'holidays'> & { years: Years; calendar?: CalendarDate } {
+  // the public calendars read (slice 6.2c) stay with it, for whichever festival it follows after
+  const { holidays } = c;
   const recurrence = patch.recurrence ?? c.recurrence;
   const date = patch.date ?? c.date;
   const festival = festivalAfter(c, patch);
-  if (recurrence !== 'movable') return { date, recurrence, years: {}, festival };
-  if (c.recurrence !== 'movable') return { date, recurrence, years: { [yearOf(date)]: date }, festival };
+  if (recurrence !== 'movable') return { date, recurrence, years: {}, festival, holidays };
+  if (c.recurrence !== 'movable') {
+    // made movable on the date its festival's rule or table gives, still to come: the public calendar's, as one made so
+    const cal = calendarInstead({ festival, holidays }, date, today);
+    const first = cal?.date ?? date;
+    return { date: first, recurrence, years: { [yearOf(first)]: first }, festival, holidays, ...(cal ? { calendar: cal } : {}) };
+  }
   // Another festival (slice 6.2b): the dates the last one fixed that are still to come go, so the new one's count; a
   // date of its host's, and one that has come, stay.
   const kept = festivalChanges(c, patch)
     ? Object.fromEntries(Object.entries(c.years).filter(([y, d]) => (c.sources?.[Number(y)] ?? 'host') === 'host' || d <= today)) : c.years;
-  if (patch.date === undefined) return { date: c.date, recurrence, years: kept, festival };
+  if (patch.date === undefined) return { date: c.date, recurrence, years: kept, festival, holidays };
   // The date its festival gives that year already, sent for a year with none of its own (a page sending back the date
   // it showed, an older one's too): nothing given, so it stays its festival's, never its host's (review of 6.2b).
   const y = yearOf(patch.date);
   if (festival && y > yearOf(c.date) && !(y in kept) && droppedYear(c, patch) === null
-    && dateIn({ date: c.date, recurrence, years: kept, festival }, y) === patch.date) return { date: c.date, recurrence, years: kept, festival };
+    && dateIn({ date: c.date, recurrence, years: kept, festival, holidays }, y) === patch.date) return { date: c.date, recurrence, years: kept, festival, holidays };
   const years: Record<number, string> = { ...kept, [yearOf(c.date)]: dateIn(c, yearOf(c.date))! };
   const gone = droppedYear(c, patch);
   if (gone !== null) delete years[gone];
   years[yearOf(patch.date)] = patch.date;
-  return { date: Object.values(years).sort()[0]!, recurrence, years, festival };
+  return { date: Object.values(years).sort()[0]!, recurrence, years, festival, holidays };
 }
 /**
  * Which of its days a change gives other days of its own: none, every one, or, a movable one given a date (slice
@@ -296,13 +316,19 @@ export function changedDays(c: Pick<Celebration, 'date' | 'recurrence' | 'years'
   return patch.date === c.date ? 'none' : 'all';
 }
 
-/** A movable one's dates as they are to be: rows for every year now given, none for a year no longer (`was`). */
-function writeYears(db: Db, id: string, was: Years, years: Years): void {
+/**
+ * A movable one's dates as they are to be: rows for every year now given, none for a year no longer (`was`). Each is its
+ * host's, but the one a public calendar gave in place of the festival's date sent (`calendar`, review of 6.2c), kept
+ * with its country as the morning batch fixes one.
+ */
+function writeYears(db: Db, id: string, was: Years, years: Years, calendar?: CalendarDate | null): void {
   for (const y of Object.keys(was)) if (!(y in years)) db.delete(t.celebrationDate).where(and(eq(t.celebrationDate.celebrationId, id), eq(t.celebrationDate.year, Number(y)))).run();
   for (const [y, date] of Object.entries(years)) {
     if (was[Number(y)] === date) continue;
-    db.insert(t.celebrationDate).values({ celebrationId: id, year: Number(y), date, source: 'host' })
-      .onConflictDoUpdate({ target: [t.celebrationDate.celebrationId, t.celebrationDate.year], set: { date, source: 'host', fetchedAt: null } }).run();
+    const from = calendar?.date === date
+      ? { source: 'calendar' as const, fetchedAt: calendar.fetchedAt, country: calendar.country } : { source: 'host' as const, fetchedAt: null, country: null };
+    db.insert(t.celebrationDate).values({ celebrationId: id, year: Number(y), date, ...from })
+      .onConflictDoUpdate({ target: [t.celebrationDate.celebrationId, t.celebrationDate.year], set: { date, ...from } }).run();
   }
 }
 
@@ -342,7 +368,7 @@ export function editCelebration(db: Db, me: Person, id: string, patch: Celebrati
       // Made movable or a one-off, it is not asked again to let its date move (slice 6.2b).
       festivalOffer: (patch.recurrence ?? c.recurrence) === c.recurrence ? c.festivalOffer : null,
     }).where(eq(t.celebration.id, id)).run();
-    writeYears(tx as unknown as Db, id, c.years, days.years);
+    writeYears(tx as unknown as Db, id, c.years, days.years, days.calendar);
 
     if (which === 'all') clearDays(tx as unknown as Db, id);
     else if (which !== 'none') for (const year of which) clearDays(tx as unknown as Db, id, year);

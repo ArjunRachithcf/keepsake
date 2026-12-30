@@ -53,11 +53,12 @@ import {
 import { addGuest, guestLeaves, openDrawAsGuest, openDrawPeopleOf, sealedMates, unrevealedDraws } from './draws/draws';
 import { claimFor, revealed, setArrivedFor, setClaimStateFor, setGiveOnFor, setHowFor, unclaimFor } from './gifts/gifts';
 import { applyImport, dryRun, type ImportInput } from './import/import';
+import { checkAddedCountries, setAddedCountries } from './celebrations/holidays';
 import { createEgress, type Egress } from './net/egress';
 import { drawStamps, drawsChanged, markRead, type NoticeKind } from './notices/notices';
 import { claimLostTold, kidActed, kidDidTold, undoKidDid } from './notices/kid-did';
 import { suggestionApprovedTold, suggestionDeclinedTold, UNDO_GRACE_MS, wishApprovedTold, wishDeclinedTold } from './notices/outcomes';
-import { due, morning } from './jobs/morning';
+import { due, fixDatesNow, morning } from './jobs/morning';
 import { Pusher, subscribe, unsubscribe, type SubscriptionInput } from './push/push';
 import { usableVapid } from './push/keys';
 import { dropThanksPicture, setThanksPicture, thankRecipients, writeThanks } from './thanks/thanks';
@@ -550,6 +551,10 @@ export function dataFor(cfg: Config, db: Db, outside: Outside = {}) {
       setNickname: (r: Req, personId: string, name: string | null, kidId: string | null) => { setNickname(db, me(r), personId, name, kidId); },
       setCurrency: (r: Req, code: string | null) => { admin(r); setCurrency(db, code); },
       setPlaceName: (r: Req, name: string | null) => { admin(r); setPlaceName(db, name); },
+      /** The countries whose public holiday calendar the admins add (slice 6.2c); the server's own is always read first. */
+      setHolidayCountries: (r: Req, codes: readonly string[]) => { admin(r); setAddedCountries(db, cfg, codes, () => fixDatesNow(db, cfg)); },
+      /** Refuses a list of those countries that would not be kept (400 `holiday_countries`, 409 `holidays_off`), writing nothing. */
+      checkHolidayCountries: (codes: readonly unknown[]) => { checkAddedCountries(cfg, codes); },
       hasPasskey: (id: string) => hasPasskey(db, mustGetPerson(db, id).id),
       /** Whether the request's person manages this kid (as a set manager, or as an admin when none is set). */
       managesKid: (r: Req, kidId: string) => managesKid(db, me(r), mustGetPerson(db, kidId)),

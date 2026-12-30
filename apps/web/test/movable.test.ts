@@ -267,6 +267,45 @@ describe('the festival it follows (slice 6.2b)', () => {
     // a festival this page does not know reads as none
     expect(moreLine({ ...c, festival: 'carnival_basel' }, '', 'p_anne')).toBe('Every year, on a date that moves');
   });
+
+  it('says whose public holiday calendar its date is from, the country named in the reader\'s language (slice 6.2c)', async () => {
+    const c = { place: null, recurrence: 'movable', host: null, festival: 'diwali', dateSource: 'calendar', dateCountry: 'SG' } as unknown as Celebration;
+    expect(moreLine(c, '', 'p_anne')).toBe('Every year on Diwali, its date from the public holiday calendar (Singapore)');
+    // a calendar whose country it does not say, or a festival it does not know: no source named
+    expect(moreLine({ ...c, dateCountry: null }, '', 'p_anne')).toBe('Every year on Diwali');
+    try {
+      await setLocale('fr');
+      expect(moreLine({ ...c, festival: 'easter', dateCountry: 'IS' }, '', 'p_anne')).toBe('Chaque année à la date de Pâques, date tirée du calendrier public des jours fériés (Islande)');
+      await setLocale('de');
+      expect(moreLine({ ...c, festival: 'mothers_day_fr', dateCountry: 'FR' }, '', 'p_anne')).toMatch(/Datum aus dem öffentlichen Feiertagskalender \(Frankreich\)$/);
+    } finally { await setLocale('en'); }
+  });
+
+  it('a draw made with it takes its reveal day from the day it starts on, a public calendar\'s, unless one was typed (review of 6.2c)', async () => {
+    const draws: unknown[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string } = {}) => {
+      if (url.endsWith('/draw')) draws.push(JSON.parse(init.body!));
+      // the server starts it on the calendar's 30 October, a day after the table's the form filled in
+      return { status: 200, ok: true, type: 'basic', json: async () => ({ id: 'c_new', name: 'Diwali', nextDate: '2027-10-30', dateNeeded: false }) };
+    });
+    const switchFor = (label: string) => document.getElementById([...document.querySelectorAll('label')].find((l) => l.textContent === label)!.htmlFor) as HTMLInputElement;
+    const make = async (reveal?: string) => {
+      render(h(CelebrationForm, { onDone: () => undefined }));
+      set(document.querySelector<HTMLInputElement>('input.input')!, 'Diwali');
+      expect(dateField().value).toBe('2027-10-29');
+      await act(async () => { switchFor('Draw names').click(); });
+      await act(async () => { switchFor('Show who drew whom').click(); });
+      if (reveal) set([...document.querySelectorAll<HTMLInputElement>('input[type="date"]')].at(-1)!, reveal);
+      await act(async () => { dateField().closest('form')!.requestSubmit(); });
+      await wait(5);
+    };
+    await make();
+    expect(draws).toMatchObject([{ revealOn: '2027-10-31' }]);
+    act(() => root.unmount());
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await make('2027-11-05');
+    expect(draws).toMatchObject([{ revealOn: '2027-10-31' }, { revealOn: '2027-11-05' }]);
+  });
 });
 
 describe('the notice', () => {

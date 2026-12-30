@@ -28,6 +28,9 @@ import { calendarRoutes } from './routes/calendar';
 import { noticeRoutes } from './routes/notices';
 import { circleRoutes } from './routes/circles';
 import { refreshRates, type Refreshed } from './money/rates';
+import { syncHolidayFeeds } from './celebrations/holidays';
+import { refreshHolidays, type HolidaysRefreshed } from './jobs/holidays';
+import { fixDatesNow } from './jobs/morning';
 import { createEgress, type Egress } from './net/egress';
 import { Pusher, webPushTransport, type Transport } from './push/push';
 import { usableVapid } from './push/keys';
@@ -42,6 +45,8 @@ export interface BuiltApp {
   morning: (now: Date) => void;
   /** Today's exchange rates asked for and kept (money/rates.ts, ADR 0016), for main.ts's rates job and the tests. */
   rates: (now: Date) => Promise<Refreshed>;
+  /** The public holiday calendars that are due asked for and kept (jobs/holidays.ts, slice 6.2c), for main.ts and the tests. */
+  holidays: (now: Date) => Promise<HolidaysRefreshed[]>;
   /** The push queue (push/push.ts): `idle()` resolves once every push woken so far has gone. */
   pusher: Pusher;
 }
@@ -82,8 +87,11 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
   await app.register(fastifyRateLimit, { global: false });
   const webauthn = opts.webauthn ?? simpleWebAuthn(cfg);
   const challenges = new Challenges();
-  // The one way out (ADR 0011): pushes, shop pages and the exchange rates all go through it.
+  // The one way out (ADR 0011): pushes, shop pages, the exchange rates and the holiday calendars all go through it.
   const egress = opts.egress ?? createEgress({ enabled: cfg.egress });
+  // The countries whose public holiday calendar is read (slice 6.2c), in step with KEEPSAKE_COUNTRY and KEEPSAKE_HOLIDAYS
+  // as they are now: a country no longer listed, and every one with calendars off, goes with what its calendar gave.
+  syncHolidayFeeds(db, cfg, () => fixDatesNow(db, cfg));
   const pusher = new Pusher(db, opts.pushTransport ?? (cfg.egress ? webPushTransport(egress, () => usableVapid(cfg), cfg.vapidSubject) : null), {
     warn: (message, fields) => app.log.warn(fields, message),
   });
@@ -146,5 +154,8 @@ export async function buildApp(cfg: Config, db: Db, opts: AppOptions = {}): Prom
     await app.register(fastifyStatic, { root: webDir, wildcard: false });
   }
   app.setNotFoundHandler((req, reply) => (webDir && servesPage(req.method, req.url) ? reply.sendFile('index.html') : reply.code(404).send(notFound)));
-  return { app, apiRoutes, morning: (now) => data.notices.morning(now), rates: (now) => refreshRates(db, egress, cfg, now), pusher };
+  return {
+    app, apiRoutes, morning: (now) => data.notices.morning(now), rates: (now) => refreshRates(db, egress, cfg, now),
+    holidays: (now) => refreshHolidays(db, egress, cfg, now), pusher,
+  };
 }

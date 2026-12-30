@@ -421,6 +421,8 @@ const messages = {
   'refusal.movable_page_old': 'This page is out of date for this celebration. Read the page again, then make your change.',
   'refusal.movable_replaces_gone': 'That date has changed since. Read the page again, then make your change.',
   'refusal.festival_unknown': 'Keepsake does not know that festival. Read the page again, then choose it.',
+  'refusal.holidays_off': 'Public holiday calendars are off on this server.',
+  'refusal.holiday_countries': 'Choose up to 10 countries from the list.',
   // a session that ended under a page (standalone: the server's signed_out; under HomersLab: the edge's redirect on a
   // write, EdgeRedirect); the page and what was typed stay. And the person removed meanwhile (the birthday asked first)
   'refusal.signed_out': 'You’ve been signed out. Sign in again in a new tab, then try this again.',
@@ -694,6 +696,20 @@ const messages = {
   'household.placeNameHint': 'Shown beside a time for anyone whose device is in another time zone, guests included: “15:30 in {place}”.',
   'household.save': 'Save',
   'toast.placeNameSaved': 'Place name saved.',
+  // Family settings (HouseholdPage.tsx, slice 6.2c): the public holiday calendars festivals' dates come from; {country} is a
+  // country named in the reader's language, {max} the most the admins may add
+  'holidays.title': 'Public holidays',
+  'holidays.sub': 'Festivals whose date moves, such as Easter, Mother’s Day or Diwali, take each year’s date from these countries’ public holiday calendars.',
+  'holidays.off': 'Public holiday calendars are off on this server: Keepsake works festivals’ dates out itself, or asks whoever hosts them.',
+  'holidays.server': 'Where this server is (set on the server)',
+  'holidays.none': 'No country yet: Keepsake works festivals’ dates out itself until one is added.',
+  'holidays.add': 'Add a country',
+  'holidays.choose': 'Choose a country',
+  'holidays.addButton': 'Add',
+  'holidays.remove': 'Remove<sr> {country}</sr>',
+  'holidays.max': 'At most {max} countries besides this server’s.',
+  'holidays.foot': 'Read from Google about once a month, and a country added within the hour. Google learns this server’s address and the countries listed, nothing about the family.',
+  'toast.holidaysSaved': 'Countries saved.',
 
   // the tag on a kid's wish waiting for a yes (wish.tsx, slice 1.3): whom it waits for, one of the kid's parents, an
   // admin while the kid has none, or a grown-up when nobody can be named (a household with no admin)
@@ -2272,6 +2288,8 @@ const messages = {
   'year.everyYearFestival': '{first, select, yes {Every year} other {every year}} on {festival}',
   'year.fromRule': 'its date worked out by Keepsake',
   'year.fromTable': 'its date from Keepsake’s festival table',
+  // a movable one's date from a public holiday calendar (slice 6.2c): {country}, whose, in the reader's language
+  'year.fromCalendar': 'its date from the public holiday calendar ({country})',
   'year.festivalOffer': 'This looks like {festival}. Let the date move?',
   'year.festivalOfferBody': '{name} comes back on the same date every year, but {festival} moves. Keepsake can follow it, and you can still change one year’s date.',
   'year.festivalOfferNext': 'Next time: {date}.',

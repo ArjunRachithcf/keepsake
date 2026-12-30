@@ -541,7 +541,9 @@ Amends §3 Celebration "Recurring ones ... come back each year".
   calendar. Its date comes, in order, from the host's own entry, the public holiday calendar of the server's country
   and the countries admins add (when egress is on), computed rules, a shipped table, and otherwise the host is asked
   60 days ahead. A date is fixed within 60 days or once a draw exists. Existing celebrations are never converted
-  without the host's yes.
+  without the host's yes. As built in 6.2c: the server's country is `KEEPSAKE_COUNTRY` (HomersLab's `HOME_COUNTRY`),
+  read first; admins add up to 10 more in Family settings ("Public holidays"); the page says "its date from the public
+  holiday calendar (Singapore)" for a date one gave.
 - The day after: "{name} was yesterday", with what was received and given, for a week. Presets named in the reader's
   and the family's languages.
 
@@ -594,6 +596,6 @@ client name `Keepsake/<version>`. With egress off nothing is sent: original pric
 | Feature | Request | What the other side learns |
 |---|---|---|
 | Rates (`KEEPSAKE_RATES`, `KEEPSAKE_RATES_HOST`) | one a day, all of the ECB's rates against EUR, one fixed host (`api.frankfurter.dev`; slice 3.2) | the home's address and the client name; not which currencies the family uses |
-| Holiday calendars (`KEEPSAKE_HOLIDAYS`) | one per listed country, about monthly | the home's address, the client name and the countries listed; no names or dates of birth |
+| Holiday calendars (`KEEPSAKE_HOLIDAYS`, `KEEPSAKE_COUNTRY`; slice 6.2c) | one per listed country, about monthly, to Google's public holiday calendar of that country (ICS) | the home's address, the client name and the countries listed; no names or dates of birth |
 | Push | as today | unchanged: the payload stays `{"v":1}` |
 | Shop pages | as today (ADR 0011) | unchanged |

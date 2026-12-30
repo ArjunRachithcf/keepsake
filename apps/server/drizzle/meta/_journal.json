@@ -267,6 +267,13 @@
       "when": 1798615849826,
       "tag": "0037_festival",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798621196061,
+      "tag": "0038_holidays",
+      "breakpoints": true
     }
   ]
 }

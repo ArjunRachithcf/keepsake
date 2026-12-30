@@ -25,6 +25,11 @@ services:
       # the service someone runs, by host name), so prices in another currency show "about" an amount; off: prices alone.
       KEEPSAKE_RATES: ${KEEPSAKE_RATES:-on}
       KEEPSAKE_RATES_HOST: ${KEEPSAKE_RATES_HOST:-}
+      # Public holiday calendars (ADR 0019, slice 6.2c): about once a month, Google's public holiday calendar of the
+      # country Keepsake runs in (a two-letter code such as JP; empty: none) and of those the admins add, so Easter,
+      # Mother's Day or Diwali take each year's date from it; off: Keepsake's own rules and table, then the host.
+      KEEPSAKE_COUNTRY: ${KEEPSAKE_COUNTRY:-}
+      KEEPSAKE_HOLIDAYS: ${KEEPSAKE_HOLIDAYS:-on}
       # Not here: KEEPSAKE_SIGN_OUT_URL, KEEPSAKE_INVITE_URL, KEEPSAKE_SIGN_IN_URL and KEEPSAKE_JOIN_URL are the HomersLab edge's addresses,
       # and KEEPSAKE_EDGE_NAME the name people read for it (homerslab mode only; standalone refuses to start with any of
       # them set, since it signs people in and out itself).

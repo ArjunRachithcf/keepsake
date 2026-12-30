@@ -151,7 +151,7 @@ const NAMES: readonly (readonly [RegExp, readonly FestivalKey[]])[] = [
   [word('easter|p[âa]ques|ostern|ostersonntag'), ['easter', 'easter_monday', 'good_friday', 'orthodox_easter']],
   [/ईस्टर|ഈസ്റ്റർ/u, ['easter', 'easter_monday', 'good_friday', 'orthodox_easter']],
   [word('ascension(?: day)?|auffahrt|christi himmelfahrt|himmelfahrt'), ['ascension']],
-  [word('pentecost|whitsun(?:day)?|pentec[ôo]te|pfingsten'), ['pentecost', 'whit_monday']],
+  [word('pentecost|whitsun(?:day)?|whit sunday|pentec[ôo]te|pfingsten|pfingstsonntag'), ['pentecost', 'whit_monday']],
   [word('f[êe]te des m[èe]res'), ['mothers_day_fr', 'mothers_day']],
   [word('mother(?:\'s|s\'?)? day|muttertag'), ['mothers_day', 'mothers_day_fr', 'mothering_sunday']],
   [/मदर्स डे|मातृ दिवस|മാതൃദിനം/u, ['mothers_day', 'mothers_day_fr', 'mothering_sunday']],
@@ -192,4 +192,76 @@ export function festivalFor(name: string, date?: string | null): FestivalKey | n
 /** The festival a name means that falls on this date that year: null when none does (`festivalFor` without a guess). */
 export function festivalOn(name: string, date: string): FestivalKey | null {
   return festivalsNamed(name).find((k) => festivalDate(k, Number(date.slice(0, 4)))?.date === date) ?? null;
+}
+
+/**
+ * How far a public calendar's date may be from the shipped table's and still be that festival's (Diwali a day apart
+ * from the table's in some calendars). A festival a rule gives is its calendar's only on the rule's own date: a
+ * calendar's other date is another observance of that name (Romania's Mother's Day on the first Sunday of May, Greece's
+ * Orthodox Good Friday), never a disagreement (review of 6.2c).
+ */
+export const HOLIDAY_SLACK_DAYS = 3;
+const apart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+/** An Orthodox observance ("Orthodox Good Friday", "Orthodox Pentecost") is never a western festival's. */
+const ORTHODOX = /(?<![\p{L}])orthodox/iu;
+/** What a calendar adds to a name that says nothing of the day: "Diwali (regional holiday)", "(tentative)", "(half-day)". */
+const ASIDE = /\((?:regional holiday|tentative|half-day)\)/giu;
+/**
+ * A name about another day than the festival's own, never taken for it (review of 6.2c): its eve ("Chinese New Year's
+ * Eve"), a further day ("Second Day of Lunar New Year", "Hanukkah (Day 2)"), a day off or holiday in its stead ("Day off
+ * for Diwali/Deepavali", "Spring Festival Holiday"), an observed or substitute day, the day after or following.
+ */
+const OTHER_DAY = /(?<![\p{L}])(?:eve|day \d+|(?:second|third|fourth|fifth|sixth|seventh|eighth) day|day off|holiday|observed|substitute|(?:weekday|day) (?:after|following)|golden week)(?![\p{L}])/iu;
+/**
+ * Festivals whose calendars count their days from the first whole day, where Keepsake's date is the evening before:
+ * Google lists "Hanukkah (Day 1)" to "(Day 8)" from the day after the first candle is lit (hebcal's date, the table's).
+ * Only the first day's event counts for them, a day earlier; any other of their events is another day (review of 6.2c).
+ */
+const FROM_EVENING_BEFORE: ReadonlySet<FestivalKey> = new Set(['hanukkah']);
+const FIRST_DAY = /\(day 1\)|(?<![\p{L}])first day of(?![\p{L}])/iu;
+
+/**
+ * The festivals a public holiday calendar gives (slice 6.2c), by festival and year. An event about another day than a
+ * festival's own (`OTHER_DAY`) is none; each other event whose name says a festival (`festivalsNamed`, read in English
+ * as the calendars are asked for; a name that says Orthodox only Orthodox Easter) is the one of those festivals whose
+ * own date it is ("Mother's Day" on the last Sunday of May is France's, "Easter Sunday" on Orthodox Easter is that
+ * one), else, for a festival of the shipped table, the likeliest whose own date that year is within
+ * `HOLIDAY_SLACK_DAYS` (a calendar a day apart from the table), else, in a year the table does not hold, the one
+ * festival its name says, when the calendar has that one event for it that year: two would be a guess (review of
+ * 6.2c). Any other date is another observance, not Keepsake's festival. Of two events for one festival in a year the
+ * table holds, the nearer to its own date, else the earlier. A table festival's date that differs from Keepsake's is
+ * the calendar's: it wins (ADR 0019).
+ */
+export function holidayFestivals(events: readonly { name: string; date: string }[]): Map<FestivalKey, Map<number, string>> {
+  const best = new Map<string, { key: FestivalKey; year: number; date: string; off: number }>();
+  /** The dates a festival's name alone gave, in years the table does not hold: kept only when there is one. */
+  const alone = new Map<string, { key: FestivalKey; year: number; dates: Set<string> }>();
+  for (const e of events) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) continue;
+    const name = e.name.replace(ASIDE, ' ');
+    const first = FIRST_DAY.test(name);
+    if (OTHER_DAY.test(name.replace(FIRST_DAY, ' '))) continue;
+    const named = festivalsNamed(name).filter((key) => (key === 'orthodox_easter' || !ORTHODOX.test(name)) && (!FROM_EVENING_BEFORE.has(key) || first));
+    if (!named.length) continue;
+    const date = FROM_EVENING_BEFORE.has(named[0]!) ? shift(e.date, -1) : e.date;
+    const year = Number(date.slice(0, 4));
+    // the one whose own date it is, else the likeliest of the table's whose own date is near it
+    const near = named.map((key) => { const own = festivalDate(key, year); return { key, off: own ? apart(own.date, date) : Infinity, rule: own?.source === 'rule' }; })
+      .filter((k) => k.off === 0 || (!k.rule && k.off <= HOLIDAY_SLACK_DAYS));
+    const pick = near.find((k) => k.off === 0) ?? near[0];
+    if (!pick) {
+      const key = named[0]!;
+      if (named.length !== 1 || festivalDate(key, year) || festivalUntil(key) === null) continue;
+      const at = `${key}:${year}`;
+      alone.set(at, { key, year, dates: (alone.get(at)?.dates ?? new Set<string>()).add(date) });
+      continue;
+    }
+    const at = `${pick.key}:${year}`;
+    const had = best.get(at);
+    if (!had || pick.off < had.off || (pick.off === had.off && date < had.date)) best.set(at, { key: pick.key, year, date, off: pick.off });
+  }
+  const out = new Map<FestivalKey, Map<number, string>>();
+  for (const b of best.values()) out.set(b.key, (out.get(b.key) ?? new Map()).set(b.year, b.date));
+  for (const a of alone.values()) if (a.dates.size === 1) out.set(a.key, (out.get(a.key) ?? new Map()).set(a.year, [...a.dates][0]!));
+  return out;
 }

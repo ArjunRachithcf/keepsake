@@ -1,5 +1,5 @@
-// The household (spec §2): everyone in it sees it and each person's page; admins change it (its currency, and the name
-// of its place that clock times give). Under HomersLab people are HomersLab's, so adding, changing and removing them
+// The household (spec §2): everyone in it sees it and each person's page; admins change it (its currency, the name
+// of its place that clock times give, and the countries whose public holiday calendars give festivals' dates). Under HomersLab people are HomersLab's, so adding, changing and removing them
 // answers 409 (kids' managers stay Keepsake's, and so do the children a parent adds here).
 import { ROLES } from '@keepsake/contracts';
 import type { Config } from '../config';
@@ -23,13 +23,19 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.patch('/household', (r) => {
     admin(r);
-    const b = object(r.body, ['currency', 'placeName']);
-    if (!('currency' in b) && !('placeName' in b)) throw Refused.field('currency', 'required');
+    const b = object(r.body, ['currency', 'placeName', 'holidayCountries']);
+    if (!('currency' in b) && !('placeName' in b) && !('holidayCountries' in b)) throw Refused.field('currency', 'required');
     if ('currency' in b && b.currency !== null && !isCurrency(b.currency)) throw new Refused(400, 'currency_code');
     // the household's place as clock times name it ("15:30 in Zurich", ADR 0017): blank or null clears it
     const place = 'placeName' in b ? nullablePlainText(b, 'placeName', 60) ?? null : undefined;
+    // the countries whose public holiday calendar the admins add (slice 6.2c): two-letter codes, the whole list, checked
+    // whole before anything is written, so a refused request changes nothing (review of 6.2c)
+    const countries = b.holidayCountries;
+    if (countries !== undefined && (!Array.isArray(countries) || countries.length > 50 || !countries.every((c) => typeof c === 'string'))) throw new Refused(400, 'holiday_countries');
+    if (countries !== undefined) data.people.checkHolidayCountries(countries);
     if ('currency' in b) data.people.setCurrency(r, b.currency as string | null);
     if (place !== undefined) data.people.setPlaceName(r, place?.trim() ?? null);
+    if (countries !== undefined) data.people.setHolidayCountries(r, countries as string[]);
     return data.view(r).household();
   });
 

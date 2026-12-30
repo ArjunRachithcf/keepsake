@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuiltApp } from '../src/app';
 import { DEFAULT_RATES_HOST, EDGE_IDENTITY } from '../src/config';
 import { PUSH_HOSTS } from '../src/net/egress';
+import { HOLIDAY_HOST } from '@keepsake/contracts';
 import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { startGuestSession } from '../src/guests/guests';
@@ -138,14 +139,17 @@ describe('the HomersLab manifest', () => {
     expect(m.audience).toBe('household');
   });
 
-  it('names its egress: the push services the client allows, the shops from KEEPSAKE_SHOP_HOSTS and the rate service; the VAPID key as a secret file', () => {
+  it('names its egress: the push services the client allows, the shops from KEEPSAKE_SHOP_HOSTS, the rate service and the holiday calendars; the VAPID key as a secret file', () => {
     const m = parse(readFileSync(new URL('../../../contracts/homerslab-app.yaml', import.meta.url), 'utf8'));
     // Philobiblos' convention (PR #12 review, N2): config as '${VAR}' in egress, the push services as push_egress.
     expect(m.network.egress).toEqual(['${KEEPSAKE_SHOP_HOSTS}']);
     expect(m.network.push_egress).toEqual(PUSH_HOSTS.map((h) => (typeof h === 'string' ? h : '*.notify.windows.com')));
     // The rate service as its own key (as push has), the host the client asks: KEEPSAKE_RATES_HOST, else the default.
     expect(m.network.rates_egress).toEqual([`\${KEEPSAKE_RATES_HOST:-${DEFAULT_RATES_HOST}}`]);
-    expect(Object.keys(m.network).sort()).toEqual(['egress', 'push_egress', 'rates_egress']);
+    // The holiday calendars as their own key (slice 6.2c): the one host the client asks them of.
+    expect(m.network.calendar_egress).toEqual([HOLIDAY_HOST]);
+    expect(Object.keys(m.network).sort()).toEqual(['calendar_egress', 'egress', 'push_egress', 'rates_egress']);
+    expect(m.config.map((x: { key: string }) => x.key)).toEqual(expect.arrayContaining(['KEEPSAKE_COUNTRY', 'KEEPSAKE_HOLIDAYS']));
     expect(m.secrets.map((x: { key: string; file: boolean }) => [x.key, x.file])).toEqual([['KEEPSAKE_SEALING_KEY', true], ['KEEPSAKE_VAPID_KEY', true]]);
     expect(Object.keys(m.env)).not.toContain('KEEPSAKE_VAPID_KEY');
   });

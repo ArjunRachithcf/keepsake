@@ -4,7 +4,7 @@
 // the answer is held to a size, a time and a content type before anyone reads it.
 //
 // - Only allowlisted hosts, by name (the shops in KEEPSAKE_SHOP_HOSTS, the Web Push services, the rate service in
-//   KEEPSAKE_RATES_HOST); https on 443 only. With KEEPSAKE_SHOP_HOSTS=* (ADR 0011, decided 2026-12-24) any public name,
+//   KEEPSAKE_RATES_HOST, Google's public holiday calendars); https on 443 only. With KEEPSAKE_SHOP_HOSTS=* (ADR 0011, decided 2026-12-24) any public name,
 //   held to more (`Anywhere`): never a home network's name nor this Keepsake's own domain, and IPv4 only (a home's own
 //   devices may have public IPv6 addresses).
 // - The name is resolved here and the connection goes to the address that was checked (no second lookup a DNS
@@ -27,13 +27,20 @@ export type Host = string | RegExp;
 export interface Anywhere { own: string }
 export interface Rules { name: string; hosts: readonly Host[] | Anywhere }
 
-/** What the caller expects back: a shop's page (HTML), its picture, a service's JSON (or one event of it), or a push service's answer (only its status is read). */
-export type Want = 'html' | 'image' | 'json' | 'push';
-export const LIMITS: Record<Want, number> = { html: 2 << 20, image: 6 << 20, json: 512 << 10, push: 4 << 10 };
+/**
+ * What the caller expects back: a shop's page (HTML), its picture, a service's JSON (or one event of it), a public
+ * holiday calendar (ICS, slice 6.2c), or a push service's answer (only its status is read).
+ */
+export type Want = 'html' | 'image' | 'json' | 'calendar' | 'push';
+/**
+ * The most an answer may hold. A calendar's own: Google's public holiday calendars held 76 to 218 KB on 2026-12-30
+ * (the smallest and the largest measured, eleven years each), so 1 MB leaves room to grow and nothing more.
+ */
+export const LIMITS: Record<Want, number> = { html: 2 << 20, image: 6 << 20, json: 512 << 10, calendar: 1 << 20, push: 4 << 10 };
 export const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
-const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, image: /^image\/(?:jpeg|jpg|png|webp|avif)$/, json: /^(?:application\/json|text\/event-stream)$/, push: /^.*$/ };
-const ACCEPT: Record<Want, string> = { html: 'text/html', image: 'image/jpeg, image/webp, image/png', json: 'application/json, text/event-stream', push: '*/*' };
+const TYPES: Record<Want, RegExp> = { html: /^(?:text\/html|application\/xhtml\+xml)$/, image: /^image\/(?:jpeg|jpg|png|webp|avif)$/, json: /^(?:application\/json|text\/event-stream)$/, calendar: /^text\/calendar$/, push: /^.*$/ };
+const ACCEPT: Record<Want, string> = { html: 'text/html', image: 'image/jpeg, image/webp, image/png', json: 'application/json, text/event-stream', calendar: 'text/calendar', push: '*/*' };
 /** A session a service gives its caller (MCP), as it may be sent back: a short plain token. */
 const SESSION = /^[\w.~+/=-]{1,200}$/;
 /** The generic client name every service reads (ADR 0011, 0016): the app and its version, no repository or owner. */
@@ -104,6 +111,9 @@ export function allowed(u: URL, rules: Rules): boolean {
   if (!isList(rules.hosts)) return anywhere(u.hostname, rules.hosts);
   return rules.hosts.some((h) => (typeof h === 'string' ? h === u.hostname : h.test(u.hostname)));
 }
+
+/** An answer that is no use cut short: refused over its limit (`size`), where a page is cut there and read. */
+const whole = (want: Want) => want === 'image' || want === 'calendar';
 
 export type Resolve = (host: string) => Promise<LookupAddress[]>;
 const systemResolve: Resolve = (host) => new Promise((ok, fail) => dnsLookup(host, { all: true, verbatim: true }, (e, a) => (e ? fail(e) : ok(a))));
@@ -211,13 +221,13 @@ export function createEgress(o: EgressOptions = {}): Egress {
               chunks.push(c.subarray(0, limit - size));
               size += c.length;
               // Leaving the loop closes the connection.
-              if (want === 'image' ? size > limit : size >= limit) break;
+              if (whole(want) ? size > limit : size >= limit) break;
             }
           } catch {
             throw ctl.signal.aborted ? timeout(u.hostname) : new EgressError('network', `${u.hostname}: the answer broke off`);
           }
-          // Half a picture is none.
-          if (want === 'image' && size > limit) throw new EgressError('size', `${u.hostname} sent a picture over ${limit} bytes`);
+          // Half a picture is none, and half a calendar would drop the years after the cut.
+          if (whole(want) && size > limit) throw new EgressError('size', `${u.hostname} sent ${want === 'image' ? 'a picture' : 'a calendar'} over ${limit} bytes`);
           const session = want === 'json' ? res.headers['mcp-session-id'] : undefined;
           return { status, type, body: Buffer.concat(chunks), url: u.toString(), ...(typeof session === 'string' && SESSION.test(session) ? { session } : {}) };
         }

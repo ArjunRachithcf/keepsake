@@ -3,6 +3,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { basename, dirname, join, relative, resolve, isAbsolute } from 'node:path';
+import { isHolidayCountry } from '@keepsake/contracts';
 
 export type Mode = 'homerslab' | 'standalone';
 
@@ -73,6 +74,18 @@ export interface Config {
    * host), a copy of the Frankfurter service someone runs; default `DEFAULT_RATES_HOST`. The path is the service's own.
    */
   ratesHost: string;
+  /**
+   * The country the server is in (KEEPSAKE_COUNTRY, an ISO 3166-1 alpha-2 code such as JP; HomersLab gives its
+   * HOME_COUNTRY), whose public holiday calendar gives festivals' dates first (slice 6.2c, ADR 0019); null: none, only
+   * the countries the admins add. One Google has no calendar for refuses to start.
+   */
+  country: string | null;
+  /**
+   * Public holiday calendars (KEEPSAKE_HOLIDAYS, slice 6.2c): on by default, off with it or with KEEPSAKE_EGRESS=off.
+   * On: about once a month, each listed country's calendar from Google (`HOLIDAY_HOST`). false: nothing is asked and
+   * no calendar's date is used (the rules, the table and the host give them).
+   */
+  holidays: boolean;
   /**
    * Whether people outside the household may use a guest link (ADR 0009), and calendars a calendar link (ADR 0012).
    * Standalone: always. homerslab: once the edge promises it lets exactly those paths through
@@ -173,6 +186,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // Rates follow egress: KEEPSAKE_EGRESS=off sends nothing, whatever KEEPSAKE_RATES says.
   const rates = egress && env.KEEPSAKE_RATES !== 'off';
   const ratesHost = ratesHostOf(env.KEEPSAKE_RATES_HOST);
+  if (env.KEEPSAKE_HOLIDAYS && env.KEEPSAKE_HOLIDAYS !== 'on' && env.KEEPSAKE_HOLIDAYS !== 'off') throw new Error(`KEEPSAKE_HOLIDAYS must be on or off, not ${env.KEEPSAKE_HOLIDAYS}`);
+  // Calendars follow egress, as rates do: KEEPSAKE_EGRESS=off sends nothing.
+  const holidays = egress && env.KEEPSAKE_HOLIDAYS !== 'off';
+  const country = countryOf(env.KEEPSAKE_COUNTRY);
   const signOutUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_OUT_URL');
   const inviteUrl = edgeUrl(env, mode, 'KEEPSAKE_INVITE_URL');
   const signInUrl = edgeUrl(env, mode, 'KEEPSAKE_SIGN_IN_URL');
@@ -201,6 +218,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     shopHosts: Object.freeze(shopHostsOf(env.KEEPSAKE_SHOP_HOSTS, mode)),
     rates,
     ratesHost,
+    country,
+    holidays,
     guestLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_GUESTS', EDGE_GUESTS),
     calendarLinks: edgePromise(env, mode, 'KEEPSAKE_EDGE_CALENDARS', EDGE_CALENDARS),
     signOutUrl,
@@ -274,6 +293,17 @@ function ratesHostOf(v: string | undefined): string {
   if (!host) return DEFAULT_RATES_HOST;
   if (!HOST.test(host) || isIP(host)) throw new Error(`KEEPSAKE_RATES_HOST: one host name (no scheme, port, path or IP address), not ${v}`);
   return host;
+}
+
+/**
+ * KEEPSAKE_COUNTRY: an ISO 3166-1 alpha-2 code, any case ("jp" is JP), of a country with a public holiday calendar
+ * (`HOLIDAY_COUNTRIES`); unset or empty, none.
+ */
+function countryOf(v: string | undefined): string | null {
+  const code = v?.trim().toUpperCase();
+  if (!code) return null;
+  if (!isHolidayCountry(code)) throw new Error(`KEEPSAKE_COUNTRY must be a country's two-letter ISO code (such as JP or FR) with a public holiday calendar, not ${JSON.stringify(v)}`);
+  return code;
 }
 
 /** A path with every existing part resolved through symlinks (what is missing kept as written). */

@@ -27,10 +27,11 @@ import { passkeysOf, resetNotBefore } from '../auth/passkeys';
 import { canChange, allCelebrations, getCelebration, celebratedByCelebration, peopleByCelebration, type Celebration } from '../celebrations/celebrations';
 import { asksFor, birthdays, birthdaysIn, dayOfYear, lastTime, maySetBirthday, maySplit, naming, sameDay, shownAs, shownName, turns, withoutYear, type SameDay } from '../celebrations/birthdays';
 import { birthdayName, languageOf, personName } from '../words';
-import { addDays, dateNeeded, daysBetween, looksLikeFestival, nextDay, occurrence, sourceIn, today } from '../celebrations/dates';
+import { addDays, calendarIn, dateNeeded, daysBetween, looksLikeFestival, nextDay, occurrence, sourceIn, today } from '../celebrations/dates';
 import { calendarText, feedOf, feedEvents, guestEvent, oneEvent } from '../celebrations/calendar';
 import { answersOf, asSeenBy, askedOf as daysAskedOf, managesPlan, mayPlan, optionsOf, plansFor, waitingOn, type DayPlan } from '../celebrations/days';
 import { answersSame, askedAbout } from '../household/kept';
+import { addedCountries } from '../celebrations/holidays';
 import { currency, hasPasskey, household, isKeptOrKid, keepersOf, keeps, keepsFor, keptHere, managersOf, managesKid, getPerson, mustGetPerson, openedOf, placeName, type Person } from '../household/people';
 import { allCircles, circleName, circlesSeenBy, coCelebrant, membersOf, parcelsFor, sees as personSees, seenBy, stewards, type Circle } from '../household/circles';
 import { seesCelebration as seesCelebrationRule } from '../celebrations/seen';
@@ -229,7 +230,7 @@ function myClaimFields(w: Wish, c: Claim | undefined, cal: ReturnType<typeof cal
 /** How far ahead home's "Coming up" looks (slice 5.2), in the viewer's days. */
 const COMING_DAYS = 60;
 
-export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin' | 'rates'>>, viewer: Person, owner: object) {
+export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealingKey' | 'sealingKeyPrevious'> & Partial<Pick<Config, 'vapidKey' | 'egress' | 'shopHosts' | 'guestLinks' | 'calendarLinks' | 'signOutUrl' | 'inviteUrl' | 'edgeName' | 'origin' | 'rates' | 'holidays' | 'country'>>, viewer: Person, owner: object) {
   const answer = marker(owner);
   const instant = new Date();
   // Two days, by name (ADR 0017, slice 3.5); no helper here takes "today" without saying whose.
@@ -721,6 +722,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // its festival, and where its own day the next time comes from (slice 6.2b): none while that is not given
       festival: c.recurrence === 'movable' ? c.festival : null,
       dateSource: dateNeeded(shown, houseDay) ? null : sourceIn(shown, Number(on.slice(0, 4))),
+      // whose public calendar gave it (slice 6.2c): "{date}, from the public calendar for {country}"
+      dateCountry: dateNeeded(shown, houseDay) ? null : calendarIn(shown, Number(on.slice(0, 4)))?.country ?? null,
       // the offer to let a yearly one's date move, to whoever may answer it, while it stands
       festivalOffer: canChange(viewer, c) ? festivalOffer(c) : null,
       // the age, and a first date that may be the birthdate (`hidesYear`), only to whoever reads that person's year
@@ -1227,6 +1230,9 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       parcels: parcelsFor(db, viewer).map((x) => ({ circle: x.circleId, place: x.place, note: x.note, people: x.people })),
       // The currencies with an exchange rate (slice 3.3a), which the currency list beside a price marks.
       converts: [...new Set(['EUR', ...rates().keys()])].filter((c) => converts(rates(), c)).sort(),
+      // The public holiday calendars read (slice 6.2c): whether they are on, the server's country and the admins' (the
+      // server's left out, as when they are saved: KEEPSAKE_COUNTRY may since be one the admins had added).
+      holidays: { on: cfg.holidays === true, country: cfg.holidays ? cfg.country ?? null : null, countries: cfg.holidays ? addedCountries(db).filter((c) => c !== cfg.country) : [] },
     }),
     /** The circles the viewer may read (slice 4.1c), as the household lists them. */
     circles: (): Viewed<api.Circles> => answer({ circles: circlesSeen().map(circle) }),
