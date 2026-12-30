@@ -11,6 +11,7 @@ import { b64uToBytes, browserOwner, freshSubscription, syncSubscription, type Pu
 import { useHousehold } from './household';
 import { Avatar, Group, Link, morePart, Notice, openOnArrival, Switch, useBusy } from './ui';
 import { Icon } from './icons';
+import { OpeningPicture, ownPicture, ThanksPicture } from './picture';
 import { play } from './motion';
 import { rich, setPushReader, t, useLocale } from './i18n';
 
@@ -463,28 +464,62 @@ export function RemindMe({ personId, name, days, celebrations, onChanged }: { pe
   );
 }
 
-/** A received gift's thank-you: written once, it goes to everyone who gave it (named or not); you never learn who. */
+/**
+ * A received gift's thank-you: written once, it goes to everyone who gave it (named or not); you never learn who. It may
+ * carry one photo or drawing (slice 5.7), chosen with the words or added after them, which whoever writes it may change
+ * or take off; a kid only when a parent lets them add photos (`ownPhotos`).
+ */
 export function ThankYou({ thanks, onChanged }: { thanks: Thanks; onChanged: () => void }) {
+  const { me } = useHousehold();
   const id = useId();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
+  const [image, setImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, guard] = useBusy();
+  const file = useRef<HTMLInputElement>(null);
+  const url = `/wishes/${thanks.wish.id}/thanks`;
+  const canOwn = me.ownPhotos;
+  /** A photo or drawing from this device, drawn anew small (picture.tsx), then `then` with it. */
+  const choose = (f: File, then: (image: string) => Promise<void> | void) => {
+    if (!guard.start()) return; setError(null);
+    ownPicture(f).then((p) => then(p.image)).catch((e: unknown) => setError(message(e))).finally(() => guard.end());
+  };
+  const picker = (then: (image: string) => Promise<void> | void) => (
+    <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) choose(f, then); }} />
+  );
   if (thanks.sent) {
     const said = { text: thanks.sent.text, date: day(thanks.sent.on) };
-    return <p className="row-note">{thanks.sent.by ? t('thanks.saidBy', { ...said, name: thanks.sent.by.name }) : t('thanks.said', said)}</p>;
+    const picture = thanks.sent.picture;
+    const put = async (img: string) => { await api(`${url}/picture`, { method: 'PUT', body: { image: img } }); onChanged(); };
+    const drop = async () => { setError(null); try { await api(`${url}/picture`, { method: 'DELETE' }); onChanged(); } catch (e) { setError(message(e)); } };
+    return (
+      <>
+        <p className="row-note">{thanks.sent.by ? t('thanks.saidBy', { ...said, name: thanks.sent.by.name }) : t('thanks.said', said)}</p>
+        <ThanksPicture wishId={thanks.wish.id} picture={picture} onDrop={canOwn ? () => void drop() : undefined} />
+        {canOwn && (
+          <span className="ks-wish-actions">
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{rich(picture ? 'thanks.pictureAnother' : 'thanks.pictureAdd', { wish: thanks.wish.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button>
+            {picker(put)}
+          </span>
+        )}
+        {error && <span className="row-error" role="alert">{error}</span>}
+      </>
+    );
   }
   if (!open) return <span className="ks-wish-actions"><button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>{rich('thanks.say', { wish: thanks.wish.name }, { sr: (c) => <span key="sr" className="sr-only">{c}</span> })}</button></span>;
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guard.start()) return; setError(null);
-    try { await api(`/wishes/${thanks.wish.id}/thanks`, { method: 'PUT', body: { text: text.trim() } }); onChanged(); } catch (err) { setError(message(err)); } finally { guard.end(); }
+    try { await api(url, { method: 'PUT', body: { text: text.trim(), ...(image ? { image } : {}) } }); onChanged(); } catch (err) { setError(message(err)); } finally { guard.end(); }
   };
   return (
     <form className="ks-stack" onSubmit={send} style={{ marginTop: 10 }}>
       <label className="field-label" htmlFor={id}>{t('thanks.label')}</label>
       <textarea className="textarea" id={id} rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-hint`} />
       <p className="hint" id={`${id}-hint`}>{t('thanks.hint')}</p>
+      {image && <OpeningPicture image={image} onDrop={() => setImage(null)} dropLabel={t('picture.takeOff')} />}
+      {canOwn && <div className="btn-row"><button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}>{t(image ? 'thanks.pictureAnotherPlain' : 'thanks.pictureAddPlain')}</button>{picker(setImage)}</div>}
       {error && <Notice kind="error">{error}</Notice>}
       <div className="btn-row"><button type="submit" className="btn btn-primary" disabled={busy || !text.trim()} aria-busy={busy}>{t('thanks.send')}</button></div>
     </form>

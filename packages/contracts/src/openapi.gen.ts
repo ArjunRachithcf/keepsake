@@ -455,6 +455,28 @@ export interface paths {
         patch: operations["editPerson"];
         trace?: never;
     };
+    "/people/{personId}/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * "Show {kid} their list" (slice 5.7): the kid's list built as the kid sees it, then pictures and names only, for a parent to hand the phone over
+         * @description Their keepers only: a kid's parents, the admins while none is set (403 `show_keepers` to anyone else who sees the kid; 404 to whoever does not). What is on the list and what waits for a parent's yes, in the kid's order. Never a gift, price, note, link or giver.
+         */
+        get: operations["showList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/{personId}/managers": {
         parameters: {
             query?: never;
@@ -1961,6 +1983,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wishes/{wishId}/thanks/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        /** A thank-you's photo or drawing, as a data address, to whoever reads the thank-you: its person, a kid's parents and its givers */
+        get: operations["getThanksPicture"];
+        /**
+         * A thank-you's one photo or drawing (slice 5.7, ADR 0013 as amended by ADR 0019), added or changed after its words: a small JPEG the caller's device drew, kept and cleaned as a wish's picture. Whoever may write the thank-you (its person, a kid's parent; a kid when a parent lets them add photos, else 403 `own_photos_parent`); nobody is told again
+         * @description A gift the caller may not thank for, or one not thanked for yet, is a 404, as for none.
+         */
+        put: operations["setThanksPicture"];
+        post?: never;
+        /** Takes a thank-you's photo or drawing off (whoever may write it); nothing changes when it has none */
+        delete: operations["removeThanksPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/link-preview/picture": {
         parameters: {
             query?: never;
@@ -2575,6 +2621,8 @@ export interface components {
                 text: string;
                 on: components["schemas"]["Day"];
                 by: components["schemas"]["PersonRef"] | null;
+                /** @description Its photo or drawing's name, another with each picture (GET /wishes/{wishId}/thanks/picture has it; slice 5.7); absent without one */
+                picture?: string;
             } | null;
         };
         /** @description A thank-you for a gift the caller gave */
@@ -2587,9 +2635,17 @@ export interface components {
             by: components["schemas"]["PersonRef"] | null;
             text: string;
             on: components["schemas"]["Day"];
+            /** @description Its photo or drawing's name, another with each picture (GET /wishes/{wishId}/thanks/picture has it; slice 5.7); absent without one */
+            picture?: string;
         };
         ThanksInput: {
             text: string;
+            /** @description Its one photo or drawing (slice 5.7): a JPEG of at most 100 KB and 1024 pixels a side, as a data address, drawn anew on the device; a kid's only when a parent lets them add photos (403 `own_photos_parent`) */
+            image?: string;
+        };
+        ThanksPictureInput: {
+            /** @description A JPEG of at most 100 KB and 1024 pixels a side, as a data address */
+            image: string;
         };
         /** @description A pointer to something new (ADR 0010): question, its person's question reached them (a kid's: their parents); answered, the caller's question was answered; draw, names drawn (or drawn again, or cleared); remind, a celebration coming (person: whose, for "Remind me"); reveal, a draw's pairs show; say_thanks, gifts reached the caller; thanked, someone thanked the caller (person: whose gift) */
         Notice: {
@@ -2698,6 +2754,19 @@ export interface components {
         };
         LinkPreviewInput: {
             url: string;
+        };
+        /** @description "Show {kid} their list" (slice 5.7): the kid's own list as they see it, pictures and names only */
+        ShowList: {
+            person: components["schemas"]["PersonRef"];
+            wishes: {
+                id: components["schemas"]["Id"];
+                name: string;
+                /** @description Its picture's name (GET /wishes/{wishId}/picture has it); null without one */
+                picture: string | null;
+                mostWanted: boolean;
+                /** @description The kid's own wish waiting for a parent's yes */
+                waiting: boolean;
+            }[];
         };
         Picture: {
             /** @description The picture itself */
@@ -4497,6 +4566,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    showList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: components["parameters"]["personId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kid's list, pictures and names only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setManagers: {
@@ -7258,6 +7352,84 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getThanksPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Picture"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setThanksPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThanksPictureInput"];
+            };
+        };
+        responses: {
+            /** @description The received gift with its thank-you */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thanks"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeThanksPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wishId: components["parameters"]["wishId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     readShopPicture: {

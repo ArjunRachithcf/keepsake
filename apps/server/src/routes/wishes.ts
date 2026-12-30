@@ -3,12 +3,10 @@
 import { MAX_WISHES, type Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { bool, id, ids, newWish, nullablePlainText, object, picture, WISH_FIELDS as FIELDS, wishFields as fields } from '../validate';
+import { bool, id, ids, newWish, nullablePlainText, object, picture, PICTURE_BODY, WISH_FIELDS as FIELDS, wishFields as fields } from '../validate';
 
 /** The word that may come with a no, for the suggester (slice 5.1a). */
 const DECLINE_WORD = 200;
-/** A picture of 100 KB, as text. */
-const PICTURE_BODY = 140 * 1024;
 
 export function wishRoutes(api: Router, data: Data) {
   api.get('/home', (r) => data.view(r).home(data.listFor(r.query)));

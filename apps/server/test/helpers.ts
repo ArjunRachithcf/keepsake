@@ -123,6 +123,8 @@ const PARAMS: Record<string, Record<string, string>> = {
   editCircle: { circleId: 'family' }, removeCircle: { circleId: 'ci_spare' }, setCircleMembers: { circleId: 'ci_extra' },
   relabelOddPrice: { wishId: 'w_robin_odd' }, // routes.contract.test.ts adds it: a price saved before 3.1 that looks like rupees
   setReminder: { personId: 'p_sam' }, writeThanks: { wishId: 'w_alex_mug' },
+  // the thank-you just written, with its picture (slice 5.7); Leo, whom the admins keep while no parent is set
+  getThanksPicture: { wishId: 'w_alex_mug' }, setThanksPicture: { wishId: 'w_alex_mug' }, removeThanksPicture: { wishId: 'w_alex_mug' }, showList: { personId: 'p_leo' },
   undoKidDid: { noticeId: 'n_leo_edit' }, // routes.contract.test.ts adds it: a change Leo made alone (slice 4.6b)
   // kept people (slice 4.5): routes.contract.test.ts adds two kept people, each with an account asked about them
   joinPeople: { personId: 'p_kept_one' }, notSamePerson: { personId: 'p_kept_two', accountId: 'p_new_two' },
@@ -177,7 +179,7 @@ const BODIES: Record<string, unknown> = {
   subscribePush: { endpoint: 'https://fcm.googleapis.com/fcm/send/test-device', keys: { p256dh: TEST_P256DH, auth: Buffer.alloc(16, 3).toString('base64url') } },
   unsubscribePush: { endpoint: 'https://fcm.googleapis.com/fcm/send/test-device' },
   setReminder: { days: 7 },
-  writeThanks: { text: 'Thank you, the mug is lovely' },
+  writeThanks: { text: 'Thank you, the mug is lovely', image: asImage(jpeg()) }, setThanksPicture: { image: asImage(jpeg({ w: 300 })) },
   previewLink: { url: 'https://shop.example/a-kite' },
   addCircle: { name: 'Cousins', kind: 'kin' }, editCircle: { name: 'Everyone', autoJoin: true },
   setCircleMembers: { members: [{ personId: 'p_sam', steward: true }, { personId: 'p_robin', steward: false }] },

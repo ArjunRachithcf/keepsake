@@ -59,13 +59,18 @@ type RowProps = {
   move?: { up?: () => void; down?: () => void; grip: Grip };
   /** On the guest page: a guest's claims go to /guest/wishes/…, and there are no group gifts to start. */
   guest?: boolean;
+  /**
+   * A kid's list as their keeper reads it (slice 5.7): the picture as tall as the row, and pressed, open large, so a
+   * small child sees what each wish is.
+   */
+  onPicture?: (w: Wish) => void;
 };
 
 export function WishRow(props: RowProps) {
   return knownState(props.wish.state) || props.wish.state === 'offlist' ? <Row {...props} /> : null;
 }
 
-function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, move, guest }: RowProps) {
+function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, move, guest, onPicture }: RowProps) {
   const { household, me, who, person } = useHousehold();
   const [busy, guard] = useBusy();
   const [error, setError] = useState<string | null>(null);
@@ -119,14 +124,15 @@ function Row({ wish, celebrations, onEdit, onOpen, onChanged, showFor = true, mo
   const opens = Boolean(press && !wish.gift);
   const own = Boolean(wish.link || wish.canApprove || move);
   return (
-    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}${opens ? ' is-opening' : ''}`} data-row={wish.id}>
-      <WishPicture wish={wish} guest={guest} />
+    <li className={`row ks-wish${mine ? ' is-mine' : ''}${taken ? ' is-taken' : ''}${opens ? ' is-opening' : ''}${onPicture ? ' is-big-pic' : ''}`} data-row={wish.id}>
+      <WishPicture wish={wish} guest={guest} onOpen={onPicture ? () => onPicture(wish) : undefined} />
       <span className="row-main">
         <span className={`row-title${isBought(wish.gift) ? ' is-done' : ''}`}>
           {press ? <button type="button" className="ks-wish-name" onClick={() => press(wish)}>{wish.mostWanted && <Star />}{rich(edit ? 'wish.nameChange' : 'wish.nameOpen', { wish: wish.name }, { sr })}</button> : <>{wish.mostWanted && <Star />}{wish.name}</>}
           {state && <span className="badge">{state}</span>}
         </span>
-        {ownWait && <span className="row-waits">{waits}</span>}
+        {/* a kid's own state reads as an icon too (slice 5.7): the hourglass while it waits, the star when most wanted */}
+        {ownWait && <span className="row-waits"><Icon name="hourglass" className="icon ks-state-icon" />{waits}</span>}
         {meta && <span className="row-sub">{meta}</span>}
         {wish.note && <span className="row-note">{wish.note}</span>}
         {wish.gift && <GiftLine wish={wish} onChanged={onChanged} guest={guest} to={who(wish.personId).name} occasion={occasion} />}

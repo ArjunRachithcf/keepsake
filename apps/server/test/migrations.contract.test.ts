@@ -654,6 +654,30 @@ describe('migrations', () => {
     }
   });
 
+  it('0034 (thank_you_picture) adds a table for a thank-you\'s photo or drawing, changing no row; it goes with its thank-you', () => {
+    const { file, cleanup } = head(33);
+    try {
+      const c = openDb(file).$client;
+      seedChildren(c);
+      const before = everyRow(c);
+      c.close();
+      delete process.env.KEEPSAKE_MIGRATIONS_DIR; // drizzle/ itself from here: 0034 comes next
+      const now = openDb(file).$client;
+      expect(everyRow(now)).toEqual(before);
+      expect(now.prepare('select count(*) n from thank_you_picture').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_keys', { simple: true })).toBe(1);
+      now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1', 'tp1', x'ffd8ffd9')").run();
+      expect(() => now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1', 'tp2', x'ffd8ffd9')").run()).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => now.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('nothing', 'tp3', x'ffd8ffd9')").run()).toThrow(/FOREIGN KEY/);
+      now.prepare("delete from thank_you where id = 'ty1'").run();
+      expect(now.prepare('select count(*) n from thank_you_picture').get()).toEqual({ n: 0 });
+      expect(now.pragma('foreign_key_check')).toEqual([]);
+      now.close();
+    } finally {
+      cleanup();
+    }
+  });
+
   it.each([
     ['a price stored without its currency', 'price_minor = 2500, price_currency = null', /1 wish price\(s\) without a currency and 0 wish currency\(ies\) without a price/],
     ['a currency stored without a price', "price_minor = null, price_currency = 'CHF'", /0 wish price\(s\) without a currency and 1 wish currency\(ies\) without a price/],
@@ -944,6 +968,10 @@ function seedChildren(c: Database.Database) {
   if ((c.prepare("select count(*) n from sqlite_master where name = 'claim_with'").get() as { n: number }).n) {
     c.prepare("insert into claim_with (id, claim_id, person_id, named, added_at, added_by) values ('cw1','cl1','p1',0,?,'p2')").run(at);
   }
+  // A thank-you's photo or drawing (thank_you_picture, 0034), where the database has it: a link to thank_you.
+  if ((c.prepare("select count(*) n from sqlite_master where name = 'thank_you_picture'").get() as { n: number }).n) {
+    c.prepare("insert into thank_you_picture (thank_you_id, id, jpeg) values ('ty1','tp1',x'ffd8ffd9')").run();
+  }
 }
 
 // Every migration on main is frozen: its SQL and its journal's `when` never change (PR #12 review). A branch's own
@@ -984,6 +1012,7 @@ const ON_MAIN: Record<string, { sha256: string; when: number }> = {
   '0031_claims_more': { sha256: '48b9cc6bbf73ee86845cbaafc907b72d43f355586f21b51e67f92a881610cd23', when: 1798559824020 },
   '0032_claim_with': { sha256: '89c00fa63fe292d510b3e0ad344b7dcf00d2c3e083c2e2c1f64f73f407447f31', when: 1798568850621 },
   '0033_answers': { sha256: '378a9b10c207ccf16b12499b427b9407346ce874a98bde9843cbd5806b91891c', when: 1798585287865 },
+  '0034_thank_you_picture': { sha256: '9f8092765a215f54497b7ff76bd599ebe49ed942d0499015d072035623e36e34', when: 1798594703246 },
 };
 describe('the migrations already on main', () => {
   const journal = JSON.parse(readFileSync(join(drizzleDir, 'meta/_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };

@@ -1,4 +1,5 @@
-// A small router over the History API: /, /wishes/:list, /family, /family/:id, /you, /household, /celebrations, /celebrations/:id, and the
+// A small router over the History API: /, /wishes/:list, /family, /family/:id, /you, /household, /celebrations, /celebrations/:id,
+// "Show {kid} their list" /show/:id (slice 5.7), and the
 // one-time links /setup and /enrol, the guest page /guest (ADR 0009), and the public welcome /welcome (ADR 0014). The server answers every one of them with
 // the page (apps/server/src/paths.ts). A move pushes deeper (a list to its detail), pops back, or fades between tabs,
 // on motion.js's screen transitions; a person's page unfolds from their block and folds back into it (fold.ts).
@@ -12,6 +13,7 @@ export type Route =
   | { tab: 'household' }
   | { tab: 'you' }
   | { tab: 'celebrations'; celebration?: string }
+  | { tab: 'show'; person: string }
   | { tab: 'setup' | 'enrol' | 'guest' | 'welcome' };
 
 const ID = /^[0-9A-Za-z_-]{1,40}$/;
@@ -23,6 +25,8 @@ export function parse(path: string): Route {
   if (a === 'wishes') return b && ID.test(b) ? { tab: 'wishes', list: b } : { tab: 'wishes' };
   if (a === 'household') return { tab: 'household' };
   if (a === 'you') return { tab: 'you' };
+  // a kid's list, full screen, for them to see (slice 5.7); without whose, the family
+  if (a === 'show') return b && ID.test(b) ? { tab: 'show', person: b } : { tab: 'family' };
   if (a === 'setup' || a === 'enrol' || a === 'guest' || a === 'welcome') return { tab: a };
   return { tab: 'wishes' };
 }
@@ -33,13 +37,16 @@ export function place(path: string): { section: string; depth: number } {
   if (r.tab === 'family') return { section: 'family', depth: r.person ? 1 : 0 };
   // Family settings and "About you" (slice 4.8) are one step into Family
   if (r.tab === 'household' || r.tab === 'you') return { section: 'family', depth: 1 };
+  // "Show {kid} their list" is one step further into the kid's page (slice 5.7)
+  if (r.tab === 'show') return { section: 'family', depth: 2 };
   if (r.tab === 'celebrations') return { section: 'celebrations', depth: r.celebration ? 1 : 0 };
   if (r.tab === 'wishes') return { section: 'wishes', depth: r.list ? 1 : 0 };
   return { section: r.tab, depth: 0 };
 }
 
 /** The path of a page of the app. */
-export const pathOf = (r: Route): string => (r.tab === 'wishes' ? (r.list ? `/wishes/${r.list}` : '/') : r.tab === 'family' && r.person ? `/family/${r.person}` : r.tab === 'celebrations' && r.celebration ? `/celebrations/${r.celebration}` : `/${r.tab}`);
+export const pathOf = (r: Route): string => (r.tab === 'wishes' ? (r.list ? `/wishes/${r.list}` : '/') : r.tab === 'family' && r.person ? `/family/${r.person}`
+  : r.tab === 'celebrations' && r.celebration ? `/celebrations/${r.celebration}` : r.tab === 'show' ? `/show/${r.person}` : `/${r.tab}`);
 
 /** How the screen moves from one page to the next: deeper in a section pushes, back pops, anything else fades. */
 export function move(from: string, to: string): ScreenMove {

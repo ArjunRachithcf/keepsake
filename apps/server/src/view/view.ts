@@ -58,7 +58,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { MAX_LISTED, NEW_DAYS, noticeId, noticesOf, type Notice } from '../notices/notices';
 import { MAX_REMIND_DAYS, nextReminder } from '../jobs/morning';
 import { usableVapid } from '../push/keys';
-import { getThankYou, thankedBy, thankYouFor } from '../thanks/thanks';
+import { getThankYou, thankedBy, thankYouFor, thanksPictureIds, thanksPictureOf } from '../thanks/thanks';
 import { mayAddPhotos, pictureOf } from '../wishes/pictures';
 import type { Preview } from '../wishes/preview';
 import { oddCandidates, oddListOpen, oddRelabelled } from '../money/odd-prices';
@@ -880,9 +880,13 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
     if (row && hadOffList(row) && !sealedFor(row.personId)) return row;
     return seeWish(db, viewer, id, houseDay);
   };
+  // A thank-you's photo or drawing (slice 5.7) is named by its picture's id where there is one, and absent otherwise, so
+  // every thank-you without one reads as before; the picture itself comes from GET /wishes/{id}/thanks/picture.
+  const thanksPicture = (id: string | undefined, pics: ReadonlyMap<string, string>) => { const p = id === undefined ? undefined : pics.get(id); return p ? { picture: p } : {}; };
   const thanksList = (): api.Thanks[] => {
     const xs = thanksFor(db, viewer, houseDay, cfg.timezone);
     const sent = thankYouFor(db, xs.map((x) => x.wishId));
+    const pics = thanksPictureIds(db, [...sent.values()].map((x) => x.id));
     return xs.flatMap((x) => {
       const row = getWish(db, x.wishId);
       const [s] = row ? seen([hadIt(row)]) : [];
@@ -891,16 +895,21 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       // A kid's parent sees the kid's wish with its gifts; a thank-you carries the wish as its person sees it.
       return [{
         wish: wishOf(s.w), celebration: celebrationRef(x.celebrationId), on: x.on, from: x.from.map(ref).filter((r): r is api.PersonRef => r !== null),
-        sent: ty ? { text: ty.text, on: ty.day, by: ref(ty.writtenBy) } : null,
+        sent: ty ? { text: ty.text, on: ty.day, by: ref(ty.writtenBy), ...thanksPicture(ty.id, pics) } : null,
       }];
     });
   };
-  const thankedList = (): api.ThankedYou[] => (viewer.role === 'kid' ? [] : thankedBy(db, viewer.id, houseDay, cfg.timezone).flatMap((x) => {
-    const row = getWish(db, x.wishId);
-    const w = row && hadIt(row);
-    if (!w || !mayRead(w) || sealedFor(w.personId)) return [];
-    return [{ id: x.id, wish: { id: w.id, name: w.name }, from: ref(x.personId), by: x.writtenBy && x.writtenBy !== x.personId ? ref(x.writtenBy) : null, text: x.text, on: x.day }];
-  }));
+  const thankedList = (): api.ThankedYou[] => {
+    if (viewer.role === 'kid') return [];
+    const xs = thankedBy(db, viewer.id, houseDay, cfg.timezone);
+    const pics = thanksPictureIds(db, xs.map((x) => x.id));
+    return xs.flatMap((x) => {
+      const row = getWish(db, x.wishId);
+      const w = row && hadIt(row);
+      if (!w || !mayRead(w) || sealedFor(w.personId)) return [];
+      return [{ id: x.id, wish: { id: w.id, name: w.name }, from: ref(x.personId), by: x.writtenBy && x.writtenBy !== x.personId ? ref(x.writtenBy) : null, text: x.text, on: x.day, ...thanksPicture(x.id, pics) }];
+    });
+  };
   /**
    * A notice as the viewer may see it now (ADR 0010), or nothing: a pointer to a celebration, a question or a
    * thank-you, checked again by the same rules as every other answer (a question they no longer answer, a celebration
@@ -1519,6 +1528,37 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
       const v = cfg.egress === false ? null : usableVapid({ vapidKey: cfg.vapidKey ?? null });
       return answer({ available: v !== null, publicKey: v ? v.publicKey.toString('base64url') : null });
     },
+    /**
+     * A thank-you's photo or drawing (slice 5.7), to whoever reads the thank-you: its writer's side (the person, a kid's
+     * parents: `thanksList`) and its givers (`thankedList`); the 404 of none to anyone else.
+     */
+    thanksPicture: (wishId: string): Viewed<api.Picture> => {
+      const ty = thankYouFor(db, [wishId]).get(wishId);
+      const reads = ty !== undefined && (thanksList().some((x) => x.wish.id === wishId && x.sent) || thankedList().some((x) => x.id === ty.id));
+      const image = reads ? thanksPictureOf(db, ty.id) : null;
+      if (!image) throw new Refused(404, 'no_picture');
+      return answer({ image });
+    },
+    /**
+     * "Show {kid} their list" (slice 5.7): the kid's list built as the kid sees it (a view with the kid as its viewer),
+     * then only its pictures and names, for a parent to hand over the phone. Their keepers only (a kid's parents, the
+     * admins while none is set); another who sees the kid gets 403, anyone else the 404 of nobody.
+     */
+    show: (personId: string): Viewed<api.ShowList> => {
+      const p = mustSee(personId);
+      if (p.role !== 'kid' || !keepsFor(db, viewer, p)) throw new Refused(403, 'show_keepers');
+      return viewFor(db, cfg, p, owner).ownShow();
+    },
+    /**
+     * The viewer's own list as "Show {kid} their list" has it: what is on it and what waits for a yes, in their order,
+     * each a name, its picture's id, its star and whether it waits. Never a gift, price, note, link or anyone's name:
+     * nothing else is copied from the wish.
+     */
+    ownShow: (): Viewed<api.ShowList> => answer({
+      person: { id: viewer.id, name: nameOf(viewer) },
+      wishes: listOf(viewer.id, null).filter((w) => w.state === 'listed' || w.state === 'awaiting_parent')
+        .map((w) => ({ id: w.id, name: w.name, picture: w.picture, mostWanted: w.mostWanted, waiting: w.state === 'awaiting_parent' })),
+    }),
     /** One received gift's thank-you entry (after writing it): the same as in `home`. */
     thanks: (wishId: string): Viewed<api.Thanks> => {
       const x = thanksList().find((y) => y.wish.id === wishId);

@@ -13,7 +13,7 @@ import type { Db } from '../src/db/open';
 import * as t from '../src/db/schema';
 import { startGuestSession } from '../src/guests/guests';
 import { seeded, PEOPLE } from './answers';
-import { GUEST_TOKEN, isPublic, ops, ORIGIN, sessionCookie, standalone } from './helpers';
+import { GUEST_TOKEN, isPublic, jpeg, ops, ORIGIN, sessionCookie, standalone } from './helpers';
 
 /** A small seeded generator (mulberry32), so each shape can be drawn again from its number. */
 function random(seed: number) {
@@ -43,6 +43,9 @@ function shape(n: number): Shape {
 
 function shaped(s: Shape): Db {
   const db = seeded();
+  // Alex's thank-you for the mug Sam gave, with its drawing (slice 5.7): so its picture is read too, not swept as a 404.
+  db.insert(t.thankYou).values({ id: 'ty_mug', wishId: 'w_alex_mug', writtenBy: 'p_alex', text: 'Thank you', day: '2026-11-02' }).run();
+  db.insert(t.thankYouPicture).values({ thankYouId: 'ty_mug', id: 'tp_mug', jpeg: jpeg() }).run();
   db.delete(t.circleMember).run();
   db.delete(t.circle).run();
   for (const h of s.homes) {

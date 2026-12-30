@@ -94,6 +94,9 @@ export function householdRoutes(api: Router, cfg: Config, data: Data) {
 
   api.get('/people/:personId', (r) => data.view(r).personPage(r.params.personId, data.listFor(r.query)));
 
+  // "Show {kid} their list" (slice 5.7): pictures and names only, as the kid sees their list; their keepers only.
+  api.get('/people/:personId/show', (r) => data.view(r).show(r.params.personId));
+
   api.patch('/people/:personId', (r) => {
     admin(r);
     if (!data.people.isKeptHere(r.params.personId)) standalone();

@@ -239,6 +239,13 @@
       "when": 1798585287865,
       "tag": "0033_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798594703246,
+      "tag": "0034_thank_you_picture",
+      "breakpoints": true
     }
   ]
 }

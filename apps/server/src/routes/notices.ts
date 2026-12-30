@@ -3,7 +3,7 @@
 import type { Data } from '../data';
 import { Refused } from '../errors';
 import type { Router } from '../router';
-import { endpoint, id, nullableInt, object, pushSubscription, shopLink, text } from '../validate';
+import { endpoint, id, nullableInt, object, picture, PICTURE_BODY, pushSubscription, shopLink, text, thanksInput } from '../validate';
 
 export function noticeRoutes(api: Router, data: Data) {
   api.get('/notices', (r) => data.view(r).notices());
@@ -30,10 +30,22 @@ export function noticeRoutes(api: Router, data: Data) {
     return data.view(r).reminder(r.params.personId);
   });
 
-  api.put('/wishes/:wishId/thanks', (r) => {
-    const wishId = data.thanks.say(r, r.params.wishId, text(object(r.body, ['text']), 'text', 500, { required: true })!);
+  // With one photo or drawing, if the device sends one (slice 5.7): a picture of 100 KB, as text.
+  api.put('/wishes/:wishId/thanks', { bodyLimit: PICTURE_BODY }, (r) => {
+    const x = thanksInput(r.body);
+    const wishId = data.thanks.say(r, r.params.wishId, x.text, x.image);
     return data.view(r).thanks(wishId);
   });
+
+  // A thank-you's photo or drawing (slice 5.7): read by whoever reads the thank-you, changed by whoever may write it.
+  api.get('/wishes/:wishId/thanks/picture', (r) => data.view(r).thanksPicture(r.params.wishId));
+
+  api.put('/wishes/:wishId/thanks/picture', { bodyLimit: PICTURE_BODY }, (r) => {
+    data.thanks.picture(r, r.params.wishId, picture(r.body, false).image);
+    return data.view(r).thanks(r.params.wishId);
+  });
+
+  api.delete('/wishes/:wishId/thanks/picture', (r) => data.thanks.dropPicture(r, r.params.wishId));
 
   api.post('/link-preview', (r) => data.preview(r, shopLink(r.body)));
 
