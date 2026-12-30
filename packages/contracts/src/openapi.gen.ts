@@ -2870,6 +2870,11 @@ export interface components {
              * @enum {boolean}
              */
             mayEdit?: true;
+            /**
+             * @description Present (true) on a named answer when the caller also chooses whom it is for: they answer for its person, even when `from` is null (its asker left, or they no longer see them); never for an admin who only moderates it (5.6 review); absent otherwise
+             * @enum {boolean}
+             */
+            choosesTo?: true;
         };
         QuestionToAnswer: {
             id: components["schemas"]["Id"];

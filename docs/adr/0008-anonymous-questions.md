@@ -35,7 +35,9 @@ question, one answer, no chat. The asker is never sent to the person.
 0017). Named questions sit beside anonymous ones, and an answer is told at once to everyone who can see it (ADR 0019).
 Only anonymous questions count toward the 30 per person: a named one is delivered at once but hidden from the other
 givers until answered for everyone giving, so counting it would tell them it exists (5.6 review). Named ones are
-still held by the 3 per asker and person.
+still held by the 3 per asker and person. "Nothing returns it" (Storage) holds for anonymous questions: a named one's
+asker is read by those who answer for its person (`readsAsker`), and `toldOfAnswer` compares it to tell its asker of
+an answer kept for them.
 
 **Amended** (2026-12-27, slice 1.12): admins read when each person last opened Keepsake (`Person.opened`), so that
 answer must not move with a visit either. It is judged as of the start of the week (Monday, UTC) on the visits before

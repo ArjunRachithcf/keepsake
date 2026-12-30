@@ -3743,6 +3743,7 @@ components:
         to: { description: 'Answered: whom the answer is for (an anonymous question''s always givers); else null', anyOf: [{ $ref: '#/components/schemas/AnswerTo' }, { type: 'null' }] }
         edited: { type: boolean, description: 'The answer was changed after it was given' }
         mayEdit: { type: boolean, enum: [true], description: 'Present (true) when the caller may change or delete the answer: they answer for its person, or are an admin who did not ask it (who changes its words only, never whom it is for); absent otherwise' }
+        choosesTo: { type: boolean, enum: [true], description: 'Present (true) on a named answer when the caller also chooses whom it is for: they answer for its person, even when `from` is null (its asker left, or they no longer see them); never for an admin who only moderates it (5.6 review); absent otherwise' }
 
     QuestionToAnswer:
       type: object

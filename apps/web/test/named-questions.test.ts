@@ -53,9 +53,13 @@ const text = () => document.body.textContent ?? '';
 describe('what looks like an address', () => {
   it.each([
     'Rue des Lilas 12, 1201 Genève', 'Musterstrasse 5\n8000 Zürich', '221B Baker Street', '10 Downing St. London SW1A 2AA', 'PO Box 77',
-    '12 MG Road, Kochi, PIN 682001', 'Hauptstraße 3', '4 Chemin du Lac',
+    '12 MG Road, Kochi, PIN 682001', 'Hauptstraße 3', '4 Chemin du Lac', 'Via Roma 12, 00184 Roma', 'avenue d’Ouchy 4', 'Bergli 4, 3600 Thun', '12 गांधी मार्ग',
   ])('"%s" does', (s) => { expect(looksLikeAddress(s)).toBe(true); });
-  it.each(['Wool, please', 'Size 38, in blue', 'Big or small? Small', 'The red one from 2024', 'No, I have one already', 'Any colour but green'])('"%s" does not', (s) => {
+  // one signal alone is not an address (5.6 review): a model number, a year, "via" the shop, a road with no name
+  it.each([
+    'Wool, please', 'Size 38, in blue', 'Big or small? Small', 'The red one from 2024', 'No, I have one already', 'Any colour but green',
+    'Lego 75192 Millennium Falcon', 'The 2027 Edition please', 'Size 38, via the shop', 'A road bike, 2 sizes up', 'The Road 2 DVD', 'Size 4, street style',
+  ])('"%s" does not', (s) => {
     expect(looksLikeAddress(s)).toBe(false);
   });
 });
@@ -163,6 +167,14 @@ describe('an admin moderating an answer on a person\'s page (5.6 review)', () =>
     await type('Wool, size M');
     await submit();
     expect(calls).toEqual([{ method: 'PATCH', url: '/api/questions/q3/answer', body: { text: 'Wool, size M' } }]);
+  });
+
+  it('whoever answers chooses whom it is for even when they no longer read who asked (`choosesTo`, `from` null)', async () => {
+    render(h(QuestionsGroup, { name: 'Anne', questions: [{ ...shown, choosesTo: true }], onChanged: () => undefined }), leo);
+    await click(button(/^Change/));
+    await click(button(/^Only whoever asked/));
+    await submit();
+    expect(calls).toEqual([{ method: 'PATCH', url: '/api/questions/q3/answer', body: { to: 'asker' } }]);
   });
 
   it('a named answer that is a wish: nothing to change, only delete', () => {

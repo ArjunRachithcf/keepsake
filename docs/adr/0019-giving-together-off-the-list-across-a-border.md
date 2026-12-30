@@ -441,6 +441,10 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   anonymous question the set is the same whoever asked, a guest included, and its asker is told only as one of the
   givers (`test/named-questions.test.ts` compares twins; `test/gate-surprise.test.ts` P2 now counts the same phones
   lighting up whoever asked). `answered` stays for a "rather not", read by its asker alone and still a batch kind.
+  All of those who answer for the person are left out, not only whoever answered (a kid's other parent, a kept
+  person's other keeper; the plan said "everyone who can see the answer"): the queue keeps no actor, since who is told
+  is worked out at the tick from the subject alone, and they were told of the question and read its answer at once in
+  home's `answers` and on the person's page, where they change or delete it.
 - **Changing and deleting an answer** (`PATCH`, `DELETE /questions/{id}/answer`): those who answer for the person, and
   admins who read the answer, for moderation, but never on a question they asked themselves: an answer given to them is
   not theirs to rewrite or delete (they may still remove the whole question, as ADR 0008 lets an admin). Only those who
@@ -453,9 +457,16 @@ whether it was taken. The surprise model of ADR 0003 must hold through all of it
   no trace of its words or of the wish it pointed at (the wish stays on the list), so it is in no answer afterwards and
   its `answer_posted` notices drop. Given again, even the same day, it is told again: unread and pushed anew, not the old
   notice back as it was read. `AskedQuestion.mayEdit` and home's `answers` (the answers given for the reader and
-  those whose lists they keep, newest first) carry it to the screens.
-- **The address hint** is the web's: after an answer whose words look like an address (`looksLikeAddress`: a street
-  word beside a number, a postcode before a place's name, a British postcode, a PO box, an Indian PIN), the sheet asks
+  those whose lists they keep, newest first) carry it to the screens; `AskedQuestion.choosesTo` says the reader also
+  chooses a named answer's `to` (they answer for its person), so the web does not guess it from `from`, which is null
+  for them too once its asker left or a circle parts them (5.6 review). Home's `answers` has no limit: it grows with
+  every question answered for the reader and those they keep, each at most 500 characters. Accepted for now, since an
+  answer past a limit could no longer be changed or deleted from home; a limit (the last N, or the last 90 days) can
+  come with another way to reach older ones if a family's list grows long.
+- **The address hint** is the web's: after an answer whose words look like an address (`looksLikeAddress`: a number
+  and a named street, "rue des Lilas", "Baker Street", "Musterstrasse"; a house number then a postcode and a place
+  after a comma or on the next line; a British postcode, a PO box, an Indian PIN; one signal alone, a model number, a year or "via the
+  shop", is not enough, 5.6 review), the sheet asks
   once "Move this to “Where parcels go”?", says who reads that note, and offers Family settings to an admin (only
   admins set a home's note) or says an admin sets it. It is one-time in that it follows that answer only; nothing is
   stored.

@@ -48,7 +48,7 @@ import {
 import { keyring } from '../draws/sealed';
 import { Refused } from '../errors';
 import * as t from '../db/schema';
-import { answersFor, answerToOf, getQuestion, givesTo, isAsker, isDelivered, isNamed, mayEditAnswer, questionsFor, readsAsker, seesQuestion, type Question } from '../questions/questions';
+import { answersFor, answerToOf, choosesAnswerTo, getQuestion, givesTo, isAsker, isDelivered, isNamed, mayEditAnswer, questionsFor, readsAsker, seesQuestion, type Question } from '../questions/questions';
 import { getIdea, ideasFor, seesIdeas } from '../ideas/ideas';
 import { getKidGift, kidGiftsOn } from '../kids/kid-gifts';
 import { endedBy, getLink, lastDayOf, linksFor, managesLink, reachOf, reachedWish, revokedBy, shareEnds, sharesFor, takenBy, type GuestLink } from '../guests/guests';
@@ -178,11 +178,11 @@ function guestRefsOf(db: Db): (api.GuestRef & { id: string })[] {
     .map((g) => ({ id: g.id, name: g.name ?? g.label, label: g.label }));
 }
 /**
- * A question as a giver sees it (ADR 0008): never who asked; `mine` says only whether the viewer did. `from`: a named
- * question's asker, for those who answer for its person only (slice 5.6); `mayEdit`: the viewer may change or delete
- * the answer.
+ * A question as a giver sees it (ADR 0008): never who asked but as `from`, a named question's asker, for those who
+ * answer for its person only (slice 5.6); `mine` says only whether the viewer did. `mayEdit`: the viewer may change or
+ * delete the answer; `choosesTo`: and whom a named one is for (only those who answer for its person, 5.6 review).
  */
-function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (id: string) => string | null, o: { from?: api.PersonRef | null; mayEdit?: boolean } = {}): api.AskedQuestion {
+function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (id: string) => string | null, o: { from?: api.PersonRef | null; mayEdit?: boolean; choosesTo?: boolean } = {}): api.AskedQuestion {
   const delivered = isDelivered(q, now);
   const name = q.answerWishId ? wishName(q.answerWishId) : null;
   const answered = q.state === 'answered';
@@ -194,6 +194,7 @@ function askedOf(q: Question, mine: boolean, now: Date, tz: string, wishName: (i
     mine, arrivesAt: mine && !delivered ? q.deliverAt : null,
     named: isNamed(q), from: o.from ?? null, to: answered ? answerToOf(q) : null, edited: answered && q.answerEditedAt !== null,
     ...(answered && o.mayEdit ? { mayEdit: true as const } : {}),
+    ...(answered && o.mayEdit && o.choosesTo ? { choosesTo: true as const } : {}),
   };
 }
 /** Newest morning first; within a morning by id (random, so the order says nothing about who asked or when). */
@@ -788,7 +789,8 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   /** Whether a celebration is someone else's: one whose only birthday, or only person, is the viewer's is not. */
   const othersDay = (c: api.Celebration) => (c.birthdays.length ? c.birthdays.some((b) => b.personId !== viewer.id) : c.people.some((id) => id !== viewer.id));
 
-  // Questions (ADR 0008): what the viewer may see, the asker never (only `mine`, about the viewer themselves).
+  // Questions (ADR 0008): what the viewer may see, the asker never (only `mine`, about the viewer themselves) but a named
+  // question's, to those who answer for its person (ADR 0019).
   // A removed wish names itself to a sealed viewer no more than a list shows it (`seen`, `seeOne`): own gifts read as anyone's.
   const wishName = (id: string) => {
     const w = getWish(db, id);
@@ -799,6 +801,7 @@ export function viewFor(db: Db, cfg: Pick<Config, 'mode' | 'timezone' | 'sealing
   const asked = (q: Question) => askedOf(q, !sealedFor(q.personId) && isAsker(q, { personId: viewer.id }), instant, cfg.timezone, wishName, {
     from: readsAsker(db, viewer, q) ? ref(q.askerId) : null,
     mayEdit: !sealedFor(q.personId) && mayEditAnswer(db, viewer, q),
+    choosesTo: choosesAnswerTo(db, viewer, q),
   });
   const seesQ = (q: Question) => seesQuestion(db, viewer, q, instant, { asAsker: !sealedFor(q.personId) });
   const questionsOf = (personId: string) => questionsFor(db, [personId]).filter(seesQ).sort(byMorning).map(asked);

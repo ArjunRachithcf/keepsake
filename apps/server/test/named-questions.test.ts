@@ -85,6 +85,22 @@ describe('a named question', () => {
     expect(await toldOf(h, q)).toEqual(['p_alex', 'p_gone', 'p_quinn', 'p_robin', 'p_uma']);
   });
 
+  it('whoever answers for the person is told they choose whom it is for, also once its asker left; an admin is not (`choosesTo`, 5.6 review)', async () => {
+    const h = await home();
+    const q = await askIn(h, 'robin', 'p_mia', { named: true });
+    await ok(as(h, 'sam').send('POST', `/api/questions/${q}/answer`, { text: 'Red', to: 'givers' }));
+    expect(await questionsOn(h, 'sam', 'p_mia')).toEqual([expect.objectContaining({ id: q, from: { id: 'p_robin', name: 'Robin' }, mayEdit: true, choosesTo: true })]);
+    expect(await questionsOn(h, 'alex', 'p_mia')).toEqual([expect.objectContaining({ id: q, mayEdit: true })]);
+    expect(await questionsOn(h, 'alex', 'p_mia')).toEqual([expect.not.objectContaining({ choosesTo: true })]);
+    await ok(as(h, 'alex').send('DELETE', '/api/people/p_robin'));
+    expect(await questionsOn(h, 'sam', 'p_mia')).toEqual([expect.objectContaining({ id: q, named: true, from: null, mayEdit: true, choosesTo: true })]);
+    // an anonymous answer has no `to` to choose
+    const anon = await askIn(h, 'quinn', 'p_mia', { text: 'Which colour?' });
+    setNow(BATCH);
+    await ok(as(h, 'sam').send('POST', `/api/questions/${anon}/answer`, { text: 'Green' }));
+    expect((await questionsOn(h, 'sam', 'p_mia'))!.find((x) => x.id === anon)).not.toHaveProperty('choosesTo');
+  });
+
   it('who asked a named question is sent to nobody but those who answer for its person', async () => {
     const [a, b] = [await home(), await home()];
     const qa = await askIn(a, 'quinn', 'p_robin', { named: true });

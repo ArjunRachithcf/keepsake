@@ -104,15 +104,34 @@ const forAsker = (q: Pick<AskedQuestion, 'to' | 'mine' | 'from'>) => q.to !== 'a
   : q.mine ? t('question.toYou') : q.from ? t('question.toAsker', { name: q.from.name }) : t('question.toAskerAny');
 
 /**
- * Whether an answer looks like an address (slice 5.6): a street word beside a number, a postcode before a place's name,
- * a British postcode, a PO box or an Indian PIN. Then a one-time hint offers "Where parcels go", which kids and guests
- * never read, in its place. A hint, so a miss or a stray match costs nothing.
+ * Whether an answer looks like an address (slice 5.6): a number beside a named street ("rue des Lilas", "Baker Street",
+ * "Musterstrasse"); a house number, then a postcode and a place after a comma or on the next line; a British postcode,
+ * a PO box or an Indian PIN. Then a one-time hint offers "Where parcels go", which kids and guests never read, in its
+ * place. A hint, so a miss costs nothing, but a stray one asks about parcels off topic: one signal alone ("Size 38,
+ * via the shop", "Lego 75192 Millennium Falcon") is not enough (5.6 review).
  */
-const STREET = /(?:^|[\s,])(?:rue|avenue|av\.|chemin|ch\.|route|rte|boulevard|bd|allée|impasse|quai|street|st\.|road|rd\.|lane|drive|crescent|via|viale|corso|marg|nagar|मार्ग|नगर|गली|റോഡ്|നഗർ)(?=$|[\s,.])|\p{L}(?:stra(?:ss|ß)e|str\.|weg|gasse|platz|allee)(?=$|[\s,.\d])/iu;
+const STREET_BEFORE = new Set(['rue', 'avenue', 'av', 'chemin', 'ch', 'route', 'rte', 'boulevard', 'bd', 'allée', 'impasse', 'quai', 'via', 'viale', 'corso']);
+const STREET_AFTER = new Set(['street', 'st', 'road', 'rd', 'lane', 'drive', 'crescent', 'marg', 'nagar']);
+const PARTICLE = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'di', 'del', 'della', 'dei', 'degli']);
+/** Capitalised at the start of a sentence, never a street's name: "A road bike". */
+const NOT_A_NAME = new Set(['a', 'an', 'the', 'my', 'our', 'your', 'any', 'one', 'this', 'that', 'no']);
+const STREET_JOINED = /\p{L}(?:stra(?:ss|ß)e|str\.|weg|gasse|platz|allee)(?=$|[\s,.\d])|(?:^|[\s,])(?:मार्ग|नगर|गली|റോഡ്|നഗർ)(?=$|[\s,.])/iu;
+const capitalised = (w: string | undefined) => w !== undefined && /^\p{Lu}/u.test(w.replace(/^d['’]/i, ''));
+function namesStreet(s: string): boolean {
+  const words = s.split(/[\s,;]+/).filter(Boolean);
+  return STREET_JOINED.test(s) || words.some((w, i) => {
+    const word = w.toLowerCase().replace(/\.$/, '');
+    if (STREET_AFTER.has(word)) return capitalised(words[i - 1]) && !NOT_A_NAME.has(words[i - 1]!.toLowerCase());
+    if (!STREET_BEFORE.has(word)) return false;
+    let j = i + 1;
+    while (words[j] !== undefined && PARTICLE.has(words[j]!.toLowerCase())) j++;
+    return capitalised(words[j]);
+  });
+}
 export function looksLikeAddress(text: string): boolean {
   const s = text.normalize('NFC');
-  return (/\d/.test(s) && STREET.test(s))
-    || /(?:^|\D)\d{4,5}\s+\p{Lu}\p{Ll}+/u.test(s)
+  return (/\d/.test(s) && namesStreet(s))
+    || /\p{L}\s+\d{1,4}[a-z]?\s*[,\n]\s*\d{4,6}\s+\p{Lu}\p{Ll}+/u.test(s)
     || /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/.test(s)
     || /\bP\.?\s?O\.?\s?Box\b/i.test(s)
     || /(?:PIN|पिन|പിൻ)\s*(?:code|कोड|കോഡ്)?\s*:?\s*\d{3}\s?\d{3}/iu.test(s);
@@ -149,18 +168,18 @@ function AnswerToChips({ value, onChange, from, kid }: { value: AnswerTo; onChan
 }
 
 /**
- * Whether the reader chooses whom a named answer is for: only those who answer for its person do, and only they read who
- * asked (`from`); an admin who moderates an answer changes its words, never that (5.6 review).
+ * Whether the reader chooses whom a named answer is for: only those who answer for its person do; an admin who
+ * moderates an answer changes its words, never that (5.6 review). The server says so (`choosesTo`), since `from` is
+ * null for an answerer too once its asker left or they no longer see them. Home's answers are all the reader's to choose.
  */
-const choosesWhom = (q: Pick<AnswerGiven, 'named' | 'from'>) => q.named && q.from !== null;
+const choosesWhom = (q: Pick<AskedQuestion, 'choosesTo'> | Pick<AnswerGiven, 'named' | 'for'>) => 'for' in q ? q.named : q.choosesTo === true;
 
 /**
  * Changing an answer (slice 5.6): its words, unless it is a wish, and for a named question whom it is for. The same
  * one-time hint follows words that look like an address.
  */
-function EditAnswerForm({ q, kid, onDone }: { q: Pick<AnswerGiven, 'id' | 'answer' | 'named' | 'from' | 'to'>; kid: string | null; onDone: () => void }) {
+function EditAnswerForm({ q, choosesTo, kid, onDone }: { q: Pick<AnswerGiven, 'id' | 'answer' | 'from' | 'to'>; choosesTo: boolean; kid: string | null; onDone: () => void }) {
   const id = useId();
-  const choosesTo = choosesWhom(q);
   const [text, setText] = useState(q.answer ?? '');
   const [to, setTo] = useState<AnswerTo>(q.to);
   const [error, setError] = useState<string | null>(null);
@@ -247,7 +266,7 @@ export function QuestionsGroup({ name, questions: all, onAsk, onChanged, kid, yo
       ))}
       {error && <li className="row"><p className="row-error" role="alert">{error}</p></li>}
       <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={() => setEditing(null)}>
-        {editing && <EditAnswerForm q={{ ...editing, to: editing.to ?? 'givers' }} kid={kid ? name : null} onDone={() => { setEditing(null); onChanged(); }} />}
+        {editing && <EditAnswerForm q={{ ...editing, to: editing.to ?? 'givers' }} choosesTo={choosesWhom(editing)} kid={kid ? name : null} onDone={() => { setEditing(null); onChanged(); }} />}
       </Sheet>
       {onAsk && (
         <li>
@@ -380,7 +399,7 @@ export function HomeAnswers({ answers, meId, onChanged }: { answers: AnswerGiven
       </Group>
       {error && <Notice kind="error">{error}</Notice>}
       <Sheet title={t('question.changeAnswer')} sub={editing ? t('question.quoted', { text: editing.text }) : undefined} open={editing !== null} onClose={() => setEditing(null)}>
-        {editing && <EditAnswerForm q={editing} kid={editing.for.id !== meId ? editing.for.name : null} onDone={() => { setEditing(null); onChanged(); }} />}
+        {editing && <EditAnswerForm q={editing} choosesTo={choosesWhom(editing)} kid={editing.for.id !== meId ? editing.for.name : null} onDone={() => { setEditing(null); onChanged(); }} />}
       </Sheet>
     </>
   );

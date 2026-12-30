@@ -1,14 +1,18 @@
-// Anonymous questions (spec §3, ADR 0008): a giver asks a person one question about their wishes; one answer, no chat.
+// Questions (spec §3, ADR 0008, ADR 0019): a giver asks a person one question about their wishes; one answer, no chat.
+// Anonymous unless its asker signs it (a named question, below).
 //
-// - The asker is kept (so they find theirs and so the limits hold) but nothing here returns it: `isAsker` compares it
-//   with the caller and says yes or no, and only the view layer asks (for "yours"), never for anyone but the caller.
+// - The asker is kept (so they find theirs and so the limits hold). For an anonymous question nothing here returns
+//   it: `isAsker` compares it with the caller and says yes or no, and only the view layer asks (for "yours"), never for
+//   anyone but the caller. A named question's asker is the exception: `readsAsker` lets those who answer for its
+//   person read it (as `from`), and `toldOfAnswer` compares it with each member of the household to tell an answer
+//   kept for its asker to that asker.
 // - Delivery: 08:00 household time on the day after it was asked (`deliveryOf`), computed when read. Until then only
 //   its asker sees it, so when a question shows up says nothing about who was online. Ids are random, not ULIDs, so
 //   no id carries the moment it was asked.
 // - Who asks: grown-ups (not the person, not a kid's own parent: they keep the kid's list) and guests with a link to
 //   the person. A question to a kid goes to the kid's parents, who answer it (the kid does not see questions).
-// - Who sees it once delivered: the person (to answer), and everyone giving to them (grown-ups, guests with a link to
-//   them), without its asker; its asker sees theirs marked "yours". A declined one only its asker.
+// - Who sees an anonymous one once delivered: the person (to answer), and everyone giving to them (grown-ups, guests
+//   with a link to them), without its asker; its asker sees theirs marked "yours". A declined one only its asker.
 // - Admins remove an abusive one; that says nothing about the asker either (audited as who removed which question).
 // - Named questions (slice 5.6, ADR 0019): a grown-up of the household may sign one. It is delivered at once to whoever
 //   answers for the person, who reads the asker's name (and nobody else does); the answerer chooses whom the answer is
@@ -242,6 +246,11 @@ function editable(db: Db, me: Person, id: string, now: Date, o: { to?: boolean }
   return q;
 }
 export const mayEditAnswer = (db: Db, me: Person, q: Question): boolean => q.state === 'answered' && mayTouch(db, me, q);
+/**
+ * Whether the caller chooses whom a named answer is for: they answer for its person (5.6 review). Said by the server, so
+ * an answerer who no longer reads the asker's name (they left, or a circle parts them) still may.
+ */
+export const choosesAnswerTo = (db: Db, me: Person, q: Question): boolean => q.state === 'answered' && isNamed(q) && mayTouch(db, me, q, { to: true });
 
 /**
  * Changes an answer's words, or whom a named question's answer is for. Audited. Returns whether more people read it

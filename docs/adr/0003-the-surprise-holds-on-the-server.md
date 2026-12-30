@@ -3,8 +3,9 @@
 Status: **Proposed** · 2026-11-24 · revised 2026-11-25 (group gifts, questions, guests; M2: kids, the reveal (only later, latched), givers' shares, givers who leave)
 
 **Decision**: No response Keepsake sends to a person ever contains, for a wish meant for them: a claim, a share of a
-group gift, a "bought" or "given" mark, or an idea kept for them; nor who asked them a question (ADR 0008), nor an
-assignment of a draw other than the one where they give (ADR 0004).
+group gift, a "bought" or "given" mark, or an idea kept for them; nor who asked them a question (ADR 0008; unless the
+asker signs it, ADR 0019, amended 2026-12-30), nor an assignment of a draw other than the one where they give (ADR
+0004).
 
 - **One view layer.** Every route that returns wishes, claims, group gifts, ideas, questions or draws builds its
   answer with `viewFor(viewer)`; routes never serialize database rows themselves (an architecture test keeps it so).
@@ -19,6 +20,9 @@ assignment of a draw other than the one where they give (ADR 0004).
   socket, reply or hand-made bytes in a route file) are the backstop, and review is the rest.
 - **Ideas and askers (M4)**: ideas for a person are read only for grown-ups other than the person; the asker of a
   question is compared with the caller only (`isAsker`) and never sent. Guests see gifts without any giver's name.
+  **Amended** (2026-12-30, slice 5.6, ADR 0019): unless the asker signs it. A named question's asker is sent to those
+  who answer for its person (the person, a kid's parents, a kept person's keepers), by the name they see them by, and to nobody else; an
+  anonymous question keeps every rule above.
 - **"Meant for them"**: the wish's person; for a kid's wish, the kid too. Managers of a kid see its claims (they
   coordinate), unless they are the one it's for. A guest is a viewer like any giver, never "meant for".
 - **Kids see no gifts at all** (decided 2026-11-25, PR #8): not on anyone's wishes, so nothing spoils through a kid. A

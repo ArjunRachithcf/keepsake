@@ -1,6 +1,7 @@
-// Anonymous questions (ADR 0008), ideas (spec §3) and a kid's "I'm making or buying something" (slice 4.6c). Who may
-// ask, answer, note, remove or see is questions/questions.ts's, ideas/ideas.ts's and kids/kid-gifts.ts's; what comes
-// back is the view layer's, for the request's person, and never names an asker.
+// Questions (ADR 0008, named ones ADR 0019), ideas (spec §3) and a kid's "I'm making or buying something" (slice 4.6c).
+// Who may ask, answer, note, remove or see is questions/questions.ts's, ideas/ideas.ts's and kids/kid-gifts.ts's; what
+// comes back is the view layer's, for the request's person, and names no asker but a named question's, to those who
+// answer for its person (`readsAsker`).
 import type { Data } from '../data';
 import type { Router } from '../router';
 import { bool, newWish, object, oneOf, text, WISH_FIELDS } from '../validate';
